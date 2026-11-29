@@ -1,18 +1,24 @@
 // 별도 주소에서 쉼터를 시작한다. 링크를 열었다는 이유만으로 회원 자리를 차지하지 않는다.
 import { mountShelter } from './shelter-play.js';
 import { startPreview } from './shelter-preview.js';
-import { getShelterService } from './shelter-online.js';
+import { getShelterConnection } from './shelter-online.js';
 import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memory.js';
 import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
 const $=id=>document.getElementById(id);
-const controls=['create-room','resume-room','join-room','retry-room'];
-let service,memory,busy=false,pending=null;
+const controls=['google-sign-in','switch-account','create-room','resume-room','join-room','retry-room'];
+let connection,service,memory,busy=false,pending=null;
+let watchedAccount,watching=false,signingIn=false;
 const status=text=>{$('lobby-status').textContent=text;};
+const accountKey=({uid,google})=>[uid,google].join(':');
 function buttons(...ids){ for(const id of controls){$(id).hidden=!ids.includes(id);$(id).disabled=busy;} }
 function errorText(error){
   if(error?.code==='permission-denied')return '쉼터를 열 권한이 없습니다. 서버 보안 규칙이 아직 적용되지 않았거나 주소가 맞지 않을 수 있습니다.';
   if(error?.code==='unavailable'||error?.code==='auth/network-request-failed')return '인터넷 연결을 확인하고 다시 시도해 주세요.';
+  if(error?.code==='auth/unauthorized-domain'||error?.code==='auth/operation-not-allowed')return '이 주소에서 구글 로그인을 사용하려면 서버 설정이 필요합니다.';
+  if(error?.code==='auth/popup-blocked'||error?.code==='auth/operation-not-supported-in-this-environment'||error?.code==='auth/web-storage-unsupported')return '로그인 창을 열 수 없습니다. 카카오톡에서 열었다면 메뉴에서 다른 브라우저로 열어 주세요.';
+  if(error?.code==='auth/popup-closed-by-user'||error?.code==='auth/cancelled-popup-request')return '로그인이 취소되었습니다. 다시 시도할 수 있습니다.';
+  if(error?.code?.startsWith('auth/'))return '구글 로그인을 마치지 못했습니다. 다시 시도해 주세요.';
   return error?.message||'쉼터 연결을 확인하지 못했습니다.';
 }
 function browserStorage(){try{return window.localStorage;}catch{return null;}}
@@ -46,7 +52,7 @@ async function run(action){
   try{await action();}
   catch(error){
     $('loading').hidden=true;$('lobby').hidden=false;status(errorText(error));
-    if(pending){$('create-room').textContent='쉼터 만들기 이어서';buttons('create-room','retry-room');}
+    if(pending){$('create-room').textContent='쉼터 만들기 이어서';buttons('create-room','switch-account','retry-room');}
     else buttons('retry-room');
   }finally{clearTimeout(slow);busy=false;for(const id of controls)$(id).disabled=false;}
 }
@@ -55,9 +61,9 @@ async function readRoom(id){
   const state=await withOnlineTimeout(service.get(id),20000);
   if(memberMark(state,service.uid))return enter(id,state);
   const count=Object.keys(state.members).length;
-  if(count>=4){status('이 쉼터에는 네 사람이 모두 참여하고 있습니다.');buttons('retry-room');return;}
+  if(count>=4){status('이 쉼터에는 네 사람이 모두 참여하고 있습니다.');buttons('switch-account','retry-room');return;}
   status('현재 '+count+'명이 함께합니다. 참여하면 내 표식을 받습니다.');
-  buttons('join-room','retry-room');
+  buttons('join-room','switch-account','retry-room');
   $('join-room').onclick=()=>run(async()=>{
     status('쉼터에 참여하는 중입니다');
     await enter(id,await service.join(id));
@@ -65,22 +71,65 @@ async function readRoom(id){
 }
 async function connect(){
   $('loading').hidden=true;$('lobby').hidden=false;buttons();status('온라인 연결을 확인하는 중입니다');
-  service=await getShelterService();memory=createShelterMemory(browserStorage(),service.uid);
-  pending=memory.pending();
+  service=null;memory=null;pending=null;
   const requested=shelterRoomId(location.hash);
+  connection=await getShelterConnection();
+  const account=connection.account();
+  watchedAccount=accountKey(account);
+  if(!watching){
+    watching=true;
+    connection.watchAccount(()=>{
+      // 다른 탭에서 계정이 바뀌면 이전 계정의 편집·구독을 계속하지 않는다.
+      if(!signingIn&&accountKey(connection.account())!==watchedAccount)location.reload();
+    });
+  }
+  if(!account.google){
+    $('google-sign-in').textContent=account.uid?'구글 계정 연결':'구글로 로그인';
+    status(account.uid
+      ? '이 브라우저에서 쓰던 계정에 구글을 연결하면 기존 쉼터 자리와 온라인 집을 이어 쓸 수 있습니다.'
+      : '구글 계정으로 로그인해 주세요. 예전에 익명으로 만든 자리는 원래 브라우저에서 먼저 구글 계정을 연결해야 합니다.');
+    buttons('google-sign-in');
+    return;
+  }
+  $('switch-account').textContent='다른 구글 계정으로 로그인';
+  service=connection.service();memory=createShelterMemory(browserStorage(),service.uid);
+  pending=memory.pending();
   if(requested){
     if(pending===requested){
       $('create-room').textContent='쉼터 만들기 이어서';status('이 브라우저에서 만들던 쉼터입니다. 같은 주소로 이어서 만듭니다.');
-      buttons('create-room','retry-room');
+      buttons('create-room','switch-account','retry-room');
     }else{pending=null;await readRoom(requested);}
     return;
   }
   const recent=memory.recent();
   $('create-room').textContent=pending?'쉼터 만들기 이어서':'새 쉼터 만들기';
   status(pending?'만들던 쉼터가 있습니다. 이어서 확인할 수 있습니다.':'새 쉼터를 만들거나 지난 쉼터로 돌아갈 수 있습니다.');
-  buttons('create-room',...(recent?['resume-room']:[]));
+  buttons('create-room',...(recent?['resume-room']:[]),'switch-account');
   $('resume-room').onclick=()=>run(async()=>{pending=null;await readRoom(recent);});
 }
+function signIn(useAnotherAccount){
+  return run(async()=>{
+    signingIn=true;
+    status('구글 로그인을 확인하는 중입니다');
+    try{
+      try{await connection.signIn({useAnotherAccount});}
+      catch(error){
+        if(error?.code==='auth/credential-already-in-use'||error?.code==='auth/email-already-in-use'){
+          status('이 구글 계정은 다른 마을 계정에 연결되어 있습니다. 그 계정으로 전환하면 이 브라우저에서 쓰던 익명 자리와 온라인 집에는 더 이상 접근하지 못할 수 있습니다.');
+          $('switch-account').textContent='이미 연결한 구글 계정으로 전환';
+          buttons('google-sign-in','switch-account');
+        }else status(errorText(error));
+        return;
+      }
+      await connect();
+    }finally{
+      signingIn=false;
+      if(accountKey(connection.account())!==watchedAccount)location.reload();
+    }
+  });
+}
+$('google-sign-in').addEventListener('click',()=>signIn(false));
+$('switch-account').addEventListener('click',()=>signIn(true));
 $('create-room').addEventListener('click',()=>run(async()=>{
   if(!service||!memory)throw new Error('온라인 연결을 먼저 확인해 주세요');
   pending=pending||service.newId();

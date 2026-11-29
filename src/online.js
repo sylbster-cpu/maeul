@@ -14,12 +14,13 @@ export function isOnlineConfigured() {
 }
 
 let connection = null;
-export function getOnlineService() {
+let startingAnonymous = null;
+export function getOnlineConnection() {
   if (!isOnlineConfigured()) {
     return Promise.reject(new Error('온라인 기능은 Firebase 설정 후 사용할 수 있습니다'));
   }
   if (!connection) {
-    // 모듈 내려받기나 로그인이 멈추면 한도 뒤에 실패로 돌리고, 다음 시도에서 다시 연결한다
+    // 모듈 내려받기나 인증 복원이 멈추면 다음 시도에서 다시 연결한다.
     connection = withOnlineTimeout((async () => {
       const [appSdk, authSdk, storeSdk] = await Promise.all([
         import(`${SDK}/firebase-app.js`),
@@ -32,10 +33,19 @@ export function getOnlineService() {
       const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(FIREBASE_CONFIG);
       const auth = authSdk.getAuth(app);
       await auth.authStateReady();
-      if (!auth.currentUser) await authSdk.signInAnonymously(auth);
-      const uid = auth.currentUser?.uid;
-      return createOnlineService({ uid, db: storeSdk.getFirestore(app), api: storeSdk });
+      return { auth, authSdk, db: storeSdk.getFirestore(app), api: storeSdk };
     })(), ONLINE_TIMEOUT_MS).catch((error) => { connection = null; throw error; });
   }
   return connection;
+}
+
+export async function getOnlineService() {
+  const { auth, authSdk, db, api } = await getOnlineConnection();
+  if (!auth.currentUser) {
+    if (!startingAnonymous) {
+      startingAnonymous = authSdk.signInAnonymously(auth).finally(() => { startingAnonymous = null; });
+    }
+    await withOnlineTimeout(startingAnonymous, ONLINE_TIMEOUT_MS);
+  }
+  return createOnlineService({ uid: auth.currentUser?.uid, db, api });
 }

@@ -58,6 +58,10 @@ service cloud.firestore {
     function shelterUidFits(uid) {
       return uid is string && uid.matches("^[A-Za-z0-9_-]{6,128}$");
     }
+    function shelterHasGoogle() {
+      let firebase = request.auth.token.get('firebase', {});
+      return 'google.com' in firebase.get('identities', {});
+    }
     function shelterKeys(m, names) {
       return m is map && m.keys().hasAll(names) && m.keys().hasOnly(names);
     }
@@ -97,7 +101,7 @@ service cloud.firestore {
         && d.change == {'type':'create','mark':'tree','slot':'','from':'','to':''};
     }
     function shelterJoin(b, a, c) {
-      return c.type == 'join' && noCells(c)
+      return c.type == 'join' && shelterHasGoogle() && noCells(c)
         && !(request.auth.uid in b.members.values()) && !(c.mark in b.members)
         && a.members.diff(b.members).affectedKeys().hasOnly([c.mark])
         && a.members[c.mark] == request.auth.uid
@@ -156,10 +160,10 @@ service cloud.firestore {
     }
 
     match /shelters/{roomId} {
-      // 주소를 아는 인증 사용자만 단건 읽기/참여. 전체 쉼터 검색은 금지한다.
+      // 단건 읽기는 기존 계정도 허용한다. 만들기와 새 자리에는 구글 연결이 필요하다.
       allow get: if signedIn() && roomIdFits(roomId);
       allow list: if false;
-      allow create: if signedIn() && roomIdFits(roomId) && shelterUidFits(request.auth.uid)
+      allow create: if signedIn() && shelterHasGoogle() && roomIdFits(roomId) && shelterUidFits(request.auth.uid)
         && shelterCreate(request.resource.data);
       allow update: if signedIn() && roomIdFits(roomId) && shelterUidFits(request.auth.uid)
         && shelterUpdate(resource.data, request.resource.data);

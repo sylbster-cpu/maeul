@@ -21,9 +21,15 @@ let checks = 0;
 const yes = async (action, name) => { await assertSucceeds(action); checks++; console.log('통과 허용:', name); };
 const no = async (action, name) => { await assertFails(action); checks++; console.log('통과 차단:', name); };
 try {
-  const owner = env.authenticatedContext(OWNER).firestore();
-  const guest = env.authenticatedContext(GUEST).firestore();
-  const other = env.authenticatedContext(OTHER).firestore();
+  const withGoogle = (uid, sign_in_provider = 'google.com') => env.authenticatedContext(uid, {
+    firebase: { sign_in_provider, identities: { 'google.com': ['google-' + uid] } },
+  }).firestore();
+  const owner = withGoogle(OWNER);
+  const guest = withGoogle(GUEST, 'anonymous');
+  const other = withGoogle(OTHER);
+  const unlinkedGuest = env.authenticatedContext(GUEST, {
+    firebase: { sign_in_provider: 'anonymous', identities: {} },
+  }).firestore();
   const anon = env.unauthenticatedContext().firestore();
   const house = (db) => doc(db, 'houses', OWNER);
   const note = (db, uid) => doc(db, 'houses', OWNER, 'notes', uid);
@@ -47,7 +53,7 @@ try {
   await no(setDoc(note(guest, OWNER), noteData()), '남의 ID로 인사 쓰기');
   await no(setDoc(note(guest, GUEST), noteData('X'.repeat(141))), '긴 인사');
   await no(setDoc(note(guest, GUEST), { ...noteData(), extra: true }), '인사 임의 필드');
-  await yes(setDoc(note(guest, GUEST), noteData()), '친구 자신의 첫 인사');
+  await yes(setDoc(note(unlinkedGuest, GUEST), noteData()), '익명 로그인으로도 기존 개인 집의 첫 인사');
   await no(setDoc(note(guest, GUEST), noteData('다시 쓰기')), '이미 쓴 인사 덮어쓰기');
   await no(getDocs(collection(guest, 'houses', OWNER, 'notes')), '친구의 다른 인사 목록 열람');
   await yes(getDoc(note(guest, GUEST)), '친구의 자기 인사 단건 조회');
@@ -61,9 +67,8 @@ try {
   console.log('기존 집 보안 규칙 시험 통과:', checks);
 
   // 공동 쉼터: 운영 서버 대신 실제 보안 규칙 에뮬레이터에서 확인.
-  const db4 = env.authenticatedContext('fourthDd123456').firestore();
-  const db5 = env.authenticatedContext('fifthEe1234567').firestore();
   const uid4 = 'fourthDd123456', uid5 = 'fifthEe1234567';
+  const db4 = withGoogle(uid4), db5 = withGoogle(uid5);
   const roomId = 'AbCdEf0123456789GhIj';
   const room = db => doc(db,'shelters',roomId);
   const writeRoom = (db,s) => setDoc(room(db),{...s,updatedAt:serverTimestamp()});
@@ -71,14 +76,16 @@ try {
   const put = (mark,slot,cell,kind='stool',rot=0) => ({type:'place',mark,slot,piece:{kind,cell,rot}});
   let s = createShelter(OWNER);
   await no(writeRoom(guest,s),'남의 이름으로 쉼터 개설');
+  await no(writeRoom(unlinkedGuest,createShelter(GUEST)),'구글을 연결하지 않은 계정은 쉼터 개설 불가');
   await yes(writeRoom(owner,s),'개설자만 자기 이름으로 생성');
   await no(getDoc(room(anon)),'미인증 쉼터 읽기');
   await no(getDocs(collection(guest,'shelters')),'쉼터 전체 목록');
   await yes(getDoc(room(guest)),'초대 주소 단건 읽기');
   let next = apply(s,GUEST,{type:'join',mark:'wind'});
   await no(writeRoom(other,next),'남의 UID로 참여');
+  await no(writeRoom(unlinkedGuest,next),'구글을 연결하지 않은 계정은 새 표식 받기 불가');
   await no(writeRoom(guest,{...next,items:{...next.items,wind:{'0':{kind:'stool',cell:'0_0',rot:0}}}}),'참여 때 가구 몰래 넣기');
-  await yes(writeRoom(guest,next),'친구 참여'); s=next;
+  await yes(writeRoom(guest,next),'기존 익명 UID에 구글을 연결한 친구 참여'); s=next;
   await no(writeRoom(guest,{...s,revision:s.revision+1,members:{...s.members,star:GUEST},items:{...s.items,star:{}},
     change:{type:'join',mark:'star',slot:'',from:'',to:''}}),'같은 UID 두 표식');
   next=apply(s,OTHER,{type:'join',mark:'star'}); await yes(writeRoom(other,next),'세 번째 참여'); s=next;
@@ -110,6 +117,7 @@ try {
   await no(writeRoom(guest,moved),'남의 가구 이동');
   await no(writeRoom(owner,{...moved,cells:{...moved.cells,'0_2':{mark:'tree',slot:'0'}}}),'옮긴 뒤 이전 칸 점유 남기기');
   await yes(writeRoom(owner,moved),'내 가구 이동'); s=moved;
+  await yes(getDoc(room(withGoogle(OWNER))),'다른 브라우저의 같은 구글 UID로 기존 자리 조회');
   next=apply(s,OWNER,{type:'rotate',mark:'tree',slot:'0',expect:s.items.tree['0'],piece:{kind:'stool',cell:'0_3',rot:2}});
   await yes(writeRoom(owner,next),'내 가구 회전'); s=next;
   next=apply(s,OWNER,{type:'remove',mark:'tree',slot:'0',expect:s.items.tree['0']});

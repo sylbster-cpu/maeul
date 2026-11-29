@@ -2,11 +2,51 @@
 import assert from 'node:assert/strict';
 export default async function onlineShelter(page,{out,logs}){
   const ID='AbCdEf0123456789GhIj';
-  const mock=`
+  const authMock=`
+    const A='ownerAa123456789',B='guestBb987654321',C='otherCc555555555';
+    const params=new URLSearchParams(location.search);
+    const browser=params.has('friend')?'friend':params.has('isolated')?'isolated':params.has('clash')?'clash':'main';
+    const key='test:shelter:auth:'+browser;
+    const initial=localStorage.getItem(key);
+    const calls=[];
+    const listeners=new Set();
+    function user(uid,google=false){
+      return {uid,providerData:google?[{providerId:'google.com'}]:[],async getIdToken(force){calls.push(force?'refresh':'token');}};
+    }
+    const auth={currentUser:initial
+      ?user(initial,true)
+      :browser==='friend'?user(B):browser==='clash'?user(C):null};
+    function google(uid){
+      auth.currentUser=user(uid,true);
+      localStorage.setItem(key,uid);
+      listeners.forEach(callback=>callback(auth.currentUser));
+      return {user:auth.currentUser};
+    }
+    let cancelNext=false;
+    window.__mockAuth={calls,uid:()=>auth.currentUser?.uid,cancel(){cancelNext=true;}};
+    const authSdk={
+      GoogleAuthProvider:class {setCustomParameters(){}},
+      async linkWithPopup(current){
+        calls.push('link');
+        if(browser==='clash')throw Object.assign(new Error('연결 충돌'),{code:'auth/credential-already-in-use'});
+        return google(current.uid);
+      },
+      async signInWithPopup(){
+        calls.push('sign-in');
+        if(cancelNext){
+          cancelNext=false;
+          throw Object.assign(new Error('취소'),{code:'auth/popup-closed-by-user'});
+        }
+        return google(A);
+      },
+      onIdTokenChanged(_,callback){listeners.add(callback);callback(auth.currentUser);return()=>listeners.delete(callback);}
+    };
+    export async function getOnlineConnection(){return {auth,authSdk};}
+  `;
+  const serviceMock=`
     import {createShelter,apply} from './shelter-state.js';
     const A='ownerAa123456789',B='guestBb987654321',ID='AbCdEf0123456789GhIj';
     const key='test:shelter:server';
-    const uid=location.search.includes('friend=1')?B:A;
     let receiver=null, status=null;
     const get=()=>{const value=localStorage.getItem(key);if(!value)throw new Error('쉼터를 찾을 수 없습니다');return JSON.parse(value);};
     const save=s=>{localStorage.setItem(key,JSON.stringify(s));receiver?.(s);return s;};
@@ -15,14 +55,19 @@ export default async function onlineShelter(page,{out,logs}){
       friendMove(cell){const s=get(),p=s.items.wind['1'];return save(apply(s,B,{type:'move',mark:'wind',slot:'1',expect:p,piece:{...p,cell}}));},
       offline(){status?.(false);},online(){status?.(true);}
     };
-    export async function getShelterService(){return {
+    export function createShelterService({uid}){return {
       uid,newId:()=>ID,async create(id){return {id,state:localStorage.getItem(key)?get():save(createShelter(A))};},
       async get(){return get();},async join(){const s=get();return Object.values(s.members).includes(uid)?s:save(apply(s,uid,{type:'join',mark:'wind'}));},
       async command(id,cmd){await new Promise(r=>setTimeout(r,30));return save(apply(get(),uid,cmd));},
       watch(id,cb,cs){receiver=cb;status=cs;cs(true);return()=>{receiver=null;status=null;};}
     };}
   `;
-  await page.context().route('**/src/shelter-online.js',route=>route.fulfill({body:mock,contentType:'text/javascript'}));
+  await page.context().route('**/src/online.js',async route=>{
+    if(new URL(route.request().frame().url()).pathname.endsWith('/shelter.html')){
+      await route.fulfill({body:authMock,contentType:'text/javascript'});
+    }else await route.continue();
+  });
+  await page.context().route('**/src/shelter-service.js',route=>route.fulfill({body:serviceMock,contentType:'text/javascript'}));
   const origin=new URL(page.url()).origin;
   const go=async path=>{await page.goto(origin+path);await page.waitForFunction(()=>window.__ready===true);};
   const waitGame=()=>page.waitForFunction(()=>window.__shelter&&!window.__shelter.busy);
@@ -34,6 +79,13 @@ export default async function onlineShelter(page,{out,logs}){
   await page.waitForFunction(()=>window.__ready===true);
   const originalHouse=await page.evaluate(()=>localStorage.getItem('house-lab-web:save'));
   say('마을 메뉴에서 내 집을 저장하고 쉼터 진입',!!originalHouse);
+  await page.locator('#google-sign-in').waitFor({state:'visible'});
+  say('구글 로그인 전 쉼터 개설 버튼 감춤',!(await page.locator('#create-room').isVisible()));
+  await page.evaluate(()=>window.__mockAuth.cancel());
+  await page.tap('#google-sign-in');
+  await page.waitForFunction(()=>document.getElementById('lobby-status').textContent.includes('취소'));
+  say('로그인 취소 뒤 제자리에서 다시 로그인 가능',await page.locator('#google-sign-in').isEnabled());
+  await page.tap('#google-sign-in');
   await page.locator('#create-room').waitFor({state:'visible'});
   await page.tap('#create-room');await waitGame();
   say('새 쉼터 개설 및 주소 유지',page.url().endsWith('#room='+ID));
@@ -48,7 +100,11 @@ export default async function onlineShelter(page,{out,logs}){
   await place('0_0');await page.waitForFunction(()=>!!window.__shelter.state.items.tree['0']);
   await page.tap('#done');
   await go('/shelter.html?friend=1#room='+ID);
+  await page.locator('#google-sign-in').waitFor({state:'visible'});
+  say('초대 주소에서 로그인 전에 새 자리 버튼 감춤',!(await page.locator('#join-room').isVisible()));
+  await page.tap('#google-sign-in');
   await page.locator('#join-room').waitFor({state:'visible'});
+  say('기존 계정을 구글에 연결할 때 UID 유지 및 토큰 갱신',await page.evaluate(()=>window.__mockAuth.uid()==='guestBb987654321'&&window.__mockAuth.calls.join()==='link,refresh'));
   say('초대 주소만 열어서는 회원이 늘지 않는다',await page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('test:shelter:server')).members).length===1));
   await page.tap('#join-room');await waitGame();
   say('친구 참여 시 별도 표식과 기존 배치 유지',await page.evaluate(()=>window.__shelter.state.members.wind==='guestBb987654321'&&!!window.__shelter.state.items.tree['0']));
@@ -84,6 +140,22 @@ export default async function onlineShelter(page,{out,logs}){
   });
   say('숨긴 동안 받은 친구 변경은 돌아온 뒤 반영',hidden.before==='5_6'&&hidden.after==='6_6');
   say('숨겼다 돌아와 받은 친구 변경도 표시',hidden.keys.includes('wind-1'));
+  await go('/shelter.html?clash=1#room='+ID);
+  await page.locator('#google-sign-in').waitFor({state:'visible'});
+  await page.tap('#google-sign-in');
+  await page.locator('#switch-account').waitFor({state:'visible'});
+  say('다른 계정과 연결 충돌 시 기존 계정을 자동 전환하지 않음',await page.evaluate(()=>window.__mockAuth.uid()==='otherCc555555555'&&window.__mockAuth.calls.join()==='link'));
+  await page.tap('#switch-account');await waitGame();
+  say('직접 전환하면 이미 참여한 계정의 자리를 열음',await page.evaluate(()=>window.__mockAuth.uid()==='ownerAa123456789'&&window.__mockAuth.calls.join()==='link,sign-in'&&Object.keys(window.__shelter.state.members).length===2));
+  await go('/shelter.html?isolated=1#room='+ID);
+  await page.locator('#google-sign-in').waitFor({state:'visible'});
+  await page.tap('#google-sign-in');await waitGame();
+  say('새 브라우저에서 같은 구글 계정으로 로그인하면 기존 자리 재입장',await page.evaluate(()=>window.__shelter.state.members.tree==='ownerAa123456789'&&Object.keys(window.__shelter.state.members).length===2));
+  await page.tap('#build');await page.tap('#sheet-close');
+  const piece=await page.evaluate(()=>window.__shelter.view.projectItem('tree','0'));
+  await page.touchscreen.tap(piece.x,piece.y);
+  await page.tap('#move');await place('0_1');
+  say('같은 계정으로 재입장한 뒤 기존 가구 이동',await page.evaluate(()=>window.__shelter.state.items.tree['0'].cell==='0_1'));
   say('개인 집 저장 내용 유지',(await page.evaluate(()=>localStorage.getItem('house-lab-web:save')))===originalHouse);
   await page.screenshot({path:out+'-rejoin.png'});
 }
