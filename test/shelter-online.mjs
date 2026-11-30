@@ -41,7 +41,18 @@ export default async function onlineShelter(page,{out,logs}){
       },
       onIdTokenChanged(_,callback){listeners.add(callback);callback(auth.currentUser);return()=>listeners.delete(callback);}
     };
-    export async function getOnlineConnection(){return {auth,authSdk};}
+    const accountApi={
+      doc(_db,collection,uid){return 'test:shelter:account:'+collection+':'+uid;},
+      async getDocFromServer(ref){
+        const value=JSON.parse(localStorage.getItem(ref));
+        return {exists:()=>!!value,data:()=>value};
+      },
+      async runTransaction(_db,body){
+        return body({get:ref=>accountApi.getDocFromServer(ref),set:(ref,data)=>localStorage.setItem(ref,JSON.stringify(data))});
+      },
+      serverTimestamp(){return 1;}
+    };
+    export async function getOnlineConnection(){return {auth,authSdk,db:{},api:accountApi};}
   `;
   const serviceMock=`
     import {createShelter,apply} from './shelter-state.js';
@@ -188,6 +199,13 @@ export default async function onlineShelter(page,{out,logs}){
   await page.touchscreen.tap(piece.x,piece.y);
   await page.tap('#move');await place('0_1');
   say('같은 계정으로 재입장한 뒤 기존 가구 이동',await page.evaluate(()=>window.__shelter.state.items.tree['0'].cell==='0_1'));
+  await page.waitForFunction(()=>localStorage.getItem('test:shelter:account:privateShelters:ownerAa123456789'));
+  await page.evaluate(()=>localStorage.removeItem('maeul:shelter:ownerAa123456789:recent'));
+  await go('/shelter.html?isolated=1');
+  await page.locator('#resume-room').waitFor({state:'visible'});
+  await page.tap('#resume-room');await waitGame();
+  say('같은 구글 계정이면 초대 주소와 로컬 기억 없이 기존 표식으로 재입장',
+    page.url().endsWith('#room='+ID)&&await page.evaluate(()=>window.__shelter.state.items.tree['0'].cell==='0_1'&&Object.keys(window.__shelter.state.members).length===2));
   say('개인 집 저장 내용 유지',(await page.evaluate(()=>localStorage.getItem('house-lab-web:save')))===originalHouse);
   await page.screenshot({path:out+'-rejoin.png'});
 }

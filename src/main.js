@@ -23,6 +23,7 @@ import { sampleCommands } from './sample.js';
 import { onlineVisitUid, onlineErrorText, withOnlineTimeout } from './online-data.js';
 import { getOnlineService, ONLINE_TIMEOUT_MS } from './online.js';
 import { createOnlineUI } from './online-ui.js';
+import { createAccountHomeUI } from './account-home-ui.js';
 import { createPondView } from './fishing-view.js';
 import { createFishing } from './fishing-play.js';
 import { createFishingUI, createCatchCard } from './fishing-ui.js';
@@ -351,6 +352,24 @@ async function start(saved = {}) {
     ui.setSaveStatus(ok ? 'saved' : 'off');
     return ok;
   };
+  createAccountHomeUI({
+    guest,
+    readDevice() {
+      if (!saveNow()) throw new Error('이 브라우저의 집을 안전하게 저장할 수 없습니다.');
+      return storage.getItem(SAVE_KEY);
+    },
+    replaceDevice(snapshot, expected) {
+      if (switchingHouse || !saveGuard.isCurrent() || storage.getItem(SAVE_KEY) !== expected) {
+        throw new Error('이 브라우저의 집이 바뀌어 불러오기를 멈췄습니다. 저장 창을 다시 열어 주세요.');
+      }
+      // 원본의 서버 보관이 끝난 뒤에만 한 키를 바꾼다. 나가는 화면의 자동 저장도 막는다.
+      storage.setItem(SAVE_KEY, snapshot);
+      switchingHouse = true;
+      clearTimeout(saveTimer);
+      ui.setHouseTransition(true);
+      window.location.reload();
+    },
+  });
   function saveSoon() {
     if (guest || switchingHouse || !saver.available) return;
     if (saver.locked) { newerLock(); return; }

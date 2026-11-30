@@ -305,6 +305,9 @@
   #online-notes-list { max-height: 180px; overflow: auto; }
   .online-more { width: 100%; margin-top: 8px; }
   #online-close { width: 100%; margin-top: 10px; }
+  #account-home-copies { display: grid; gap: 6px; margin: 8px 0; }
+  #account-home-copies button { text-align: left; }
+  #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
   /* 수첩(채집·낚시 두 칸). 공유 창의 틀을 같이 쓴다 */
   .log-tabs { display: flex; gap: 8px; margin: 0 0 6px; }
   .log-tabs button { flex: 1; min-height: 44px; }
@@ -405,6 +408,7 @@
         <div class="menu" id="menu" role="group" aria-label="메뉴" hidden>
           <button type="button" id="share-house">집 공유</button>
           <button type="button" id="online-action" hidden>온라인</button>
+          <button type="button" id="account-home-action" hidden>계정 집 저장</button>
           <button type="button" id="shelter-action" hidden>공동 쉼터</button>
           <div class="menu-row" role="group" aria-label="화면 크기">
             <span>화면 크기</span>
@@ -523,6 +527,38 @@
       <p id="online-status" role="status" aria-live="polite"></p>
       <p>이 실험은 익명 계정을 사용합니다. 브라우저 정보를 지우면 온라인 집 수정 권한을 잃을 수 있습니다. 중요한 집은 기존 집 공유 링크로도 보관해 주세요.</p>
       <button type="button" id="online-close">닫기</button>
+    </section>
+  </div>
+
+  <div class="online-layer" id="account-home-layer" hidden>
+    <section class="online-panel" role="dialog" aria-modal="true" aria-labelledby="account-home-title">
+      <h2 id="account-home-title">계정 집 저장</h2>
+      <p>구글 계정으로 집을 저장하고 다른 브라우저에서 이어서 꾸밀 수 있어요. 낚시, 채집, 음악 기록은 각 브라우저에 남습니다.</p>
+      <div class="online-actions">
+        <button type="button" id="account-home-login" hidden>구글로 로그인</button>
+        <button type="button" id="account-home-switch" hidden>이미 연결한 계정으로 전환</button>
+      </div>
+      <div id="account-home-controls" hidden>
+        <p id="account-home-local"></p>
+        <p id="account-home-cloud"></p>
+        <div class="online-actions">
+          <button type="button" id="account-home-save">이 집을 계정에 저장</button>
+          <button type="button" id="account-home-load">계정 집 불러오기</button>
+          <button type="button" id="account-home-refresh">다시 확인</button>
+        </div>
+      </div>
+      <button type="button" id="account-home-archive" hidden>보관함 열기</button>
+      <div id="account-home-copies"></div>
+      <button type="button" id="account-home-more" hidden>이전 저장본 더 보기</button>
+      <div id="account-home-confirmation" hidden>
+        <p id="account-home-question"></p>
+        <div class="online-actions">
+          <button type="button" id="account-home-confirm">확인</button>
+          <button type="button" id="account-home-cancel">취소</button>
+        </div>
+      </div>
+      <p id="account-home-status" role="status" aria-live="polite"></p>
+      <button type="button" id="account-home-close">닫기</button>
     </section>
   </div>
 

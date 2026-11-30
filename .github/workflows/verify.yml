@@ -75,6 +75,7 @@ jobs:
           run_tour house-transfer 390 844 test/house-transfer.mjs yes
           run_tour house-transfer-tabs 390 844 test/house-transfer-tabs.mjs yes
           run_tour online 390 844 test/online.mjs yes
+          run_tour account-home 360 640 test/account-home.mjs yes
           run_tour online-timeout 390 844 test/online-timeout.mjs yes
           run_tour fishing 390 844 test/fishing.mjs yes
           run_tour feel 390 844 test/feel.mjs yes
