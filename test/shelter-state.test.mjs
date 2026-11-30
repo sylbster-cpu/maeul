@@ -19,8 +19,8 @@ test('입구와 겹친 칸, 일곱 번째 슬롯, 남의 표식, 잘못된 종�
   let s = joined();
   assert.equal(validCell('3_0'), false);
   assert.equal(validCell('4_1'), false);
-  assert.equal(validCell('8_0'), false);
-  for (const cmd of [place('tree','0','3_0'), place('tree','0','8_0'), place('tree','6','0_0'),
+  for (const cell of ['12_0','0_12','08_0','-1_10','9_01']) assert.equal(validCell(cell),false);
+  for (const cmd of [place('tree','0','3_0'), place('tree','0','12_0'), place('tree','6','0_0'),
     place('wind','0','0_0'), place('tree','0','0_0','table'), place('tree','0','0_0','stool',4)])
     assert.equal(validate(s,A,cmd).ok,false);
   for (let i=0;i<6;i++) s=apply(s,A,place('tree',String(i),i+'_2'));
@@ -28,6 +28,19 @@ test('입구와 겹친 칸, 일곱 번째 슬롯, 남의 표식, 잘못된 종�
   assert.equal(validate(s,B,place('wind','0','0_2')).ok,false);
   assert.equal(Object.keys(s.items.tree).length,6);
   assert.deepEqual(readShelter(s),s);
+});
+test('기존 8×8 저장본의 가구와 점유를 보존하며 새 영역을 열기', () => {
+  const old = {
+    version:1, ownerUid:A, members:{tree:A,wind:B},
+    items:{tree:{'0':{kind:'lamp',cell:'5_0',rot:1}},wind:{'0':{kind:'plant',cell:'6_1',rot:2}}},
+    cells:{'5_0':{mark:'tree',slot:'0'},'6_1':{mark:'wind',slot:'0'}},
+    revision:3, change:{type:'place',mark:'wind',slot:'0',from:'',to:'6_1'},
+  };
+  assert.deepEqual(readShelter(old),old);
+  const extended=apply(readShelter(old),A,place('tree','1','11_11'));
+  assert.deepEqual(extended.items,{...old.items,tree:{...old.items.tree,'1':{kind:'stool',cell:'11_11',rot:0}}});
+  assert.deepEqual(extended.cells,{...old.cells,'11_11':{mark:'tree',slot:'1'}});
+  assert.deepEqual(readShelter(extended),extended);
 });
 test('배치·이동·회전·치우기·참여·빈 자리 나가기의 반대 명령', () => {
   let s=createShelter(A);
@@ -38,8 +51,8 @@ test('배치·이동·회전·치우기·참여·빈 자리 나가기의 반대 
   };
   execute(B,{type:'join',mark:'wind'});
   execute(A,place('tree','0','0_0'));
-  execute(A,{type:'move',mark:'tree',slot:'0',expect:s.items.tree['0'],piece:{kind:'stool',cell:'1_0',rot:1}});
-  execute(A,{type:'rotate',mark:'tree',slot:'0',expect:s.items.tree['0'],piece:{kind:'stool',cell:'1_0',rot:2}});
+  execute(A,{type:'move',mark:'tree',slot:'0',expect:s.items.tree['0'],piece:{kind:'stool',cell:'10_11',rot:1}});
+  execute(A,{type:'rotate',mark:'tree',slot:'0',expect:s.items.tree['0'],piece:{kind:'stool',cell:'10_11',rot:2}});
   execute(A,{type:'remove',mark:'tree',slot:'0',expect:s.items.tree['0']});
   execute(B,{type:'leave',mark:'wind'});
   assert.deepEqual(readShelter(s),s);

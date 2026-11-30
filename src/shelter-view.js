@@ -2,10 +2,10 @@
 import * as THREE from './three.js';
 import { PARTS } from './parts.js';
 import { createCharacter } from './character.js';
-import { ENTRANCE } from './shelter-state.js';
+import { ENTRANCE, SHELTER_SIZE } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
 
-export function createShelterView({ canvas, assets, initial }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -13,12 +13,17 @@ export function createShelterView({ canvas, assets, initial }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xd9e8bd);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,90);
+  const center = SHELTER_SIZE / 2;
+  // 한 번에 기존 8칸 너비만큼을 보여 주고, 가장자리까지 같은 배율로 살펴본다.
+  const cameraMargin = 4;
+  const cameraFocus = new THREE.Vector2(cameraMargin, cameraMargin);
+  const cameraTarget = cameraFocus.clone();
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sky = new THREE.HemisphereLight(0xfff8e9,0x9bbd88,1.45);
   const sun = new THREE.DirectionalLight(0xffefd7,2.2);
-  sun.position.set(-5,18,-9); sun.target.position.set(4,0,4); sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:1,far:45});
+  sun.position.set(center-9,18,center-13); sun.target.position.set(center,0,center); sun.castShadow=true;
+  Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:1,far:45});
   sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.035;
   scene.add(sky,sun,sun.target);
   const cube=new THREE.BoxGeometry(1,1,1);
@@ -30,13 +35,24 @@ export function createShelterView({ canvas, assets, initial }) {
     node.scale.set(sx,sy,sz); node.position.set(x,y,z);
     node.receiveShadow=true; node.castShadow=true; parent.add(node); return node;
   }
-  box(scene,grass,40,0.22,40,4,-0.44,4);
-  box(scene,earth,8.26,0.27,8.26,4,-0.17,4);
-  for(let z=0;z<8;z++) for(let x=0;x<8;x++) {
+  box(scene,grass,40,0.22,40,center,-0.44,center);
+  box(scene,earth,SHELTER_SIZE+0.26,0.27,SHELTER_SIZE+0.26,center,-0.17,center);
+  // 넓어진 바닥은 같은 재질끼리 묶어서 휴대폰의 그리기 호출을 줄인다.
+  const tileMaterials=[...tiles,path];
+  const tilePositions=tileMaterials.map(()=>[]);
+  for(let z=0;z<SHELTER_SIZE;z++) for(let x=0;x<SHELTER_SIZE;x++) {
     const key=x+'_'+z;
-    box(scene,ENTRANCE.includes(key)?path:tiles[(x*7+z*3)%tiles.length],1,0.06,1,x+0.5,-0.03,z+0.5);
+    const index=ENTRANCE.includes(key)?tiles.length:(x*7+z*3)%tiles.length;
+    tilePositions[index].push([x+0.5,z+0.5]);
   }
-  box(scene,path,2,0.07,1.55,4,-0.07,-0.78);
+  const tileMatrix=new THREE.Matrix4().makeScale(1,0.06,1);
+  tilePositions.forEach((positions,index)=>{
+    const floor=new THREE.InstancedMesh(cube,tileMaterials[index],positions.length);
+    positions.forEach(([x,z],slot)=>floor.setMatrixAt(slot,tileMatrix.setPosition(x,-0.03,z)));
+    floor.receiveShadow=true;scene.add(floor);
+  });
+  const [entryX, entryZ] = ENTRANCE[0].split('_').map(Number);
+  box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
   const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat);
   const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=new THREE.IcosahedronGeometry(1,1);
   function tree(x,z,scale) {
@@ -51,13 +67,14 @@ export function createShelterView({ canvas, assets, initial }) {
     group.position.set(x,0,z); group.scale.setScalar(scale);scene.add(group);
   }
   // 숲 풍경은 배치 칸 밖에만 놓는다. 입구와 화면 앞쪽을 가리지 않는다.
-  for(const [x,z,s] of [[-1.05,6.8,1.05],[-0.5,9.15,1.25],[2.1,9.5,0.8],[6.5,9.5,1],[9.1,8.5,1.1]])tree(x,z,s);
+  for(const [x,z,s] of [[-1.05,6.8,1.05],[-0.5,SHELTER_SIZE+1.15,1.25],[2.1,SHELTER_SIZE+1.5,0.8],
+    [6.5,SHELTER_SIZE+1.5,1],[10.1,SHELTER_SIZE+1.7,0.85],[SHELTER_SIZE+1.1,SHELTER_SIZE+0.5,1.1]])tree(x,z,s);
   const rock=mat(0xb6b5a0), stoneGeo=new THREE.DodecahedronGeometry(0.26,0);
-  for(const [x,z,s] of [[-0.6,3.1,1],[8.65,2.5,0.8],[8.8,3.2,1.2],[0.4,-0.45,0.7],[7.5,-0.55,0.75]]) {
+  for(const [x,z,s] of [[-0.6,3.1,1],[SHELTER_SIZE+0.65,2.5,0.8],[SHELTER_SIZE+0.8,3.2,1.2],[0.4,-0.45,0.7],[SHELTER_SIZE-0.5,-0.55,0.75]]) {
     const n=new THREE.Mesh(stoneGeo,rock);n.position.set(x,0.09,z);n.scale.set(s,s*0.65,s);n.castShadow=true;scene.add(n);
   }
   const gridPoints=[];
-  for(let i=0;i<=8;i++)gridPoints.push(i,0.012,0,i,0.012,8,0,0.012,i,8,0.012,i);
+  for(let i=0;i<=SHELTER_SIZE;i++)gridPoints.push(i,0.012,0,i,0.012,SHELTER_SIZE,0,0.012,i,SHELTER_SIZE,0.012,i);
   const gridGeo=new THREE.BufferGeometry();gridGeo.setAttribute('position',new THREE.Float32BufferAttribute(gridPoints,3));
   const grid=new THREE.LineSegments(gridGeo,new THREE.LineBasicMaterial({color:0x52734f,transparent:true,opacity:0.35}));grid.visible=false;scene.add(grid);
   const objects=new THREE.Group();scene.add(objects);
@@ -74,8 +91,11 @@ export function createShelterView({ canvas, assets, initial }) {
   const listeners=new Set();
   const collisionStore={get state(){return projection.state;},get derived(){return projection.derived;},
     subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
-  const character=createCharacter({view:{scene},store:collisionStore,assets,start:{x:3.5,z:0.5},place:'main'});
+  const character=createCharacter({view:{scene},store:collisionStore,assets,
+    start:{x:entryX+0.5,z:entryZ+0.5},place:'main',roomDimensions:[SHELTER_SIZE,SHELTER_SIZE]});
   let highlighted=[],highlightUntil=0,selection=null,walkTarget=null;
+  const unseen=new Map();
+  let reportedUnseen=false;
   const nodes=new Map();
   function markChange(entry,piece){
     const [x,z]=piece.cell.split('_').map(Number);
@@ -120,6 +140,7 @@ export function createShelterView({ canvas, assets, initial }) {
     refreshSelection();
     scene.updateMatrixWorld(true);
     rebuildHighlights();
+    showVisibleChanges();
     character.stop();
     for(const fn of listeners)fn();
     const safe=freeShelterCell(state,character.pos.x,character.pos.z);
@@ -129,14 +150,67 @@ export function createShelterView({ canvas, assets, initial }) {
     else walkTarget=null;
   }
   function setHighlights(entries) {
-    highlighted=entries.slice();highlightUntil=performance.now()+7500;
+    unseen.clear();highlighted=[];highlightUntil=0;
     rebuildHighlights();
+    addHighlights(entries);
   }
-  // 쉼터에 있는 동안 받은 친구의 변화는 지금 보이는 표시에 더하고 시간을 다시 센다.
   function addHighlights(entries) {
-    const keep=performance.now()<highlightUntil?highlighted:[];
-    const seen=new Set(keep.map(e=>e.mark+'-'+e.slot));
-    setHighlights([...keep,...entries.filter(e=>!seen.has(e.mark+'-'+e.slot))]);
+    for(const entry of entries)unseen.set(entry.mark+'-'+entry.slot,entry);
+    showVisibleChanges();
+  }
+  function showVisibleChanges() {
+    const visible=new Map();
+    // 화면 밖에서 바뀐 가구는 화면에 들어온 뒤부터 고리를 보여 준다.
+    for(const [key,entry] of unseen){
+      const piece=current.items[entry.mark]?.[entry.slot];
+      if(!piece){unseen.delete(key);continue;}
+      const [x,z]=piece.cell.split('_').map(Number);
+      const point=new THREE.Vector3(x+0.5,0,z+0.5).project(camera);
+      if(Math.abs(point.x)>0.98||Math.abs(point.y)>0.94)continue;
+      visible.set(key,entry);unseen.delete(key);
+    }
+    if(visible.size){
+      const keep=performance.now()<highlightUntil?highlighted:[];
+      highlighted=[...keep.filter(e=>!visible.has(e.mark+'-'+e.slot)),...visible.values()];
+      highlightUntil=performance.now()+7500;
+      rebuildHighlights();
+    }
+    const pending=unseen.size>0;
+    if(pending!==reportedUnseen){
+      reportedUnseen=pending;onUnseenChanges(pending);
+    }
+  }
+  function revealFriendChange() {
+    const entry=unseen.values().next().value;
+    if(!entry)return;
+    const [x,z]=current.items[entry.mark][entry.slot].cell.split('_').map(Number);
+    character.stop();
+    targetCamera(x+0.5,z+0.5);
+  }
+  function aimCamera() {
+    const {x,y:z}=cameraFocus;
+    camera.position.set(x+13,19,z-16);
+    camera.lookAt(x,0.6,z);
+    camera.updateMatrixWorld();
+  }
+  function targetCamera(x,z) {
+    cameraTarget.set(
+      THREE.MathUtils.clamp(x,cameraMargin,SHELTER_SIZE-cameraMargin),
+      THREE.MathUtils.clamp(z,cameraMargin,SHELTER_SIZE-cameraMargin)
+    );
+  }
+  function updateCamera(amount) {
+    if(cameraFocus.equals(cameraTarget))return;
+    cameraFocus.lerp(cameraTarget,amount);
+    if(cameraFocus.distanceToSquared(cameraTarget)<0.0001)cameraFocus.copy(cameraTarget);
+    aimCamera();
+    if(unseen.size)showVisibleChanges();
+  }
+  function followCharacter() {
+    // 걷는 동안 캐릭터가 화면 가운데 근처를 벗어날 때만 카메라를 옮긴다.
+    const {x,z}=character.pos, gap=2.5;
+    targetCamera(THREE.MathUtils.clamp(cameraTarget.x,x-gap,x+gap),
+      THREE.MathUtils.clamp(cameraTarget.y,z-gap,z+gap));
   }
   function resize() {
     const rect=canvas.getBoundingClientRect();
@@ -144,7 +218,9 @@ export function createShelterView({ canvas, assets, initial }) {
     renderer.setSize(w,h,false);
     const halfW=Math.max(6.35,5.5*aspect),halfH=halfW/aspect;
     Object.assign(camera,{left:-halfW,right:halfW,top:halfH,bottom:-halfH});
-    camera.position.set(4+13,19,4-16);camera.lookAt(4,0.6,4);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    aimCamera();
+    if(unseen.size)showVisibleChanges();
   }
   const observer=new ResizeObserver(resize);observer.observe(canvas);
   resize();sync(initial);
@@ -152,22 +228,38 @@ export function createShelterView({ canvas, assets, initial }) {
     const v=new THREE.Vector3(x,y,z).project(camera),r=canvas.getBoundingClientRect();
     return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2};
   }
-  function hit(clientX,clientY) {
-    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;
+  function aimRay(clientX,clientY) {
+    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return false;
     pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);
     ray.setFromCamera(pointer,camera);
+    return true;
+  }
+  function groundPoint(x,y) {
+    return aimRay(x,y) && ray.ray.intersectPlane(plane,new THREE.Vector3());
+  }
+  function pan(fromX,fromY,toX,toY) {
+    const from=groundPoint(fromX,fromY), to=groundPoint(toX,toY);
+    if(!from||!to)return;
+    targetCamera(cameraFocus.x+from.x-to.x,cameraFocus.y+from.z-to.z);
+    // 화면을 미는 동안에는 손가락의 움직임을 바로 따라간다.
+    updateCamera(1);
+  }
+  function hit(clientX,clientY) {
+    if(!aimRay(clientX,clientY))return null;
     const found=ray.intersectObjects(objects.children,true)[0];
     if(found){let node=found.object;while(node.parent!==objects&&node.parent)node=node.parent;
       if(node.parent===objects)return {item:{...node.userData},cell:current.items[node.userData.mark]?.[node.userData.slot]?.cell};
     }
     const ground=ray.ray.intersectPlane(plane,new THREE.Vector3());
-    if(!ground||ground.x<0||ground.x>=8||ground.z<0||ground.z>=8)return null;
+    if(!ground||ground.x<0||ground.x>=SHELTER_SIZE||ground.z<0||ground.z>=SHELTER_SIZE)return null;
     return {cell:Math.floor(ground.x)+'_'+Math.floor(ground.z)};
   }
   let frame=0,last=performance.now();
   function draw(now){
     const dt=Math.min(0.04,Math.max(0,(now-last)/1000));last=now;
-    character.update(dt,null);
+    if(character.update(dt,null))followCharacter();
+    // 걷기가 끝났거나 친구 가구를 찾아볼 때도 카메라는 자기 목표까지 이동한다.
+    updateCamera(1-Math.exp(-6*dt));
     if(!character.walking)walkTarget=null;
     if(rings.children.length){
       const remaining=highlightUntil-now;
@@ -185,7 +277,7 @@ export function createShelterView({ canvas, assets, initial }) {
     renderer.render(scene,camera);frame=requestAnimationFrame(draw);
   }
   frame=requestAnimationFrame(draw);
-  return { sync, hit, setHighlights, addHighlights, character, walkTo,
+  return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},
     projectCell(cell){const [x,z]=cell.split('_').map(Number);return point(x+0.5,0,z+0.5);},
@@ -193,6 +285,7 @@ export function createShelterView({ canvas, assets, initial }) {
       const p=new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());return point(p.x,p.y,p.z);},
     get highlighted(){return rings.children.length;},
     get highlightedKeys(){return rings.children.map(g=>g.userData.key);},
+    get hasUnseenChanges(){return unseen.size>0;},
     dispose(){cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();}
   };
 }

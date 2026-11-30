@@ -105,6 +105,27 @@ try {
   await no(writeRoom(owner,{...next,items:{...next.items,tree:{'0':{kind:'stool',cell:'3_0',rot:0}}},
     cells:{'3_0':{mark:'tree',slot:'0'}},change:{...next.change,to:'3_0'}}),'입구 칸');
   await yes(writeRoom(owner,next),'내 가구 배치'); s=next;
+  // 8×8에서 가운데 입구를 12×12 기준으로 옮겼다면 겹쳤을 기존 가구도 그대로 읽고 고친다.
+  const legacyPlacement=apply(s,GUEST,put('wind','5','5_0','lamp',1));
+  await env.withSecurityRulesDisabled(async context => {
+    await writeRoom(context.firestore(),legacyPlacement);
+  });
+  const legacy=await readRoom(guest);
+  assert.deepEqual(legacy,legacyPlacement);
+  const legacyPiece=legacy.items.wind['5'];
+  next=apply(legacy,GUEST,{type:'rotate',mark:'wind',slot:'5',expect:legacyPiece,piece:{...legacyPiece,rot:2}});
+  await yes(writeRoom(guest,next),'8×8 저장본을 읽어 입구 후보 칸의 기존 가구를 제자리에서 수정'); s=next;
+  const expanded=apply(s,GUEST,put('wind','4','11_11'));
+  for(const invalid of ['12_11','11_12','01_11','11_01']){
+    await no(writeRoom(guest,{...expanded,items:{...expanded.items,wind:{...s.items.wind,'4':{kind:'stool',cell:invalid,rot:0}}},
+      cells:{...s.cells,[invalid]:{mark:'wind',slot:'4'}},change:{...expanded.change,to:invalid}}),'쉼터 범위 밖 또는 잘못된 칸 '+invalid);
+  }
+  await yes(writeRoom(guest,expanded),'기존 8×8 쉼터의 확장된 끝 칸에 가구 배치'); s=expanded;
+  assert.equal((await readRoom(guest)).items.wind['5'].cell,'5_0');
+  for(const slot of ['4','5']){
+    next=apply(s,GUEST,{type:'remove',mark:'wind',slot,expect:s.items.wind[slot]});
+    await yes(writeRoom(guest,next),'확장 또는 기존 칸의 내 가구 치우기'); s=next;
+  }
   const overlap=apply(s,GUEST,put('wind','0','1_2'));
   await no(writeRoom(guest,{...overlap,items:{...overlap.items,wind:{'0':{kind:'stool',cell:'0_2',rot:0}}},
     cells:{...s.cells,'0_2':{mark:'wind',slot:'0'}},change:{...overlap.change,to:'0_2'}}),'겹친 칸 배치');
@@ -187,7 +208,7 @@ try {
   now=await service(owner,OWNER).get(secondId);
   assert.equal(Object.keys(now.cells).length,24);
   const ownService=service(owner,OWNER), old=now.items.tree['0'];
-  now=await ownService.command(secondId,{type:'move',mark:'tree',slot:'0',expect:old,piece:{...old,cell:'7_6'}});
+  now=await ownService.command(secondId,{type:'move',mark:'tree',slot:'0',expect:old,piece:{...old,cell:'10_11'}});
   now=await ownService.command(secondId,{type:'rotate',mark:'tree',slot:'0',expect:now.items.tree['0'],piece:{...now.items.tree['0'],rot:2}});
   assert.equal(now.items.tree['0'].rot,2);
   assert.equal(Object.keys(now.cells).length,24);

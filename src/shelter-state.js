@@ -4,6 +4,8 @@ export const MARKS = Object.freeze(['tree', 'wind', 'star', 'moon']);
 export const MARK_LABELS = Object.freeze({ tree: '나무', wind: '바람', star: '별', moon: '달' });
 export const SLOTS = Object.freeze(['0', '1', '2', '3', '4', '5']);
 export const SHELTER_KINDS = Object.freeze(['stool', 'side_table', 'plant', 'lamp']);
+export const SHELTER_SIZE = 12;
+// 기존 쉼터의 입구를 그대로 써서 이미 놓인 가구와 겹치지 않는다.
 export const ENTRANCE = Object.freeze(['3_0', '4_0', '3_1', '4_1']);
 // 오래된 모바일 브라우저에서도 순수 데이터 복사를 할 수 있도록 structuredClone에 기대지 않는다.
 export const cloneShelterData = value => Array.isArray(value) ? value.map(cloneShelterData)
@@ -14,7 +16,10 @@ const map = (v) => !!v && typeof v === 'object' && !Array.isArray(v) &&
 const keys = (v, names) => map(v) && Object.keys(v).length === names.length && names.every(k => own(v, k));
 const uidFits = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{6,128}$/.test(v);
 export const validShelterId = (v) => typeof v === 'string' && /^[A-Za-z0-9]{20}$/.test(v);
-export const validCell = (v) => typeof v === 'string' && /^[0-7]_[0-7]$/.test(v) && !ENTRANCE.includes(v);
+export function validCell(cell) {
+  if (typeof cell !== 'string' || !/^[1-9]?[0-9]_[1-9]?[0-9]$/.test(cell) || ENTRANCE.includes(cell)) return false;
+  return cell.split('_').every(coord => Number(coord) < SHELTER_SIZE);
+}
 const markFits = (v) => MARKS.includes(v);
 const slotFits = (v) => SLOTS.includes(v);
 const validPiece = (p) => keys(p, ['kind', 'cell', 'rot']) && SHELTER_KINDS.includes(p.kind) &&

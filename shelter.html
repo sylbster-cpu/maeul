@@ -24,6 +24,7 @@ h1{font-size:17px;margin:0 0 2px;font-weight:730}
 canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #notice{position:absolute;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
 #notice span{display:inline-block;padding:7px 11px;background:#fffdf0eb;border:1px solid #d8dfbf;border-radius:12px;max-width:100%;font-size:13px}
+#friend-change{position:absolute;bottom:8px;right:8px;z-index:1;padding:0 10px;font-size:13px}
 #sheet-backdrop{position:absolute;inset:0;background:transparent;z-index:2}
 #sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:var(--paper);border:1px solid var(--edge);border-radius:17px;box-shadow:0 7px 28px #324d3626;padding:10px}
 .sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
@@ -52,8 +53,9 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
     <div id="owned" hidden>나무 0/6</div>
   </header>
   <main id="stage">
-    <canvas id="shelter-canvas" aria-label="8×8 공동 쉼터"></canvas>
-    <div id="notice" aria-live="polite"><span id="message">빈 곳을 누르면 걸어갑니다</span></div>
+    <canvas id="shelter-canvas" aria-label="12×12 공동 쉼터"></canvas>
+    <div id="notice" aria-live="polite"><span id="message"></span></div>
+    <button id="friend-change" type="button" hidden>친구가 바꾼 가구 보기</button>
     <div id="sheet-backdrop" hidden></div>
     <section id="sheet" aria-label="가구 고르기" hidden>
       <div class="sheet-head"><strong>쉼터 가구</strong><button id="sheet-close" type="button">닫기</button></div>
