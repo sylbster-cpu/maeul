@@ -68,7 +68,7 @@ service cloud.firestore {
     function marks() { return ['tree', 'wind', 'star', 'moon']; }
     function slots() { return ['0', '1', '2', '3', '4', '5']; }
     function cellFits(cell) {
-      return cell is string && cell.matches("^[0-7]_[0-7]$")
+      return cell is string && cell.matches("^([0-9]|1[01])_([0-9]|1[01])$")
         && !(cell in ['3_0', '4_0', '3_1', '4_1']);
     }
     function pointer(mark, slot) { return {'mark': mark, 'slot': slot}; }

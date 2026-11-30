@@ -140,6 +140,19 @@ export default async function onlineShelter(page,{out,logs}){
   });
   say('숨긴 동안 받은 친구 변경은 돌아온 뒤 반영',hidden.before==='5_6'&&hidden.after==='6_6');
   say('숨겼다 돌아와 받은 친구 변경도 표시',hidden.keys.includes('wind-1'));
+  const seenKey='maeul:shelter:ownerAa123456789:seen:'+ID;
+  const waitSeen=(cell)=>page.waitForFunction(({key,cell})=>JSON.parse(localStorage.getItem(key))?.items.wind['1']?.cell===cell,{key:seenKey,cell});
+  await waitSeen('6_6');
+  await page.evaluate(()=>window.__mockShelter.friendMove('11_11'));
+  await page.locator('#friend-change').waitFor({state:'visible'});
+  await go('/shelter.html#room='+ID);await waitGame();
+  say('화면 밖의 친구 변경은 아직 본 것으로 저장하지 않는다',
+    await page.locator('#friend-change').isVisible()&&
+    await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).items.wind['1'].cell==='6_6',seenKey));
+  await page.tap('#friend-change');await waitSeen('11_11');
+  say('친구 가구 보기로 먼 칸으로 이동해 고리를 표시하고 기억한다',
+    !(await page.locator('#friend-change').isVisible())&&
+    await page.evaluate(()=>window.__shelter.view.highlightedKeys.includes('wind-1')));
   await go('/shelter.html?clash=1#room='+ID);
   await page.locator('#google-sign-in').waitFor({state:'visible'});
   await page.tap('#google-sign-in');

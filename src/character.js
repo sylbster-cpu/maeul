@@ -35,7 +35,7 @@ export function buildFigure() {
   return group;
 }
 
-export function createCharacter({ view, store, assets, start, place: startPlace = 'yard' }) {
+export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions }) {
   const figure = buildFigure();
   view.scene.add(figure);
   const pos = { x: start.x, z: start.z };
@@ -59,7 +59,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   const LEAN = 0.09;
   let lean = 0, stopT = 9, stopLean = 0, wasMoving = false, breathT = 0, seatT = 9, sitBefore = 0;
 
-  const roomSize = () => LEVELS[store.state.house.level].room;
+  const roomSize = () => roomDimensions ?? LEVELS[store.state.house.level].room;
 
   // 충돌 자료: 가구와 집은 상자
   function buildColliders() {
@@ -118,7 +118,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     } else {
       const [w, h] = roomSize();
       // 현관 깔개 쪽으로는 벽 밖까지 한 걸음 나갈 수 있다 (나가는 자리)
-      const atDoor = x > MAT_X + r && x < MAT_X + 2 - r;
+      const atDoor = !roomDimensions && x > MAT_X + r && x < MAT_X + 2 - r;
       if (x < r || x > w - r || z < r || z > (atDoor ? h + 0.5 : h - r)) return true;
     }
     for (const [minX, minZ, maxX, maxZ] of boxes) {

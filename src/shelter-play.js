@@ -6,6 +6,7 @@ import { createShelterSession } from './shelter-session.js';
 import { PARTS } from './parts.js';
 
 const $=id=>document.getElementById(id);
+const walkHint='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요';
 export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null }) {
 const place=(m,slot,kind,cell,rot=0)=>({type:'place',mark:m,slot,piece:{kind,cell,rot}});
 let state=initial,mark=memberMark(initial,uid);
@@ -30,7 +31,7 @@ function setMode(next){
 }
 function clearSelection(){selected=null;view.select(null);}
 function finish(){
-  showSheet(false);clearSelection();tool=null;setMode('walk');message('빈 곳을 누르면 걸어갑니다');
+  showSheet(false);clearSelection();tool=null;setMode('walk');message(walkHint);
 }
 function pickTool(kind){
   tool=kind;rot=0;clearSelection();showSheet(false);setMode('place');
@@ -42,12 +43,12 @@ function openCatalog(){
   showSheet(true);
 }
 function remember(){
-  if(!memory||!id||document.hidden)return;
+  if(!memory||!id||document.hidden||view.hasUnseenChanges)return;
   cancelAnimationFrame(rememberFrame);
   // 실제 장면이 그려질 기회를 준 뒤, 보이는 동안의 판만 기억한다.
   rememberFrame=requestAnimationFrame(()=>{
     rememberFrame=requestAnimationFrame(()=>{
-      if(!document.hidden)memory.remember(id,state);
+      if(!document.hidden&&!view.hasUnseenChanges)memory.remember(id,state);
     });
   });
 }
@@ -137,7 +138,7 @@ async function handleHit(hit){
       const p=state.items[hit.item.mark]?.[hit.item.slot];if(!p)return;
       message(MARK_LABELS[hit.item.mark]+'의 '+label(p.kind));
     }else if(cell){
-      const [x,z]=cell.split('_').map(Number);view.walkTo(x+0.5,z+0.5);message('빈 곳을 누르면 걸어갑니다');
+      const [x,z]=cell.split('_').map(Number);view.walkTo(x+0.5,z+0.5);message(walkHint);
     }
     return;
   }
@@ -168,20 +169,40 @@ async function handleHit(hit){
 }
 async function start(){
   try {
-    const assets=await loadAssets();view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state});
+    const assets=await loadAssets(), friendChange=$('friend-change');
+    view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,onUnseenChanges(pending){
+      friendChange.hidden=!pending;
+      if(!pending)remember();
+    }});
+    friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     $('choices').replaceChildren(...SHELTER_KINDS.map(kind=>button('kind-'+kind,label(kind),()=>pickTool(kind))));
     $('sheet-close').addEventListener('click',()=>showSheet(false));
     $('sheet-backdrop').addEventListener('click',()=>showSheet(false));
     const canvas=$('shelter-canvas');let down=null;
     canvas.addEventListener('pointerdown',e=>{
-      if(!e.isPrimary)return;down={id:e.pointerId,x:e.clientX,y:e.clientY};
+      if(!e.isPrimary||e.button!==0||sheet)return;
+      down={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false};
       canvas.setPointerCapture(e.pointerId);
     });
-    canvas.addEventListener('pointercancel',()=>{down=null;});
+    canvas.addEventListener('pointermove',e=>{
+      if(down?.id!==e.pointerId||sheet)return;
+      if(!down.dragging){
+        if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<=12)return;
+        down.dragging=true;
+        view.character.stop();
+      }
+      view.pan(down.x,down.y,e.clientX,e.clientY);
+      down.x=e.clientX;down.y=e.clientY;
+    });
+    function clearPointer(e){if(down?.id===e.pointerId)down=null;}
+    canvas.addEventListener('pointercancel',clearPointer);
+    canvas.addEventListener('lostpointercapture',clearPointer);
     canvas.addEventListener('pointerup',e=>{
-      const old=down;down=null;
-      if(!old||old.id!==e.pointerId||Math.hypot(e.clientX-old.x,e.clientY-old.y)>12||sheet)return;
+      const old=down;
+      if(old?.id!==e.pointerId)return;
+      down=null;
+      if(old.dragging||Math.hypot(e.clientX-old.x,e.clientY-old.y)>12||sheet)return;
       handleHit(view.hit(e.clientX,e.clientY));
     });
     if(service){
@@ -202,7 +223,7 @@ async function start(){
       session.start();
     }
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
-    renderBar();$('loading').hidden=true;remember();
+    renderBar();message(walkHint);$('loading').hidden=true;remember();
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view};
     if(!service)window.__shelterPreview=debug;
     else window.__shelter=debug;

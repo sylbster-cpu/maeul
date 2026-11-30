@@ -18,7 +18,9 @@ export default async function shelterPreview(page,{out,logs}){
     localStorage.setItem('house-lab-web:fishing','test-fishing');
     localStorage.setItem('maeul:gathering','test-gathering');
     return {saved:Object.entries(localStorage).sort(),width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,stage:document.getElementById('stage').getBoundingClientRect().height};});
-  say('한 화면, 걷는 장면 75% 이상',before.width<=360&&before.height<=640&&before.stage/640>=0.75,JSON.stringify(before));
+  const viewport=page.viewportSize(), portrait=viewport.height>viewport.width;
+  say('한 화면에 걷는 장면이 넓게 보인다',before.width<=viewport.width&&before.height<=viewport.height&&
+    before.stage/viewport.height>=(portrait?0.75:0.70),JSON.stringify(before));
   const initial=await read();say('친구 가구와 내 빈 슬롯이 보인다',Object.keys(initial.state.items.wind).length===3&&Object.keys(initial.state.items.tree).length===0);
   await page.screenshot({path:out+'-1-walk.png'});
   await page.tap('#build');
@@ -47,6 +49,41 @@ export default async function shelterPreview(page,{out,logs}){
   await page.waitForTimeout(1600);
   const pos=await g(()=>({...window.__shelterPreview.view.character.pos}));
   say('캐릭터가 빈 칸으로 이동',Math.hypot(pos.x-4.5,pos.z-1.5)<0.3,JSON.stringify(pos));
+  const project=cell=>page.evaluate(c=>window.__shelterPreview.view.projectCell(c),cell);
+  const walk=cell=>page.waitForFunction(c=>{
+    const {x,z}=window.__shelterPreview.view.character.pos;
+    const [a,b]=c.split('_').map(Number);
+    return Math.hypot(x-a-0.5,z-b-0.5)<0.3;
+  },cell);
+  const from=await project('8_6');
+  await tap('8_6');await walk('8_6');
+  const followed=await project('8_6');
+  const centerX=viewport.width/2;
+  say('걸어서 기존 8칸을 넘어가면 카메라가 따라온다',
+    Math.abs(followed.x-centerX)<Math.abs(from.x-centerX)-25,JSON.stringify({from,followed}));
+  const distance=async(a,b)=>{
+    const [p,q]=await Promise.all([project(a),project(b)]);
+    return Math.hypot(p.x-q.x,p.y-q.y);
+  };
+  const oldScale=await distance('6_6','7_6');
+  await page.tap('#build');await page.tap('#kind-lamp');
+  const cdp=await page.context().newCDPSession(page);
+  const bounds=await page.locator('#shelter-canvas').boundingBox();
+  const y=Math.round(bounds.y+bounds.height/2), width=bounds.width;
+  const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x:Math.round(x),y,id:1}]});
+  await touch('touchStart',width*0.18);
+  await touch('touchMove',width*0.44);
+  await touch('touchMove',width*0.82);
+  await touch('touchEnd');
+  say('꾸미기 중 화면을 밀 때 가구가 놓이지 않는다',Object.keys((await read()).state.items.tree).length===2);
+  const newScale=await distance('10_11','11_11');
+  say('먼 쪽도 한 칸 크기가 유지된다',oldScale>=(portrait?24:20)&&Math.abs(newScale-oldScale)<0.1,
+    JSON.stringify({oldScale,newScale}));
+  await tap('11_11');
+  say('확장된 모서리 칸에 가구를 놓을 수 있다',(await read()).state.items.tree['0'].cell==='11_11');
+  await page.screenshot({path:out+'-4-expanded.png'});
+  await page.tap('#done');await tap('10_11');await walk('10_11');
+  say('확장된 가장자리까지 걸어간다',!(await g(()=>window.__shelterPreview.view.character.routeBlocked)));
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});
