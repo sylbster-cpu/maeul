@@ -71,10 +71,13 @@ export default async function shelterPreview(page,{out,logs}){
   const bounds=await page.locator('#shelter-canvas').boundingBox();
   const y=Math.round(bounds.y+bounds.height/2), width=bounds.width;
   const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x:Math.round(x),y,id:1}]});
-  await touch('touchStart',width*0.18);
-  await touch('touchMove',width*0.44);
-  await touch('touchMove',width*0.82);
-  await touch('touchEnd');
+  const drag=async(from,middle,to)=>{
+    await touch('touchStart',width*from);
+    await touch('touchMove',width*middle);
+    await touch('touchMove',width*to);
+    await touch('touchEnd');
+  };
+  await drag(0.18,0.44,0.82);
   say('꾸미기 중 화면을 밀 때 가구가 놓이지 않는다',Object.keys((await read()).state.items.tree).length===2);
   const newScale=await distance('10_11','11_11');
   say('먼 쪽도 한 칸 크기가 유지된다',oldScale>=(portrait?24:20)&&Math.abs(newScale-oldScale)<0.1,
@@ -84,6 +87,30 @@ export default async function shelterPreview(page,{out,logs}){
   await page.screenshot({path:out+'-4-expanded.png'});
   await page.tap('#done');await tap('10_11');await walk('10_11');
   say('확장된 가장자리까지 걸어간다',!(await g(()=>window.__shelterPreview.view.character.routeBlocked)));
+  await page.waitForFunction(()=>!window.__shelterPreview.view.character.walking);
+  await drag(0.82,0.44,0.18);
+  await g(()=>{
+    const view=window.__shelterPreview.view;
+    const frames=[];
+    let frame;
+    function record(){
+      frames.push(view.projectCell('5_5'));
+      frame=requestAnimationFrame(record);
+    }
+    record();
+    window.__readCameraFrames=()=>{
+      cancelAnimationFrame(frame);
+      delete window.__readCameraFrames;
+      return frames;
+    };
+  });
+  await tap('4_2');await walk('4_2');
+  const frames=await g(()=>window.__readCameraFrames());
+  const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const excursion=Math.max(...frames.map(point=>moved(point,frames[0])));
+  const biggestStep=Math.max(...frames.slice(1).map((point,i)=>moved(point,frames[i])));
+  say('화면을 밀고 걷기 시작해도 카메라가 한 프레임에 튀지 않는다',
+    excursion>55&&biggestStep<48,JSON.stringify({excursion,biggestStep}));
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});

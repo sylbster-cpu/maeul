@@ -17,6 +17,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   // 한 번에 기존 8칸 너비만큼을 보여 주고, 가장자리까지 같은 배율로 살펴본다.
   const cameraMargin = 4;
   const cameraFocus = new THREE.Vector2(cameraMargin, cameraMargin);
+  const cameraTarget = cameraFocus.clone();
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sky = new THREE.HemisphereLight(0xfff8e9,0x9bbd88,1.45);
@@ -183,7 +184,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
     const entry=unseen.values().next().value;
     if(!entry)return;
     const [x,z]=current.items[entry.mark][entry.slot].cell.split('_').map(Number);
-    character.stop();focusCamera(x+0.5,z+0.5);
+    character.stop();
+    targetCamera(x+0.5,z+0.5);
   }
   function aimCamera() {
     const {x,y:z}=cameraFocus;
@@ -191,19 +193,24 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
     camera.lookAt(x,0.6,z);
     camera.updateMatrixWorld();
   }
-  function focusCamera(x,z) {
-    const nextX=THREE.MathUtils.clamp(x,cameraMargin,SHELTER_SIZE-cameraMargin);
-    const nextZ=THREE.MathUtils.clamp(z,cameraMargin,SHELTER_SIZE-cameraMargin);
-    if(nextX===cameraFocus.x&&nextZ===cameraFocus.y)return;
-    cameraFocus.set(nextX,nextZ);
+  function targetCamera(x,z) {
+    cameraTarget.set(
+      THREE.MathUtils.clamp(x,cameraMargin,SHELTER_SIZE-cameraMargin),
+      THREE.MathUtils.clamp(z,cameraMargin,SHELTER_SIZE-cameraMargin)
+    );
+  }
+  function updateCamera(amount) {
+    if(cameraFocus.equals(cameraTarget))return;
+    cameraFocus.lerp(cameraTarget,amount);
+    if(cameraFocus.distanceToSquared(cameraTarget)<0.0001)cameraFocus.copy(cameraTarget);
     aimCamera();
     if(unseen.size)showVisibleChanges();
   }
   function followCharacter() {
     // 걷는 동안 캐릭터가 화면 가운데 근처를 벗어날 때만 카메라를 옮긴다.
     const {x,z}=character.pos, gap=2.5;
-    focusCamera(THREE.MathUtils.clamp(cameraFocus.x,x-gap,x+gap),
-      THREE.MathUtils.clamp(cameraFocus.y,z-gap,z+gap));
+    targetCamera(THREE.MathUtils.clamp(cameraTarget.x,x-gap,x+gap),
+      THREE.MathUtils.clamp(cameraTarget.y,z-gap,z+gap));
   }
   function resize() {
     const rect=canvas.getBoundingClientRect();
@@ -232,7 +239,10 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   }
   function pan(fromX,fromY,toX,toY) {
     const from=groundPoint(fromX,fromY), to=groundPoint(toX,toY);
-    if(from&&to)focusCamera(cameraFocus.x+from.x-to.x,cameraFocus.y+from.z-to.z);
+    if(!from||!to)return;
+    targetCamera(cameraFocus.x+from.x-to.x,cameraFocus.y+from.z-to.z);
+    // 화면을 미는 동안에는 손가락의 움직임을 바로 따라간다.
+    updateCamera(1);
   }
   function hit(clientX,clientY) {
     if(!aimRay(clientX,clientY))return null;
@@ -248,6 +258,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   function draw(now){
     const dt=Math.min(0.04,Math.max(0,(now-last)/1000));last=now;
     if(character.update(dt,null))followCharacter();
+    // 걷기가 끝났거나 친구 가구를 찾아볼 때도 카메라는 자기 목표까지 이동한다.
+    updateCamera(1-Math.exp(-6*dt));
     if(!character.walking)walkTarget=null;
     if(rings.children.length){
       const remaining=highlightUntil-now;

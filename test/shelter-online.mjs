@@ -71,7 +71,7 @@ export default async function onlineShelter(page,{out,logs}){
   const origin=new URL(page.url()).origin;
   const go=async path=>{await page.goto(origin+path);await page.waitForFunction(()=>window.__ready===true);};
   const waitGame=()=>page.waitForFunction(()=>window.__shelter&&!window.__shelter.busy);
-  const say=(text,value)=>{logs.push((value?'통과  ':'실패  ')+text);assert.ok(value,text);};
+  const say=(text,value,info='')=>{logs.push((value?'통과  ':'실패  ')+text+(info?' '+info:''));assert.ok(value,text);};
   await go('/');
   await page.evaluate(()=>window.__game.saveNow());
   await page.tap('#menu-toggle');
@@ -149,10 +149,29 @@ export default async function onlineShelter(page,{out,logs}){
   say('화면 밖의 친구 변경은 아직 본 것으로 저장하지 않는다',
     await page.locator('#friend-change').isVisible()&&
     await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).items.wind['1'].cell==='6_6',seenKey));
+  await page.evaluate(()=>{
+    const button=document.getElementById('friend-change'),view=window.__shelter.view;
+    let before,start;
+    button.addEventListener('click',()=>{
+      before=view.projectCell('5_5');
+      start={...view.character.pos};
+    },{capture:true,once:true});
+    button.addEventListener('click',()=>{
+      window.__friendCameraStart={before,after:view.projectCell('5_5'),...start};
+    },{once:true});
+  });
   await page.tap('#friend-change');await waitSeen('11_11');
   say('친구 가구 보기로 먼 칸으로 이동해 고리를 표시하고 기억한다',
     !(await page.locator('#friend-change').isVisible())&&
     await page.evaluate(()=>window.__shelter.view.highlightedKeys.includes('wind-1')));
+  const friendCamera=await page.evaluate(()=>{
+    const {before,after,x,z}=window.__friendCameraStart,view=window.__shelter.view;
+    const end=view.projectCell('5_5');
+    return {jump:Math.hypot(after.x-before.x,after.y-before.y),
+      travel:Math.hypot(end.x-before.x,end.y-before.y),stationary:view.character.pos.x===x&&view.character.pos.z===z};
+  });
+  say('캐릭터가 제자리에 있어도 화면이 튀지 않고 친구 가구를 찾아간다',
+    friendCamera.jump<1&&friendCamera.travel>55&&friendCamera.stationary,JSON.stringify(friendCamera));
   await go('/shelter.html?clash=1#room='+ID);
   await page.locator('#google-sign-in').waitFor({state:'visible'});
   await page.tap('#google-sign-in');
