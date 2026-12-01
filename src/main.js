@@ -1,6 +1,6 @@
 // 시작점. 자료를 불러오고, 규칙(store)과 화면(view)과 조작(input)을 잇는다.
 import { loadAssets } from './assets.js';
-import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR } from './parts.js';
+import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, SHELTER_SIGN } from './parts.js';
 import { inWater } from './fishing.js';
 import { todaysDiscoverySite, koreaDay, forestCue } from './forest.js';
 import { SPECIAL_ID, checkFoundCommands, foundCounts } from './gathering.js';
@@ -127,7 +127,7 @@ async function start(saved = {}) {
   const hintMemory = createHintMemory(openStorage());
   let busy = false;
   let switchingHouse = !!transferError; // 교체·복구 중에는 예전 화면이 저장 내용을 덮지 않는다
-  let pending = null; // 문이나 깔개를 눌러 걸어가는 중이면 'door'
+  let pending = null; // 문이나 깔개를 눌러 걸어가는 중이면 'door', 숲 공터의 쉼터 표지판으로 걸어가는 중이면 'shelter'
   function go(place) {
     if (busy || character.place === place) return;
     // 드나들어 보았으므로 이번 접속에서는 떠나는 곳의 걷기 안내를 접는다. 문·깔개로 걸어가기, 걸어 들어가기,
@@ -161,7 +161,40 @@ async function start(saved = {}) {
       pending = character.goTo(spot.x, spot.z) ? 'door' : null;
       if (!pending) travel.toggle();
     },
+    // 숲 공터의 쉼터 표지판을 눌렀을 때: 표지판 곁(길 위)까지 걸어간 뒤 쉼터로 간다.
+    // 걷는 동안 다른 곳을 누르거나, 방향으로 걷거나, 꾸미기로 바꾸면 가지 않는다(frame)
+    walkToShelter() {
+      const spot = SHELTER_SIGN.stand;
+      if (guest) {
+        ui.toast('친구 집을 구경하는 동안에는 쉼터로 가지 않습니다. 내 집으로 돌아간 뒤 표지판을 눌러 주세요');
+        pending = null;
+        character.goTo(spot.x, spot.z);
+        return;
+      }
+      if (atSign()) { pending = null; toShelter('sign'); return; }
+      pending = character.goTo(spot.x, spot.z) ? 'shelter' : null;
+      if (!pending) ui.toast('표지판 곁으로 갈 길이 없습니다', 'error');
+    },
   };
+  // 표지판 곁에 섰는가
+  const atSign = () => Math.hypot(character.pos.x - SHELTER_SIGN.stand.x, character.pos.z - SHELTER_SIGN.stand.z) < 0.6;
+  // 공동 쉼터로 옮겨 간다. 마을 메뉴와 숲 공터 표지판이 같은 길을 쓴다(GPT 설계 검토: 구경 중·집 교체 중·저장 실패를 막는다).
+  // 표지판으로 가면 쉼터 화면이 지난 쉼터가 하나일 때 그리로 바로 들어간다(shelter-entry.js from=sign).
+  // 내 집은 위치와 함께 저장되므로, 쉼터에서 마을로 돌아오면 표지판 곁에서 다시 걷는다
+  function toShelter(from = '') {
+    if (guest) return false;
+    if (switchingHouse) {
+      // 메뉴는 예전처럼 조용히 그만둔다. 걸어온 표지판에서는 왜 가지 않는지 알린다
+      if (from) ui.toast('집을 바꾸는 중이라 지금은 쉼터로 가지 않습니다. 새로 고친 뒤 다시 해 주세요', 'error');
+      return false;
+    }
+    if (!saveNow()) {
+      ui.toast('내 집을 저장하지 못했습니다. 집을 보관한 뒤 쉼터로 이동해 주세요', 'error');
+      return false;
+    }
+    window.location.assign(from ? `./shelter.html?from=${from}` : './shelter.html');
+    return true;
+  }
 
   const thumbs = view.thumbnails(Object.keys(PARTS));
   // 화환 만들기 창(5단계). 재료 그림은 꾸미기 목록과 같은 그림을 쓴다
@@ -170,14 +203,7 @@ async function start(saved = {}) {
     guest, canImport,
     thumbs,
     on: {
-      shelter: () => {
-        if (guest || switchingHouse) return;
-        if (!saveNow()) {
-          ui.toast('내 집을 저장하지 못했습니다. 집을 보관한 뒤 쉼터로 이동해 주세요', 'error');
-          return;
-        }
-        window.location.assign('./shelter.html');
-      },
+      shelter: () => { toShelter(); },
       share: async () => {
         if (!guest && newerHouse()) {
           ui.toast(lockText(), 'error');
@@ -327,6 +353,18 @@ async function start(saved = {}) {
     }
   } catch { /* 저장소가 막힌 환경에서는 안내를 생략한다. */ }
 
+  // 쉼터 표지판에 처음 가까이 가면 한 번만 누르는 법을 알린다. 저장소가 막힌 환경에서는 이번 접속에서만 기억한다
+  let signHinted = guest;
+  function signHint() {
+    if (signHinted) return;
+    signHinted = true;
+    try {
+      if (window.localStorage.getItem('maeul:shelter-sign-seen')) return;
+      window.localStorage.setItem('maeul:shelter-sign-seen', '1');
+    } catch { /* 저장소가 막혔으면 이번에만 알린다 */ }
+    ui.toast('표지판을 누르면 공동 쉼터로 갑니다');
+  }
+
   // ---- 자동 저장: 오래된 탭이 새로 가져온 집/보관본을 덮어쓰지 않게 검사한다 ----
   let saveTimer = 0;
   let houseEdit = 0;
@@ -449,11 +487,20 @@ async function start(saved = {}) {
           if (f.special) watch.push({ x: f.x, y: 0.85, z: f.z }, { x: f.x, y: 0.3, z: f.z });
           else watch.push({ x: f.x, y: 0.2, z: f.z });
         }
+        // 가까이 있는 쉼터 표지판도 나뭇잎에 가리면 비친다(카메라 네 방향 모두에서 읽히게)
+        const nearSign = Math.hypot(character.pos.x - SHELTER_SIGN.x, character.pos.z - SHELTER_SIGN.z);
+        if (nearSign < 9) watch.push({ x: SHELTER_SIGN.x, y: 1.3, z: SHELTER_SIGN.z }, { x: SHELTER_SIGN.x, y: 0.5, z: SHELTER_SIGN.z });
         view.setWatch(watch);
         view.setFocus(character.pos.x, character.pos.z);
+        if (nearSign < 3.2) signHint();
         // 문 앞에서 집 쪽으로 걷거나, 집을 눌러 문 앞에 닿으면 들어간다
-        if (character.atHouseDoor() && ((dir && dir.z < -0.3) || pending)) go('main');
-      } else if (character.atRoomExit() || (pending && !character.walking)) go('yard');
+        if (character.atHouseDoor() && ((dir && dir.z < -0.3) || pending === 'door')) go('main');
+        // 표지판을 눌러 그 곁에 닿으면 쉼터로 간다. 걷기 화면일 때만 간다(꾸미기로 바꾸면 그만둔다)
+        if (pending === 'shelter' && !character.walking) {
+          pending = null;
+          if (input.state.mode === 'walk' && atSign()) toShelter('sign');
+        }
+      } else if (character.atRoomExit() || (pending === 'door' && !character.walking)) go('yard');
       if (pending && !character.walking) pending = null;
     }
     view.update(dt, character.pos);

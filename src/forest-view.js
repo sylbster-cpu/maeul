@@ -6,7 +6,7 @@ import { wobble, squash } from './fx.js';
 import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './forest.js';
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
 import { buildFound, FOUND_COLORS } from './found-model.js';
-import { TREES, TREE_RADIUS, FOREST } from './parts.js';
+import { TREES, TREE_RADIUS, FOREST, SHELTER_SIGN } from './parts.js';
 
 const LEAF_COLORS = [0xe2c35a, 0xd99a3e, 0xb8d36a, 0xf0dc8a]; // 풀밭에서 눈에 띄는 마른 잎 빛 (숲 잎과 같은 초록이면 풀에 묻힌다)
 
@@ -65,6 +65,25 @@ function bubbleTexture() {
   g.fillText('!', 64, 62);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 공동 쉼터 표지판의 글. 나뭇결 위에 짙은 갈색 글씨
+function signTexture() {
+  // 작은 화면에서도 읽히게 두 줄로 쓰고 '쉼터'를 크게 쓴다
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d2ad74'; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = 'rgba(122, 86, 44, 0.28)'; g.lineWidth = 3;
+  for (const y of [16, 50, 86, 112]) { g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(70, y - 5, 180, y + 6, 256, y - 2); g.stroke(); }
+  g.strokeStyle = '#7a5530'; g.lineWidth = 8; g.strokeRect(4, 4, c.width - 8, c.height - 8);
+  g.fillStyle = '#3f2814'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 30px sans-serif'; g.fillText('공동', c.width / 2, 34);
+  g.font = 'bold 66px sans-serif'; g.fillText('쉼터', c.width / 2, 84);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -137,6 +156,28 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   board.position.set(0,1.25,0); board.rotation.y=0.2; sign.add(board);
   // 꾸밀 수 있는 마당(0 이상) 밖에 두어 저장된 가구와 겹치지 않는다.
   sign.position.set(-1.5,-0.01,-2.2); group.add(sign);
+
+  // ---- 숲 공터의 공동 쉼터 표지판 (2026-12-01 사용자 결정) ----
+  // 누르면 곁으로 걸어가 쉼터로 간다(main.js travel.walkToShelter). 화면의 누르기 판정은 view.js 가 이 무리의 special 로 한다.
+  // 판의 앞뒤 두 면에 같은 글을 써서 카메라를 어느 쪽으로 돌려도 읽힌다
+  const shelterSign = new THREE.Group();
+  const boardFace = new THREE.MeshStandardMaterial({ color: 0xffffff, map: signTexture(), roughness: 0.95 });
+  const boardEdge = new THREE.MeshStandardMaterial({ color: 0xa47b4c, roughness: 1 });
+  for (const x of [-0.82, 0.82]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2, 6), trunkMat);
+    leg.position.set(x, 1, 0); leg.castShadow = true; shelterSign.add(leg);
+  }
+  // BoxGeometry 면 순서: +x, -x, +y, -y, +z(앞), -z(뒤). 앞뒤 면은 바깥에서 보아 뒤집히지 않게 그려진다
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.09), [boardEdge, boardEdge, boardEdge, boardEdge, boardFace, boardFace]);
+  plate.position.y = 1.55; plate.castShadow = true; shelterSign.add(plate);
+  // 기둥 사이도 누를 수 있게 하는 보이지 않는 누르는 자리. 판 위로는 넘치지 않게 한다
+  // (넉넉하면 표지판 너머에 보이는 주울 거리를 누를 때 표지판이 눌렸다. test/gather.mjs)
+  const signHit = new THREE.Mesh(new THREE.BoxGeometry(2, 2.05, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+  signHit.position.y = 1.025; shelterSign.add(signHit);
+  shelterSign.position.set(SHELTER_SIGN.x, -0.01, SHELTER_SIGN.z);
+  shelterSign.rotation.y = SHELTER_SIGN.turn;
+  shelterSign.traverse((o) => { o.userData.special = 'shelter'; });
+  group.add(shelterSign);
   // ---- 주울 거리 (4단계 채집, 2026-11-24 사용자 결정, src/gathering.js) ----
   // 금빛 고리의 오늘의 발견(find)과 땅에 놓인 보통 주울 거리(items). 자리·종류·크기는 날짜로 정해져 모두에게 같다.
   // 주우면 사라진다. 크기가 클수록 크게 그린다
@@ -266,6 +307,8 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   }
   return {
     update,
+    // 공동 쉼터 표지판 무리. view.js 가 마당의 누를 수 있는 곳(specials)에 넣는다
+    shelterSign,
     // 오늘의 발견을 이번에 처음 찾았다
     found(who) {
       counts.found++;

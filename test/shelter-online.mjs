@@ -44,6 +44,7 @@ export default async function onlineShelter(page,{out,logs}){
     const accountApi={
       doc(_db,collection,uid){return 'test:shelter:account:'+collection+':'+uid;},
       async getDocFromServer(ref){
+        if(localStorage.getItem('test:shelter:deny-recent-read'))throw new Error('최근 쉼터 읽기 실패');
         const value=JSON.parse(localStorage.getItem(ref));
         return {exists:()=>!!value,data:()=>value};
       },
@@ -225,6 +226,57 @@ export default async function onlineShelter(page,{out,logs}){
   await page.locator('#resume-room').waitFor({state:'visible'});
   await page.tap('#resume-room');await waitGame();
   say('두 기록이 달라도 계정의 마지막 쉼터를 선택 가능',page.url().endsWith('#room='+ID));
+
+  // 숲 공터 표지판에서 왔을 때(from=sign, 2026-12-01): 지난 쉼터가 하나로 정해질 때만 고르는 화면 없이 재입장한다.
+  // 초대 주소로 바꾸거나 새로 만들거나 참여하지 않는다. 못 들어가면 입장 화면의 버튼이 남는다
+  const recentKey='maeul:shelter:ownerAa123456789:recent',accountKey='test:shelter:account:privateShelters:ownerAa123456789';
+  const fromSign=()=>go('/shelter.html?isolated=1&from=sign');
+  const lobbyOnly=()=>page.evaluate(()=>!window.__shelter&&!location.hash&&!location.search.includes('from='));
+  const memberCount=()=>page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('test:shelter:server')).members).length);
+  await page.evaluate(()=>localStorage.removeItem('test:shelter:deny-recent'));
+  await fromSign();await waitGame();
+  say('표지판에서 오면 계정과 브라우저가 같은 지난 쉼터로 바로 재입장하고 주소에서 표지 표시를 지운다',
+    page.url().endsWith('/shelter.html?isolated=1#room='+ID));
+  await page.waitForFunction(id=>JSON.parse(localStorage.getItem('test:shelter:account:privateShelters:ownerAa123456789')||'{}').roomId===id,ID);
+  await page.evaluate(([key,id])=>localStorage.setItem(key,id),[recentKey,recentElsewhere]);
+  await fromSign();
+  await page.locator('#resume-local-room').waitFor({state:'visible'});
+  await page.waitForTimeout(300);
+  say('표지판에서 와도 계정과 브라우저의 지난 쉼터가 다르면 고르는 화면을 둔다',
+    await lobbyOnly()&&await page.locator('#resume-room').isVisible());
+  // 계정 기록을 읽지 못하면 이 브라우저의 기록 하나뿐이어도 바로 들어가지 않는다. 계정 기록도 바뀌지 않는다(GPT 검토 PR #57)
+  await page.evaluate(()=>localStorage.setItem('test:shelter:deny-recent-read','1'));
+  await fromSign();
+  await page.waitForFunction(()=>document.getElementById('lobby-status').textContent.includes('확인하지 못해'));
+  await page.waitForTimeout(300);
+  say('표지판에서 왔는데 계정의 지난 쉼터를 읽지 못하면 바로 들어가지 않고 이 브라우저의 기록을 고르게 둔다',
+    await lobbyOnly()&&await page.locator('#resume-room').isVisible()&&!(await page.locator('#resume-local-room').isVisible()));
+  await page.evaluate(()=>localStorage.removeItem('test:shelter:deny-recent-read'));
+  say('계정 기록을 읽지 못한 표지판 입장은 계정의 지난 쉼터를 바꾸지 않는다',
+    await page.evaluate(([key,id])=>JSON.parse(localStorage.getItem(key)).roomId===id,[accountKey,ID]));
+  const server=await page.evaluate(()=>localStorage.getItem('test:shelter:server'));
+  await page.evaluate(([key,id])=>{
+    localStorage.setItem(key,id);
+    const s=JSON.parse(localStorage.getItem('test:shelter:server'));delete s.members.tree;
+    localStorage.setItem('test:shelter:server',JSON.stringify(s));
+  },[recentKey,ID]);
+  await fromSign();
+  await page.waitForFunction(()=>document.getElementById('lobby-status').textContent.includes('자리가 없습니다'));
+  say('표지판에서 온 지난 쉼터에 내 자리가 없으면 참여하지 않고 입장 화면을 둔다',
+    await lobbyOnly()&&await memberCount()===1&&await page.locator('#create-room').isVisible()&&await page.locator('#resume-room').isEnabled());
+  await page.evaluate(()=>localStorage.removeItem('test:shelter:server'));
+  await fromSign();
+  await page.waitForFunction(()=>document.getElementById('lobby-status').textContent.includes('찾을 수 없습니다'));
+  say('표지판에서 왔는데 쉼터를 읽지 못하면 새로 만들지 않고 입장 화면의 버튼이 남는다',
+    await lobbyOnly()&&!(await page.evaluate(()=>localStorage.getItem('test:shelter:server')))&&
+    await page.locator('#create-room').isVisible()&&await page.locator('#resume-room').isVisible());
+  await page.evaluate(s=>localStorage.setItem('test:shelter:server',s),server);
+  await page.evaluate(([a,b])=>{localStorage.removeItem(a);localStorage.removeItem(b);},[recentKey,accountKey]);
+  await fromSign();
+  await page.locator('#create-room').waitFor({state:'visible'});
+  await page.waitForTimeout(300);
+  say('표지판에서 왔는데 지난 쉼터 기록이 없으면 새로 만들지 않고 지금의 입장 화면을 보인다',
+    await lobbyOnly()&&!(await page.locator('#resume-room').isVisible())&&await memberCount()===2);
   say('개인 집 저장 내용 유지',(await page.evaluate(()=>localStorage.getItem('house-lab-web:save')))===originalHouse);
   await page.screenshot({path:out+'-rejoin.png'});
 }

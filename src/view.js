@@ -525,7 +525,7 @@ export function createView({ canvas, assets, store }) {
     nodes.clear();
     pickables = [];
     specials = [];
-    if (place === 'yard') { buildHouse(); specials = [houseGroup]; }
+    if (place === 'yard') { buildHouse(); specials = [houseGroup, forest.shelterSign]; } // 집과 숲 공터의 쉼터 표지판
     else { buildRoom(); specials = roomShell.children.filter((o) => o.userData.special); }
     const front = frontWalls();
     for (const obj of Object.values(store.state.spaces[place].objects)) {
@@ -727,8 +727,8 @@ export function createView({ canvas, assets, store }) {
     }
     return best && { wall: best.wall, i: best.i };
   }
-  // 걷는 중에 누른 것. 집(마당)이나 현관 깔개(방)와 가구 가운데 카메라에 더 가까운 쪽을 돌려준다.
-  // 드나드는 곳이면 { special }, 가구면 { ref, point } (point 는 가구에서 눌린 지점)
+  // 걷는 중에 누른 것. 집이나 쉼터 표지판(마당), 현관 깔개(방)와 가구 가운데 카메라에 더 가까운 쪽을 돌려준다.
+  // 드나드는 곳이면 { special: 'door' | 'shelter' | 'mat' }, 가구면 { ref, point } (point 는 가구에서 눌린 지점)
   function pickFront(clientX, clientY) {
     if (dirty) rebuild();
     setRay(clientX, clientY);
@@ -739,7 +739,11 @@ export function createView({ canvas, assets, store }) {
       while (o && !o.userData.ref) o = o.parent;
       if (o) { object = { ref: o.userData.ref, point: { x: hit.point.x, z: hit.point.z }, distance: hit.distance }; break; }
     }
-    if (special && (!object || special.distance <= object.distance)) return { special: place === 'yard' ? 'door' : 'mat' };
+    if (special && (!object || special.distance <= object.distance)) {
+      let o = special.object;
+      while (o && !o.userData.special) o = o.parent;
+      return { special: o?.userData.special || (place === 'yard' ? 'door' : 'mat') };
+    }
     return object;
   }
 
@@ -817,8 +821,8 @@ export function createView({ canvas, assets, store }) {
     outside, // 마당 장면. 연못(fishing-view.js)이 여기에 붙는다
     clearGhosts: () => emptyGroup(ghostGroup),
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
-    screenPoint(x, z) {
-      const v = new THREE.Vector3(x, 0, z).project(camera);
+    screenPoint(x, z, y = 0) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
       const rect = canvas.getBoundingClientRect();
       return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
     },

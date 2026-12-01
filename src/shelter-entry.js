@@ -9,6 +9,9 @@ const $=id=>document.getElementById(id);
 const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
 let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
+// 숲 공터 표지판에서 왔는가(main.js toShelter('sign')). 지난 쉼터가 하나로 정해지면 고르는 화면 없이 그리로 간다.
+// 초대 주소(#room=)로 바꾸지 않고 '지난 쉼터로'와 같은 재입장(resume)만 쓴다. 새로 만들기와 참여는 사람이 누를 때만 한다
+let fromSign=false;
 const status=text=>{$('lobby-status').textContent=text;};
 const accountKey=({uid,google})=>[uid,google].join(':');
 function buttons(...ids){ for(const id of controls){$(id).hidden=!ids.includes(id);$(id).disabled=busy;} }
@@ -108,7 +111,9 @@ async function connect(){
     }else{pending=null;await readRoom(requested);}
     return;
   }
-  const synced=await withOnlineTimeout(accountShelter.recent(),4000).catch(()=>null);
+  // 계정 기록이 없음(null)과 읽지 못함을 나눈다. 읽지 못했으면 계정이 다른 쉼터를 기억하는지 모른다
+  let syncedKnown=true;
+  const synced=await withOnlineTimeout(accountShelter.recent(),4000).catch(()=>{syncedKnown=false;return null;});
   const local=memory.recent();
   const recent=synced||local;
   const distinct=!!(local&&synced&&local!==synced);
@@ -119,6 +124,17 @@ async function connect(){
   const resume=id=>run(async()=>{pending=null;await readRoom(id,{resume:true});});
   $('resume-room').onclick=()=>resume(recent);
   $('resume-local-room').onclick=()=>resume(local);
+  // 표지판에서 왔으면 한 번만 바로 들어가 본다. 만들던 쉼터가 있거나, 계정과 이 브라우저의 기억이 다르거나,
+  // 계정 기록을 읽지 못했으면 고르는 화면을 그대로 둔다(읽지 못한 채 들어가면 계정이 기억하던 다른 쉼터를 고를 기회가 없다. GPT 검토 PR #57).
+  // 들어가지 못해도(자리가 없음, 서버 오류) 위의 버튼들은 남아 다시 고를 수 있다
+  if(fromSign){
+    fromSign=false;
+    if(!syncedKnown&&local&&!pending)status('계정의 지난 쉼터를 확인하지 못해 바로 들어가지 않았습니다. 이 브라우저의 지난 쉼터를 고를 수 있습니다.');
+    else if(recent&&!distinct&&!pending){
+      try{await readRoom(recent,{resume:true});}
+      catch(error){$('loading').hidden=true;$('lobby').hidden=false;status(errorText(error));}
+    }
+  }
 }
 function signIn(useAnotherAccount){
   return run(async()=>{
@@ -154,8 +170,15 @@ $('create-room').addEventListener('click',()=>run(async()=>{
 }));
 $('retry-room').addEventListener('click',()=>run(connect));
 async function start(){
-  if(new URLSearchParams(location.search).get('preview')==='1'){
+  const params=new URLSearchParams(location.search);
+  if(params.get('preview')==='1'){
     await startPreview();return;
+  }
+  if(params.get('from')==='sign'){
+    // 한 번 쓰고 주소에서 지운다. 새로 고치거나 '다시 확인'해도 저절로 다시 들어가지 않는다
+    fromSign=true;params.delete('from');
+    const rest=params.toString();
+    history.replaceState(null,'',location.pathname+(rest?'?'+rest:'')+location.hash);
   }
   window.__ready=true;
   await run(connect);

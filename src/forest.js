@@ -1,6 +1,6 @@
 // 숲의 하루 발견물. 한국 날짜만 사용하며 저장이나 접속 보상을 만들지 않는다.
 // Three.js와 무관한 규칙: 브라우저와 기기에 관계없이 같은 날 같은 발견이다.
-import { TREES, TREE_RADIUS, FOREST } from './parts.js';
+import { TREES, TREE_RADIUS, FOREST, SHELTER_SIGN } from './parts.js';
 export const FOREST_DISCOVERIES = Object.freeze([
   { id: 'pinecone', name: '솔방울', description: '바람에 떨어진 솔방울이 숲길에 놓여 있습니다.' },
   { id: 'mushroom', name: '작은 버섯', description: '나무 그늘에서 작은 버섯을 발견했습니다.' },
@@ -80,7 +80,7 @@ const onPath = (x, z, pad) => FOREST_PATHS.some(([px, pz, w, d]) => Math.abs(x -
 
 // 숲 바닥에 흩뿌릴 돌·풀·꽃의 자리. 모두에게 같다(씨앗 고정).
 // 발견물과 닮은 것(버섯, 솔방울, 깃털)은 흩뿌리지 않는다. 진짜 발견을 가짜와 헷갈리지 않게 한다(1-8).
-// 길 위, 나무줄기 곁, 발견 자리 곁은 비운다. 걷기를 막지 않는 장식이다
+// 길 위, 나무줄기 곁, 발견 자리 곁, 쉼터 표지판 곁은 비운다. 걷기를 막지 않는 장식이다
 export function forestFloorLayout(seed = FOREST_SEED, { stones = 16, tufts = 30, flowers = 14 } = {}) {
   const rand = seededRandom(seed);
   const cx = (FOREST.x0 + FOREST.x1) / 2, cz = (FOREST.z0 + FOREST.z1) / 2;
@@ -92,6 +92,7 @@ export function forestFloorLayout(seed = FOREST_SEED, { stones = 16, tufts = 30,
     !TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + 0.35) &&
     !FOREST_SITES.some((s) => Math.hypot(x - s.x, z - s.z) < 1.3) &&
     !GATHER_SPOTS.some((s) => Math.hypot(x - s.x, z - s.z) < 0.8) && // 주울 거리와 헷갈리지 않게
+    !SHELTER_SIGN.posts.some((p) => Math.hypot(x - p.x, z - p.z) < 0.6) && // 쉼터 표지판 기둥 둘레
     !taken.some((p) => Math.hypot(x - p.x, z - p.z) < gap);
   function scatter(n, gap) {
     const out = [];
