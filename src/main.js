@@ -23,6 +23,7 @@ import { sampleCommands } from './sample.js';
 import { onlineVisitUid, onlineErrorText, withOnlineTimeout } from './online-data.js';
 import { getOnlineService, ONLINE_TIMEOUT_MS } from './online.js';
 import { createOnlineUI } from './online-ui.js';
+import { createAccountHomeUI } from './account-home-ui.js';
 import { createPondView } from './fishing-view.js';
 import { createFishing } from './fishing-play.js';
 import { createFishingUI, createCatchCard } from './fishing-ui.js';
@@ -328,6 +329,7 @@ async function start(saved = {}) {
 
   // ---- 자동 저장: 오래된 탭이 새로 가져온 집/보관본을 덮어쓰지 않게 검사한다 ----
   let saveTimer = 0;
+  let houseEdit = 0;
   function stopStaleTab() {
     if (switchingHouse) return;
     switchingHouse = true;
@@ -351,6 +353,26 @@ async function start(saved = {}) {
     ui.setSaveStatus(ok ? 'saved' : 'off');
     return ok;
   };
+  createAccountHomeUI({
+    guest,
+    readDevice() {
+      if (!saveNow()) throw new Error('이 브라우저의 집을 안전하게 저장할 수 없습니다.');
+      return { snapshot: storage.getItem(SAVE_KEY), edit: houseEdit };
+    },
+    replaceDevice(snapshot, expected) {
+      // 다른 탭의 저장은 원문 비교로, 이 탭의 배치 수정은 명령의 변경 번호로 확인한다.
+      // 이 탭에서 위치나 시각만 자동 저장된 경우에는 예정대로 불러온다.
+      if (switchingHouse || !saveGuard.isCurrent() || houseEdit !== expected.edit) {
+        throw new Error('이 브라우저의 집이 바뀌어 불러오기를 멈췄습니다. 저장 창을 다시 열어 주세요.');
+      }
+      // 원본의 서버 보관이 끝난 뒤에만 한 키를 바꾼다. 나가는 화면의 자동 저장도 막는다.
+      storage.setItem(SAVE_KEY, snapshot);
+      switchingHouse = true;
+      clearTimeout(saveTimer);
+      ui.setHouseTransition(true);
+      window.location.reload();
+    },
+  });
   function saveSoon() {
     if (guest || switchingHouse || !saver.available) return;
     if (saver.locked) { newerLock(); return; }
@@ -360,7 +382,7 @@ async function start(saved = {}) {
     saveTimer = setTimeout(saveNow, 400);
   }
   if (!guest) {
-    store.subscribe(saveSoon);
+    store.subscribe(() => { houseEdit++; saveSoon(); });
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     window.addEventListener('storage', (event) => {

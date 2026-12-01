@@ -230,7 +230,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   const closeOutside = () => setMenu(false, { focus: false });
   backdrop.addEventListener('pointerup', closeOutside);
   backdrop.addEventListener('click', closeOutside);
-  for (const id of ['share-house', 'online-action', 'shelter-action', 'clear-all', 'sample']) $(id).addEventListener('click', () => setMenu(false, { focus: false }));
+  for (const id of ['share-house', 'online-action', 'shelter-action', 'account-home-action', 'clear-all', 'sample']) $(id).addEventListener('click', () => setMenu(false, { focus: false }));
   $('help-toggle').addEventListener('click', () => { setMenu(false, { focus: false }); showHelp(help.hidden); });
   $('music-action').hidden = guest;
   $('music-action').addEventListener('click', () => { setMenu(false, { focus: false }); on.music(); });

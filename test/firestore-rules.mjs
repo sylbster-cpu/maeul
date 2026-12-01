@@ -3,10 +3,15 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, collection, updateDoc, deleteDoc, serverTimestamp, runTransaction, getDocFromServer, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, updateDoc, deleteDoc, serverTimestamp, runTransaction, getDocFromServer, onSnapshot,
+  query, orderBy, limit, startAfter, getDocsFromServer } from 'firebase/firestore';
 
 import { createShelter, readShelter, apply, memberMark } from '../src/shelter-state.js';
 import { createShelterService } from '../src/shelter-service.js';
+import { createAccountHome } from '../src/account-home.js';
+import { createAccountShelter } from '../src/account-shelter.js';
+import { createState, createStore } from '../src/state.js';
+import { serialize } from '../src/save.js';
 
 const PROJECT = 'demo-maeul-online';
 const OWNER = 'ownerAa123456789';
@@ -235,6 +240,50 @@ try {
     checks++; console.log('통과 실제 서버 감시로 친구의 확정 배치를 읽음');
   }finally{clearTimeout(watchTimer);stopWatch?.();}
   console.log('공동 쉼터 보안 규칙 시험 포함 전체 통과:',checks);
+
+  const accountApi = { doc, collection, serverTimestamp, runTransaction, getDocFromServer, query, orderBy, limit, startAfter, getDocsFromServer };
+  const accountHome = db => createAccountHome({ uid: OWNER, db, api: accountApi });
+  const personal = accountHome(owner), secondBrowser = accountHome(withGoogle(OWNER));
+  const active = db => doc(db, 'privateHomes', OWNER);
+  const archives = db => collection(db, 'privateHomes', OWNER, 'archive');
+  const linkedOwner = env.authenticatedContext(OWNER, {
+    firebase: { sign_in_provider: 'anonymous', identities: {} },
+  }).firestore();
+  const startHouse = createStore(createState(), 'test');
+  const baseHouse = serialize(startHouse.state);
+  assert.ok(startHouse.dispatch({type:'setExterior',slot:'roof',value:'slate'}).ok);
+  const updatedHouse = serialize(startHouse.state);
+  const homeDocument = (snapshot, revision) => ({ snapshot, revision, updatedAt: serverTimestamp() });
+  await no(setDoc(active(guest), homeDocument(baseHouse, 1)), '친구의 개인 계정 집 저장');
+  await no(setDoc(active(owner), homeDocument(baseHouse, 2)), '처음부터 계정 집 판을 건너뜀');
+  await yes(personal.save(baseHouse, 0), '계정 집 첫 저장');
+  await no(getDoc(active(guest)), '친구의 개인 계정 집 읽기');
+  await no(getDoc(active(linkedOwner)), '구글 미연결 UID로 개인 집 읽기');
+  assert.equal((await secondBrowser.read()).snapshot, baseHouse);
+  await yes(secondBrowser.save(updatedHouse, 1), '같은 계정의 다른 세션에서 저장');
+  await assert.rejects(personal.save(baseHouse, 1), {code:'house-conflict'});
+  assert.equal((await personal.read()).snapshot, updatedHouse);
+  assert.equal((await personal.list()).copies[0].snapshot, baseHouse);
+  checks++; console.log('통과 계정 판 충돌과 덮기 전 원본 보관');
+  const concurrentHome = await Promise.allSettled([personal.save(baseHouse, 2), secondBrowser.save(updatedHouse, 2)]);
+  assert.equal(concurrentHome.filter(item => item.status === 'fulfilled').length, 1);
+  assert.equal(concurrentHome.find(item => item.status === 'rejected').reason.code, 'house-conflict');
+  assert.equal((await personal.read()).revision, 3);
+  checks++; console.log('통과 두 브라우저가 같은 판을 동시에 갱신하면 한쪽만 저장');
+  await yes(personal.keepDeviceHouse(updatedHouse), '브라우저 집의 원본을 복구용으로 보관');
+  assert.ok((await personal.list()).copies.some(copy => copy.source === 'device' && copy.snapshot === updatedHouse));
+  await no(getDocs(archives(guest)), '친구의 보관함 열람');
+  await no(deleteDoc(doc(archives(owner),'r1')), '보관본 삭제');
+
+  const accountShelter = db => createAccountShelter({ uid: OWNER, db, api: accountApi });
+  const recent = createAccountShelter({ uid: OWNER, db: owner, api: accountApi });
+  await yes(recent.remember(secondId), '참여한 쉼터를 계정에 기억');
+  assert.equal(await accountShelter(withGoogle(OWNER)).recent(), secondId);
+  await no(accountShelter(guest).recent(), '다른 계정의 최근 쉼터 주소 읽기');
+  const guestRecent = createAccountShelter({ uid: uid5, db: db5, api: accountApi });
+  await no(guestRecent.remember(secondId), '참여하지 않은 쉼터를 최근 주소로 주장');
+  await no(guestRecent.remember('00000000000000000000'), '없는 쉼터를 최근 주소로 주장');
+  console.log('계정 저장 보안 규칙 시험 포함 전체 통과:',checks);
 
 } finally {
   await env.cleanup();

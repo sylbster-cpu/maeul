@@ -6,8 +6,8 @@ import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memor
 import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
 const $=id=>document.getElementById(id);
-const controls=['google-sign-in','switch-account','create-room','resume-room','join-room','retry-room'];
-let connection,service,memory,busy=false,pending=null;
+const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
+let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
 const status=text=>{$('lobby-status').textContent=text;};
 const accountKey=({uid,google})=>[uid,google].join(':');
@@ -41,6 +41,8 @@ async function enter(id,state){
   const kept=memory.complete(id);
   $('loading').textContent='쉼터 풍경을 불러오는 중입니다';$('loading').hidden=false;
   const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id)});
+  // 새 규칙이 게시되기 전이나 연결이 끊겨도 기존 브라우저의 재방문은 쓸 수 있다.
+  void accountShelter.remember(id).catch(()=>{});
   if(!kept)$('message').textContent='이 브라우저에 주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';
   return game;
 }
@@ -56,10 +58,14 @@ async function run(action){
     else buttons('retry-room');
   }finally{clearTimeout(slow);busy=false;for(const id of controls)$(id).disabled=false;}
 }
-async function readRoom(id){
+async function readRoom(id,{resume=false}={}){
   status('쉼터를 확인하는 중입니다');
   const state=await withOnlineTimeout(service.get(id),20000);
   if(memberMark(state,service.uid))return enter(id,state);
+  if(resume){
+    status('선택한 쉼터에 이 계정의 자리가 없습니다. 다른 쉼터나 새 초대 주소를 확인해 주세요.');
+    return;
+  }
   const count=Object.keys(state.members).length;
   if(count>=4){status('이 쉼터에는 네 사람이 모두 참여하고 있습니다.');buttons('switch-account','retry-room');return;}
   status('현재 '+count+'명이 함께합니다. 참여하면 내 표식을 받습니다.');
@@ -93,6 +99,7 @@ async function connect(){
   }
   $('switch-account').textContent='다른 구글 계정으로 로그인';
   service=connection.service();memory=createShelterMemory(browserStorage(),service.uid);
+  accountShelter=connection.accountShelter();
   pending=memory.pending();
   if(requested){
     if(pending===requested){
@@ -101,11 +108,17 @@ async function connect(){
     }else{pending=null;await readRoom(requested);}
     return;
   }
-  const recent=memory.recent();
+  const synced=await withOnlineTimeout(accountShelter.recent(),4000).catch(()=>null);
+  const local=memory.recent();
+  const recent=synced||local;
+  const distinct=!!(local&&synced&&local!==synced);
   $('create-room').textContent=pending?'쉼터 만들기 이어서':'새 쉼터 만들기';
   status(pending?'만들던 쉼터가 있습니다. 이어서 확인할 수 있습니다.':'새 쉼터를 만들거나 지난 쉼터로 돌아갈 수 있습니다.');
-  buttons('create-room',...(recent?['resume-room']:[]),'switch-account');
-  $('resume-room').onclick=()=>run(async()=>{pending=null;await readRoom(recent);});
+  $('resume-room').textContent=distinct?'계정의 지난 쉼터로':'지난 쉼터로';
+  buttons('create-room',...(recent?['resume-room']:[]),...(distinct?['resume-local-room']:[]),'switch-account');
+  const resume=id=>run(async()=>{pending=null;await readRoom(id,{resume:true});});
+  $('resume-room').onclick=()=>resume(recent);
+  $('resume-local-room').onclick=()=>resume(local);
 }
 function signIn(useAnotherAccount){
   return run(async()=>{

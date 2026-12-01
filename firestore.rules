@@ -65,6 +65,48 @@ service cloud.firestore {
     function shelterKeys(m, names) {
       return m is map && m.keys().hasAll(names) && m.keys().hasOnly(names);
     }
+    // 방문을 위해 게시한 집과 계정 본인만 읽는 집을 다른 경로에 둔다.
+    function privateAccount(uid) {
+      return isOwner(uid) && shelterHasGoogle();
+    }
+    function privateHomeSnapshot(snapshot) {
+      return snapshot is string && snapshot.size() > 0 && snapshot.size() <= 80000;
+    }
+    function privateHome(d) {
+      return shelterKeys(d, ['snapshot', 'revision', 'updatedAt'])
+        && privateHomeSnapshot(d.snapshot) && d.revision is int && d.revision > 0
+        && d.updatedAt == request.time;
+    }
+    match /privateHomes/{uid} {
+      allow get: if privateAccount(uid);
+      allow list, delete: if false;
+      allow create: if privateAccount(uid) && privateHome(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if privateAccount(uid) && privateHome(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+
+      match /archive/{copyId} {
+        allow get, list: if privateAccount(uid);
+        allow create: if privateAccount(uid)
+          && shelterKeys(request.resource.data, ['snapshot', 'source', 'savedAt'])
+          && privateHomeSnapshot(request.resource.data.snapshot)
+          && request.resource.data.source in ['account', 'device']
+          && request.resource.data.savedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+    match /privateShelters/{uid} {
+      function isMember(id) {
+        return exists(/databases/$(database)/documents/shelters/$(id))
+          && uid in get(/databases/$(database)/documents/shelters/$(id)).data.members.values();
+      }
+      allow get: if privateAccount(uid);
+      allow list, delete: if false;
+      allow create, update: if privateAccount(uid)
+        && shelterKeys(request.resource.data, ['roomId', 'updatedAt'])
+        && request.resource.data.roomId is string && roomIdFits(request.resource.data.roomId)
+        && isMember(request.resource.data.roomId) && request.resource.data.updatedAt == request.time;
+    }
     function marks() { return ['tree', 'wind', 'star', 'moon']; }
     function slots() { return ['0', '1', '2', '3', '4', '5']; }
     function cellFits(cell) {
