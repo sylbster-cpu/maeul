@@ -104,19 +104,32 @@ export default async function trailTour(page, { out, logs }) {
   const trailFind = await g((s0) => window.__game.gathering.left.filter((f) => /:t\d+$/.test(f.id)).map((f) => ({ ...f })), n.s);
   const nextFind = trailFind.map((f) => ({ f, s: trailNearest(f.x, f.z).s })).filter((o) => o.s > n.s + 2).sort((a, b) => a.s - b.s)[0];
   if (nextFind) {
-    n = await walkTo(Math.max(n.s, nextFind.s - 5));
+    // 굽은 길에서 멀리는 보이지 않으므로, 사람처럼 7칸씩 눌러 주울 거리 몇 걸음 앞까지 간다
+    for (let k = 0; k < 6 && n.s < nextFind.s - 6; k++) n = await walkTo(Math.min(nextFind.s - 5, n.s + 7));
     const fp = await settledPoint(nextFind.f.x, nextFind.f.z, 0.1);
     await tap(fp.x, fp.y);
     await frames(3);
     await untilStopped();
     await page.waitForFunction((id) => window.__game.gathering.store.state.picked.includes(id), nextFind.f.id, { timeout: 15000 }).catch(() => {});
     const picked = await g((id) => window.__game.gathering.store.state.picked.includes(id), nextFind.f.id);
-    say('숲길에 놓인 주울 거리를 뒤따르는 카메라에서 눌러 줍는다', picked, JSON.stringify({ id: nextFind.f.id, kind: nextFind.f.kind }));
+    const at = (await state()).pos;
+    say('숲길에 놓인 주울 거리를 뒤따르는 카메라에서 눌러 줍는다', picked,
+      JSON.stringify({ id: nextFind.f.id, kind: nextFind.f.kind, tap: fp, dist: +Math.hypot(at.x - nextFind.f.x, at.z - nextFind.f.z).toFixed(2), slot: await g(() => window.__game.gathering.slot) }));
     const pos = (await state()).pos;
     n = trailNearest(pos.x, pos.z);
   } else say('숲길에 놓인 주울 거리를 뒤따르는 카메라에서 눌러 줍는다', false, '앞쪽에 숲길 주울 거리가 없음 ' + JSON.stringify(trailFind.map((f) => f.id)));
-  let deepest = n.s, steps = 0, worstD = 0;
+  // 숲길은 약 130칸이라 다 걸으면 시험이 길다. 앞 45칸과 끝 25칸을 눌러 걷고, 그 사이는 옮겨 놓는다
+  let deepest = n.s, steps = 0, worstD = 0, jumped = false;
   while (deepest < TRAIL_LENGTH - 6 && steps < 20) {
+    if (!jumped && deepest > TRAIL_CHASE_S + 45) {
+      jumped = true;
+      const p = trailPoint(TRAIL_LENGTH - 25);
+      await place(p.x, p.z);
+      await settled();
+      if ((await state()).dir !== 1) { await page.tap('#cam-left'); await page.waitForFunction(() => window.__game.trail.dir === 1); await settled(); }
+      n = trailNearest(p.x, p.z);
+      deepest = n.s;
+    }
     n = await walkTo(Math.min(TRAIL_LENGTH - 4, n.s + 7));
     worstD = Math.max(worstD, n.d);
     steps++;

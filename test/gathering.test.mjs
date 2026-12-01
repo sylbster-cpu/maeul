@@ -12,7 +12,7 @@ import { TREES, TREE_RADIUS } from '../src/parts.js';
 const DAY = '2026-11-24';
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m }; };
 
-test('같은 날·시간대면 주울 거리가 같고, 숲 6곳·숲길 4곳과 오늘의 발견 하나다', () => {
+test('같은 날·시간대면 주울 거리가 같고, 숲 6곳·숲길 5곳과 오늘의 발견 하나다', () => {
   const a = findsForDay(DAY, 0), b = findsForDay(DAY, 0);
   assert.deepEqual(a, b);
   assert.equal(a.length, DAILY_FINDS + DAILY_TRAIL_FINDS + 1);
@@ -40,7 +40,7 @@ test('숲길 주울 거리가 생겨도 숲의 주울 거리는 전과 같은 �
   }
 });
 test('숲길 주울 거리는 걷는 띠 안 길 가장자리에 서로 떨어져 있고, 찾을 수 있고 주울 수 있다', () => {
-  assert.equal(TRAIL_GATHER_SPOTS.length, 10);
+  assert.equal(TRAIL_GATHER_SPOTS.length, 14);
   for (const s of TRAIL_GATHER_SPOTS) {
     const n = trailNearest(s.x, s.z);
     assert.ok(n.d > 0.6 && n.d < 1.2, JSON.stringify({ s, d: n.d }));
