@@ -4,6 +4,7 @@ import * as THREE from './three.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
+import { createTrailView } from './trail-view.js';
 import { buildFound } from './found-model.js';
 import { buildWreath } from './wreath-model.js';
 import { PARTS, WALL_HEIGHT, YARD, TREES, HOUSE_CENTER_X, MAT_X, WINDOW_X, LEVELS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS } from './parts.js';
@@ -188,6 +189,10 @@ export function createView({ canvas, assets, store }) {
   // 마당 남쪽의 바닷가: 모래사장, 바다, 파도 (src/beach-view.js)
   const beach = createBeachView({ parent: outside, calm });
   const forest = createForestView(outside, { fx, calm }); // 숲 (src/forest-view.js)
+  const trail = createTrailView(outside, { calm }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
+  // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
+  // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
+  scene.fog = new THREE.Fog(0xe6f3dc, 1e4, 2e4);
 
   const houseGroup = new THREE.Group();
   const yardObjects = new THREE.Group();
@@ -470,6 +475,28 @@ export function createView({ canvas, assets, store }) {
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
+
+  // ---- 숲길에서 캐릭터 뒤를 따라가는 원근 카메라 (2026-12-01 사용자 결정) ----
+  // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
+  const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 160);
+  const chase = { on: false, dist: 8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
+  const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
+  function resizeChase() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    chaseCam.aspect = w / h;
+    // 아래 막대에 가리는 만큼 화면을 올려 캐릭터가 가운데쯤 보이게 한다
+    chaseCam.setViewOffset(w, h, 0, (cam.bottomInset - cam.topInset) * 0.5, w, h);
+    chaseCam.updateProjectionMatrix();
+  }
+  new ResizeObserver(resizeChase).observe(canvas);
+  // 해 그림자를 그리는 범위. 숲길에서는 캐릭터 둘레로 옮긴다(마당 둘레만 그리면 숲길에 그림자가 없다)
+  function shadowAround(x, z, r) {
+    sun.target.position.set(x, 0, z);
+    sun.position.set(x - 14, 34, z + 22);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   function updateCamera(dt) {
     if (close !== closeGoal) {
       const step = calm ? 1 : Math.min(1, dt * 2.6);
@@ -491,6 +518,12 @@ export function createView({ canvas, assets, store }) {
       shake = Math.max(0, shake - dt * 0.5);
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.z += (Math.random() - 0.5) * shake;
+    }
+    if (chase.on) {
+      chase.pos.lerp(chase.goalPos, calm ? 1 : Math.min(1, dt * 4));
+      chase.look.lerp(chase.goalLook, calm ? 1 : Math.min(1, dt * 6));
+      chaseCam.position.copy(chase.pos);
+      chaseCam.lookAt(chase.look);
     }
   }
 
@@ -525,7 +558,7 @@ export function createView({ canvas, assets, store }) {
     nodes.clear();
     pickables = [];
     specials = [];
-    if (place === 'yard') { buildHouse(); specials = [houseGroup, forest.shelterSign]; } // 집과 숲 공터의 쉼터 표지판
+    if (place === 'yard') { buildHouse(); specials = [houseGroup, trail.shelterHouse]; } // 내 집과 숲길 끝의 쉼터 집
     else { buildRoom(); specials = roomShell.children.filter((o) => o.userData.special); }
     const front = frontWalls();
     for (const obj of Object.values(store.state.spaces[place].objects)) {
@@ -688,7 +721,7 @@ export function createView({ canvas, assets, store }) {
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function setRay(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), camera);
+    raycaster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), active());
   }
   function groundPoint(clientX, clientY) {
     setRay(clientX, clientY);
@@ -727,7 +760,7 @@ export function createView({ canvas, assets, store }) {
     }
     return best && { wall: best.wall, i: best.i };
   }
-  // 걷는 중에 누른 것. 집이나 쉼터 표지판(마당), 현관 깔개(방)와 가구 가운데 카메라에 더 가까운 쪽을 돌려준다.
+  // 걷는 중에 누른 것. 내 집이나 쉼터 집(마당), 현관 깔개(방)와 가구 가운데 카메라에 더 가까운 쪽을 돌려준다.
   // 드나드는 곳이면 { special: 'door' | 'shelter' | 'mat' }, 가구면 { ref, point } (point 는 가구에서 눌린 지점)
   function pickFront(clientX, clientY) {
     if (dirty) rebuild();
@@ -822,7 +855,7 @@ export function createView({ canvas, assets, store }) {
     clearGhosts: () => emptyGroup(ghostGroup),
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
     screenPoint(x, z, y = 0) {
-      const v = new THREE.Vector3(x, y, z).project(camera);
+      const v = new THREE.Vector3(x, y, z).project(active());
       const rect = canvas.getBoundingClientRect();
       return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
     },
@@ -851,9 +884,35 @@ export function createView({ canvas, assets, store }) {
     shake(amount) { if (!calm) shake = Math.max(shake, amount); },
     snapFocus(x, z) { if (place === 'yard') { cam.focus.set(x, 0, z); cam.target.copy(cam.focus); } },
     rotateCamera(step) { cam.quadrant = (cam.quadrant + step + 4) % 4; rebuild(); },
-    zoomBy(factor) { cam.sizes[place] = THREE.MathUtils.clamp(cam.sizes[place] * factor, 4.5, 24); resize(); },
+    zoomBy(factor) {
+      if (chase.on && place === 'yard') { chase.dist = THREE.MathUtils.clamp(chase.dist * factor, 4, 12); return; } // 숲길에서는 따라가는 거리
+      cam.sizes[place] = THREE.MathUtils.clamp(cam.sizes[place] * factor, 4.5, 24); resize();
+    },
+    // 숲길의 뒤따르는 카메라를 켜고 끈다. 켜면 안개를 당기고 그림자를 캐릭터 둘레로 옮긴다
+    setChase(on) {
+      if (chase.on === on) return;
+      chase.on = on;
+      scene.fog.color.set(cssVar('--sky-bottom') || '#e6f3dc');
+      scene.fog.near = on ? 11 : 1e4;
+      scene.fog.far = on ? 38 : 2e4;
+      chase.shadowAt = null;
+      if (!on) shadowAround(yardCenter.x, yardCenter.z, reach);
+    },
+    // 뒤따르는 카메라가 갈 자리와 바라볼 곳. snap 이면 서서히 가지 않고 바로 간다
+    chaseTo(pos, look, snap = false) {
+      chase.goalPos.set(pos.x, pos.y, pos.z);
+      chase.goalLook.set(look.x, look.y, look.z);
+      if (snap) { chase.pos.copy(chase.goalPos); chase.look.copy(chase.goalLook); chaseCam.position.copy(chase.pos); chaseCam.lookAt(chase.look); }
+    },
+    get chasing() { return chase.on && place === 'yard'; },
+    get chaseDistance() { return chase.dist; },
+    trailTrees: trail.treeCount,
     // 화면 위쪽과 오른쪽이 세계에서 어느 방향인지 (걷기 입력에 쓴다)
     basis() {
+      if (chase.on && place === 'yard') {
+        const fx = chase.look.x - chase.pos.x, fz = chase.look.z - chase.pos.z, len = Math.hypot(fx, fz) || 1;
+        return { forward: { x: fx / len, z: fz / len }, right: { x: -fz / len, z: fx / len } };
+      }
       const a = targetAzimuth();
       return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
     },
@@ -863,8 +922,8 @@ export function createView({ canvas, assets, store }) {
       for (const o of roomShell.children) if (o.userData.grid) o.visible = on;
     },
     setHidden(id) { if (hiddenObject !== id) { hiddenObject = id; rebuild(); } },
-    setBottomInset(px) { if (Math.abs(px - cam.bottomInset) > 1) { cam.bottomInset = px; resize(); } },
-    setTopInset(px) { if (Math.abs(px - cam.topInset) > 1) { cam.topInset = px; resize(); } },
+    setBottomInset(px) { if (Math.abs(px - cam.bottomInset) > 1) { cam.bottomInset = px; resize(); resizeChase(); } },
+    setTopInset(px) { if (Math.abs(px - cam.topInset) > 1) { cam.topInset = px; resize(); resizeChase(); } },
     showMarker(x, z) { marker.position.x = x; marker.position.z = z; markerLife = 1; },
     update(dt, who) {
       if (dirty) rebuild();
@@ -896,7 +955,13 @@ export function createView({ canvas, assets, store }) {
           const along = dx * camX + dz * camZ, side = Math.abs(dx * camZ - dz * camX);
           // 카메라가 낮을수록 같은 나무가 더 먼 땅까지 가린다 (36도에서 4.6칸)
           const reach = 4.6 * Math.tan(ELEVATION) / Math.tan(elevation);
-          const hidden = (along > -0.8 && along < reach * tr.size && side < 1.8 * tr.size) || covers(tr);
+          let hidden = (along > -0.8 && along < reach * tr.size && side < 1.8 * tr.size) || covers(tr);
+          if (chase.on) {
+            // 숲길의 뒤따르는 카메라: 카메라와 캐릭터 사이(땅 위에서 본 선)에 선 나무를 비친다
+            const vx = who.x - chase.pos.x, vz = who.z - chase.pos.z, len2 = vx * vx + vz * vz || 1;
+            const k = Math.max(0, Math.min(1, ((tr.x - chase.pos.x) * vx + (tr.z - chase.pos.z) * vz) / len2));
+            hidden = k > 0.02 && k < 0.98 && Math.hypot(tr.x - chase.pos.x - vx * k, tr.z - chase.pos.z - vz * k) < 1.9 * tr.size;
+          }
           tr.see += ((hidden ? 0.35 : 1) - tr.see) * (calm ? 1 : Math.min(1, dt * 8));
           tr.crown.material.opacity = tr.top.material.opacity = tr.see;
           tr.crown.material.depthWrite = tr.top.material.depthWrite = tr.see > 0.99;
@@ -949,12 +1014,18 @@ export function createView({ canvas, assets, store }) {
       fx.update(dt);
       beach.update(dt);
       forest.update(dt, who);
+      trail.update(dt);
+      // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
+      if (chase.on && who) {
+        const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
+        if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
+      }
       if (markerLife > 0) {
         markerLife = Math.max(0, markerLife - dt * 1.6);
         marker.material.opacity = markerLife * 0.9;
         marker.scale.setScalar(1.5 - markerLife * 0.5);
       }
-      renderer.render(scene, camera);
+      renderer.render(scene, active());
     },
   };
 }
