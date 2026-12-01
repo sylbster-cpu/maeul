@@ -479,7 +479,7 @@ export function createView({ canvas, assets, store }) {
   // ---- 숲길에서 캐릭터 뒤를 따라가는 원근 카메라 (2026-12-01 사용자 결정) ----
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
   const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 160);
-  const chase = { on: false, dist: 8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
+  const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   function resizeChase() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -885,7 +885,7 @@ export function createView({ canvas, assets, store }) {
     snapFocus(x, z) { if (place === 'yard') { cam.focus.set(x, 0, z); cam.target.copy(cam.focus); } },
     rotateCamera(step) { cam.quadrant = (cam.quadrant + step + 4) % 4; rebuild(); },
     zoomBy(factor) {
-      if (chase.on && place === 'yard') { chase.dist = THREE.MathUtils.clamp(chase.dist * factor, 4, 12); return; } // 숲길에서는 따라가는 거리
+      if (chase.on && place === 'yard') { chase.dist = THREE.MathUtils.clamp(chase.dist * factor, 2.8, 12); return; } // 숲길에서는 따라가는 거리
       cam.sizes[place] = THREE.MathUtils.clamp(cam.sizes[place] * factor, 4.5, 24); resize();
     },
     // 숲길의 뒤따르는 카메라를 켜고 끈다. 켜면 안개를 당기고 그림자를 캐릭터 둘레로 옮긴다

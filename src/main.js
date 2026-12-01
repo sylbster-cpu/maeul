@@ -219,8 +219,8 @@ async function start(saved = {}) {
     const over = Math.max(0, s - (TRAIL_LENGTH - 1.5)); // 집 앞에서 집 쪽으로 들어간 만큼
     const p = trailPoint(s), t = trailPoint(n.s);
     view.chaseTo(
-      { x: p.x, y: 2.4 + dist * 0.22 + over * 0.6, z: p.z },
-      { x: character.pos.x + t.tx * trail.dir * 4.5, y: 1, z: character.pos.z + t.tz * trail.dir * 4.5 },
+      { x: p.x, y: 1.9 + dist * 0.22 + over * 0.6, z: p.z },
+      { x: character.pos.x + t.tx * trail.dir * 3.5, y: 1.1, z: character.pos.z + t.tz * trail.dir * 3.5 },
       snap,
     );
   }
