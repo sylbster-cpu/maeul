@@ -2,16 +2,18 @@ import { isOnlineConfigured, ONLINE_TIMEOUT_MS } from './online.js';
 import { withOnlineTimeout } from './online-data.js';
 import { googleAccount } from './google-account.js';
 import { checkAccountHouse, createAccountHome } from './account-home.js';
+import { ROOFS, SIDINGS, DOORS } from './parts.js';
 
 const $ = id => document.getElementById(id);
 const read = promise => withOnlineTimeout(promise, ONLINE_TIMEOUT_MS);
-const dateLabel = date => date?.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) ?? '저장 시각 확인 불가';
+const dateLabel = date => date?.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) ?? '시각 확인 불가';
 
-function describe(snapshot, date) {
-  const { state, savedAt } = checkAccountHouse(snapshot);
+function describe(snapshot) {
+  const { state } = checkAccountHouse(snapshot);
   const count = Object.values(state.spaces).reduce((sum, space) => sum + Object.keys(space.objects).length, 0);
-  const time = date || (savedAt && Number.isFinite(Date.parse(savedAt)) ? new Date(savedAt) : null);
-  return '집 ' + state.house.level + '단계, 가구 ' + count + '개 · ' + dateLabel(time);
+  const { level, roof, siding, door } = state.house;
+  return '집 ' + level + '단계, 가구 ' + count + '개 · 지붕 ' + ROOFS[roof].label +
+    ', 외벽 ' + SIDINGS[siding].label + ', 문 ' + DOORS[door].label;
 }
 
 function errorText(error) {
@@ -104,10 +106,10 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
     announce('계정 집을 확인하는 중입니다.');
     cloud = await read(current().read());
     current();
-    device = readDevice();
+    device = readDevice().snapshot;
     $('account-home-local').textContent = '이 브라우저 · ' + describe(device);
     $('account-home-cloud').textContent = cloud
-      ? '구글 계정 · ' + describe(cloud.snapshot, cloud.date)
+      ? '구글 계정 · ' + describe(cloud.snapshot) + ' · 계정 저장 ' + dateLabel(cloud.date)
       : '구글 계정 · 아직 저장한 집이 없습니다.';
     $('account-home-load').hidden = !cloud;
     controls.hidden = false;
@@ -165,10 +167,10 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
         }
       }
       const before = readDevice();
-      if (!sameHouse(before, reviewedDevice)) throw new Error('이 브라우저의 집이 바뀌었습니다. 저장 창을 다시 열어 주세요.');
-      if (sameHouse(before, snapshot)) { announce('이 브라우저에 같은 집이 열려 있습니다.'); return; }
+      if (!sameHouse(before.snapshot, reviewedDevice)) throw new Error('이 브라우저의 집이 바뀌었습니다. 저장 창을 다시 열어 주세요.');
+      if (sameHouse(before.snapshot, snapshot)) { announce('이 브라우저에 같은 집이 열려 있습니다.'); return; }
       current();
-      await home.keepDeviceHouse(before);
+      await home.keepDeviceHouse(before.snapshot);
       current();
       replaceDevice(snapshot, before);
     });
@@ -188,7 +190,7 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
       const button = document.createElement('button');
       button.type = 'button';
       let description;
-      try { description = describe(copy.snapshot, copy.date); }
+      try { description = describe(copy.snapshot) + ' · 보관 ' + dateLabel(copy.date); }
       catch { description = '이 화면에서 읽을 수 없는 저장본 · ' + dateLabel(copy.date); button.dataset.unavailable = 'true'; }
       button.textContent = (copy.source === 'device' ? '브라우저 집 · ' : '계정 집 · ') + description;
       button.addEventListener('click', () => confirmLoad(copy.snapshot));
@@ -219,7 +221,7 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
     const revision = cloud?.revision ?? 0;
     ask(cloud ? '이 브라우저의 집을 계정에 저장할까요? 기존 계정 집은 보관함에 남습니다.' : '이 브라우저의 집을 구글 계정에 처음 저장할까요?', async () => {
       const home = current();
-      const snapshot = readDevice();
+      const { snapshot } = readDevice();
       if (!sameHouse(snapshot, reviewedDevice)) throw new Error('이 브라우저의 집이 바뀌었습니다. 저장 창을 다시 열어 주세요.');
       if (cloud && sameHouse(snapshot, cloud.snapshot)) { announce('계정에 같은 집이 저장되어 있습니다.'); return; }
       await home.save(snapshot, revision);

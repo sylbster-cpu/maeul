@@ -5,6 +5,16 @@ import { menuClick } from './helpers/menu.mjs';
 export default async function accountHomeTour(first, { logs }) {
   let active = null, archives = [];
   let denyBackup = false;
+  let beforeBackup;
+  function pauseBackup(page) {
+    let release;
+    const entered = page.waitForRequest(request =>
+      request.url().endsWith('/account-test-server') && JSON.parse(request.postData()).method === 'keep',
+    {timeout:12000});
+    const wait = new Promise(resolve => { release = resolve; });
+    beforeBackup = async () => { beforeBackup = null; await wait; };
+    return { entered, release };
+  }
   const accountMock = `
     export const ONLINE_TIMEOUT_MS = 1800;
     export const isOnlineConfigured = () => true;
@@ -53,6 +63,7 @@ export default async function accountHomeTour(first, { logs }) {
       }
     }
     if (req.method === 'keep') {
+      await beforeBackup?.();
       if (denyBackup) result = {error:'계정에 보관하지 못했습니다.'};
       else archives.push({snapshot:req.snapshot,source:'device'});
     }
@@ -78,6 +89,11 @@ export default async function accountHomeTour(first, { logs }) {
   const click = (page,id) => page.locator('#account-home-'+id).tap();
   const message = (page,part) => page.waitForFunction(text => document.getElementById('account-home-status').textContent.includes(text),part);
   const confirm = page => click(page,'confirm');
+  const hideTab = page => page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
 
   await first.reload(); await ready(first);
   const original = await roof(first);
@@ -89,20 +105,37 @@ export default async function accountHomeTour(first, { logs }) {
   say('현재 집을 선택해 최초 저장',JSON.parse(active.snapshot).state.house.roof==='slate');
 
   const second = await context.newPage();
+  second.on('pageerror', error => logs.push('[pageerror] ' + error.message));
   const secondUrl = new URL(first.url());
   secondUrl.hostname = '127.0.0.1';
   await second.goto(secondUrl.href); await ready(second);
   say('두 번째 주소의 브라우저 집은 처음에는 독립적',await roof(second)===original);
   await open(second);
+  const browserLabel=()=>second.locator('#account-home-local').textContent();
+  const labelBefore=await browserLabel();
+  await hideTab(second);
+  await click(second,'refresh');
+  await second.locator('#account-home-save').waitFor({state:'visible'});
+  say('편집 없는 자동 저장 뒤에도 두 집을 겉모습으로 구분',
+    await browserLabel()===labelBefore&&labelBefore.includes('지붕 적갈색')&&
+    (await second.locator('#account-home-cloud').textContent()).includes('지붕 청회색'));
   denyBackup = true;
   await click(second,'load'); await confirm(second);
   await message(second,'계정에 보관하지 못했습니다');
   say('보관 실패 뒤 디바이스 집을 유지',await roof(second)===original);
   denyBackup = false;
-  await click(second,'load'); await confirm(second);
+  await click(second,'load');
+  const paused = pauseBackup(second);
+  try {
+    await Promise.all([paused.entered, confirm(second)]);
+    const savedAt = await second.evaluate(() => JSON.parse(localStorage.getItem('house-lab-web:save')).savedAt);
+    await second.waitForFunction(time => Date.now() > Date.parse(time), savedAt);
+    await hideTab(second);
+    assert.notEqual(await second.evaluate(() => JSON.parse(localStorage.getItem('house-lab-web:save')).savedAt), savedAt);
+  } finally { paused.release(); }
   await second.locator('#account-home-layer').waitFor({state:'hidden'});
   await ready(second);
-  say('보관 성공 뒤 다른 브라우저에서 같은 집을 열고 로컬 원본 보존',
+  say('원본 보관 중 탭을 숨겨도 불러오고 기존 배치를 보관',
     await roof(second)==='slate'&&archives.some(r=>r.source==='device'&&JSON.parse(r.snapshot).state.house.roof===original));
   await open(second);
   await click(second,'archive');
@@ -130,5 +163,26 @@ export default async function accountHomeTour(first, { logs }) {
   await message(first,'다른 브라우저에서 계정 집이 먼저 바뀌었습니다');
   say('오래 열린 브라우저에서 더 새 계정 판을 덮지 않는다',
     active.revision===base.revision+1&&active.snapshot===base.snapshot&&await roof(first)==='slate');
+
+  const sibling = second;
+  await sibling.goto(new URL('src/save.js', first.url()).href);
+  await click(first,'load');
+  const changed = pauseBackup(first);
+  try {
+    await Promise.all([changed.entered, confirm(first)]);
+    const written = await sibling.evaluate(async () => {
+      const { createSaver } = await import('./save.js');
+      const { createStore } = await import('./state.js');
+      const saver = createSaver(localStorage);
+      const stored = saver.load();
+      const house = createStore(stored.state);
+      if (!house.dispatch({type:'setExterior',slot:'roof',value:'moss'}).ok) return false;
+      return saver.save(house.state, {place:stored.place,pos:stored.pos});
+    });
+    assert.equal(written, true);
+  } finally { changed.release(); }
+  await message(first,'집이 바뀌어 불러오기를 멈췄습니다');
+  say('보관 중 같은 브라우저의 다른 탭이 배치를 저장하면 덮지 않는다',
+    await first.evaluate(() => JSON.parse(localStorage.getItem('house-lab-web:save')).state.house.roof==='moss'));
   await second.close();
 }

@@ -6,7 +6,7 @@ import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memor
 import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
 const $=id=>document.getElementById(id);
-const controls=['google-sign-in','switch-account','create-room','resume-room','join-room','retry-room'];
+const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
 let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
 const status=text=>{$('lobby-status').textContent=text;};
@@ -63,8 +63,7 @@ async function readRoom(id,{resume=false}={}){
   const state=await withOnlineTimeout(service.get(id),20000);
   if(memberMark(state,service.uid))return enter(id,state);
   if(resume){
-    status('이 계정의 자리로 돌아갈 수 없습니다. 새 초대 주소를 확인해 주세요.');
-    buttons('create-room','switch-account','retry-room');
+    status('선택한 쉼터에 이 계정의 자리가 없습니다. 다른 쉼터나 새 초대 주소를 확인해 주세요.');
     return;
   }
   const count=Object.keys(state.members).length;
@@ -110,11 +109,16 @@ async function connect(){
     return;
   }
   const synced=await withOnlineTimeout(accountShelter.recent(),4000).catch(()=>null);
-  const recent=synced||memory.recent();
+  const local=memory.recent();
+  const recent=synced||local;
+  const distinct=!!(local&&synced&&local!==synced);
   $('create-room').textContent=pending?'쉼터 만들기 이어서':'새 쉼터 만들기';
   status(pending?'만들던 쉼터가 있습니다. 이어서 확인할 수 있습니다.':'새 쉼터를 만들거나 지난 쉼터로 돌아갈 수 있습니다.');
-  buttons('create-room',...(recent?['resume-room']:[]),'switch-account');
-  $('resume-room').onclick=()=>run(async()=>{pending=null;await readRoom(recent,{resume:true});});
+  $('resume-room').textContent=distinct?'계정의 지난 쉼터로':'지난 쉼터로';
+  buttons('create-room',...(recent?['resume-room']:[]),...(distinct?['resume-local-room']:[]),'switch-account');
+  const resume=id=>run(async()=>{pending=null;await readRoom(id,{resume:true});});
+  $('resume-room').onclick=()=>resume(recent);
+  $('resume-local-room').onclick=()=>resume(local);
 }
 function signIn(useAnotherAccount){
   return run(async()=>{

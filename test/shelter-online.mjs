@@ -48,6 +48,10 @@ export default async function onlineShelter(page,{out,logs}){
         return {exists:()=>!!value,data:()=>value};
       },
       async runTransaction(_db,body){
+        if(localStorage.getItem('test:shelter:deny-recent')){
+          localStorage.setItem('test:shelter:recent-rejected','1');
+          throw new Error('최근 쉼터 저장 실패');
+        }
         return body({get:ref=>accountApi.getDocFromServer(ref),set:(ref,data)=>localStorage.setItem(ref,JSON.stringify(data))});
       },
       serverTimestamp(){return 1;}
@@ -206,6 +210,21 @@ export default async function onlineShelter(page,{out,logs}){
   await page.tap('#resume-room');await waitGame();
   say('같은 구글 계정이면 초대 주소와 로컬 기억 없이 기존 표식으로 재입장',
     page.url().endsWith('#room='+ID)&&await page.evaluate(()=>window.__shelter.state.items.tree['0'].cell==='0_1'&&Object.keys(window.__shelter.state.members).length===2));
+
+  const recentElsewhere='ZbCdEf0123456789GhIj';
+  await page.evaluate(()=>localStorage.setItem('test:shelter:deny-recent','1'));
+  await go('/shelter.html?isolated=1#room='+recentElsewhere);await waitGame();
+  await page.waitForFunction(()=>localStorage.getItem('test:shelter:recent-rejected'));
+  await go('/shelter.html?isolated=1');
+  await page.locator('#resume-room').waitFor({state:'visible'});
+  say('계정 기록 쓰기에 실패해 두 주소가 다르면 계정과 이 브라우저로 나누어 표시',
+    await page.locator('#resume-room').textContent()==='계정의 지난 쉼터로'&&await page.locator('#resume-local-room').isVisible());
+  await page.tap('#resume-local-room');await waitGame();
+  say('계정 기록이 예전 주소여도 이 브라우저의 마지막 쉼터를 선택 가능',page.url().endsWith('#room='+recentElsewhere));
+  await go('/shelter.html?isolated=1');
+  await page.locator('#resume-room').waitFor({state:'visible'});
+  await page.tap('#resume-room');await waitGame();
+  say('두 기록이 달라도 계정의 마지막 쉼터를 선택 가능',page.url().endsWith('#room='+ID));
   say('개인 집 저장 내용 유지',(await page.evaluate(()=>localStorage.getItem('house-lab-web:save')))===originalHouse);
   await page.screenshot({path:out+'-rejoin.png'});
 }
