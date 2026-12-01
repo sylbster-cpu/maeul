@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOREST_DISCOVERIES, discoveryForDay, koreaDay, todaysDiscovery, discoverySiteForDay, FOREST_SITES, forestViewingPoint,
-  forestFloorLayout, forestCue, seededRandom, FOREST_PATHS, FOREST_MOUTH, inForest } from '../src/forest.js';
-import { TREES, TREE_RADIUS, LEVELS } from '../src/parts.js';
+  forestFloorLayout, forestCue, seededRandom, FOREST_PATHS, FOREST_MOUTH, inForest, GATHER_SPOTS } from '../src/forest.js';
+import { TREES, TREE_RADIUS, LEVELS, SHELTER_SIGN, OUTDOOR } from '../src/parts.js';
 import { houseRect } from '../src/state.js';
 
 test('한국 날짜 자정에 발견물이 바뀐다', () => {
@@ -54,6 +54,32 @@ test('바닥 꾸밈은 숲 안에, 길·줄기·발견 자리를 비우고 놓�
     assert.ok(!FOREST_PATHS.some(([x, z, w, d]) => Math.abs(p.x - x) < w / 2 && Math.abs(p.z - z) < d / 2), '길 위: ' + JSON.stringify(p));
     assert.ok(!TREES.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < TREE_RADIUS + 0.3), '줄기 곁: ' + JSON.stringify(p));
     assert.ok(!FOREST_SITES.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < 1.2), '발견 자리 곁: ' + JSON.stringify(p));
+    assert.ok(!SHELTER_SIGN.posts.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < 0.6), '쉼터 표지판 곁: ' + JSON.stringify(p));
+  }
+});
+
+// 숲 공터의 공동 쉼터 표지판 (2026-12-01 사용자 결정)
+test('쉼터 표지판은 마당 칸 밖에 서고, 나무·발견 자리·주울 거리·길을 막지 않는다', () => {
+  const { x, z, posts, post, stand } = SHELTER_SIGN;
+  assert.ok(x < 0 && z < 0, '꾸미는 마당(0 이상)과 겹치지 않는다');
+  assert.ok(x > OUTDOOR.x0 + 1 && z > OUTDOOR.z0 + 1, '걸을 수 있는 범위 안');
+  // 기둥 셋이 몸 반지름(0.34)을 더해 빈틈없이 이어진다
+  for (let i = 1; i < posts.length; i++) assert.ok(Math.hypot(posts[i].x - posts[i - 1].x, posts[i].z - posts[i - 1].z) < 2 * (post + 0.34));
+  for (const p of posts) {
+    // 기둥과 줄기 사이로 지나갈 수 있다 (몸 지름 0.68 넘게)
+    assert.ok(TREES.every(([tx, tz]) => Math.hypot(p.x - tx, p.z - tz) - TREE_RADIUS - post > 0.75), '줄기 곁: ' + JSON.stringify(p));
+    assert.ok(FOREST_SITES.every((s) => Math.hypot(p.x - s.x, p.z - s.z) > 1.5), '발견 자리 곁: ' + JSON.stringify(p));
+    assert.ok(GATHER_SPOTS.every((s) => Math.hypot(p.x - s.x, p.z - s.z) > 1.2), '주울 거리 곁: ' + JSON.stringify(p));
+    assert.ok(!FOREST_PATHS.some(([px, pz, w, d]) => Math.abs(p.x - px) < w / 2 + 0.3 && Math.abs(p.z - pz) < d / 2 + 0.3), '길 위: ' + JSON.stringify(p));
+  }
+  // 누르면 서는 자리는 길 위이고, 오늘의 발견을 줍는 자리와 떨어져 있다(쉼터로 떠나며 발견하는 순간을 자르지 않게)
+  assert.ok(FOREST_PATHS.some(([px, pz, w, d]) => Math.abs(stand.x - px) < w / 2 && Math.abs(stand.z - pz) < d / 2), '서는 자리가 길 위');
+  assert.ok(FOREST_SITES.every((s) => Math.hypot(stand.x - s.x, stand.z - s.z) > 1.6));
+  assert.ok(TREES.every(([tx, tz]) => Math.hypot(stand.x - tx, stand.z - tz) > TREE_RADIUS + 0.6));
+  // 오늘의 발견을 누르면 카메라 반대쪽 곁에 선다. 카메라 네 방향 어느 쪽이든 그 자리를 기둥이 막지 않는다
+  for (const site of FOREST_SITES) for (const [fx, fz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const v = forestViewingPoint(site, { x: fx, z: fz });
+    assert.ok(posts.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > post + 0.34 + 0.2), '발견 줍는 자리: ' + JSON.stringify(v));
   }
 });
 test('숲 밖에서는 숲길 어귀 쪽으로, 숲 안에서는 오늘의 발견 자리 쪽으로 단서가 흐른다', () => {

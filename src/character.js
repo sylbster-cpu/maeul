@@ -1,6 +1,6 @@
 // 캐릭터. 걷기, 가구와 집에 대한 충돌, 누른 곳까지 길 찾기, 의자에 앉기. 마당과 방을 오간다.
 import * as THREE from './three.js';
-import { PARTS, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
+import { PARTS, OUTDOOR, TREES, TREE_RADIUS, SHELTER_SIGN, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
 import { wobble, squash } from './fx.js';
@@ -106,8 +106,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
   });
 
-  // 나무줄기에 r 만큼 가까운지 (마당에서만)
-  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
+  // 나무줄기나 숲 공터 표지판 기둥에 r 만큼 가까운지 (마당에서만)
+  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r) ||
+    SHELTER_SIGN.posts.some((p) => Math.hypot(x - p.x, z - p.z) < SHELTER_SIGN.post + r);
 
   function blocked(x, z, r = RADIUS) {
     if (place === 'yard') {

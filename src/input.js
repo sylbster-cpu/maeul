@@ -311,11 +311,12 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     s.press = null;
     if (s.mode === 'walk') {
       if (!at || !press || Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 8) return;
-      // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다
+      // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲 공터의 쉼터 표지판을 누르면 곁으로 걸어가 쉼터로 간다
       const hit = view.pickFront(e.clientX, e.clientY);
       // 연못의 물을 누르면 물가로 가서 찌를 던진다. 다른 곳을 누르면 물가로 가던 것을 그만둔다
       const water = !hit?.special && fishing?.isWater(at.pt);
       if (!water) fishing?.cancel();
+      if (hit?.special === 'shelter') { learned(); travel.walkToShelter(); return; }
       if (hit?.special) { learned(); travel.walkToDoor(); return; }
       travel.cancel(); // 드나들려고 걷던 중이었으면 그만둔다
       if (trySit(hit, at)) { learned(); return; }

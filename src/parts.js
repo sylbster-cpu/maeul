@@ -27,6 +27,16 @@ export const TREES = [[-7, -6], [-9, 5], [-8, 15], [-6.5, 23.5], [4, -8], [15, -
 export const TREE_RADIUS = 0.5;
 // 북서쪽 숲은 기존 마당의 일부이며, 발견 위치는 forest.js에서 날짜별로 정한다.
 export const FOREST = Object.freeze({ x0: -13.5, x1: -2.5, z0: -14.5, z1: -2.5, clearingX: -8, clearingZ: -4 });
+// 숲 공터의 공동 쉼터 표지판 (2026-12-01 사용자 결정). 마당 칸(0 이상) 밖, 동쪽 숲길이 공터에 닿는 서쪽 끝에 선다.
+// 판 가운데(x, z)를 중심으로 판 양 끝에 기둥 둘이 선다. 두 기둥과 판 밑은 나무줄기처럼 지나갈 수 없다
+// (posts 의 세 점, post 는 반지름. 캐릭터 몸 반지름을 더하면 빈틈 없이 이어진다).
+// 누르면 길 위의 stand 자리까지 걸어가 쉼터로 간다.
+// 판은 동쪽(+x, 숲길에서 걸어오는 쪽)을 본다. 카메라 네 방향이 모두 판을 45도로 보므로, 앞뒤 두 면에 같은 글을 써 어느 쪽에서도 읽힌다
+export const SHELTER_SIGN = Object.freeze({
+  x: -9.6, z: -2.6, turn: Math.PI / 2, post: 0.12,
+  posts: Object.freeze([{ x: -9.6, z: -1.78 }, { x: -9.6, z: -2.6 }, { x: -9.6, z: -3.42 }].map(Object.freeze)),
+  stand: Object.freeze({ x: -8.6, z: -2.6 }),
+});
 // 마당 밖까지 걸을 수 있는 범위. 남쪽은 바닷가까지(물에 들어가는 것은 따로 막는다),
 // 나머지 세 쪽은 둘레의 나무 곁까지 넓혔다 (2026-11-22 사용자 결정: "나무로는 못 가네요" → 걷는 범위 넓히기)
 export const OUTDOOR = { x0: -14, z0: -15, x1: 38.5, z1: BEACH.shore + BEACH.wave };
