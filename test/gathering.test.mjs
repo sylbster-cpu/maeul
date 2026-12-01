@@ -1,27 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GATHER, GATHER_ORDER, DAILY_FINDS, SPECIAL_ID, findsForDay, findById, createGatherState, createGatherStore, pickedOn,
+  GATHER, GATHER_ORDER, DAILY_FINDS, DAILY_TRAIL_FINDS, SPECIAL_ID, findsForDay, findById, createGatherState, createGatherStore, pickedOn,
   validate, apply, inverseOf, serializeGather, parseGather, createGatherSaver, GATHER_KEY, GATHER_VERSION, validDay,
   kstSlot, nextSlotHour, specialForDay, SLOTS, SLOT_HOURS,
 } from '../src/gathering.js';
 import { createGathering } from '../src/gathering-play.js';
-import { GATHER_SPOTS, discoveryForDay, discoverySiteForDay } from '../src/forest.js';
+import { GATHER_SPOTS, discoveryForDay, discoverySiteForDay, TRAIL_GATHER_SPOTS, trailNearest } from '../src/forest.js';
 import { TREES, TREE_RADIUS } from '../src/parts.js';
 
 const DAY = '2026-11-24';
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m }; };
 
-test('같은 날·시간대면 주울 거리가 같고, 6곳과 오늘의 발견 하나다', () => {
+test('같은 날·시간대면 주울 거리가 같고, 숲 6곳·숲길 4곳과 오늘의 발견 하나다', () => {
   const a = findsForDay(DAY, 0), b = findsForDay(DAY, 0);
   assert.deepEqual(a, b);
-  assert.equal(a.length, DAILY_FINDS + 1);
+  assert.equal(a.length, DAILY_FINDS + DAILY_TRAIL_FINDS + 1);
   assert.equal(new Set(a.map((f) => f.id)).size, a.length);
   const special = a.find((f) => f.special);
   assert.equal(special.id, SPECIAL_ID);
   assert.equal(special.kind, discoveryForDay(DAY).id);
   assert.deepEqual({ x: special.x, z: special.z }, discoverySiteForDay(DAY));
-  for (const f of a.filter((x) => !x.special)) assert.ok(GATHER_SPOTS.some((s) => s.x === f.x && s.z === f.z));
+  const forest = a.filter((x) => !x.special && /:s\d+$/.test(x.id)), trail = a.filter((x) => /:t\d+$/.test(x.id));
+  assert.equal(forest.length, DAILY_FINDS);
+  assert.equal(trail.length, DAILY_TRAIL_FINDS);
+  for (const f of forest) assert.ok(GATHER_SPOTS.some((s) => s.x === f.x && s.z === f.z));
+  for (const f of trail) assert.ok(TRAIL_GATHER_SPOTS.some((s) => s.x === f.x && s.z === f.z));
+});
+// 쉼터로 가는 숲길의 주울 거리(2026-12-01). 숲길이 생기기 전과 같은 날·시간대면 숲의 것은 그대로다(main 의 코드로 뽑아 둔 값)
+test('숲길 주울 거리가 생겨도 숲의 주울 거리는 전과 같은 자리·종류·크기다', () => {
+  const before = {
+    '2026-11-24#0': [['0:s0', 'mushroom', 5.8], ['0:s1', 'pinecone', 5], ['0:s2', 'pinecone', 9], ['0:s6', 'pinecone', 9.5], ['0:s8', 'feather', 8.2], ['0:s9', 'pinecone', 7]],
+    '2026-12-01#3': [['3:s0', 'pinecone', 8], ['3:s1', 'mushroom', 3.1], ['3:s5', 'feather', 13.7], ['3:s6', 'mushroom', 3.2], ['3:s7', 'feather', 10.2], ['3:s9', 'mushroom', 6.2]],
+    '2026-12-25#7': [['7:s2', 'mushroom', 3.1], ['7:s3', 'pinecone', 8.9], ['7:s4', 'pinecone', 9.4], ['7:s5', 'feather', 10.9], ['7:s6', 'pinecone', 10.2], ['7:s8', 'feather', 20.5]],
+  };
+  for (const [key, want] of Object.entries(before)) {
+    const [day, slot] = key.split('#');
+    assert.deepEqual(findsForDay(day, Number(slot)).filter((f) => /:s\d+$/.test(f.id)).map((f) => [f.id, f.kind, f.size]), want, key);
+  }
+});
+test('숲길 주울 거리는 걷는 띠 안 길 가장자리에 서로 떨어져 있고, 찾을 수 있고 주울 수 있다', () => {
+  assert.equal(TRAIL_GATHER_SPOTS.length, 10);
+  for (const s of TRAIL_GATHER_SPOTS) {
+    const n = trailNearest(s.x, s.z);
+    assert.ok(n.d > 0.6 && n.d < 1.2, JSON.stringify({ s, d: n.d }));
+  }
+  for (let i = 1; i < TRAIL_GATHER_SPOTS.length; i++) {
+    const a = TRAIL_GATHER_SPOTS[i - 1], b = TRAIL_GATHER_SPOTS[i];
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2.5);
+  }
+  const t = findsForDay(DAY, 2).find((f) => /:t\d+$/.test(f.id));
+  assert.deepEqual(findById(DAY, t.id), t);
+  assert.equal(findById(DAY, '2:t99'), null);
+  const store = createGatherStore();
+  assert.ok(store.dispatch({ type: 'pick', day: DAY, id: t.id }).ok);
+  assert.ok(pickedOn(store.state, DAY).includes(t.id));
 });
 test('날이 바뀌면 자리나 크기가 달라진다 (같은 시간대끼리)', () => {
   const days = ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'];
@@ -197,7 +230,19 @@ test('1판 기록(미리 보기)은 종류별 기록을 남기고, 그날 주운
   assert.ok(r.ok && r.dropped === 0);
   assert.deepEqual(r.state.log, { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } });
   assert.equal(r.state.day, null);
-  assert.equal(GATHER_VERSION, 2);
+  assert.equal(GATHER_VERSION, 3);
+});
+test('2판 기록은 그대로 3판이 된다(숲길 주울 거리가 생기며 판 번호만 올렸다)', () => {
+  const day = DAY, id = findsForDay(day, 0).find((f) => /:s\d+$/.test(f.id)).id;
+  const old = JSON.stringify({ format: 'gather-log', version: 2, log: { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } }, day, picked: ['special', id] });
+  const r = parseGather(old);
+  assert.ok(r.ok && r.dropped === 0);
+  assert.equal(r.state.version, 3);
+  assert.deepEqual(r.state.picked, ['special', id]);
+  // 3판 게임이 쓴 숲길 것도 다시 읽힌다
+  const t = findsForDay(day, 0).find((f) => /:t\d+$/.test(f.id)).id;
+  const again = parseGather(serializeGather({ ...r.state, picked: [...r.state.picked, t] }));
+  assert.ok(again.ok && again.dropped === 0 && again.state.picked.includes(t));
 });
 test('시간대가 바뀌면 알려서, 열린 기록 창이 남은 수와 다음 시각을 고칠 수 있다 (PR #41 GPT 재검토 3)', () => {
   let t = Date.parse('2026-11-24T03:00:00Z');

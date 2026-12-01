@@ -129,6 +129,8 @@ export function createAudio() {
   return {
     get muted() { return muted; },
     setMuted(value) { muted = value; water.target = -1; surfBed.target = -1; },
+    // 소리 상자(첫 조작 전에는 null). 숲길 음악(trail-music.js)이 같은 상자를 쓴다
+    get context() { return ctx; },
     // 연못 물소리의 크기(0~1). ducked 면 작게 줄인다(진짜로 물기 직전의 잠잠함)
     ambient(level, ducked = false) { water.set(level, ducked, 0.05); },
     // 바닷가 파도 소리의 크기(0~1). 연못 물소리보다 조금 크다

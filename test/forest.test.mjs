@@ -81,6 +81,9 @@ test('숲길은 숲 공터에서 시작해 걷는 범위 밖으로 길게 이어
 test('쉼터 집은 숲길 끝에 서고, 문 앞과 돌아오는 자리는 숲길 위다', () => {
   const { door, out } = SHELTER_HOUSE;
   assert.ok(!inShelterHouse(door.x, door.z, 0.34) && onTrail(door.x, door.z, 0.34), '문 앞에 설 수 있다');
+  // 길찾기는 칸 가운데를 거쳐 간다. 문 앞 자리가 든 칸이 벽(몸 반지름만큼 넓힌)에 걸리면 문 앞에 닿지 못한다
+  const cx = Math.floor(door.x) + 0.5, cz = Math.floor(door.z) + 0.5;
+  assert.ok(!inShelterHouse(cx, cz, 0.34) && onTrail(cx, cz, 0.34), '문 앞 자리가 든 칸에 닿을 수 있다');
   assert.ok(onTrail(out.x, out.z, 0.34) && trailNearest(out.x, out.z).s < TRAIL_LENGTH - 3 && trailNearest(out.x, out.z).s > TRAIL_CHASE_S + 3, '돌아오는 자리');
   assert.ok(Math.hypot(door.x - (SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2), door.z - SHELTER_HOUSE.z) < 1, '문은 동쪽 벽(숲길 쪽) 가운데');
   assert.ok(trailNearest(door.x, door.z).s > TRAIL_LENGTH - 0.5, '숲길 끝');

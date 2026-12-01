@@ -10,6 +10,8 @@
 // 5. 걷는 중 다른 곳을 누르거나 꾸미기로 바꾸면 들어가지 않는다. 두 손가락 확대는 가던 길을 그만두지 않는다.
 //    카메라가 바뀌며 화면이 어두운 동안 누른 것은 받지 않는다
 // 6. 집을 저장하지 못하면 들어가지 않고 알리며 제자리에 있다. 친구 집을 구경하는 중(#home=)이면 들어가지 않고 알린다
+// 7. 숲길에서는 천천히 걷고 숲길 음악이 흐른다(소리 버튼으로 끄면 함께 꺼진다). 숲길을 나오면 원래 걸음과 조용함으로 돌아온다.
+//    숲길에도 주울 거리가 놓여, 눌러서 주울 수 있다
 import { TRAIL, SHELTER_HOUSE } from '../src/parts.js';
 import { trailPoint, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S } from '../src/forest.js';
 
@@ -96,9 +98,26 @@ export default async function trailTour(page, { out, logs }) {
   const entered = await state();
   say('걷는 범위 밖의 숲길에 들어서면 캐릭터 뒤를 따라가는 카메라로 바뀐다', entered.chasing && entered.on && entered.dir === 1, JSON.stringify({ s: n.s.toFixed(1), ...entered }));
   await page.screenshot({ path: `${out}-1-enter.png` });
+  const onTrailNow = await g(() => ({ pace: window.__game.character.pace, music: window.__game.trailMusic.state }));
+  say('숲길에서는 천천히 걷고 숲길 음악이 시작된다', onTrailNow.pace < 1 && onTrailNow.music.playing && onTrailNow.music.scheduled > 0, JSON.stringify(onTrailNow));
+  // 숲길의 주울 거리 하나를 눌러 줍는다(뒤따르는 카메라에서)
+  const trailFind = await g((s0) => window.__game.gathering.left.filter((f) => /:t\d+$/.test(f.id)).map((f) => ({ ...f })), n.s);
+  const nextFind = trailFind.map((f) => ({ f, s: trailNearest(f.x, f.z).s })).filter((o) => o.s > n.s + 2).sort((a, b) => a.s - b.s)[0];
+  if (nextFind) {
+    n = await walkTo(Math.max(n.s, nextFind.s - 5));
+    const fp = await settledPoint(nextFind.f.x, nextFind.f.z, 0.1);
+    await tap(fp.x, fp.y);
+    await frames(3);
+    await untilStopped();
+    await page.waitForFunction((id) => window.__game.gathering.store.state.picked.includes(id), nextFind.f.id, { timeout: 15000 }).catch(() => {});
+    const picked = await g((id) => window.__game.gathering.store.state.picked.includes(id), nextFind.f.id);
+    say('숲길에 놓인 주울 거리를 뒤따르는 카메라에서 눌러 줍는다', picked, JSON.stringify({ id: nextFind.f.id, kind: nextFind.f.kind }));
+    const pos = (await state()).pos;
+    n = trailNearest(pos.x, pos.z);
+  } else say('숲길에 놓인 주울 거리를 뒤따르는 카메라에서 눌러 줍는다', false, '앞쪽에 숲길 주울 거리가 없음 ' + JSON.stringify(trailFind.map((f) => f.id)));
   let deepest = n.s, steps = 0, worstD = 0;
-  while (deepest < TRAIL_LENGTH - 6 && steps < 12) {
-    n = await walkTo(Math.min(TRAIL_LENGTH - 4, n.s + 6));
+  while (deepest < TRAIL_LENGTH - 6 && steps < 20) {
+    n = await walkTo(Math.min(TRAIL_LENGTH - 4, n.s + 7));
     worstD = Math.max(worstD, n.d);
     steps++;
     if (n.s <= deepest + 0.5) break; // 더 나아가지 못했다
@@ -159,10 +178,26 @@ export default async function trailTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.trail.dir === -1 && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
   n = trailNearest(back.pos.x, back.pos.z);
   steps = 0;
-  while ((await state()).chasing && steps < 12) { n = await walkTo(Math.max(0, n.s - 6)); steps++; }
+  // 소리 버튼으로 끄면 숲길 음악도 꺼진다
+  await page.tap('#menu-toggle');
+  await page.tap('#sound'); // 메뉴는 열린 채로 있다
+  await page.waitForTimeout(1500);
+  const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
+  await page.tap('#sound');
+  await page.tap('#menu-toggle');
+  say('소리를 끄면 숲길 음악도 꺼진다', mutedMusic.muted && mutedMusic.level < 0.05, JSON.stringify(mutedMusic));
+  // 숲길 전체를 걸어 들어가는 것은 1에서 보았다. 시험 시간을 줄이려 숲길 어귀 가까이로 옮겨 놓고 걸어 나온다
+  const nearMouth = trailPoint(TRAIL_CHASE_S + 6);
+  await place(nearMouth.x, nearMouth.z);
+  await settled();
+  if ((await state()).dir !== -1) { await page.tap('#cam-left'); await page.waitForFunction(() => window.__game.trail.dir === -1); await settled(); }
+  n = trailNearest(nearMouth.x, nearMouth.z);
+  while ((await state()).chasing && steps < 8) { n = await walkTo(Math.max(0, n.s - 7)); steps++; }
   await frames(20);
   const left = await state();
+  const leftMusic = await g(() => ({ pace: window.__game.character.pace, music: window.__game.trailMusic.state }));
   say('마을 쪽으로 걸어 나오면 내려다보는 카메라로 돌아온다', !left.chasing && !left.on && left.pos.x > -14.5, JSON.stringify({ steps, ...left }));
+  say('숲길을 나오면 원래 걸음이 되고 숲길 음악이 멈춘다', leftMusic.pace === 1 && !leftMusic.music.playing, JSON.stringify(leftMusic));
   await page.screenshot({ path: `${out}-4-out.png` });
 
   // 걷는 쪽과 반대로 걸으면 카메라가 돌아선다

@@ -53,12 +53,12 @@ jobs:
           set -euo pipefail
           mkdir -p shots
           run_tour() {
-            local label="$1" width="$2" height="$3" script="$4" touch="$5" url="${6:-/}"
+            local label="$1" width="$2" height="$3" script="$4" touch="$5" url="${6:-/}" limit="${7:-210}"
             echo "=== ${label} ==="
             if [ "$touch" = "yes" ]; then
-              TOUCH=1 timeout 210 node tools/shot.mjs "$url" "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
+              TOUCH=1 timeout "$limit" node tools/shot.mjs "$url" "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
             else
-              timeout 210 node tools/shot.mjs "$url" "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
+              timeout "$limit" node tools/shot.mjs "$url" "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
             fi
             if grep -E '^실패  |^\[pageerror\]|^\[shot\] __ready' "shots/${label}.log"; then
               echo "브라우저 시험 실패: ${label}"
@@ -82,7 +82,8 @@ jobs:
           run_tour beach 390 844 test/beach.mjs yes
           run_tour upkeep 390 844 test/upkeep.mjs yes
           run_tour forest 390 844 test/forest.mjs yes
-          run_tour trail 390 844 test/trail.mjs yes
+          # 숲길은 길고 천천히 걷는다(약 70칸, 0.6배). 숲길 시험만 시간 한도를 늘린다
+          run_tour trail 390 844 test/trail.mjs yes / 480
           run_tour gather 390 844 test/gather.mjs yes
           run_tour found 390 844 test/found.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes

@@ -45,6 +45,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let path = [];
   let stuck = 0;
   let routeBlocked = false; // 누른 바닥 칸까지 이어진 길이 없는지
+  let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
   let boxes = [];
   // 앉기. 서 있는 자리(pos)는 의자 옆 칸에 그대로 두고, 그리는 자리만 의자 위로 옮긴다.
@@ -268,7 +269,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     let moved = false;
     if (dir) {
-      let step = SPEED * dt;
+      let step = SPEED * pace * dt;
       if (!inputDir && path.length === 1) step = Math.min(step, Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z));
       const nx = pos.x + dir.x * step, nz = pos.z + dir.z * step;
       const free = blocked(pos.x, pos.z); // 물건 속에 갇혔으면 빠져나올 때까지 충돌을 끈다
@@ -332,6 +333,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       figure.rotation.y = facing;
     },
     teleport(x, z) { pos.x = x; pos.z = z; path = []; standNow(); },
+    setPace(k) { pace = k; },
+    get pace() { return pace; },
     // 서 있는 채로 한 곳을 바라본다 (낚시할 때 물 쪽)
     face(x, z) { if (Math.hypot(x - pos.x, z - pos.z) > 0.01) facing = Math.atan2(x - pos.x, z - pos.z); },
     // 문 앞에 서 있는지 (마당), 현관 밖으로 나갔는지 (방)

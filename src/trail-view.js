@@ -119,6 +119,22 @@ export function createTrailView(parent, { calm = false } = {}) {
   if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
   group.add(bushMesh);
 
+  // 길가에 핀 작은 꽃(따뜻한 빛깔). 걷는 띠 가장자리 안팎에 흩어진다. 주울 거리와 헷갈리지 않게 작고 둥글다
+  const flowers = [];
+  for (let s = TRAIL_CHASE_S; s < TRAIL_LENGTH - 0.5; s += 0.35 + rand() * 0.6) {
+    const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.half + 0.35 + rand() * 1.4;
+    flowers.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) });
+  }
+  const flowerMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), flowers.length);
+  flowers.forEach((f, i) => {
+    base.position.set(f.x, 0.1 + 0.04 * f.size, f.z); base.rotation.set(0, 0, 0); base.scale.setScalar(f.size); base.updateMatrix();
+    flowerMesh.setMatrixAt(i, base.matrix);
+    flowerMesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xffc98a][f.tone]));
+  });
+  flowerMesh.instanceMatrix.needsUpdate = true;
+  if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
+  group.add(flowerMesh);
+
   const shelterHouse = buildShelterHouse();
   group.add(shelterHouse);
 

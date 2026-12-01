@@ -12,6 +12,7 @@ import { createInput } from './input.js';
 import { createHistory } from './history.js';
 import { createUI } from './ui.js';
 import { createAudio } from './audio.js';
+import { createTrailMusic } from './trail-music.js';
 import { createHaptics } from './haptics.js';
 import { createSaver, parse, serialize, isNewerHouse } from './save.js';
 import { importSharedHouse, restorePreviousHouse, hasPreviousHouse,
@@ -109,6 +110,7 @@ async function start(saved = {}) {
   const canvas = document.getElementById('scene');
   const view = createView({ canvas, assets, store });
   const audio = createAudio();
+  const trailMusic = createTrailMusic(audio); // 쉼터로 가는 숲길의 음악 (src/trail-music.js)
   const haptics = createHaptics(); // 진동. 소리 버튼으로 소리와 함께 끄고 켠다
   const startPlace = guest ? 'main' : (handed?.place || (loaded?.ok && loaded.place) || 'yard');
   const keptPos = guest ? null : (handed?.pos || (loaded?.ok && loaded.pos));
@@ -213,6 +215,8 @@ async function start(saved = {}) {
   // 순간 이동(드나들기, 저장된 자리)과 방향 키로 걷는 것은 세지 않는다: 방향 키는 화면 기준이라 돌아서면 다시 반대가 된다(GPT 검토 PR #58).
   // 카메라 돌리기 버튼(↶ ↷)은 숲길에서는 앞뒤를 바꾼다
   const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false };
+  // 숲길에서는 천천히 걷는다(2026-12-01 사용자 요청: 음악을 "느껴질 길이이고 속도"). 약 64칸을 20초쯤에 걷는다
+  const TRAIL_PACE = 0.6;
   function fadeSwap(change, instant = false) {
     if (calm || instant) { change(); return; }
     trail.fading = true;
@@ -239,7 +243,7 @@ async function start(saved = {}) {
   }
   function trailFrame() {
     if (character.place !== 'yard' || busy) {
-      if (trail.on) { trail.on = false; view.setChase(false); }
+      if (trail.on) { trail.on = false; view.setChase(false); character.setPace(1); trailMusic.stop(); }
       trail.started = true;
       return;
     }
@@ -251,10 +255,14 @@ async function start(saved = {}) {
       trail.lastS = n.s;
       // 처음 열었을 때 숲길 안쪽이면(쉼터에서 돌아옴) 마을 쪽을 본다. 마을에서 들어서면 쉼터 집 쪽을 본다
       if (want) trail.dir = !trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1;
+      character.setPace(want ? TRAIL_PACE : 1);
+      if (want) trailMusic.start(); else trailMusic.stop();
       fadeSwap(() => { view.setChase(want); if (want) chaseRig(trailNearest(character.pos.x, character.pos.z), true); }, !trail.started);
     }
     trail.started = true;
-    if (!trail.on || trail.fading) return;
+    if (!trail.on) return;
+    trailMusic.start(); // 쉼터에서 돌아와 첫 조작 전이면 소리 상자가 없어, 첫 조작 뒤에 시작된다
+    if (trail.fading) return;
     if (trail.lastS != null) {
       const ds = (n.s - trail.lastS) * trail.dir;
       if (!character.walking || Math.abs(ds) > 0.6 || input.moveDirection()) trail.against = 0;
@@ -578,7 +586,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail };
+  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio };
   window.__ready = true;
 }
 
