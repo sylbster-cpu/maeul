@@ -257,7 +257,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     }
     const at = locate(e);
     s.pointer = at;
-    s.press = { x: e.clientX, y: e.clientY };
+    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
     if (!at || s.mode !== 'build') return;
     const kind = toolKind();
     if (s.carry) {
@@ -310,14 +310,23 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     const press = s.press;
     s.press = null;
     if (s.mode === 'walk') {
-      if (!at || !press || Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 8) return;
-      // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲 공터의 쉼터 표지판을 누르면 곁으로 걸어가 쉼터로 간다
+      if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 8) return;
+      // 화면이 잠깐 어두워지며 카메라가 바뀌는 동안(숲길 드나들기, 집 드나들기) 누르기 시작했거나 뗀 것은 누른 것으로 치지 않는다.
+      // 바뀌기 전 카메라로 계산한 엉뚱한 곳으로 걸어가지 않게 한다(GPT 검토 PR #58)
+      if (press.dark || canvas.classList.contains('fading')) return;
+      // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲길 끝의 쉼터 집을 누르면 문 앞으로 걸어가 쉼터로 간다.
+      // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
       const hit = view.pickFront(e.clientX, e.clientY);
+      if (hit?.special) {
+        fishing?.cancel();
+        learned();
+        if (hit.special === 'shelter') travel.walkToShelter(); else travel.walkToDoor();
+        return;
+      }
+      if (!at) return;
       // 연못의 물을 누르면 물가로 가서 찌를 던진다. 다른 곳을 누르면 물가로 가던 것을 그만둔다
-      const water = !hit?.special && fishing?.isWater(at.pt);
+      const water = fishing?.isWater(at.pt);
       if (!water) fishing?.cancel();
-      if (hit?.special === 'shelter') { learned(); travel.walkToShelter(); return; }
-      if (hit?.special) { learned(); travel.walkToDoor(); return; }
       travel.cancel(); // 드나들려고 걷던 중이었으면 그만둔다
       if (trySit(hit, at)) { learned(); return; }
       if (water) { fishing.start(at.pt); return; }
@@ -403,8 +412,8 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     switch (e.code) {
       case 'KeyB': case 'Tab': setMode(s.mode === 'build' ? 'walk' : 'build'); e.preventDefault(); break;
       case 'KeyR': if (!readOnly) rotate(); break;
-      case 'KeyQ': view.rotateCamera(-1); refresh(); break;
-      case 'KeyE': view.rotateCamera(1); refresh(); break;
+      case 'KeyQ': travel.camera(-1); break; // 화면의 카메라 돌리기 버튼과 같다(숲길에서는 앞뒤 바꾸기)
+      case 'KeyE': travel.camera(1); break;
       case 'Escape': if (s.carry || s.drag) { cancel(); syncUI(); } else if (s.mode === 'build') setTool('select'); break;
       default: return;
     }

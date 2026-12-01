@@ -3,10 +3,12 @@
 //   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/trail.mjs
 // 1. 숲 공터에서 길을 눌러 걸어 들어가면, 걷는 범위 밖의 숲길에서 캐릭터 뒤를 따라가는 카메라로 바뀐다. 그 카메라로도 길을 눌러 걷는다
 // 2. 숲길 띠 밖은 걷지 못한다. 쉼터 집은 지나가지 못한다
-// 3. 쉼터 집에 처음 다가가면 한 번 알리고, 집을 누르면 문 앞까지 걸어가 shelter.html?from=forest 로 간다.
+// 3. 쉼터 집에 처음 다가가면 한 번 알리고, 집을 누르면(땅과 만나지 않는 지붕을 눌러도) 문 앞까지 걸어가 shelter.html?from=forest 로 간다.
 //    내 집은 문에서 몇 걸음 나온 자리로 저장되어, 돌아오면 그 자리에서 마을 쪽을 보는 카메라로 시작한다
-// 4. 카메라 돌리기 버튼은 숲길에서 앞뒤를 바꾼다. 마을 쪽으로 걸어 나오면 내려다보는 카메라로 돌아온다
-// 5. 걷는 중 다른 곳을 누르거나 꾸미기로 바꾸면 들어가지 않는다. 두 손가락 확대는 가던 길을 그만두지 않는다
+// 4. 카메라 돌리기 버튼은 숲길에서 앞뒤를 바꾼다. 마을 쪽으로 걸어 나오면 내려다보는 카메라로 돌아온다.
+//    눌러서 반대로 걸으면 돌아서지만, 순간 이동이나 방향 키로 걷는 것으로는 돌아서지 않는다
+// 5. 걷는 중 다른 곳을 누르거나 꾸미기로 바꾸면 들어가지 않는다. 두 손가락 확대는 가던 길을 그만두지 않는다.
+//    카메라가 바뀌며 화면이 어두운 동안 누른 것은 받지 않는다
 // 6. 집을 저장하지 못하면 들어가지 않고 알리며 제자리에 있다. 친구 집을 구경하는 중(#home=)이면 들어가지 않고 알린다
 import { TRAIL, SHELTER_HOUSE } from '../src/parts.js';
 import { trailPoint, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S } from '../src/forest.js';
@@ -34,12 +36,21 @@ export default async function trailTour(page, { out, logs }) {
     return p;
   };
   const toastText = () => g(() => { const t = document.getElementById('toast'); return t && !t.hidden ? t.textContent : ''; });
+  // 알림은 몇 초 뒤 사라지므로, 뜬 알림을 모두 적어 두고 본다(한 순간에 읽으면 기계 빠르기에 따라 놓친다. CI 에서 놓쳤다)
   const open = async (path = '/') => {
     await page.goto('about:blank');
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    await g(() => {
+      window.__toasts = [];
+      const t = document.getElementById('toast');
+      const note = () => { if (!t.hidden && t.textContent) window.__toasts.push(t.textContent); };
+      new MutationObserver(note).observe(t, { childList: true, characterData: true, subtree: true, attributes: true });
+      note();
+    });
     await page.waitForTimeout(300);
   };
+  const toastsSeen = () => g(() => window.__toasts.join(' / '));
   const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
   const untilStopped = () => page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 90000 });
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos } }));
@@ -57,7 +68,10 @@ export default async function trailTour(page, { out, logs }) {
     return trailNearest(pos.x, pos.z);
   };
   const house = { x: SHELTER_HOUSE.x, z: SHELTER_HOUSE.z };
-  const settled = () => page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
+  const settled = async () => {
+    await frames(5); // 자리를 옮긴 뒤 숲길 카메라가 판단할 틈
+    await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
+  };
   // 앞 걸음에 따라 카메라가 마을 쪽을 보고 있을 수 있다. 사람처럼 카메라 돌리기 버튼으로 쉼터 집 쪽을 보게 한 뒤 집을 누른다
   const tapHouse = async () => {
     await settled();
@@ -93,8 +107,8 @@ export default async function trailTour(page, { out, logs }) {
   say('뒤따르는 카메라에서도 길을 눌러 쉼터 집 앞까지 걸어간다', deepest >= TRAIL_LENGTH - 6.5, JSON.stringify({ deepest: deepest.toFixed(1), steps }));
   say('걷는 동안 숲길 띠를 벗어나지 않는다', worstD <= TRAIL.walk, worstD.toFixed(2));
   await page.screenshot({ path: `${out}-2-house.png` });
-  const hint = await toastText();
-  say('쉼터 집에 처음 다가가면 한 번 알린다', hint.includes('공동 쉼터'), hint.slice(0, 30));
+  const hint = await toastsSeen();
+  say('쉼터 집에 처음 다가가면 한 번 알린다', hint.includes('숲길 끝의 집이 공동 쉼터'), hint.slice(0, 40));
 
   // 2. 띠 밖과 집 벽
   const outside = await g(([x, z]) => new Promise((done) => {
@@ -117,11 +131,16 @@ export default async function trailTour(page, { out, logs }) {
   // 3. 집을 누르면 문 앞으로 걸어가 들어간다 (앞 시험에서 문 곁에 섰으므로 몇 걸음 떨어진 곳에서 시작한다)
   const before = trailPoint(TRAIL_LENGTH - 5);
   await place(before.x, before.z);
-  await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
-  await tapHouse();
+  await settled();
+  if ((await state()).dir !== 1) { await page.tap('#cam-left'); await page.waitForFunction(() => window.__game.trail.dir === 1); await settled(); }
+  // 박공 지붕 아래쪽(벽 위 0.8칸)을 누른다. 카메라보다 높은 곳이라 누른 선이 땅과 만나지 않는다
+  const roof = await settledPoint(house.x + SHELTER_HOUSE.w / 2, house.z + 0.6, 3.3);
+  const roofHit = await g(([x, y]) => ({ pick: window.__game.view.pickFront(x, y), ground: window.__game.view.groundPoint(x, y) }), [roof.x, roof.y]);
+  await tap(roof.x, roof.y);
   const walking = await g(() => window.__game.character.walking);
   await page.waitForURL(/\/shelter\.html\?from=forest$/, { timeout: 60000 }).catch(() => {});
-  say('쉼터 집을 누르면 문 앞까지 걸어가 쉼터로 간다', walking && atShelter(), page.url());
+  say('쉼터 집을 누르면 문 앞까지 걸어가 쉼터로 간다(땅과 만나지 않는 지붕을 눌러도)', walking && atShelter() && roofHit.pick?.special === 'shelter' && !roofHit.ground,
+    JSON.stringify({ url: page.url(), roofHit, roof }));
   const saved = await g(() => JSON.parse(localStorage.getItem('house-lab-web:save') || 'null'));
   const outOk = saved?.pos && Math.hypot(saved.pos.x - SHELTER_HOUSE.out.x, saved.pos.z - SHELTER_HOUSE.out.z) < 0.01;
   say('떠나기 전에 문에서 몇 걸음 나온 자리로 내 집을 저장한다', saved?.place === 'yard' && !!outOk, JSON.stringify(saved?.pos));
@@ -154,6 +173,51 @@ export default async function trailTour(page, { out, logs }) {
   await untilStopped();
   await page.waitForFunction(() => !document.getElementById('scene').classList.contains('fading'));
   say('걷던 쪽과 반대로 걸어가면 카메라가 돌아서 뒤를 따른다', (await state()).dir === -dir0, JSON.stringify({ dir0, now: (await state()).dir }));
+  // 순간 이동(드나들기·저장된 자리)은 걸은 것으로 치지 않는다. CI 에서 이것 때문에 카메라가 돌아서 집 누르기가 빗나갔다
+  const dir1 = (await state()).dir;
+  const jump = trailPoint(TRAIL_CHASE_S + 8 + dir1 * 6);
+  await g(([x, z]) => window.__game.character.teleport(x, z), [jump.x, jump.z]);
+  const back2 = trailPoint(TRAIL_CHASE_S + 8 - dir1 * 3);
+  await frames(10);
+  await g(([x, z]) => window.__game.character.teleport(x, z), [back2.x, back2.z]);
+  await frames(20);
+  say('뒤로 순간 이동해도 카메라가 돌아서지 않는다', (await state()).dir === dir1 && !(await g(() => document.getElementById('scene').classList.contains('fading'))));
+  // 방향 키로 뒤로 걸어도 돌아서지 않는다(방향 키는 화면 기준이라 돌아서면 다시 반대가 되어 왔다 갔다 한다)
+  await page.keyboard.down('ArrowDown');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('ArrowDown');
+  await frames(10);
+  say('방향 키로 뒤로 걸어도 카메라가 돌아서지 않는다', (await state()).dir === dir1);
+
+  // 카메라가 바뀌며 화면이 어두운 동안 누른 것은 받지 않는다.
+  // 어두운 때는 0.17초뿐이라 이 컨테이너에서는 누르기가 닿기 전에 끝난다. 시험 동안만 밝아지기를 붙잡아 두고 누른다
+  const mid = trailPoint(TRAIL_LENGTH / 2);
+  await place(mid.x, mid.z);
+  await settled();
+  const ahead = trailPoint(TRAIL_LENGTH / 2 + 4 * (await state()).dir);
+  const aheadAt = await settledPoint(ahead.x, ahead.z);
+  await g(() => {
+    const scene = document.getElementById('scene'), remove = DOMTokenList.prototype.remove;
+    DOMTokenList.prototype.remove = function (...names) {
+      if (this === scene.classList && names.includes('fading')) { window.__releaseDark = () => { DOMTokenList.prototype.remove = remove; remove.apply(this, names); }; return; }
+      return remove.apply(this, names);
+    };
+    document.getElementById('cam-left').click();
+  });
+  await page.waitForFunction(() => !!window.__releaseDark);
+  const dark = await g(() => document.getElementById('scene').classList.contains('fading'));
+  await tap(aheadAt.x, aheadAt.y);
+  await frames(3);
+  const movedInFade = await g(() => window.__game.character.walking);
+  await g(() => window.__releaseDark());
+  await settled();
+  const after = trailPoint(TRAIL_LENGTH / 2 + 4 * (await state()).dir);
+  const afterAt = await settledPoint(after.x, after.z);
+  await tap(afterAt.x, afterAt.y);
+  await frames(3);
+  const movedAfter = await g(() => window.__game.character.walking);
+  await untilStopped();
+  say('카메라가 바뀌며 화면이 어두운 동안 누른 것은 받지 않고, 밝아진 뒤에는 받는다', dark && !movedInFade && movedAfter, JSON.stringify({ dark, movedInFade, movedAfter }));
 
   // 5. 그만두기
   const near = trailPoint(TRAIL_LENGTH - 9);
@@ -199,12 +263,13 @@ export default async function trailTour(page, { out, logs }) {
       return original.call(this, key, value);
     };
   });
+  await g(() => { window.__toasts = []; });
   await tapHouse();
   await frames(20);
-  const failed = await toastText();
+  const failed = await toastsSeen();
   const stay = (await state()).pos;
   say('집을 저장하지 못하면 쉼터로 가지 않고 알리며 제자리에 있다',
-    onVillage() && failed.includes('저장하지 못했습니다') && Math.hypot(stay.x - door.x, stay.z - door.z) < 0.6, failed.slice(0, 30));
+    onVillage() && failed.includes('저장하지 못했습니다') && Math.hypot(stay.x - door.x, stay.z - door.z) < 0.6, JSON.stringify({ toast: failed.slice(0, 30), stay }));
   await g(() => window.__restoreSetItem());
 
   const link = await g(async () => (await import('/src/share.js')).makeShareLink(window.__game.store.state, location.origin + '/'));
@@ -214,9 +279,10 @@ export default async function trailTour(page, { out, logs }) {
   const near2 = trailPoint(TRAIL_LENGTH - 4);
   await place(near2.x, near2.z);
   await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
+  await g(() => { window.__toasts = []; });
   await tapHouse();
   await frames(10);
-  const guestText = await toastText();
+  const guestText = await toastsSeen();
   await untilStopped();
   await frames(20);
   say('친구 집을 구경하는 중에는 쉼터로 가지 않고 알린다', onVillage() && guestText.includes('구경하는 동안'), guestText.slice(0, 30));

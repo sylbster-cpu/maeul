@@ -162,6 +162,12 @@ async function start(saved = {}) {
       pending = character.goTo(spot.x, spot.z) ? 'door' : null;
       if (!pending) travel.toggle();
     },
+    // 카메라 돌리기(버튼과 Q·E 키). 숲길의 뒤따르는 카메라에서는 앞뒤를 바꾼다
+    camera(step) {
+      if (trail.on) { flipTrail(); return; }
+      view.rotateCamera(step);
+      input.refresh();
+    },
     // 숲길 끝의 쉼터 집을 눌렀을 때: 문 앞까지 걸어간 뒤 쉼터로 간다(내 집과 같은 방식).
     // 걷는 동안 다른 곳을 누르거나, 방향으로 걷거나, 꾸미기로 바꾸면 가지 않는다(frame)
     walkToShelter() {
@@ -203,7 +209,8 @@ async function start(saved = {}) {
 
   // ---- 쉼터로 가는 숲길의 뒤따르는 카메라 (2026-12-01 사용자 결정: "숲을 지날 때엔 제 캐릭터 뒤에서 따라가는 시점") ----
   // 걷는 범위 밖의 숲길에 들어서면 화면을 잠깐 어둡게 했다 밝히며 캐릭터 뒤의 원근 카메라로 바꾸고, 나오면 되돌린다.
-  // 카메라는 캐릭터가 나아가는 쪽을 본다(dir 1: 쉼터 집 쪽, -1: 마을 쪽). 반대로 1칸 넘게 걸으면 돌아선다.
+  // 카메라는 캐릭터가 나아가는 쪽을 본다(dir 1: 쉼터 집 쪽, -1: 마을 쪽). 눌러서 반대로 1.2칸 넘게 걸어가면 돌아선다.
+  // 순간 이동(드나들기, 저장된 자리)과 방향 키로 걷는 것은 세지 않는다: 방향 키는 화면 기준이라 돌아서면 다시 반대가 된다(GPT 검토 PR #58).
   // 카메라 돌리기 버튼(↶ ↷)은 숲길에서는 앞뒤를 바꾼다
   const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false };
   function fadeSwap(change, instant = false) {
@@ -250,7 +257,8 @@ async function start(saved = {}) {
     if (!trail.on || trail.fading) return;
     if (trail.lastS != null) {
       const ds = (n.s - trail.lastS) * trail.dir;
-      if (ds < -1e-4) trail.against -= ds;
+      if (!character.walking || Math.abs(ds) > 0.6 || input.moveDirection()) trail.against = 0;
+      else if (ds < -1e-4) trail.against -= ds;
       else if (ds > 1e-4) trail.against = 0;
       if (trail.against > 1.2) { flipTrail(); trail.lastS = n.s; return; }
     }
@@ -353,7 +361,7 @@ async function start(saved = {}) {
       },
       tool: (id) => input.setTool(id),
       mode: (mode) => input.setMode(mode),
-      camera: (step) => { if (trail.on) { flipTrail(); return; } view.rotateCamera(step); input.refresh(); },
+      camera: (step) => travel.camera(step),
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),
       mute: () => { audio.setMuted(!audio.muted); haptics.setEnabled(!audio.muted); return audio.muted; },
