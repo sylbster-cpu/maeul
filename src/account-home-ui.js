@@ -155,23 +155,29 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
     });
   }
 
+  async function checkCloudRevision(home, revision, message) {
+    const latest = await read(home.read());
+    current();
+    if (latest?.revision !== revision) {
+      throw Object.assign(new Error(message), { code: 'house-conflict' });
+    }
+  }
+
   function confirmLoad(snapshot, verify) {
     const reviewedDevice = device;
+    const changed = '계정 집이 먼저 바뀌었습니다. 불러올 집을 다시 확인해 주세요.';
     ask('이 집을 열까요? 지금 이 브라우저의 집은 구글 계정 보관함에 먼저 저장합니다.', async () => {
       const home = current();
       checkAccountHouse(snapshot);
-      if (verify) {
-        const latest = await read(home.read());
-        if (latest?.revision !== verify.revision) {
-          throw Object.assign(new Error('계정 집이 먼저 바뀌었습니다. 불러올 집을 다시 확인해 주세요.'), { code: 'house-conflict' });
-        }
-      }
+      if (verify) await checkCloudRevision(home, verify.revision, changed);
       const before = readDevice();
       if (!sameHouse(before.snapshot, reviewedDevice)) throw new Error('이 브라우저의 집이 바뀌었습니다. 저장 창을 다시 열어 주세요.');
       if (sameHouse(before.snapshot, snapshot)) { announce('이 브라우저에 같은 집이 열려 있습니다.'); return; }
       current();
       await home.keepDeviceHouse(before.snapshot);
       current();
+      // 원본을 보관하는 동안 다른 브라우저에서 계정 집을 바꿨을 수 있다.
+      if (verify) await checkCloudRevision(home, verify.revision, changed);
       replaceDevice(snapshot, before);
     });
   }
@@ -218,12 +224,17 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
   $('account-home-load').addEventListener('click', () => confirmLoad(cloud.snapshot, cloud));
   $('account-home-save').addEventListener('click', () => {
     const reviewedDevice = device;
-    const revision = cloud?.revision ?? 0;
-    ask(cloud ? '이 브라우저의 집을 계정에 저장할까요? 기존 계정 집은 보관함에 남습니다.' : '이 브라우저의 집을 구글 계정에 처음 저장할까요?', async () => {
+    const reviewedCloud = cloud;
+    const revision = reviewedCloud?.revision ?? 0;
+    ask(reviewedCloud ? '이 브라우저의 집을 계정에 저장할까요? 기존 계정 집은 보관함에 남습니다.' : '이 브라우저의 집을 구글 계정에 처음 저장할까요?', async () => {
       const home = current();
       const { snapshot } = readDevice();
       if (!sameHouse(snapshot, reviewedDevice)) throw new Error('이 브라우저의 집이 바뀌었습니다. 저장 창을 다시 열어 주세요.');
-      if (cloud && sameHouse(snapshot, cloud.snapshot)) { announce('계정에 같은 집이 저장되어 있습니다.'); return; }
+      if (reviewedCloud && sameHouse(snapshot, reviewedCloud.snapshot)) {
+        await checkCloudRevision(home, revision, '다른 브라우저에서 계정 집이 먼저 바뀌었습니다. 두 저장본을 다시 확인해 주세요.');
+        announce('계정에 같은 집이 저장되어 있습니다.');
+        return;
+      }
       await home.save(snapshot, revision);
       await refresh();
       announce('구글 계정에 집을 저장했습니다.');

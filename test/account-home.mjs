@@ -185,4 +185,31 @@ export default async function accountHomeTour(first, { logs }) {
   say('보관 중 같은 브라우저의 다른 탭이 배치를 저장하면 덮지 않는다',
     await first.evaluate(() => JSON.parse(localStorage.getItem('house-lab-web:save')).state.house.roof==='moss'));
   await second.close();
+
+  await first.reload(); await ready(first);
+  const previousAccount = active;
+  const localSnapshot = await first.evaluate(() => localStorage.getItem('house-lab-web:save'));
+  active = {snapshot:localSnapshot,revision:previousAccount.revision+1};
+  await open(first);
+  await click(first,'save'); await confirm(first);
+  await message(first,'계정에 같은 집이 저장되어 있습니다');
+  say('계정 판과 배치가 모두 같으면 서버에 다시 쓰지 않는다', active.revision===previousAccount.revision+1);
+
+  await click(first,'save');
+  active = {...previousAccount,revision:active.revision+1};
+  const changedAccount = active;
+  await confirm(first);
+  await message(first,'다른 브라우저에서 계정 집이 먼저 바뀌었습니다');
+  say('계정에 다른 집이 저장되면 같은 집이라고 안내하거나 덮어쓰지 않는다', active===changedAccount&&await roof(first)==='moss');
+
+  await click(first,'load');
+  const pausedLoad = pauseBackup(first);
+  try {
+    await Promise.all([pausedLoad.entered,confirm(first)]);
+    active = {snapshot:localSnapshot,revision:changedAccount.revision+1};
+  } finally { pausedLoad.release(); }
+  await message(first,'계정 집이 먼저 바뀌었습니다. 불러올 집을 다시 확인해 주세요');
+  say('원본 보관 중 계정 집이 바뀌면 브라우저 배치를 유지한다',
+    await roof(first)==='moss'&&active.revision===changedAccount.revision+1&&
+    archives.some(copy=>copy.source==='device'&&JSON.parse(copy.snapshot).state.house.roof==='moss'));
 }
