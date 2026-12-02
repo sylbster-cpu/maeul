@@ -70,6 +70,7 @@ export default async function trailTour(page, { out, logs }) {
       at = await settledPoint(q.x, q.z);
       if (at.x > 12 && at.x < size.w - 12 && at.y > 70 && at.y < size.h - 150) return at;
     }
+    if (!at) { const q = trailPoint(s); at = await settledPoint(q.x, q.z); } // 1.5칸도 안 남았으면 그 자리를 그대로 누른다
     return at;
   };
   // 걸음마다 누른 자리와 그 자리에서 땅·드나드는 곳 판정, 시점, 들어선 자리를 바로 찍는다(CI 에서 걸음이 멈추면 원인을 가리려고)

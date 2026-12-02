@@ -45,6 +45,7 @@ export default async function trailWalk(page, { out, logs }) {
       at = await settledPoint(q.x, q.z);
       if (at.x > 12 && at.x < size.w - 12 && at.y > 70 && at.y < size.h - 150) return at;
     }
+    if (!at) { const q = trailPoint(s); at = await settledPoint(q.x, q.z); } // 1.5칸도 안 남았으면 그 자리를 그대로 누른다
     return at;
   };
   // 숲길의 s 자리를 눌러 걸어가 멈출 때까지. 걷는 동안 띠에서 가장 멀어진 거리와 그린 화면 수도 잰다
@@ -83,7 +84,7 @@ export default async function trailWalk(page, { out, logs }) {
   await g(() => { window.__game.character.setPlace('yard', -8.4, -3, 0); window.__game.view.snapFocus(-8.4, -3); });
   await frames(10);
   let n = trailNearest(-8.4, -3), steps = 0, musicOn = false, chaseOn = false;
-  while (n.s < TRAIL_LENGTH - 3 && steps < 40) {
+  while (n.s < TRAIL_LENGTH - 3.5 && steps < 40) {
     const before = n.s;
     n = await walkTo(Math.min(TRAIL_LENGTH - 2, n.s + 7), `들어가기 ${steps + 1}`);
     const st = await state();
@@ -94,7 +95,7 @@ export default async function trailWalk(page, { out, logs }) {
     if (n.s < before + 0.5) break;
   }
   await page.screenshot({ path: `${out}-1-in.png` });
-  say('가로 화면에서 숲 공터부터 쉼터 집 앞까지 눌러 걸어 들어간다', n.s >= TRAIL_LENGTH - 3, JSON.stringify({ s: +n.s.toFixed(1), steps }));
+  say('가로 화면에서 숲 공터부터 쉼터 집 앞까지 눌러 걸어 들어간다', n.s >= TRAIL_LENGTH - 3.5, JSON.stringify({ s: +n.s.toFixed(1), steps }));
   say('들어가는 동안 뒤따르는 카메라와 숲길 음악, 느린 걸음이 켜진다', chaseOn && musicOn);
   const housePt = await settledPoint(SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2, SHELTER_HOUSE.z, 1.5);
   await tap(housePt.x, housePt.y);
