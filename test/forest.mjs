@@ -2,8 +2,10 @@
 //   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/forest.mjs
 // 1. 첫 방문 안내는 처음 열 때만 뜬다
 // 2. 오늘의 발견을 찾기 전에는 숲 쪽으로 잎이 흘러간다 (처음 화면에서)
-// 3. 카메라 네 방향 모두: 오늘의 발견 곁에서 캐릭터 머리와 발견물을 불투명한 것이 가리지 않는다
-//    (나무가 가리면 그 나무가 비친다. 2026-11-24 고침). 누르면 그 뒤에 서서 줍는다
+// 3. 발견 자리 세 곳 모두(날짜를 붙잡아 바꿔 가며), 카메라 네 방향 모두: 오늘의 발견 곁에서 캐릭터 머리와 발견물을
+//    불투명한 것이 가리지 않는다(나무가 가리면 그 나무가 비친다. 2026-11-24 고침). 누르면 그 뒤에 서서 줍는다.
+//    잎이 비치기를 실제 시간이 아니라 그린 화면 수로 기다린다(느린 CI 에서 0.9초 동안 화면이 두 장도 안 그려져 실패했다, PR #58 GPT 검토).
+//    셋째 자리 검사 뒤에는 시험을 시작한 날짜로 붙잡아 두어, 시험 도중 한국 자정을 넘겨도 오늘의 발견이 바뀌지 않는다
 // 4. 처음 주울 때 솟음·말풍선·반짝임이 나고, 주운 것은 사라진다(4단계 채집, 기록에 남음). 주운 뒤에는 잎 단서가 멎는다
 // 5. 줄기 한가운데에서 시작해도 걸어 나간다 (예전 저장 자리가 새 나무 자리여도 갇히지 않는다)
 export default async function forestTour(page, { out, logs }) {
@@ -71,20 +73,38 @@ export default async function forestTour(page, { out, logs }) {
     const p = character.pos;
     return { head: blocker(p.x, 1.45, p.z), item: blocker(st.x, 0.85, st.z), dist: +Math.hypot(p.x - st.x, p.z - st.z).toFixed(2), special: view.forest.state.special };
   }, st);
-  // 3a. 카메라 네 방향: 오늘의 발견 바로 바깥(1.6칸, 줍는 거리 1.3 밖)의 카메라 반대쪽에 서서 잰다
-  for (let turn = 0; turn < 4; turn++) {
-    if (turn) { await g(() => window.__game.view.rotateCamera(1)); await page.waitForTimeout(500); }
-    await g((s) => {
-      const f = window.__game.view.basis().forward;
-      window.__game.character.teleport(s.x + f.x * 1.6, s.z + f.z * 1.6); window.__game.view.snapFocus(s.x, s.z);
-    }, site);
-    await page.waitForTimeout(900); // 잎이 비쳐 옅어지기를 기다린다
-    const seen = await blockers(site);
-    say(`카메라 ${turn * 90}도: 오늘의 발견 곁에서 캐릭터 머리와 발견물을 불투명한 것이 가리지 않는다`,
-      !seen.head && !seen.item && seen.special, JSON.stringify(seen));
-    await page.screenshot({ path: `${out}-1-turn${turn}.png` });
+  // 3a. 카메라 네 방향: 오늘의 발견 바로 바깥(1.6칸, 줍는 거리 1.3 밖)의 카메라 반대쪽에 서서 잰다.
+  //     발견 자리는 날마다 세 곳을 돈다. 잇달은 사흘로 날짜를 붙잡아 세 자리를 모두 본다
+  const startedAt = await g(() => Date.now());
+  const SITE_DAYS = ['2026-11-24', '2026-11-25', '2026-11-26'];
+  const sitesSeen = new Set();
+  for (const day of SITE_DAYS) {
+    await page.clock.setFixedTime(new Date(`${day}T03:00:00Z`)); // 한국 정오
+    await page.reload();
+    await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    await frames(10);
+    const daySite = (await forestState()).site;
+    sitesSeen.add(`${daySite.x},${daySite.z}`);
+    for (let turn = 0; turn < 4; turn++) {
+      if (turn) await g(() => window.__game.view.rotateCamera(1));
+      await frames(20); // 카메라가 돌기를 기다린다
+      await g((s) => {
+        const f = window.__game.view.basis().forward;
+        window.__game.character.teleport(s.x + f.x * 1.6, s.z + f.z * 1.6); window.__game.view.snapFocus(s.x, s.z);
+      }, daySite);
+      await frames(30); // 잎이 비쳐 옅어지기를 기다린다(그린 화면 수로)
+      const seen = await blockers(daySite);
+      say(`${day} 발견 자리, 카메라 ${turn * 90}도: 오늘의 발견 곁에서 캐릭터 머리와 발견물을 불투명한 것이 가리지 않는다`,
+        !seen.head && !seen.item && seen.special, JSON.stringify({ site: daySite, ...seen }));
+      if (day === SITE_DAYS[0]) await page.screenshot({ path: `${out}-1-turn${turn}.png` });
+    }
   }
-  await g(() => window.__game.view.rotateCamera(1)); // 처음 방향으로
+  say('발견 자리 세 곳을 모두 보았다', sitesSeen.size === 3, JSON.stringify([...sitesSeen]));
+  // 시험을 시작한 날짜로 붙잡아 두고 이어 간다(시험 도중 한국 자정을 넘겨도 오늘의 발견이 그대로다)
+  await page.clock.setFixedTime(new Date(startedAt));
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await frames(10);
 
   // 3b. 오늘의 발견을 누르면 카메라 반대쪽 곁(1.15칸)으로 걸어가 줍는다
   await g(() => { window.__game.character.teleport(-7.5, -3); window.__game.view.snapFocus(-7.5, -3); });

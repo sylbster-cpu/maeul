@@ -238,8 +238,13 @@ function readGather(text) {
   for (const [kind, entry] of Object.entries(data.log)) {
     if (!store.dispatch({ type: 'setGatherEntry', kind, entry }).ok) dropped++;
   }
-  // 주운 자리가 맞지 않으면 그날 것만 비운다. 종류별 기록은 남는다
-  if (data.day !== undefined && data.day !== null && !store.dispatch({ type: 'setPicked', day: data.day, picked: data.picked }).ok) dropped++;
+  // 주운 자리가 맞지 않으면 아는 자리만 남긴다(놓이는 자리 규칙이 바뀌어 모르는 id 가 섞인 기록, 예: 숲길 자리를 늘이기 전
+  // 미리 보기에서 주운 것. PR #58 GPT 검토). 그래도 맞지 않으면 그날 것만 비운다. 종류별 기록은 남는다
+  if (data.day !== undefined && data.day !== null && !store.dispatch({ type: 'setPicked', day: data.day, picked: data.picked }).ok) {
+    const known = Array.isArray(data.picked) ? [...new Set(data.picked)].filter((id) => findById(data.day, id)) : [];
+    if (known.length && store.dispatch({ type: 'setPicked', day: data.day, picked: known }).ok) dropped += data.picked.length - known.length;
+    else dropped++;
+  }
   return { ok: true, state: store.state, dropped };
 }
 

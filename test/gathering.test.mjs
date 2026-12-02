@@ -232,6 +232,14 @@ test('1판 기록(미리 보기)은 종류별 기록을 남기고, 그날 주운
   assert.equal(r.state.day, null);
   assert.equal(GATHER_VERSION, 3);
 });
+test('모르는 자리 id 가 섞인 기록은 아는 자리만 남긴다(숲길 자리를 늘이기 전 미리 보기 기록)', () => {
+  const day = DAY, forest = findsForDay(day, 0).filter((f) => /:s\d+$/.test(f.id)).slice(0, 2).map((f) => f.id);
+  const text = JSON.stringify({ format: 'gather-log', version: 3, log: {}, day, picked: ['special', ...forest, '0:t99', '1:t42'] });
+  const r = parseGather(text);
+  assert.ok(r.ok);
+  assert.deepEqual(r.state.picked, ['special', ...forest]);
+  assert.equal(r.dropped, 2);
+});
 test('2판 기록은 그대로 3판이 된다(숲길 주울 거리가 생기며 판 번호만 올렸다)', () => {
   const day = DAY, id = findsForDay(day, 0).find((f) => /:s\d+$/.test(f.id)).id;
   const old = JSON.stringify({ format: 'gather-log', version: 2, log: { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } }, day, picked: ['special', id] });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOREST_DISCOVERIES, discoveryForDay, koreaDay, todaysDiscovery, discoverySiteForDay, FOREST_SITES, forestViewingPoint,
   forestFloorLayout, forestCue, seededRandom, FOREST_PATHS, FOREST_MOUTH, inForest, GATHER_SPOTS,
-  TRAIL_LINE, TRAIL_LENGTH, TRAIL_CHASE_S, trailNearest, trailPoint, onTrail, inShelterHouse, trailTrees } from '../src/forest.js';
+  TRAIL_LINE, TRAIL_LENGTH, TRAIL_CHASE_S, trailNearest, trailPoint, onTrail, inShelterHouse, trailTrees, TRAIL_GATHER_SPOTS } from '../src/forest.js';
 import { TREES, TREE_RADIUS, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE, YARD } from '../src/parts.js';
 import { houseRect } from '../src/state.js';
 
@@ -88,6 +88,34 @@ test('쉼터 집은 숲길 끝에 서고, 문 앞과 돌아오는 자리는 숲�
   assert.ok(Math.hypot(door.x - (SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2), door.z - SHELTER_HOUSE.z) < 1, '문은 동쪽 벽(숲길 쪽) 가운데');
   assert.ok(trailNearest(door.x, door.z).s > TRAIL_LENGTH - 0.5, '숲길 끝');
   assert.ok(SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2 < OUTDOOR.x0, '걷는 범위 밖');
+});
+// 길찾기(character.js)는 칸 가운데를 4방향으로 이어 간다. 걷는 범위 밖에서는 숲길 띠(몸 반지름만큼 안쪽) 안이고
+// 쉼터 집(몸 반지름만큼 넓힌) 밖인 칸만 지난다. 숲길 어귀에서 문 앞 칸까지, 그리고 숲길 주울 거리 곁까지 이어지는지 본다
+test('숲길 칸은 어귀에서 쉼터 집 문 앞과 숲길 주울 거리 곁까지 이어진다', () => {
+  const R = 0.34, key = (x, z) => `${x},${z}`;
+  const open = (cx, cz) => {
+    const x = cx + 0.5, z = cz + 0.5;
+    if (cx >= OUTDOOR.x0) return cx < OUTDOOR.x0 + 2 && onTrail(x, z, R); // 걷는 범위 안쪽 어귀 몇 칸만 본다
+    return onTrail(x, z, R) && !inShelterHouse(x, z, R);
+  };
+  const p0 = trailPoint(TRAIL_CHASE_S - 1);
+  const start = [Math.floor(p0.x), Math.floor(p0.z)];
+  assert.ok(open(...start), '어귀 칸');
+  const seen = new Set([key(...start)]), queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const [x, z] = queue[i];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz;
+      if (!seen.has(key(nx, nz)) && open(nx, nz)) { seen.add(key(nx, nz)); queue.push([nx, nz]); }
+    }
+  }
+  const door = SHELTER_HOUSE.door;
+  assert.ok(seen.has(key(Math.floor(door.x), Math.floor(door.z))), '문 앞 칸까지 이어진다');
+  for (const s of TRAIL_GATHER_SPOTS) {
+    // 줍는 거리(0.8) 안에 닿는 칸이 하나는 있다
+    const near = [...seen].some((k) => { const [x, z] = k.split(',').map(Number); return Math.hypot(x + 0.5 - s.x, z + 0.5 - s.z) < 0.8; });
+    assert.ok(near, '주울 거리 곁: ' + JSON.stringify(s));
+  }
 });
 test('숲길의 나무는 빽빽하고, 걸을 수 있는 띠와 쉼터 집과 걷는 범위 밖에 선다', () => {
   const trees = trailTrees();

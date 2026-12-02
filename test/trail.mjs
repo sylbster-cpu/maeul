@@ -192,13 +192,25 @@ export default async function trailTour(page, { out, logs }) {
   n = trailNearest(back.pos.x, back.pos.z);
   steps = 0;
   // 소리 버튼으로 끄면 숲길 음악도 꺼진다
+  // 쉼터에서 돌아온 쪽은 첫 조작 전이라 소리가 나지 않는다(브라우저 규칙). 한 걸음 눌러 걸은 뒤 음악이 시작되면 본다
+  n = await walkTo(Math.max(0, trailNearest(back.pos.x, back.pos.z).s - 2));
+  await page.waitForFunction(() => window.__game.trailMusic.state.playing, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  const sessions0 = await g(() => window.__game.trailMusic.state.sessions);
   await page.tap('#menu-toggle');
   await page.tap('#sound'); // 메뉴는 열린 채로 있다
   await page.waitForTimeout(1500);
   const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
   await page.tap('#sound');
+  // 빠르게 껐다 켜도 앞에 예약된 소리와 겹치지 않게, 새로 틀 때는 새 크기 조절(session)로 처음부터 튼다
+  await page.tap('#sound');
+  await page.tap('#sound');
+  await page.waitForTimeout(600);
+  const resumed = await g(() => window.__game.trailMusic.state);
+  say('빠르게 껐다 켜면 앞 소리를 끊고 새로 처음부터 튼다(겹치지 않게)', resumed.playing && resumed.sessions >= sessions0 + 1 && !(await g(() => window.__game.audio.muted)),
+    JSON.stringify({ sessions0, ...resumed }));
   await page.tap('#menu-toggle');
-  say('소리를 끄면 숲길 음악도 꺼진다', mutedMusic.muted && mutedMusic.level < 0.05, JSON.stringify(mutedMusic));
+  say('소리를 끄면 숲길 음악도 꺼진다', sessions0 >= 1 && mutedMusic.muted && mutedMusic.level < 0.05, JSON.stringify({ sessions0, ...mutedMusic }));
   // 숲길 전체를 걸어 들어가는 것은 1에서 보았다. 시험 시간을 줄이려 숲길 어귀 가까이로 옮겨 놓고 걸어 나온다
   const nearMouth = trailPoint(TRAIL_CHASE_S + 6);
   await place(nearMouth.x, nearMouth.z);

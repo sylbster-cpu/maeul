@@ -81,13 +81,18 @@ function makeVoices(ctx, out, echo) {
     return events.length;
   };
 }
-// 크기 조절 → 따뜻하게 높은 소리를 조금 깎음 → 내보냄. 가락의 짧은 메아리를 곁들인다
+// 따뜻하게 높은 소리를 조금 깎아 내보내는 마지막 자리
+function makeTone(ctx) {
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass'; tone.frequency.value = 3200;
+  tone.connect(ctx.destination);
+  return tone;
+}
+// 한 번 틀 때마다 새로 만드는 크기 조절과 가락의 짧은 메아리. 멈추면 이것째 줄여 끊는다
 function makeChain(ctx, destination) {
   const master = ctx.createGain();
   master.gain.value = 0;
-  const tone = ctx.createBiquadFilter();
-  tone.type = 'lowpass'; tone.frequency.value = 3200;
-  master.connect(tone).connect(destination);
+  master.connect(destination);
   const echo = ctx.createDelay(1);
   echo.delayTime.value = BEAT * 0.75;
   const back = ctx.createGain(); back.gain.value = 0.28;
@@ -100,36 +105,49 @@ const LEVEL = 0.85; // 휴대폰 스피커에서 들리되, 걷는 소리와 줍
 
 // 미리 듣기 파일을 만들 때 쓴다(OfflineAudioContext). 처음부터 bars 마디를 들어갈 때처럼 서서히 커지게 예약한다
 export function renderTrailSong(ctx, bars = TRAIL_SONG.bars.length) {
-  const { master, echo } = makeChain(ctx, ctx.destination);
+  const { master, echo } = makeChain(ctx, makeTone(ctx));
   master.gain.setTargetAtTime(LEVEL, 0, 0.9);
   const bar = makeVoices(ctx, master, echo);
   for (let i = 0; i < bars; i++) bar(i, 0.08 + i * BAR);
 }
 
+// 숲길에서 트는 곡. 한 번 틀 때마다 새 크기 조절(session)을 만들어 그리로 소리를 예약한다.
+// 멈추거나, 소리를 끄거나, 화면을 떠나면 그 session 을 줄여 끊는다. 이미 예약해 둔 한 마디의 소리는 끊긴 session 으로 가서
+// 들리지 않는다. 다시 틀면 새 session 으로 처음부터 시작해, 빨리 껐다 켜도 앞 소리와 겹치지 않는다(GPT 검토 PR #58)
 export function createTrailMusic(audio) {
-  let ctx = null, master = null, bar = null;
-  let playing = false, nextBar = 0, nextTime = 0, timer = 0, scheduled = 0;
+  let ctx = null, tone = null, session = null;
+  let playing = false, nextBar = 0, nextTime = 0, timer = 0, scheduled = 0, sessions = 0;
   function build() {
     ctx = audio.context;
-    if (!ctx || master) return !!ctx;
-    const chain = makeChain(ctx, ctx.destination);
-    master = chain.master;
-    bar = makeVoices(ctx, master, chain.echo);
+    if (!ctx) return false;
+    if (!tone) tone = makeTone(ctx);
     return true;
+  }
+  function open() {
+    const chain = makeChain(ctx, tone);
+    session = { master: chain.master, bar: makeVoices(ctx, chain.master, chain.echo) };
+    sessions++;
+    nextBar = 0;
+    nextTime = ctx.currentTime + 0.08;
+    session.master.gain.setTargetAtTime(LEVEL, ctx.currentTime, 0.9);
+  }
+  function close(fade) {
+    if (!session || !ctx) return;
+    const { master } = session;
+    session = null;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    setTimeout(() => master.disconnect(), 4000); // 예약해 둔 소리가 다 끝난 뒤에 끊는다
   }
   function scheduleAhead() {
     if (!playing || !ctx) return;
-    if (audio.muted || document.hidden) {
-      // 꺼져 있거나 화면을 떠났으면 새로 울리지 않는다. 돌아오면 지금 시각부터 다시 이어 간다
-      master.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
-      nextTime = 0;
-      return;
-    }
+    // 꺼져 있거나 화면을 떠났으면 지금 것을 끊고 새로 울리지 않는다. 돌아오면 새로 처음부터 튼다
+    if (audio.muted || document.hidden) { close(0.1); return; }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
-    if (!nextTime || nextTime < now - 0.1) { nextTime = now + 0.08; master.gain.setTargetAtTime(LEVEL, now, 0.9); }
+    if (!session || nextTime < now - 0.1) { close(0.1); open(); }
     while (nextTime < now + 0.7) {
-      scheduled += bar(nextBar, nextTime);
+      scheduled += session.bar(nextBar, nextTime);
       nextBar = (nextBar + 1) % TRAIL_SONG.bars.length;
       nextTime += BAR;
     }
@@ -140,18 +158,17 @@ export function createTrailMusic(audio) {
       if (playing) return;
       if (!build()) return;
       playing = true;
-      nextBar = 0; nextTime = 0;
       scheduleAhead();
       timer = setInterval(scheduleAhead, 150);
     },
-    // 숲길을 나왔다. 서서히 줄인 뒤 멈춘다(이미 예약한 소리는 소리 크기 0 으로 사라진다)
+    // 숲길을 나왔다. 서서히 줄여 끊는다
     stop() {
       if (!playing) return;
       playing = false;
       clearInterval(timer);
-      if (ctx && master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+      close(0.6);
     },
-    // 자동 시험이 읽는다
-    get state() { return { playing, scheduled, level: master ? master.gain.value : 0, ready: !!ctx }; },
+    // 자동 시험이 읽는다. sessions 는 지금까지 새로 튼 횟수
+    get state() { return { playing, scheduled, sessions, level: session ? session.master.gain.value : 0, ready: !!ctx }; },
   };
 }

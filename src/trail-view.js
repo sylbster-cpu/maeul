@@ -79,28 +79,56 @@ export function createTrailView(parent, { calm = false } = {}) {
   const path = new THREE.Mesh(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4), new THREE.MeshStandardMaterial({ color: 0xc5ab7e, roughness: 1 }));
   path.position.y = 0.006; path.receiveShadow = true; group.add(path);
 
-  // 빽빽한 나무 (forest.js trailTrees). 마당의 나무와 같은 모양이고, 숲 깊이 들어갈수록 크다. 한 번에 그린다(InstancedMesh)
-  const spots = trailTrees();
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x7c5034, roughness: 1 }), spots.length);
-  const crowns = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), spots.length);
-  const tops = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), spots.length);
-  const greens = [0x3f8f58, 0x4f9d5d, 0x2f7a4a, 0x62ad62, 0x356f45];
+  // 같은 모양을 많이 그리는 것(나무·덤불·꽃)은 숲길을 따라 몇 토막으로 나눠 한 번에 그린다(InstancedMesh).
+  // 한 덩어리로 그리면 화면 밖의 먼 숲까지 늘 그려 느려졌다(이 컨테이너에서 마당 초당 14→9장). 토막마다 둘레 구를 셈해
+  // 카메라와 그림자 범위 밖의 토막은 건너뛴다
+  const CHUNK = 18; // 숲길을 따라 이만큼씩 자른다
   const base = new THREE.Object3D(), part = new THREE.Object3D(), m = new THREE.Matrix4(), color = new THREE.Color();
-  spots.forEach((t, i) => {
-    const deep = Math.min(1, trailNearest(t.x, t.z).s / TRAIL_LENGTH); // 깊이 들어갈수록 조금 더 크다
-    base.position.set(t.x, 0, t.z); base.rotation.set(0, t.turn, 0); base.scale.setScalar(t.size * (1 + 0.25 * deep)); base.updateMatrix();
-    part.position.set(0, 1.25, 0); part.rotation.set(0, 0, 0); part.scale.set(1, 1.55, 1); part.updateMatrix();
-    trunks.setMatrixAt(i, m.multiplyMatrices(base.matrix, part.matrix));
-    part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix();
-    crowns.setMatrixAt(i, m.multiplyMatrices(base.matrix, part.matrix));
-    crowns.setColorAt(i, color.setHex(greens[t.tone]));
-    part.position.set(0.3, 4.55, -0.2); part.rotation.set(t.turn * 1.3, t.turn, 0); part.scale.setScalar(0.7); part.updateMatrix();
-    tops.setMatrixAt(i, m.multiplyMatrices(base.matrix, part.matrix));
-    tops.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length]));
-  });
-  for (const mesh of [trunks, crowns, tops]) { mesh.castShadow = true; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; group.add(mesh); }
+  function chunked(items, parts) {
+    const groups = new Map();
+    for (const it of items) {
+      const k = Math.floor(Math.max(0, trailNearest(it.x, it.z).s) / CHUNK);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(it);
+    }
+    let count = 0;
+    for (const list of groups.values()) {
+      for (const { geometry, material, place, shadow } of parts) {
+        const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+        list.forEach((it, i) => place(it, i, mesh));
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        mesh.castShadow = !!shadow;
+        group.add(mesh);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  // 빽빽한 나무 (forest.js trailTrees). 마당의 나무와 같은 모양이고, 숲 깊이 들어갈수록 조금 크다
+  const spots = trailTrees();
+  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+  const greens = [0x3f8f58, 0x4f9d5d, 0x2f7a4a, 0x62ad62, 0x356f45];
+  // 숲길 어귀(걷는 범위 바로 바깥)의 나무는 작고, 안으로 12칸쯤 들어가며 제 크기가 된다(숲 가장자리의 어린 나무).
+  // 어귀의 큰 나무는 한 번에 그려 비치게 할 수 없는데, 서쪽에서 내려다보면 숲의 발견 자리를 가렸다(test/forest.mjs, 카메라 270도)
+  const treeBase = (t) => {
+    const s = trailNearest(t.x, t.z).s;
+    const deep = Math.min(1, s / TRAIL_LENGTH);
+    const edge = Math.min(1, Math.max(0.5, 0.5 + 0.5 * (s - TRAIL_CHASE_S + 1) / 12));
+    base.position.set(t.x, 0, t.z); base.rotation.set(0, t.turn, 0); base.scale.setScalar(t.size * (1 + 0.25 * deep) * edge); base.updateMatrix();
+    return base.matrix;
+  };
+  const treeMeshes = chunked(spots, [
+    { geometry: new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6), material: new THREE.MeshStandardMaterial({ color: 0x7c5034, roughness: 1 }), shadow: true,
+      place: (t, i, mesh) => { part.position.set(0, 1.25, 0); part.rotation.set(0, 0, 0); part.scale.set(1, 1.55, 1); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); } },
+    { geometry: leafGeo, material: leafMat, shadow: true,
+      place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); } },
+    { geometry: leafGeo, material: leafMat, shadow: true,
+      place: (t, i, mesh) => { part.position.set(0.3, 4.55, -0.2); part.rotation.set(t.turn * 1.3, t.turn, 0); part.scale.setScalar(0.7); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length])); } },
+  ]);
 
   // 길가의 덤불과 고사리. 걷는 띠 가장자리 바깥에 낮게 깔린다
   const rand = seededRandom(FOREST_SEED + 31);
@@ -109,15 +137,11 @@ export function createTrailView(parent, { calm = false } = {}) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.walk + 0.25 + rand() * 0.9;
     bushes.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.5 + rand() * 0.5, turn: rand() * 6.28, tone: Math.floor(rand() * 3) });
   }
-  const bushMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), bushes.length);
-  bushes.forEach((b, i) => {
-    base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(b.turn, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
-    bushMesh.setMatrixAt(i, base.matrix);
-    bushMesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
-  });
-  bushMesh.instanceMatrix.needsUpdate = true;
-  if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
-  group.add(bushMesh);
+  chunked(bushes, [{ geometry: new THREE.IcosahedronGeometry(0.55, 0), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
+    place: (b, i, mesh) => {
+      base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(b.turn, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
+      mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
+    } }]);
 
   // 길가에 핀 작은 꽃(따뜻한 빛깔). 걷는 띠 가장자리 안팎에 흩어진다. 주울 거리와 헷갈리지 않게 작고 둥글다
   const flowers = [];
@@ -125,15 +149,11 @@ export function createTrailView(parent, { calm = false } = {}) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.half + 0.35 + rand() * 1.4;
     flowers.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) });
   }
-  const flowerMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), flowers.length);
-  flowers.forEach((f, i) => {
-    base.position.set(f.x, 0.1 + 0.04 * f.size, f.z); base.rotation.set(0, 0, 0); base.scale.setScalar(f.size); base.updateMatrix();
-    flowerMesh.setMatrixAt(i, base.matrix);
-    flowerMesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xffc98a][f.tone]));
-  });
-  flowerMesh.instanceMatrix.needsUpdate = true;
-  if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
-  group.add(flowerMesh);
+  chunked(flowers, [{ geometry: new THREE.SphereGeometry(0.07, 6, 4), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }),
+    place: (f, i, mesh) => {
+      base.position.set(f.x, 0.1 + 0.04 * f.size, f.z); base.rotation.set(0, 0, 0); base.scale.setScalar(f.size); base.updateMatrix();
+      mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xffc98a][f.tone]));
+    } }]);
 
   const shelterHouse = buildShelterHouse();
   group.add(shelterHouse);
@@ -145,6 +165,7 @@ export function createTrailView(parent, { calm = false } = {}) {
   return {
     shelterHouse,
     treeCount: spots.length,
+    treeMeshes, // 나무를 그리는 묶음 수(토막 × 세 부분, 자동 시험이 읽는다)
     update(dt) {
       if (calm) return;
       clock += dt;

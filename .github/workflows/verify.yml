@@ -82,8 +82,6 @@ jobs:
           run_tour beach 390 844 test/beach.mjs yes
           run_tour upkeep 390 844 test/upkeep.mjs yes
           run_tour forest 390 844 test/forest.mjs yes
-          # 숲길은 길고 천천히 걷는다(약 70칸, 0.6배). 숲길 시험만 시간 한도를 늘린다
-          run_tour trail 390 844 test/trail.mjs yes / 480
           run_tour gather 390 844 test/gather.mjs yes
           run_tour found 390 844 test/found.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes
@@ -98,6 +96,62 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: game-browser-test
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 쉼터로 가는 숲길(2026-12-01). 약 130칸을 천천히 걸어 시험이 길어서, 위 작업과 따로 함께 돌린다(한 작업 25분 한도)
+  trail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: Chromium 자동 시험 준비
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: 로컬 게임 서버 실행
+        run: |
+          node tools/serve.mjs > /tmp/maeul-server.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://localhost:5173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/maeul-server.log
+          exit 1
+
+      - name: 숲길 시험(세로 조작, 가로 전체 왕복)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          run_trail() {
+            local label="$1" width="$2" height="$3" script="$4" limit="$5"
+            echo "=== ${label} ==="
+            TOUCH=1 timeout "$limit" node tools/shot.mjs / "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
+            if grep -E '^실패  |^\[pageerror\]|^\[shot\] __ready' "shots/${label}.log"; then
+              echo "브라우저 시험 실패: ${label}"
+              exit 1
+            fi
+          }
+          run_trail trail 390 844 test/trail.mjs 540
+          run_trail trail-walk 844 390 test/trail-walk.mjs 660
+
+      - name: 숲길 시험 로그·화면 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trail-browser-test
           path: shots/
           if-no-files-found: ignore
           retention-days: 7

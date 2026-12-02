@@ -478,7 +478,7 @@ export function createView({ canvas, assets, store }) {
 
   // ---- 숲길에서 캐릭터 뒤를 따라가는 원근 카메라 (2026-12-01 사용자 결정) ----
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
-  const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 160);
+  const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 60); // 안개(38칸) 너머는 보이지 않으므로 60칸 밖은 그리지 않는다
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   function resizeChase() {
