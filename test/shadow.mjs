@@ -10,7 +10,9 @@ export default async function shadowTour(page, { out, logs }) {
   const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
   const sh = () => g(() => { const f = window.__game.view.feel; return { r: f.shadowRenders, f: f.shadowFrames }; });
   if (await g(() => window.__game.character.place !== 'yard')) { await g(() => window.__game.travel.toggle()); await page.waitForFunction(() => window.__game.view.place === 'yard'); }
-  await frames(30);
+  // 문(열리고 닫히는 동안 그림자를 따라 그린다)과 나무에서 떨어진 마당 자리에 세우고, 문이 다 닫히기를 기다린다
+  await g(() => { window.__game.character.setPlace('yard', 6, 18, 0); window.__game.view.snapFocus(6, 18); });
+  await frames(60);
 
   // 1. 가만히 / 걷기
   const a = await sh();
@@ -18,10 +20,11 @@ export default async function shadowTour(page, { out, logs }) {
   const b = await sh();
   const idle = (b.r - a.r) / (b.f - a.f);
   say('마당에 가만히 서 있으면 그림자를 가끔만 다시 그린다', b.f - a.f >= 40 && idle < 0.5, JSON.stringify({ renders: b.r - a.r, frames: b.f - a.f }));
-  await g(() => { const c = window.__game.character; c.goTo(c.pos.x + 6, c.pos.z); });
+  // 12칸쯤 걸어가게 하고(게임 시계로 2초 넘게), 걷는 동안의 15장을 본다
+  await g(() => { const c = window.__game.character; c.goTo(c.pos.x + 12, c.pos.z); });
   await page.waitForFunction(() => window.__game.character.walking, null, { timeout: 10000 }).catch(() => {});
   const c = await sh();
-  await frames(20);
+  await frames(15);
   const walking = await g(() => window.__game.character.walking);
   const d = await sh();
   const walk = (d.r - c.r) / (d.f - c.f);
@@ -29,14 +32,14 @@ export default async function shadowTour(page, { out, logs }) {
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 60000 }).catch(() => {});
   await page.screenshot({ path: `${out}-yard.png` });
 
-  // 2. 장면이 바뀌면 곧 다시 그린다
+  // 2. 장면이 바뀌면 곧 다시 그린다(장면이 바뀐 다음 화면에 일부러 다시 그린 횟수가 는다)
   await frames(20);
+  const forced0 = await g(() => window.__game.view.feel.shadowForced);
   await g(() => window.__game.travel.toggle());
   await page.waitForFunction(() => window.__game.view.place === 'main', null, { timeout: 10000 });
-  const e = await sh();
-  await frames(2);
-  const f = await sh();
-  say('집에 들어가면 곧 그림자를 다시 그린다', f.r > e.r, JSON.stringify({ before: e.r, after: f.r }));
+  await frames(3);
+  const forced1 = await g(() => window.__game.view.feel.shadowForced);
+  say('집에 들어가면 곧 그림자를 다시 그린다', forced1 > forced0, JSON.stringify({ before: forced0, after: forced1 }));
   await g(() => window.__game.travel.toggle());
   await page.waitForFunction(() => window.__game.view.place === 'yard', null, { timeout: 10000 });
   await frames(10);
@@ -47,7 +50,8 @@ export default async function shadowTour(page, { out, logs }) {
     v.fx.sparkle(p.x, 1.2, p.z, { count: 12, radius: 1 });
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const meshes = [];
-    v.scene.traverse((o) => { if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.geometry.instanceCount > 0) meshes.push(o.geometry.instanceCount); });
+    // 장면 바로 아래(이 반짝임이 붙은 곳)의 반짝임 묶음만 센다. 먼지는 다른 묶음이고, 숲의 반짝임은 숲 묶음에 붙는다(붙는 곳마다 한 묶음)
+    for (const o of v.scene.children) if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.material.blending === 2 && o.geometry.instanceCount > 0) meshes.push(o.geometry.instanceCount);
     return { meshes, count: v.feel.particles };
   });
   say('반짝임 열두 개를 그림 하나로 한 번에 그린다', batch.meshes.length === 1 && batch.meshes[0] === 12, JSON.stringify(batch));

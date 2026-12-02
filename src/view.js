@@ -86,7 +86,7 @@ export function createView({ canvas, assets, store }) {
   // 그 밖에는 0.25초마다 한 번(빠뜨린 움직임이 있어도 오래 멈춰 보이지 않게)
   const tracked = new Set();
   const lastSeen = new Map();
-  let shadowForce = 2, shadowIdle = 0, shadowRenders = 0, shadowFrames = 0;
+  let shadowForce = 2, shadowIdle = 0, shadowRenders = 0, shadowFrames = 0, shadowForced = 0;
   const SHADOW_IDLE = 0.25;
   const forceShadow = () => { shadowForce = Math.max(shadowForce, 1); };
   function trackShadow(obj) { if (obj) tracked.add(obj); }
@@ -101,7 +101,7 @@ export function createView({ canvas, assets, store }) {
   }
   function shadowNeeded(dt, busy) {
     shadowIdle += dt;
-    if (shadowForce > 0) { shadowForce--; return true; }
+    if (shadowForce > 0) { shadowForce--; shadowForced++; return true; }
     if (busy) return true;
     for (const obj of tracked) if (movedSince(obj)) return true;
     return shadowIdle >= SHADOW_IDLE;
@@ -889,7 +889,7 @@ export function createView({ canvas, assets, store }) {
     get beach() { return beach.waves; }, // 바닷가 파도 (자동 시험이 읽는다)
     get trees() { return trees.map((t) => ({ x: t.x, z: t.z, see: t.see })); }, // 나무 잎이 비치는 정도 (자동 시험이 읽는다)
     get feel() {
-      return { ...counts, shadowRenders, shadowFrames, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
+      return { ...counts, shadowRenders, shadowFrames, shadowForced, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
     },
     outside, // 마당 장면. 연못(fishing-view.js)이 여기에 붙는다
     trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
