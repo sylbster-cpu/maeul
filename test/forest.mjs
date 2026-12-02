@@ -8,6 +8,8 @@
 //    셋째 자리 검사 뒤에는 시험을 시작한 날짜로 붙잡아 두어, 시험 도중 한국 자정을 넘겨도 오늘의 발견이 바뀌지 않는다
 // 4. 처음 주울 때 솟음·말풍선·반짝임이 나고, 주운 것은 사라진다(4단계 채집, 기록에 남음). 주운 뒤에는 잎 단서가 멎는다
 // 5. 줄기 한가운데에서 시작해도 걸어 나간다 (예전 저장 자리가 새 나무 자리여도 갇히지 않는다)
+// 6. 가까운 주울 거리(숲 8칸, 숲길 11칸 안)는 곧 반짝이고, 둘레에 아무것도 없으면 가까운 반짝임이 나지 않는다
+//    (2026-12-02 사용자 관찰 "아이템인줄 모르고 지나갈 때가 많아요" → 사용자 결정). 게임 시계로 기다린다
 export default async function forestTour(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
   const g = (fn, arg) => page.evaluate(fn, arg);
@@ -160,4 +162,42 @@ export default async function forestTour(page, { out, logs }) {
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 10000 }).catch(() => {});
   const pos = await g(() => ({ ...window.__game.character.pos }));
   say('줄기 한가운데에서 시작해도 걸어 나간다', Math.hypot(pos.x + 12, pos.z + 8) > 1, JSON.stringify({ ok, pos }));
+
+  // 6. 가까운 주울 거리의 반짝임
+  const { trailNearest, trailPoint } = await import('../src/forest.js');
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const spots = (await forestState()).at;
+  const ids = Object.keys(spots);
+  const nearest = (x, z) => Math.min(...ids.map((id) => Math.hypot(spots[id].x - x, spots[id].z - z)));
+  // 주울 거리에서 가장 먼 마당 자리(집 앞 쪽)
+  const quiet = [[6, 6], [8, 4], [9, 8], [4, 8]].map(([x, z]) => ({ x, z, d: nearest(x, z) })).sort((a, b) => b.d - a.d)[0];
+  await place(quiet.x, quiet.z);
+  await frames(5);
+  const q0 = (await forestState()).nearGlints;
+  await frames(80); // 화면 80장 = 게임 시계로 4초쯤(한 장에 0.05초까지만 센다)
+  const q1 = await forestState();
+  say('둘레에 주울 거리가 없으면 가까운 반짝임이 나지 않는다', quiet.d >= 11 && q1.near.length === 0 && q1.nearGlints === q0,
+    JSON.stringify({ at: quiet, near: q1.near, added: q1.nearGlints - q0 }));
+  const waitNear = async (id) => {
+    const n0 = (await forestState()).nearGlints;
+    await page.waitForFunction(([k, n]) => { const s = window.__game.view.forest.state; return s.nearGlints > n && s.near.includes(k); }, [id, n0], { timeout: 40000 }).catch(() => {});
+    return forestState();
+  };
+  const fid = ids.find((id) => /:s\d+$/.test(id));
+  if (fid) {
+    await place(spots[fid].x + 2.4, spots[fid].z + 1.2);
+    const st = await waitNear(fid);
+    say('숲의 주울 거리 곁에 서면 그것이 곧 반짝인다', st.near.includes(fid) && st.nearGlints > q1.nearGlints, JSON.stringify({ id: fid, near: st.near, nearGlints: st.nearGlints }));
+  } else say('숲의 주울 거리 곁에 서면 그것이 곧 반짝인다', false, '남은 숲 주울 거리가 없다');
+  const tid = ids.find((id) => /:t\d+$/.test(id));
+  if (tid) {
+    // 숲길에서 10칸 앞(길 앞쪽 3~7칸은 캐릭터 몸에 가리므로 그 전에, 머리 위로 보일 때 반짝여야 한다)
+    const p = trailPoint(trailNearest(spots[tid].x, spots[tid].z).s - 10);
+    await place(p.x, p.z);
+    const st = await waitNear(tid);
+    say('숲길에서 10칸 앞의 주울 거리가 반짝인다', st.near.includes(tid), JSON.stringify({ id: tid, near: st.near }));
+    await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
+    await frames(10);
+    await page.screenshot({ path: `${out}-6-trail-item.png` });
+  } else say('숲길에서 10칸 앞의 주울 거리가 반짝인다', false, '남은 숲길 주울 거리가 없다');
 }

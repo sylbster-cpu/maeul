@@ -68,6 +68,21 @@ function bubbleTexture() {
   return tex;
 }
 
+// 땅에 납작하게 핀 다섯 잎 꽃(위를 본다). 숲 바닥과 숲길의 꽃이 함께 쓴다(2026-12-02, 주울 거리와 헷갈리지 않게)
+export function flatBlossom(r, n = 30) {
+  const pos = [0, 0, 0], nor = [0, 1, 0], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, k = r * (0.45 + 0.55 * Math.abs(Math.cos(2.5 * a)));
+    pos.push(Math.cos(a) * k, 0, Math.sin(a) * k); nor.push(0, 1, 0);
+  }
+  for (let i = 0; i < n; i++) idx.push(0, 1 + ((i + 1) % n), 1 + i);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
 export function createForestView(parent, { fx = null, calm = false } = {}) {
   const group = new THREE.Group();
   parent.add(group);
@@ -125,8 +140,10 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
     // 풀 한 포기는 가는 원뿔 하나. 크기와 기울기를 조금씩 달리한다
     tufts: scatter(layout.tufts, new THREE.ConeGeometry(0.09, 0.34, 4).translate(0, 0.17, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
       [0x4f8a45, 0x5e9a4a, 0x6ea85a], (o, p) => { o.scale.set(p.size, p.size * (0.8 + 0.3 * (p.tone / 2)), p.size); o.rotation.z = (p.size - 1) * 0.5; }),
-    flowers: scatter(layout.flowers, new THREE.SphereGeometry(0.06, 6, 4), new THREE.MeshStandardMaterial({ roughness: 0.9 }),
-      [0xfff7e0, 0xf6e27a, 0xf2c6d0], (o, p) => { o.position.y = 0.1 + 0.04 * p.size; }),
+    // 꽃은 땅에 납작하게 핀 다섯 잎 모양이다. 동그란 알로 두었더니 주울 거리처럼 "땅 위의 작은 물건"으로 보여
+    // 주울 거리를 장식으로 알고 지나쳤다(2026-12-02 사용자 관찰, flatBlossom)
+    flowers: scatter(layout.flowers, flatBlossom(0.085), new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }),
+      [0xfff7e0, 0xf6e27a, 0xf2c6d0], (o, p) => { o.position.y = 0.025; o.scale.setScalar(p.size); }),
   };
 
   // 집에서 보이는 숲 입구의 표지. 안내 UI를 추가하지 않는다.
@@ -201,8 +218,13 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   bubble.visible = false;
   parent.add(bubble);
   let pop = null, bubbleT = 0, angle = 0;
-  const counts = { found: 0, cues: 0, picks: 0, glints: 0 }; // 자동 시험이 읽는다
+  const counts = { found: 0, cues: 0, picks: 0, glints: 0, nearGlints: 0 }; // 자동 시험이 읽는다
   let glintT = 0;
+  // 가까운 주울 거리의 반짝임(2026-12-02 사용자 관찰 "아이템인줄 모르고 지나갈 때가 많아요" → 사용자 결정).
+  // 캐릭터 둘레 NEAR 칸 안의 것은 저마다 약 2초마다 반짝인다. 들어오면 곧(0.6초 안) 한 번 반짝여 알아보게 한다.
+  // 먼 것은 전처럼 3.2초에 하나씩만 가끔 반짝인다. 숲길의 주울 거리는 11칸 안부터 반짝인다. 뒤따르는 카메라에서
+  // 길 앞쪽 3~7칸은 캐릭터 몸에 가리므로, 머리 위로 또렷이 보이는 10칸 앞쯤에서 먼저 눈에 띄어야 한다
+  const NEAR = 8, NEAR_TRAIL = 11, NEAR_EVERY = 2, lastNear = [];
 
   { const at = kstSlot(new Date()); refresh(at.day, at.slot); } // 처음 그림. 곧 gathering-play.js 가 알려 주는 것으로 맞춘다
   let elapsed = 0;
@@ -243,15 +265,30 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
       // 끝나면 제자리·제 크기로 되돌린다. 주운 것이면 applyPicked 가 감추고, 저장하지 못해 되살아나면 원래 모습으로 보인다
       if (k >= 1) { anims.splice(i, 1); a.obj.position.copy(a.from); a.obj.scale.setScalar(a.scale); applyPicked(); }
     }
-    // 아직 남은 주울 거리 하나가 가끔 반짝인다. 찾기를 돕되 많지 않게 (1-10)
+    // 아직 남은 주울 거리가 반짝인다. 찾기를 돕되 많지 않게 (1-10). 가까운 것은 자주, 먼 것은 가끔
     glintT += dt;
-    if (glintT > 3.2 && fx && !calm) {
-      glintT = 0;
+    if (fx && !calm) {
       const left = items.children.filter((c) => c.visible && !anims.some((a) => a.obj === c));
-      if (left.length) {
-        const c = left[Math.floor(Math.random() * left.length)];
-        counts.glints++;
-        fx.sparkle(c.position.x, 0.35, c.position.z, { count: 1, radius: 0.1, size: 0.42, life: 0.7, parent: group });
+      const far = [];
+      lastNear.length = 0;
+      for (const c of left) {
+        const reach = /:t\d+$/.test(c.userData.id) ? NEAR_TRAIL : NEAR;
+        if (!who || Math.hypot(c.position.x - who.x, c.position.z - who.z) >= reach) { delete c.userData.glint; far.push(c); continue; }
+        lastNear.push(c.userData.id);
+        c.userData.glint = (c.userData.glint ?? NEAR_EVERY - 0.6 * Math.random()) + dt;
+        if (c.userData.glint >= NEAR_EVERY) {
+          c.userData.glint = -0.4 * Math.random(); // 여럿이 한꺼번에 반짝이지 않게 박자를 조금씩 어긋낸다
+          counts.glints++; counts.nearGlints++;
+          fx.sparkle(c.position.x, 0.35, c.position.z, { count: 1, radius: 0.1, size: 0.5, life: 0.7, parent: group });
+        }
+      }
+      if (glintT > 3.2) {
+        glintT = 0;
+        if (far.length) {
+          const c = far[Math.floor(Math.random() * far.length)];
+          counts.glints++;
+          fx.sparkle(c.position.x, 0.35, c.position.z, { count: 1, radius: 0.1, size: 0.42, life: 0.7, parent: group });
+        }
       }
     }
     if (bubble.visible) {
@@ -311,6 +348,8 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
         // 주울 거리마다 높이와 크기 (저장하지 못해 되살아난 것이 제 모습인지 본다)
         looks: Object.fromEntries(items.children.map((c) => [c.userData.id, { y: +c.position.y.toFixed(3), s: +c.scale.x.toFixed(3) }])),
         decor: { stones: decor.stones.count, tufts: decor.tufts.count, flowers: decor.flowers.count },
+        near: [...lastNear], // 지금 자주 반짝이는 가까운 주울 거리
+        at: Object.fromEntries(items.children.filter((c) => c.visible).map((c) => [c.userData.id, { x: c.position.x, z: c.position.z }])),
       };
     },
   };

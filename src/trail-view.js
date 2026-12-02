@@ -3,7 +3,8 @@
 // forest.js 의 숲길 규칙을 따른다. 걷기와 카메라는 이 파일이 아니라 character.js 와 main.js 가 맡는다.
 import * as THREE from './three.js';
 import { TRAIL, SHELTER_HOUSE } from './parts.js';
-import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED } from './forest.js';
+import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
+import { flatBlossom } from './forest-view.js';
 
 // 중심선을 따라 폭 2×half 인 띠. s0 부터 s1 까지 step 마다 자른다(끝을 넘으면 곧게 늘인다)
 function ribbon(s0, s1, half, step = 0.5) {
@@ -147,16 +148,20 @@ export function createTrailView(parent, { calm = false } = {}) {
       mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
     } }]);
 
-  // 길가에 핀 작은 꽃(따뜻한 빛깔). 걷는 띠 가장자리 안팎에 흩어진다. 주울 거리와 헷갈리지 않게 작고 둥글다
+  // 길가에 핀 작은 꽃(따뜻한 빛깔). 걷는 띠 가장자리 안팎에 흩어진다.
+  // 땅에 납작하게 핀 다섯 잎 모양이다. 동그란 알로 두었더니 길가 주울 거리(솔방울·버섯·깃털)와 크기·빛깔이 닮아
+  // 주울 거리를 장식으로 알고 지나쳤다(2026-12-02 사용자 관찰). 버섯 갓과 닮은 주황은 빼고 연보라를 넣었고,
+  // 주울 거리 자리 0.8칸 안에는 피우지 않는다(무작위 순서는 그대로 두어 나머지 꽃 자리는 바뀌지 않는다)
   const flowers = [];
   for (let s = TRAIL_CHASE_S; s < TRAIL_LENGTH - 0.5; s += 0.35 + rand() * 0.6) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.half + 0.35 + rand() * 1.4;
-    flowers.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) });
+    const f = { x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) };
+    if (!TRAIL_GATHER_SPOTS.some((g) => Math.hypot(g.x - f.x, g.z - f.z) < 0.8)) flowers.push(f);
   }
-  chunked(flowers, [{ geometry: new THREE.SphereGeometry(0.07, 6, 4), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }),
+  chunked(flowers, [{ geometry: flatBlossom(0.1), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }),
     place: (f, i, mesh) => {
-      base.position.set(f.x, 0.1 + 0.04 * f.size, f.z); base.rotation.set(0, 0, 0); base.scale.setScalar(f.size); base.updateMatrix();
-      mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xffc98a][f.tone]));
+      base.position.set(f.x, 0.02, f.z); base.rotation.set(0, f.size * 9.1, 0); base.scale.setScalar(f.size); base.updateMatrix();
+      mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xd8c6ef][f.tone]));
     } }]);
 
   const shelterHouse = buildShelterHouse();
