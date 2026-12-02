@@ -1,6 +1,6 @@
 // 숲의 하루 발견물. 한국 날짜만 사용하며 저장이나 접속 보상을 만들지 않는다.
 // Three.js와 무관한 규칙: 브라우저와 기기에 관계없이 같은 날 같은 발견이다.
-import { TREES, TREE_RADIUS, FOREST, SHELTER_SIGN } from './parts.js';
+import { TREES, TREE_RADIUS, FOREST, TRAIL, SHELTER_HOUSE, OUTDOOR } from './parts.js';
 export const FOREST_DISCOVERIES = Object.freeze([
   { id: 'pinecone', name: '솔방울', description: '바람에 떨어진 솔방울이 숲길에 놓여 있습니다.' },
   { id: 'mushroom', name: '작은 버섯', description: '나무 그늘에서 작은 버섯을 발견했습니다.' },
@@ -80,7 +80,7 @@ const onPath = (x, z, pad) => FOREST_PATHS.some(([px, pz, w, d]) => Math.abs(x -
 
 // 숲 바닥에 흩뿌릴 돌·풀·꽃의 자리. 모두에게 같다(씨앗 고정).
 // 발견물과 닮은 것(버섯, 솔방울, 깃털)은 흩뿌리지 않는다. 진짜 발견을 가짜와 헷갈리지 않게 한다(1-8).
-// 길 위, 나무줄기 곁, 발견 자리 곁, 쉼터 표지판 곁은 비운다. 걷기를 막지 않는 장식이다
+// 길 위(쉼터로 가는 숲길 포함), 나무줄기 곁, 발견 자리 곁은 비운다. 걷기를 막지 않는 장식이다
 export function forestFloorLayout(seed = FOREST_SEED, { stones = 16, tufts = 30, flowers = 14 } = {}) {
   const rand = seededRandom(seed);
   const cx = (FOREST.x0 + FOREST.x1) / 2, cz = (FOREST.z0 + FOREST.z1) / 2;
@@ -92,7 +92,7 @@ export function forestFloorLayout(seed = FOREST_SEED, { stones = 16, tufts = 30,
     !TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + 0.35) &&
     !FOREST_SITES.some((s) => Math.hypot(x - s.x, z - s.z) < 1.3) &&
     !GATHER_SPOTS.some((s) => Math.hypot(x - s.x, z - s.z) < 0.8) && // 주울 거리와 헷갈리지 않게
-    !SHELTER_SIGN.posts.some((p) => Math.hypot(x - p.x, z - p.z) < 0.6) && // 쉼터 표지판 기둥 둘레
+    trailNearest(x, z).d > TRAIL.half + 0.3 && // 쉼터로 가는 숲길 위
     !taken.some((p) => Math.hypot(x - p.x, z - p.z) < gap);
   function scatter(n, gap) {
     const out = [];
@@ -141,3 +141,104 @@ export function forestCue(pos, site, block = null) {
   const ux = dx / d, uz = dz / d, ahead = Math.min(2.2, d * 0.5);
   return { x: pos.x + ux * ahead, z: pos.z + uz * ahead, dir: { x: ux, z: uz }, inside };
 }
+
+// ---- 쉼터로 가는 숲길 (2026-12-01 사용자 결정, parts.js TRAIL·SHELTER_HOUSE) ----
+// 저장하지 않는다. 화면·걷기·카메라가 같은 답을 내도록 계산만 한다. three.js 를 부르지 않는다.
+function catmull(a, b, c, d, t) {
+  const t2 = t * t, t3 = t2 * t;
+  const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  return [f(a[0], b[0], c[0], d[0]), f(a[1], b[1], c[1], d[1])];
+}
+// 중심선의 촘촘한 점들(0.4칸쯤마다). 점마다 s 는 시작(숲 공터)에서 길을 따라 잰 거리다
+export const TRAIL_LINE = (() => {
+  const P = TRAIL.points, raw = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)];
+    const n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.4));
+    for (let k = 0; k < n; k++) raw.push(catmull(a, b, c, d, k / n));
+  }
+  raw.push(P[P.length - 1]);
+  let s = 0;
+  return Object.freeze(raw.map(([x, z], i) => {
+    if (i) s += Math.hypot(x - raw[i - 1][0], z - raw[i - 1][1]);
+    return Object.freeze({ x, z, s });
+  }));
+})();
+export const TRAIL_LENGTH = TRAIL_LINE[TRAIL_LINE.length - 1].s;
+// 중심선에서 가장 가까운 점. d 는 거리, (tx, tz) 는 그 자리에서 길이 나아가는 방향(쉼터 집 쪽)
+export function trailNearest(x, z) {
+  let best = null;
+  for (let i = 0; i < TRAIL_LINE.length - 1; i++) {
+    const a = TRAIL_LINE[i], b = TRAIL_LINE[i + 1];
+    const vx = b.x - a.x, vz = b.z - a.z, len2 = vx * vx + vz * vz;
+    const k = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / len2));
+    const px = a.x + vx * k, pz = a.z + vz * k, d = Math.hypot(x - px, z - pz);
+    if (!best || d < best.d) {
+      const len = Math.sqrt(len2);
+      best = { s: a.s + (b.s - a.s) * k, d, x: px, z: pz, tx: vx / len, tz: vz / len };
+    }
+  }
+  return best;
+}
+// 중심선 위 s 자리의 점과 나아가는 방향. 끝을 넘으면 끝의 방향으로 곧게 늘인다
+export function trailPoint(s) {
+  const L = TRAIL_LINE;
+  let i = 0;
+  if (s >= L[L.length - 1].s) i = L.length - 2;
+  else if (s > 0) while (i < L.length - 2 && L[i + 1].s < s) i++;
+  const a = L[i], b = L[i + 1], len = b.s - a.s;
+  const tx = (b.x - a.x) / len, tz = (b.z - a.z) / len, k = s - a.s;
+  return { x: a.x + tx * k, z: a.z + tz * k, tx, tz };
+}
+// 숲길 띠 안인가. r 은 몸 반지름(가운데가 그만큼 더 안쪽이어야 한다)
+export const onTrail = (x, z, r = 0) => trailNearest(x, z).d <= TRAIL.walk - r;
+// 쉼터 집 벽 안인가 (r 만큼 넓혀서)
+export function inShelterHouse(x, z, r = 0) {
+  const h = SHELTER_HOUSE;
+  return Math.abs(x - h.x) < h.w / 2 + r && Math.abs(z - h.z) < h.d / 2 + r;
+}
+// 뒤따르는 카메라로 바뀌는 곳: 중심선이 걷는 범위(OUTDOOR)의 서쪽 끝을 지나는 s
+export const TRAIL_CHASE_S = (() => {
+  for (let i = 1; i < TRAIL_LINE.length; i++) {
+    const a = TRAIL_LINE[i - 1], b = TRAIL_LINE[i];
+    if (a.x > OUTDOOR.x0 && b.x <= OUTDOOR.x0) return a.s + (b.s - a.s) * (a.x - OUTDOOR.x0) / (a.x - b.x);
+  }
+  return 0;
+})();
+// 걷는 범위 밖에서 숲길이 차지하는 칸의 서쪽 끝(길찾기 범위에 쓴다)
+export const TRAIL_WEST = Math.floor(Math.min(...TRAIL_LINE.map((p) => p.x), SHELTER_HOUSE.x - SHELTER_HOUSE.w / 2) - TRAIL.walk - 1);
+
+// 숲길 양옆과 쉼터 집 둘레의 빽빽한 나무 (씨앗 고정, 모두에게 같다). 걷는 범위 밖에만 서고,
+// 걸을 수 있는 띠와 집에서 떨어져 있어 걷기를 막지 않는다(띠 밖은 어차피 걷지 못한다)
+export function trailTrees(seed = FOREST_SEED + 12) {
+  const rand = seededRandom(seed);
+  const out = [];
+  const free = (x, z) => x < OUTDOOR.x0 - 0.6 && trailNearest(x, z).d > TRAIL.walk + 0.8 &&
+    !inShelterHouse(x, z, 1.4) && !out.some((t) => Math.hypot(t.x - x, t.z - z) < 1.15);
+  for (let s = TRAIL_CHASE_S - 2; s < TRAIL_LENGTH + 9; s += 0.9 + rand() * 0.5) {
+    const p = trailPoint(s);
+    const rows = s > TRAIL_LENGTH + 5.6 ? [0, 1, 2, 3, 4] : [1, 2, 3, 4]; // 집 뒤에는 길 가운데 줄에도 선다
+    for (const side of [-1, 1]) for (const row of rows) {
+      const off = row === 0 ? rand() * 0.8 : TRAIL.walk + 1.5 + (row - 1) * 1.45 + rand() * 0.8;
+      const along = (rand() - 0.5) * 0.8;
+      const x = p.x - p.tz * side * off + p.tx * along, z = p.z + p.tx * side * off + p.tz * along;
+      const size = 0.8 + rand() * 0.55, tone = Math.floor(rand() * 3), turn = rand() * Math.PI * 2;
+      if (!free(x, z)) continue;
+      out.push({ x: +x.toFixed(2), z: +z.toFixed(2), size: +size.toFixed(2), tone, turn: +turn.toFixed(2) });
+    }
+  }
+  return out;
+}
+
+// 쉼터로 가는 숲길의 주울 거리 자리 10곳 (2026-12-01 사용자 요청: "주울 수 있는 아이템이 공동 쉼터 들어가는 길에도").
+// 길을 130칸으로 늘였을 때 14곳으로 했다가, 55칸으로 줄이며 10곳으로 되돌렸다(2026-12-02). 47칸으로 줄일 때도 10곳으로 두었다(약 3칸 간격)
+// 길 가장자리(걷는 띠 안, 중심선에서 0.75~1.05칸)에 번갈아 놓여, 걷다가 몇 걸음 비켜 줍는다. 시간대마다 이 가운데 몇 곳에 놓인다(gathering.js)
+export const TRAIL_GATHER_SPOTS = (() => {
+  const rand = seededRandom(FOREST_SEED + 53);
+  const n = 10, s0 = TRAIL_CHASE_S + 4, s1 = TRAIL_LENGTH - 6;
+  return Object.freeze(Array.from({ length: n }, (_, i) => {
+    const p = trailPoint(s0 + (s1 - s0) * (i + 0.2 + rand() * 0.6) / n);
+    const side = i % 2 ? 1 : -1, off = 0.75 + rand() * 0.3;
+    return Object.freeze({ x: +(p.x - p.tz * side * off).toFixed(2), z: +(p.z + p.tx * side * off).toFixed(2) });
+  }));
+})();

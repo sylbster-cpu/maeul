@@ -5,7 +5,7 @@
 // 기록을 바꾸는 것은 모두 명령을 거친다: validate → apply, 그리고 되돌리는 명령(inverseOf) (AGENTS.md 규칙 4).
 // 기록은 집 저장·공유 링크·Firebase 와 섞지 않고 따로 둔다. 집에 놓기는 이번에 넣지 않는다.
 // three.js 를 부르지 않는다.
-import { FOREST_DISCOVERIES, GATHER_SPOTS, discoveryForDay, discoverySiteForDay, seededRandom } from './forest.js';
+import { FOREST_DISCOVERIES, GATHER_SPOTS, TRAIL_GATHER_SPOTS, discoveryForDay, discoverySiteForDay, seededRandom } from './forest.js';
 import { PARTS } from './parts.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
 
@@ -16,7 +16,8 @@ export const GATHER = Object.freeze({
   feather: Object.freeze({ label: '새 깃털', min: 6, max: 24, unit: '개' }),
 });
 export const GATHER_ORDER = FOREST_DISCOVERIES.map((d) => d.id);
-export const DAILY_FINDS = 6; // 한 시간대에 놓이는 보통 주울 거리 수
+export const DAILY_FINDS = 6; // 한 시간대에 숲에 놓이는 보통 주울 거리 수
+export const DAILY_TRAIL_FINDS = 4; // 한 시간대에 쉼터로 가는 숲길에 놓이는 수(2026-12-01, 10곳 가운데)
 // 다시 놓이는 간격(시간). 하루를 이만큼씩 나눈 시간대마다 새로 놓인다. 바꾸면 이 값 하나만 바꾼다
 export const SLOT_HOURS = 3;
 export const SLOTS = 24 / SLOT_HOURS;
@@ -56,8 +57,9 @@ export function specialForDay(day) {
   return out;
 }
 
-// 그 날 그 시간대에 숲에 놓이는 것들. [{ id, x, z, kind, size, special }]. 보통 것 6개와 오늘의 발견.
-// 보통 것의 id 는 "시간대:s자리"라서 시간대마다 다르다. 같은 날·시간대면 늘 같은 답이다
+// 그 날 그 시간대에 숲에 놓이는 것들. [{ id, x, z, kind, size, special }]. 숲의 보통 것 6개, 쉼터로 가는 숲길의 4개, 오늘의 발견.
+// 보통 것의 id 는 "시간대:s자리"(숲)와 "시간대:t자리"(숲길)라서 시간대마다 다르다. 같은 날·시간대면 늘 같은 답이다.
+// 숲길 것은 따로 섞어 뽑는다. 숲길이 생기기 전과 같은 날·시간대에 숲의 것은 같은 자리·종류·크기다
 const cache = new Map();
 export function findsForDay(day, slot) {
   if (!validDay(day)) throw new TypeError('YYYY-MM-DD 날짜가 필요합니다');
@@ -74,16 +76,25 @@ export function findsForDay(day, slot) {
     const size = round1(min + (max - min) * SPECIAL_FROM * rand() ** 1.6);
     return Object.freeze({ id: `${slot}:s${i}`, ...GATHER_SPOTS[i], kind, size, special: false });
   });
+  const trailRand = seededRandom(((dayNumber(day) * SLOTS + slot) * 2654435761 + 0x7a11) >>> 0);
+  const trailOrder = TRAIL_GATHER_SPOTS.map((_, i) => i);
+  for (let i = trailOrder.length - 1; i > 0; i--) { const j = Math.floor(trailRand() * (i + 1)); [trailOrder[i], trailOrder[j]] = [trailOrder[j], trailOrder[i]]; }
+  for (const i of trailOrder.slice(0, DAILY_TRAIL_FINDS).sort((a, b) => a - b)) {
+    const kind = GATHER_ORDER[Math.floor(trailRand() * GATHER_ORDER.length)];
+    const { min, max } = GATHER[kind];
+    const size = round1(min + (max - min) * SPECIAL_FROM * trailRand() ** 1.6);
+    finds.push(Object.freeze({ id: `${slot}:t${i}`, ...TRAIL_GATHER_SPOTS[i], kind, size, special: false }));
+  }
   finds.push(specialForDay(day));
   const out = Object.freeze(finds);
   cache.set(key, out);
   return out;
 }
-// id 로 그날의 주울 거리를 찾는다. 오늘의 발견이거나 "시간대:s자리" 꼴이어야 한다
+// id 로 그날의 주울 거리를 찾는다. 오늘의 발견이거나 "시간대:s자리"(숲)·"시간대:t자리"(쉼터로 가는 숲길) 꼴이어야 한다
 export function findById(day, id) {
   if (!validDay(day) || typeof id !== 'string') return null;
   if (id === SPECIAL_ID) return specialForDay(day);
-  const m = /^(\d+):s\d+$/.exec(id);
+  const m = /^(\d+):[st]\d+$/.exec(id);
   const slot = m ? Number(m[1]) : -1;
   return validSlot(slot) ? findsForDay(day, slot).find((f) => f.id === id) || null : null;
 }
@@ -92,7 +103,9 @@ export function findById(day, id) {
 // state = { version, log: { 종류: { best, first, count } }, day: 주운 자리를 적은 날 | null, picked: [그날 주운 것의 id] }
 // picked 는 날이 바뀌면 비운 것으로 본다(pickedOn). 시간대가 바뀌면 id 가 달라 새로 놓인 것은 주운 적이 없는 셈이다
 // 2판(2026-11-25): 시간대마다 다시 놓이면서 보통 것의 id 가 "s자리"에서 "시간대:s자리"로 바뀌었다
-export const GATHER_VERSION = 2;
+// 3판(2026-12-01): 쉼터로 가는 숲길의 "시간대:t자리"가 생겼다. 2판 기록은 그대로 3판이다. 2판 게임이 3판 기록을 열면
+// 모르는 id 를 손상으로 보지 않고 "더 새로운 판"으로 알아 저장을 멈추게 판 번호를 올렸다(AGENTS.md 규칙 6)
+export const GATHER_VERSION = 3;
 export function createGatherState() { return { version: GATHER_VERSION, log: {}, day: null, picked: [] }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 
@@ -193,6 +206,8 @@ export const GATHER_KEY = 'maeul:gathering';
 const MIGRATIONS = {
   // 1판은 미리 보기(Claude 게시 주소 판 35·36)에만 있었다. 종류별 기록은 그대로 두고, 그날 주운 자리는 id 꼴이 달라 비운다
   1: (data) => ({ ...data, version: 2, day: null, picked: [] }),
+  // 2판의 id("시간대:s자리")는 3판에서도 같다
+  2: (data) => ({ ...data, version: 3 }),
 };
 
 export function serializeGather(state) {
@@ -223,8 +238,13 @@ function readGather(text) {
   for (const [kind, entry] of Object.entries(data.log)) {
     if (!store.dispatch({ type: 'setGatherEntry', kind, entry }).ok) dropped++;
   }
-  // 주운 자리가 맞지 않으면 그날 것만 비운다. 종류별 기록은 남는다
-  if (data.day !== undefined && data.day !== null && !store.dispatch({ type: 'setPicked', day: data.day, picked: data.picked }).ok) dropped++;
+  // 주운 자리가 맞지 않으면 아는 자리만 남긴다(놓이는 자리 규칙이 바뀌어 모르는 id 가 섞인 기록, 예: 숲길 자리를 늘이기 전
+  // 미리 보기에서 주운 것. PR #58 GPT 검토). 그래도 맞지 않으면 그날 것만 비운다. 종류별 기록은 남는다
+  if (data.day !== undefined && data.day !== null && !store.dispatch({ type: 'setPicked', day: data.day, picked: data.picked }).ok) {
+    const known = Array.isArray(data.picked) ? [...new Set(data.picked)].filter((id) => findById(data.day, id)) : [];
+    if (known.length && store.dispatch({ type: 'setPicked', day: data.day, picked: known }).ok) dropped += data.picked.length - known.length;
+    else dropped++;
+  }
   return { ok: true, state: store.state, dropped };
 }
 

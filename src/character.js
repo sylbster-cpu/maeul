@@ -1,6 +1,7 @@
 // 캐릭터. 걷기, 가구와 집에 대한 충돌, 누른 곳까지 길 찾기, 의자에 앉기. 마당과 방을 오간다.
 import * as THREE from './three.js';
-import { PARTS, OUTDOOR, TREES, TREE_RADIUS, SHELTER_SIGN, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
+import { PARTS, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
+import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
 import { wobble, squash } from './fx.js';
@@ -44,6 +45,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let path = [];
   let stuck = 0;
   let routeBlocked = false; // 누른 바닥 칸까지 이어진 길이 없는지
+  let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
   let boxes = [];
   // 앉기. 서 있는 자리(pos)는 의자 옆 칸에 그대로 두고, 그리는 자리만 의자 위로 옮긴다.
@@ -106,14 +108,15 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
   });
 
-  // 나무줄기나 숲 공터 표지판 기둥에 r 만큼 가까운지 (마당에서만)
-  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r) ||
-    SHELTER_SIGN.posts.some((p) => Math.hypot(x - p.x, z - p.z) < SHELTER_SIGN.post + r);
+  // 나무줄기에 r 만큼 가까운지 (마당에서만)
+  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
 
   function blocked(x, z, r = RADIUS) {
     if (place === 'yard') {
-      // 마당과 그 둘레(나무 곁까지), 남쪽 바닷가까지 걸을 수 있다(parts.js OUTDOOR)
-      if (x < OUTDOOR.x0 || z < OUTDOOR.z0 || x > OUTDOOR.x1 || z > OUTDOOR.z1) return true;
+      // 마당과 그 둘레(나무 곁까지), 남쪽 바닷가까지 걸을 수 있다(parts.js OUTDOOR).
+      // 그 밖에서는 쉼터로 가는 숲길의 띠 안만 걷고, 숲길 끝의 쉼터 집은 지나가지 못한다(forest.js, 2026-12-01)
+      if ((x < OUTDOOR.x0 || z < OUTDOOR.z0 || x > OUTDOOR.x1 || z > OUTDOOR.z1) && !onTrail(x, z, r)) return true;
+      if (inShelterHouse(x, z, r)) return true;
       if (inWater(x, z, r)) return true; // 연못과 바다에는 들어가지 않는다
       if (nearTrunk(x, z, r)) return true; // 나무줄기는 지나가지 못한다
     } else {
@@ -143,14 +146,16 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   function solidCell(cx, cy) {
     if (store.derived.occ[place].furniture.has(cellKey(cx, cy))) return true;
     if (place !== 'yard') return false;
+    if (cx < OUTDOOR.x0 && !onTrail(cx + 0.5, cy + 0.5, RADIUS)) return true; // 걷는 범위 밖은 숲길 띠만
+    if (inShelterHouse(cx + 0.5, cy + 0.5, RADIUS)) return true;
     if (inWater(cx + 0.5, cy + 0.5, RADIUS)) return true;
     if (nearTrunk(cx + 0.5, cy + 0.5, RADIUS)) return true;
     const house = houseRect(store.state.house.level);
     return cx >= house.x0 && cx < house.x0 + house.w && cy >= house.z0 && cy < house.z0 + house.d;
   }
-  // 칸으로 센 걸을 수 있는 범위 [x0, z0, x1, z1) (방, 또는 마당과 그 둘레와 바닷가)
+  // 칸으로 센 걸을 수 있는 범위 [x0, z0, x1, z1) (방, 또는 마당과 그 둘레와 바닷가, 서쪽 숲길)
   function cellBounds() {
-    if (place === 'yard') return [OUTDOOR.x0, OUTDOOR.z0, OUTDOOR.x1, Math.ceil(OUTDOOR.z1)];
+    if (place === 'yard') return [TRAIL_WEST, OUTDOOR.z0, OUTDOOR.x1, Math.ceil(OUTDOOR.z1)];
     const [w, h] = roomSize();
     return [0, 0, w, h];
   }
@@ -264,7 +269,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     let moved = false;
     if (dir) {
-      let step = SPEED * dt;
+      let step = SPEED * pace * dt;
       if (!inputDir && path.length === 1) step = Math.min(step, Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z));
       const nx = pos.x + dir.x * step, nz = pos.z + dir.z * step;
       const free = blocked(pos.x, pos.z); // 물건 속에 갇혔으면 빠져나올 때까지 충돌을 끈다
@@ -328,6 +333,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       figure.rotation.y = facing;
     },
     teleport(x, z) { pos.x = x; pos.z = z; path = []; standNow(); },
+    setPace(k) { pace = k; },
+    get pace() { return pace; },
     // 서 있는 채로 한 곳을 바라본다 (낚시할 때 물 쪽)
     face(x, z) { if (Math.hypot(x - pos.x, z - pos.z) > 0.01) facing = Math.atan2(x - pos.x, z - pos.z); },
     // 문 앞에 서 있는지 (마당), 현관 밖으로 나갔는지 (방)

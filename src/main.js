@@ -1,8 +1,8 @@
 // 시작점. 자료를 불러오고, 규칙(store)과 화면(view)과 조작(input)을 잇는다.
 import { loadAssets } from './assets.js';
-import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, SHELTER_SIGN } from './parts.js';
+import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE } from './parts.js';
 import { inWater } from './fishing.js';
-import { todaysDiscoverySite, koreaDay, forestCue } from './forest.js';
+import { todaysDiscoverySite, koreaDay, forestCue, onTrail, trailNearest, trailPoint, TRAIL_CHASE_S, TRAIL_LENGTH } from './forest.js';
 import { SPECIAL_ID, checkFoundCommands, foundCounts } from './gathering.js';
 import { createGathering } from './gathering-play.js';
 import { createState, createStore, houseRect } from './state.js';
@@ -12,6 +12,7 @@ import { createInput } from './input.js';
 import { createHistory } from './history.js';
 import { createUI } from './ui.js';
 import { createAudio } from './audio.js';
+import { createTrailMusic } from './trail-music.js';
 import { createHaptics } from './haptics.js';
 import { createSaver, parse, serialize, isNewerHouse } from './save.js';
 import { importSharedHouse, restorePreviousHouse, hasPreviousHouse,
@@ -109,11 +110,13 @@ async function start(saved = {}) {
   const canvas = document.getElementById('scene');
   const view = createView({ canvas, assets, store });
   const audio = createAudio();
+  const trailMusic = createTrailMusic(audio); // 쉼터로 가는 숲길의 음악 (src/trail-music.js)
   const haptics = createHaptics(); // 진동. 소리 버튼으로 소리와 함께 끄고 켠다
   const startPlace = guest ? 'main' : (handed?.place || (loaded?.ok && loaded.place) || 'yard');
   const keptPos = guest ? null : (handed?.pos || (loaded?.ok && loaded.pos));
   // 걸을 수 있는 범위(연못가와 바닷가 포함) 안이고 물 위가 아니면 서 있던 자리에서 시작한다
-  const inYard = (p) => p && p.x > OUTDOOR.x0 - 0.5 && p.z > OUTDOOR.z0 - 0.5 && p.x < OUTDOOR.x1 + 0.5 && p.z < OUTDOOR.z1 + 0.5 && !inWater(p.x, p.z);
+  // 쉼터로 가는 숲길 위(2026-12-01)도 서 있던 자리로 받는다
+  const inYard = (p) => p && ((p.x > OUTDOOR.x0 - 0.5 && p.z > OUTDOOR.z0 - 0.5 && p.x < OUTDOOR.x1 + 0.5 && p.z < OUTDOOR.z1 + 0.5) || onTrail(p.x, p.z)) && !inWater(p.x, p.z);
   const startAt = startPlace === 'yard' ? (inYard(keptPos) ? keptPos : { x: HOUSE_CENTER_X, z: doorFront().z + 2.4 }) : matSpot();
   const character = createCharacter({ view, store, assets, start: startAt, place: startPlace });
   view.setPlace(startPlace);
@@ -127,7 +130,7 @@ async function start(saved = {}) {
   const hintMemory = createHintMemory(openStorage());
   let busy = false;
   let switchingHouse = !!transferError; // 교체·복구 중에는 예전 화면이 저장 내용을 덮지 않는다
-  let pending = null; // 문이나 깔개를 눌러 걸어가는 중이면 'door', 숲 공터의 쉼터 표지판으로 걸어가는 중이면 'shelter'
+  let pending = null; // 문이나 깔개를 눌러 걸어가는 중이면 'door', 숲길 끝의 쉼터 집 문으로 걸어가는 중이면 'shelter'
   function go(place) {
     if (busy || character.place === place) return;
     // 드나들어 보았으므로 이번 접속에서는 떠나는 곳의 걷기 안내를 접는다. 문·깔개로 걸어가기, 걸어 들어가기,
@@ -154,6 +157,8 @@ async function start(saved = {}) {
     toggle: () => go(character.place === 'yard' ? 'main' : 'yard'),
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     cancel() { pending = null; },
+    // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
+    get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
     walkToDoor() {
       const spot = character.place === 'yard' ? { x: HOUSE_CENTER_X, z: doorFront().z - 0.8 } : { x: MAT_X + 1, z: matSpot().z + 0.4 };
@@ -161,39 +166,116 @@ async function start(saved = {}) {
       pending = character.goTo(spot.x, spot.z) ? 'door' : null;
       if (!pending) travel.toggle();
     },
-    // 숲 공터의 쉼터 표지판을 눌렀을 때: 표지판 곁(길 위)까지 걸어간 뒤 쉼터로 간다.
+    // 카메라 돌리기(버튼과 Q·E 키). 숲길의 뒤따르는 카메라에서는 앞뒤를 바꾼다
+    camera(step) {
+      if (trail.on) { flipTrail(); return; }
+      view.rotateCamera(step);
+      input.refresh();
+    },
+    // 숲길 끝의 쉼터 집을 눌렀을 때: 문 앞까지 걸어간 뒤 쉼터로 간다(내 집과 같은 방식).
     // 걷는 동안 다른 곳을 누르거나, 방향으로 걷거나, 꾸미기로 바꾸면 가지 않는다(frame)
     walkToShelter() {
-      const spot = SHELTER_SIGN.stand;
+      const spot = SHELTER_HOUSE.door;
       if (guest) {
-        ui.toast('친구 집을 구경하는 동안에는 쉼터로 가지 않습니다. 내 집으로 돌아간 뒤 표지판을 눌러 주세요');
+        ui.toast('친구 집을 구경하는 동안에는 쉼터로 가지 않습니다. 내 집으로 돌아간 뒤 들어가 주세요');
         pending = null;
         character.goTo(spot.x, spot.z);
         return;
       }
-      if (atSign()) { pending = null; toShelter('sign'); return; }
+      if (atShelterDoor()) { pending = null; toShelter('forest'); return; }
       pending = character.goTo(spot.x, spot.z) ? 'shelter' : null;
-      if (!pending) ui.toast('표지판 곁으로 갈 길이 없습니다', 'error');
+      if (!pending) ui.toast('쉼터 집 문 앞으로 갈 길이 없습니다', 'error');
     },
   };
-  // 표지판 곁에 섰는가
-  const atSign = () => Math.hypot(character.pos.x - SHELTER_SIGN.stand.x, character.pos.z - SHELTER_SIGN.stand.z) < 0.6;
-  // 공동 쉼터로 옮겨 간다. 마을 메뉴와 숲 공터 표지판이 같은 길을 쓴다(GPT 설계 검토: 구경 중·집 교체 중·저장 실패를 막는다).
-  // 표지판으로 가면 쉼터 화면이 지난 쉼터가 하나일 때 그리로 바로 들어간다(shelter-entry.js from=sign).
-  // 내 집은 위치와 함께 저장되므로, 쉼터에서 마을로 돌아오면 표지판 곁에서 다시 걷는다
+  // 쉼터 집 문 앞에 섰는가
+  const atShelterDoor = () => Math.hypot(character.pos.x - SHELTER_HOUSE.door.x, character.pos.z - SHELTER_HOUSE.door.z) < 0.6;
+  // 공동 쉼터로 옮겨 간다. 마을 메뉴와 숲길 끝의 쉼터 집이 같은 길을 쓴다(GPT 설계 검토: 구경 중·집 교체 중·저장 실패를 막는다).
+  // 쉼터 집으로 들어가면 쉼터 화면이 지난 쉼터가 하나일 때 그리로 바로 들어간다(shelter-entry.js from=forest).
+  // 내 집은 위치와 함께 저장된다. 쉼터 집으로 들어갈 때는 문 앞에서 몇 걸음 나온 자리(SHELTER_HOUSE.out)로 저장해,
+  // 쉼터에서 마을로 돌아오면 집에서 걸어 나온 것처럼 그 자리에서 다시 걷는다
   function toShelter(from = '') {
     if (guest) return false;
     if (switchingHouse) {
-      // 메뉴는 예전처럼 조용히 그만둔다. 걸어온 표지판에서는 왜 가지 않는지 알린다
+      // 메뉴는 예전처럼 조용히 그만둔다. 걸어온 쉼터 집에서는 왜 가지 않는지 알린다
       if (from) ui.toast('집을 바꾸는 중이라 지금은 쉼터로 가지 않습니다. 새로 고친 뒤 다시 해 주세요', 'error');
       return false;
     }
+    const was = from === 'forest' ? { x: character.pos.x, z: character.pos.z } : null;
+    if (was) character.teleport(SHELTER_HOUSE.out.x, SHELTER_HOUSE.out.z);
     if (!saveNow()) {
+      if (was) character.teleport(was.x, was.z);
       ui.toast('내 집을 저장하지 못했습니다. 집을 보관한 뒤 쉼터로 이동해 주세요', 'error');
       return false;
     }
     window.location.assign(from ? `./shelter.html?from=${from}` : './shelter.html');
     return true;
+  }
+
+  // ---- 쉼터로 가는 숲길의 뒤따르는 카메라 (2026-12-01 사용자 결정: "숲을 지날 때엔 제 캐릭터 뒤에서 따라가는 시점") ----
+  // 걷는 범위 밖의 숲길에 들어서면 화면을 잠깐 어둡게 했다 밝히며 캐릭터 뒤의 원근 카메라로 바꾸고, 나오면 되돌린다.
+  // 카메라는 캐릭터가 나아가는 쪽을 본다(dir 1: 쉼터 집 쪽, -1: 마을 쪽). 눌러서 반대로 1.2칸 넘게 걸어가면 돌아선다.
+  // 순간 이동(드나들기, 저장된 자리)과 방향 키로 걷는 것은 세지 않는다: 방향 키는 화면 기준이라 돌아서면 다시 반대가 된다(GPT 검토 PR #58).
+  // 카메라 돌리기 버튼(↶ ↷)은 숲길에서는 앞뒤를 바꾼다
+  const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false };
+  // 숲길에서는 천천히 걷는다(2026-12-01 사용자 요청: 음악을 "느껴질 길이이고 속도"). 숲길 약 41칸을 13초쯤에 걷는다(네 마디 곡 한 바퀴와 거의 같다, 2026-12-02 47칸)
+  const TRAIL_PACE = 0.6;
+  function fadeSwap(change, instant = false) {
+    if (calm || instant) { change(); return; }
+    trail.fading = true;
+    canvas.classList.add('fading');
+    setTimeout(() => { change(); canvas.classList.remove('fading'); trail.fading = false; }, 170);
+  }
+  // 카메라는 중심선 위, 캐릭터보다 따라가는 거리만큼 뒤에 둔다. 마을 쪽을 볼 때 뒤가 쉼터 집이면 지붕 위로 올라간다
+  function chaseRig(n, snap) {
+    const dist = view.chaseDistance;
+    const s = Math.max(0, Math.min(TRAIL_LENGTH + 5, n.s - trail.dir * dist));
+    const over = Math.max(0, s - (TRAIL_LENGTH - 1.5)); // 집 앞에서 집 쪽으로 들어간 만큼
+    // 바라보는 곳은 캐릭터 바로 앞과 숲길을 따라 6칸 앞의 가운데. 굽은 곳에서 나아갈 길이 화면 가장자리로 밀려나지 않게
+    // 길이 굽는 쪽을 미리 본다(세로 화면에서 굽은 길 7칸 앞이 화면 밖으로 나갔다, PR #58 CI)
+    const p = trailPoint(s), t = trailPoint(n.s), ahead = trailPoint(n.s + trail.dir * 6);
+    view.chaseTo(
+      { x: p.x, y: 1.9 + dist * 0.22 + over * 0.6, z: p.z },
+      { x: (character.pos.x + t.tx * trail.dir * 3.5 + ahead.x) / 2, y: 1.1, z: (character.pos.z + t.tz * trail.dir * 3.5 + ahead.z) / 2 },
+      snap,
+    );
+  }
+  function flipTrail() {
+    if (!trail.on || trail.fading) return;
+    trail.dir = -trail.dir;
+    trail.against = 0;
+    fadeSwap(() => chaseRig(trailNearest(character.pos.x, character.pos.z), true));
+  }
+  function trailFrame() {
+    if (character.place !== 'yard' || busy) {
+      if (trail.on) { trail.on = false; view.setChase(false); character.setPace(1); trailMusic.stop(); }
+      trail.started = true;
+      return;
+    }
+    const n = trailNearest(character.pos.x, character.pos.z);
+    const want = n.d < TRAIL.walk + 0.5 && n.s > TRAIL_CHASE_S + (trail.on ? -0.5 : 0.5);
+    if (want !== trail.on && !trail.fading) {
+      trail.on = want;
+      trail.against = 0;
+      trail.lastS = n.s;
+      // 처음 열었을 때 숲길 안쪽이면(쉼터에서 돌아옴) 마을 쪽을 본다. 마을에서 들어서면 쉼터 집 쪽을 본다
+      if (want) trail.dir = !trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1;
+      character.setPace(want ? TRAIL_PACE : 1);
+      if (want) trailMusic.start(); else trailMusic.stop();
+      fadeSwap(() => { view.setChase(want); if (want) chaseRig(trailNearest(character.pos.x, character.pos.z), true); }, !trail.started);
+    }
+    trail.started = true;
+    if (!trail.on) return;
+    trailMusic.start(); // 쉼터에서 돌아와 첫 조작 전이면 소리 상자가 없어, 첫 조작 뒤에 시작된다
+    if (trail.fading) return;
+    if (trail.lastS != null) {
+      const ds = (n.s - trail.lastS) * trail.dir;
+      if (!character.walking || Math.abs(ds) > 0.6 || input.moveDirection()) trail.against = 0;
+      else if (ds < -1e-4) trail.against -= ds;
+      else if (ds > 1e-4) trail.against = 0;
+      if (trail.against > 1.2) { flipTrail(); trail.lastS = n.s; return; }
+    }
+    trail.lastS = n.s;
+    chaseRig(n, false);
   }
 
   const thumbs = view.thumbnails(Object.keys(PARTS));
@@ -291,7 +373,7 @@ async function start(saved = {}) {
       },
       tool: (id) => input.setTool(id),
       mode: (mode) => input.setMode(mode),
-      camera: (step) => { view.rotateCamera(step); input.refresh(); },
+      camera: (step) => travel.camera(step),
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),
       mute: () => { audio.setMuted(!audio.muted); haptics.setEnabled(!audio.muted); return audio.muted; },
@@ -353,16 +435,16 @@ async function start(saved = {}) {
     }
   } catch { /* 저장소가 막힌 환경에서는 안내를 생략한다. */ }
 
-  // 쉼터 표지판에 처음 가까이 가면 한 번만 누르는 법을 알린다. 저장소가 막힌 환경에서는 이번 접속에서만 기억한다
-  let signHinted = guest;
-  function signHint() {
-    if (signHinted) return;
-    signHinted = true;
+  // 숲길 끝의 쉼터 집에 처음 가까이 가면 한 번만 알린다. 저장소가 막힌 환경에서는 이번 접속에서만 기억한다
+  let houseHinted = guest;
+  function houseHint() {
+    if (houseHinted) return;
+    houseHinted = true;
     try {
-      if (window.localStorage.getItem('maeul:shelter-sign-seen')) return;
-      window.localStorage.setItem('maeul:shelter-sign-seen', '1');
+      if (window.localStorage.getItem('maeul:shelter-house-seen')) return;
+      window.localStorage.setItem('maeul:shelter-house-seen', '1');
     } catch { /* 저장소가 막혔으면 이번에만 알린다 */ }
-    ui.toast('표지판을 누르면 공동 쉼터로 갑니다');
+    ui.toast('숲길 끝의 집이 공동 쉼터입니다. 집을 누르면 들어갑니다');
   }
 
   // ---- 자동 저장: 오래된 탭이 새로 가져온 집/보관본을 덮어쓰지 않게 검사한다 ----
@@ -466,7 +548,7 @@ async function start(saved = {}) {
     forestCueTime += dt;
     if (forestCueTime >= 6.5) {
       forestCueTime = 0;
-      if (character.place === 'yard' && !busy && !gathering.pickedToday(SPECIAL_ID) && fishing.phase === 'idle' &&
+      if (character.place === 'yard' && !busy && !trail.on && !gathering.pickedToday(SPECIAL_ID) && fishing.phase === 'idle' &&
           input.state.mode === 'walk' && !character.seated) {
         view.forest.cue(forestCue(character.pos, forestSite, houseRect(store.state.house.level)));
       }
@@ -487,22 +569,20 @@ async function start(saved = {}) {
           if (f.special) watch.push({ x: f.x, y: 0.85, z: f.z }, { x: f.x, y: 0.3, z: f.z });
           else watch.push({ x: f.x, y: 0.2, z: f.z });
         }
-        // 가까이 있는 쉼터 표지판도 나뭇잎에 가리면 비친다(카메라 네 방향 모두에서 읽히게)
-        const nearSign = Math.hypot(character.pos.x - SHELTER_SIGN.x, character.pos.z - SHELTER_SIGN.z);
-        if (nearSign < 9) watch.push({ x: SHELTER_SIGN.x, y: 1.3, z: SHELTER_SIGN.z }, { x: SHELTER_SIGN.x, y: 0.5, z: SHELTER_SIGN.z });
         view.setWatch(watch);
         view.setFocus(character.pos.x, character.pos.z);
-        if (nearSign < 3.2) signHint();
+        if (Math.hypot(character.pos.x - SHELTER_HOUSE.door.x, character.pos.z - SHELTER_HOUSE.door.z) < 7) houseHint();
         // 문 앞에서 집 쪽으로 걷거나, 집을 눌러 문 앞에 닿으면 들어간다
         if (character.atHouseDoor() && ((dir && dir.z < -0.3) || pending === 'door')) go('main');
-        // 표지판을 눌러 그 곁에 닿으면 쉼터로 간다. 걷기 화면일 때만 간다(꾸미기로 바꾸면 그만둔다)
+        // 쉼터 집을 눌러 문 앞에 닿으면 쉼터로 간다. 걷기 화면일 때만 간다(꾸미기로 바꾸면 그만둔다)
         if (pending === 'shelter' && !character.walking) {
           pending = null;
-          if (input.state.mode === 'walk' && atSign()) toShelter('sign');
+          if (input.state.mode === 'walk' && atShelterDoor()) toShelter('forest');
         }
       } else if (character.atRoomExit() || (pending === 'door' && !character.walking)) go('yard');
       if (pending && !character.walking) pending = null;
     }
+    trailFrame();
     view.update(dt, character.pos);
     requestAnimationFrame(frame);
   }
@@ -510,7 +590,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints };
+  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio };
   window.__ready = true;
 }
 

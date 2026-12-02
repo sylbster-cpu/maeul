@@ -6,8 +6,11 @@
 // 4. 기록 창: 처음엔 낚시 칸, 채집 칸으로 바꾸면 주운 것이 보인다. 남은 수·다음 시각·남은 종류 수는 알려 주지 않는다 (2026-11-26 사용자 "너무 다 가르쳐주면 재미 없어요")
 // 5. 새로 열어도 주운 것은 기록에 남고 숲에서 사라진 채다
 // 6. 주울 거리가 아닌 곳을 누르면 아무것도 줍지 않는다
-// 7. 3시간 뒤(다음 시간대)에는 새 6개가 놓이고, 오늘의 발견은 그대로다 (2026-11-25 사용자 결정 "같은 날 다시 놓이게")
+// 7. 3시간 뒤(다음 시간대)에는 새 것(숲 6개, 숲길 4개)이 놓이고, 오늘의 발견은 그대로다 (2026-11-25 사용자 결정 "같은 날 다시 놓이게")
 // 8. 저장하지 못하면 곁에 서 있어도 다시 줍지 않고, 주울 거리는 제 모습으로 돌아온다. 떠났다 오면 다시 줍는다 (2026-11-26 GPT 점검)
+import { DAILY_FINDS, DAILY_TRAIL_FINDS, GATHER_VERSION } from '../src/gathering.js';
+// 한 시간대에 놓이는 보통 주울 거리: 숲 6개와 쉼터로 가는 숲길 4개(2026-12-01)
+const ALL = DAILY_FINDS + DAILY_TRAIL_FINDS;
 export default async function gatherTour(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
   const g = (fn, arg) => page.evaluate(fn, arg);
@@ -37,7 +40,7 @@ export default async function gatherTour(page, { out, logs }) {
   // 1. 오늘 숲의 주울 거리
   const today = await g(() => ({ left: window.__game.gathering.left.map((f) => ({ ...f })), forest: window.__game.view.forest.state }));
   const ordinary = today.left.filter((f) => !f.special);
-  say('오늘 숲에 주울 거리 6개와 오늘의 발견이 있다', ordinary.length === 6 && today.left.some((f) => f.special) && today.forest.items.length === 6 && today.forest.special,
+  say(`오늘 숲과 숲길에 주울 거리 ${ALL}개와 오늘의 발견이 있다`, ordinary.length === ALL && today.left.some((f) => f.special) && today.forest.items.length === ALL && today.forest.special,
     JSON.stringify({ ordinary: ordinary.length, items: today.forest.items.length, special: today.forest.special }));
 
   // 2. 주울 거리 하나를 누르면 걸어가 줍는다. 다른 것과 오늘의 발견을 지나치지 않는 출발점을 고른다
@@ -83,7 +86,7 @@ export default async function gatherTour(page, { out, logs }) {
   // 3. 저장
   const saved = await g(() => ({ text: localStorage.getItem('maeul:gathering'), house: localStorage.getItem('house-lab-web:save'), locks: window.__locks || [] }));
   const data = JSON.parse(saved.text || '{}');
-  say('채집 기록은 웹 잠금을 거쳐 따로 된 열쇠에 2판으로 저장된다', lockable && saved.locks.includes('maeul:gathering') && data.format === 'gather-log' && data.version === 2 && data.picked?.includes(f.id),
+  say(`채집 기록은 웹 잠금을 거쳐 따로 된 열쇠에 ${GATHER_VERSION}판으로 저장된다`, lockable && saved.locks.includes('maeul:gathering') && data.format === 'gather-log' && data.version === GATHER_VERSION && data.picked?.includes(f.id),
     JSON.stringify({ lockable, locks: saved.locks, format: data.format, version: data.version }));
   say('줍기는 집 저장을 바꾸지 않는다', saved.house === houseBefore, '');
 
@@ -121,7 +124,7 @@ export default async function gatherTour(page, { out, logs }) {
   await pin(T0);
   await page.waitForTimeout(300);
   const reloaded = await g((id) => ({ items: window.__game.view.forest.state.items, left: window.__game.gathering.left.length, count: Object.values(window.__game.gathering.store.state.log).reduce((n, e) => n + e.count, 0) }), f.id);
-  say('새로 열어도 주운 것은 기록에 남고 숲에서 사라진 채다', !reloaded.items.includes(f.id) && reloaded.items.length === 5 && reloaded.left === 6 && reloaded.count === 1, JSON.stringify(reloaded));
+  say('새로 열어도 주운 것은 기록에 남고 숲에서 사라진 채다', !reloaded.items.includes(f.id) && reloaded.items.length === ALL - 1 && reloaded.left === ALL && reloaded.count === 1, JSON.stringify(reloaded));
 
   // 6. 주울 거리가 아닌 곳(길 위의 빈 곳)을 누르면 줍지 않는다
   const empty = await g(async () => {
@@ -134,7 +137,7 @@ export default async function gatherTour(page, { out, logs }) {
   await groundTap(empty.x, empty.z);
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 20000 }).catch(() => {});
   const still = await g(() => window.__game.gathering.left.length);
-  say('주울 거리가 아닌 곳을 누르면 줍지 않는다', still === 6, JSON.stringify({ left: still, at: empty }));
+  say('주울 거리가 아닌 곳을 누르면 줍지 않는다', still === ALL, JSON.stringify({ left: still, at: empty }));
 
   // 7. 3시간 뒤: 새로 놓이고, 앞 시간대에 주운 것과 상관없이 6개, 오늘의 발견은 그대로
   // 기록 창의 채집 칸을 연 채로 시간대를 넘긴다. 창은 그대로 열려 있고 시간대 이야기는 나오지 않는다
@@ -145,11 +148,11 @@ export default async function gatherTour(page, { out, logs }) {
   await page.waitForTimeout(200);
   const later = await g(() => ({ slot: window.__game.gathering.slot, day: window.__game.gathering.day, items: window.__game.view.forest.state.items, left: window.__game.gathering.left.length, special: window.__game.view.forest.state.special, rows: document.querySelectorAll('#gather-list li').length, text: document.getElementById('log-gather').innerText, open: !document.getElementById('fish-layer').hidden }));
   const sameDay = later.day === today.forest.day;
-  say('3시간 뒤에는 새 6개가 놓이고 오늘의 발견은 그대로다',
-    later.slot !== before.slot && later.items.length === 6 && later.items.every((id) => !before.items.includes(id)) && (sameDay ? later.special === before.special : later.special),
+  say(`3시간 뒤에는 새 ${ALL}개가 놓이고 오늘의 발견은 그대로다`,
+    later.slot !== before.slot && later.items.length === ALL && later.items.every((id) => !before.items.includes(id)) && (sameDay ? later.special === before.special : later.special),
     JSON.stringify({ before: before.slot, after: later.slot, items: later.items.length, sameDay, special: later.special }));
   say('기록 창을 연 채 시간대가 바뀌어도 창은 그대로이고, 남은 수나 다음 시각은 나오지 않는다',
-    later.open && later.rows === before.rows && later.left === 7 && !/남았습니다|새로 놓이고/.test(later.text), // 숲에는 새 6개 + 아직 줍지 않은 오늘의 발견
+    later.open && later.rows === before.rows && later.left === ALL + 1 && !/남았습니다|새로 놓이고/.test(later.text), // 숲과 숲길에 새 것 + 아직 줍지 않은 오늘의 발견
     JSON.stringify({ rows: [before.rows, later.rows], left: later.left, text: later.text.slice(0, 60) }));
   await page.click('#fish-close');
 
