@@ -10,10 +10,10 @@ test('여유로운 빠르기의 네 마디 곡이고, 숲길을 천천히 걷는
   assert.ok(Math.abs(LOOP - BAR * 4) < 1e-9 && Math.abs(BAR - BEAT * 4) < 1e-9);
   // 숲길(뒤따르는 카메라 구간)을 숲길 걸음(초당 5.2 × 0.6칸)으로 걷는 시간과 견준다
   const walk = (TRAIL_LENGTH - TRAIL_CHASE_S) / (5.2 * 0.6);
-  // 2026-12-02 사용자가 곡을 네 마디로 줄이고 길을 55칸으로 정했다:
-  // 곡이 한 바퀴는 다 돌고(서서히 커지는 몇 초를 더해) 두 바퀴째로 오래 넘어가지 않는다
-  assert.ok(walk > 13 && walk < 20, '숲길을 걷는 시간: ' + walk.toFixed(1));
-  assert.ok(walk > LOOP * 1.05 && walk < LOOP * 1.35, `곡 ${LOOP.toFixed(1)}초, 걷기 ${walk.toFixed(1)}초`);
+  // 2026-12-02 사용자가 곡을 네 마디로 줄이고 길을 55칸으로 정했다가, 같은 날 "조금만 더 줄입시다"로 47칸을 골랐다:
+  // 숲길을 걷는 동안 곡이 거의 한 바퀴 돌아, 곡이 한 번 끝날 즈음 쉼터 집에 닿는다
+  assert.ok(walk > 12 && walk < 15, '숲길을 걷는 시간: ' + walk.toFixed(1));
+  assert.ok(walk > LOOP * 0.9 && walk < LOOP * 1.1, `곡 ${LOOP.toFixed(1)}초, 걷기 ${walk.toFixed(1)}초`);
 });
 test('마디마다 화음·베이스·가락이 있고, 가락은 마디 안에서 끝나며 바장조 음만 쓴다', () => {
   const F_MAJOR = new Set([5, 7, 9, 10, 0, 2, 4]); // F G A B♭ C D E
