@@ -74,6 +74,42 @@ export function createView({ canvas, assets, store }) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // 그림자 지도는 매 화면 다시 그리지 않는다(2026-12-02 사용자 결정 "그림자 비용 줄이기"). 이 컨테이너에서 그림자가
+  // 그리기 비용의 절반쯤이었다(끄면 초당 화면 수가 약 2배). 그림자를 드리우는 것이 움직일 때만 매 화면 다시 그리고,
+  // 가만히 있을 때는 0.25초마다 한 번만 그린다(숨쉬기·나무의 잔잔한 흔들림은 그림자에서 거의 보이지 않는다). shadowNeeded 참고
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  // ---- 그림자를 다시 그릴 때 (renderer.shadowMap.autoUpdate = false) ----
+  // 움직이며 그림자를 드리우는 것들(캐릭터, 낚싯대, 찌, 낚은 물고기, 문, 나무 잎)을 trackShadow 로 알려 받는다.
+  // 지난번 그림자를 그린 뒤로 그중 하나라도 0.015칸 넘게 옮겨졌거나 조금이라도 돌았으면 이번 화면에 다시 그린다.
+  // 가구가 내려앉거나 사라질 때, 집이 커질 때, 숲의 발견물이 솟을 때, 장면·그림자 범위가 바뀔 때도 다시 그린다.
+  // 그 밖에는 0.25초마다 한 번(빠뜨린 움직임이 있어도 오래 멈춰 보이지 않게)
+  const tracked = new Set();
+  const lastSeen = new Map();
+  let shadowForce = 2, shadowIdle = 0, shadowRenders = 0, shadowFrames = 0;
+  const SHADOW_IDLE = 0.25;
+  const forceShadow = () => { shadowForce = Math.max(shadowForce, 1); };
+  function trackShadow(obj) { if (obj) tracked.add(obj); }
+  function movedSince(obj) {
+    const e = obj.matrixWorld.elements, seen = lastSeen.get(obj);
+    if (!seen || seen.visible !== obj.visible) return true; // 나타나거나 사라졌다
+    if (!obj.visible) return false;
+    const prev = seen.e;
+    if (Math.abs(e[12] - prev[12]) > 0.015 || Math.abs(e[13] - prev[13]) > 0.015 || Math.abs(e[14] - prev[14]) > 0.015) return true;
+    for (let i = 0; i < 11; i++) if (i % 4 !== 3 && Math.abs(e[i] - prev[i]) > 0.02) return true;
+    return false;
+  }
+  function shadowNeeded(dt, busy) {
+    shadowIdle += dt;
+    if (shadowForce > 0) { shadowForce--; return true; }
+    if (busy) return true;
+    for (const obj of tracked) if (movedSince(obj)) return true;
+    return shadowIdle >= SHADOW_IDLE;
+  }
+  function shadowDrawn() {
+    shadowIdle = 0; shadowRenders++;
+    for (const obj of tracked) lastSeen.set(obj, { e: obj.matrixWorld.elements.slice(), visible: obj.visible });
+  }
 
   const scene = new THREE.Scene();
   const yardCenter = new THREE.Vector3(YARD.w / 2, 0, YARD.h / 2);
@@ -184,6 +220,7 @@ export function createView({ canvas, assets, store }) {
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);
     outside.add(tree);
     trees.push({ crown, top, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: tree.scale.x });
+    trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
   // 마당 남쪽의 바닷가: 모래사장, 바다, 파도 (src/beach-view.js)
@@ -278,6 +315,7 @@ export function createView({ canvas, assets, store }) {
     const doorGroup = new THREE.Group();
     doorGroup.add(box(trimMat, 1.62, 2.36, 0.16, 0, base + 1.18, front + 0.02));
     doorHinge = new THREE.Group();
+    trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
@@ -496,6 +534,7 @@ export function createView({ canvas, assets, store }) {
     sun.position.set(x - 14, 34, z + 22);
     Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
     sun.shadow.camera.updateProjectionMatrix();
+    forceShadow();
   }
   function updateCamera(dt) {
     if (close !== closeGoal) {
@@ -553,6 +592,7 @@ export function createView({ canvas, assets, store }) {
 
   function rebuild() {
     dirty = false;
+    forceShadow();
     const group = place === 'yard' ? yardObjects : roomObjects;
     emptyGroup(yardObjects); emptyGroup(roomObjects);
     nodes.clear();
@@ -849,9 +889,10 @@ export function createView({ canvas, assets, store }) {
     get beach() { return beach.waves; }, // 바닷가 파도 (자동 시험이 읽는다)
     get trees() { return trees.map((t) => ({ x: t.x, z: t.z, see: t.see })); }, // 나무 잎이 비치는 정도 (자동 시험이 읽는다)
     get feel() {
-      return { ...counts, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
+      return { ...counts, shadowRenders, shadowFrames, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
     },
     outside, // 마당 장면. 연못(fishing-view.js)이 여기에 붙는다
+    trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
     clearGhosts: () => emptyGroup(ghostGroup),
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
     screenPoint(x, z, y = 0) {
@@ -864,6 +905,7 @@ export function createView({ canvas, assets, store }) {
     // 마당과 방 사이를 오간다
     setPlace(next) {
       place = next;
+      forceShadow();
       outside.visible = place === 'yard';
       inside.visible = place !== 'yard';
       hiddenObject = null;
@@ -1025,6 +1067,12 @@ export function createView({ canvas, assets, store }) {
         marker.material.opacity = markerLife * 0.9;
         marker.scale.setScalar(1.5 - markerLife * 0.5);
       }
+      // 그림자를 이번 화면에 다시 그릴지 정한다. 움직임을 재려면 먼저 자리를 셈해 둔다(render 도 다시 셈하지만 값은 같다)
+      scene.updateMatrixWorld();
+      shadowFrames++;
+      const busy = pops.size > 0 || vanishing.length > 0 || !!houseBump || forest.busy;
+      renderer.shadowMap.needsUpdate = shadowNeeded(dt, busy);
+      if (renderer.shadowMap.needsUpdate) shadowDrawn();
       renderer.render(scene, active());
     },
   };

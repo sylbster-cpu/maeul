@@ -1,7 +1,9 @@
 // 공통 연출 계층. 게임 규칙과 상태는 건드리지 않고, 일어난 일에 맞춰 화면만 움직인다.
 // 집 꾸미기, 마을, 낚시가 docs/GAME_PRINCIPLES.md 의 원리를 같은 방식으로 쓰도록 여기에 모은다
 // (이슈 #4 의 GPT 제안: 규칙과 분리된 공통 연출 계층). 움직임 줄이기를 켠 기기에서는 입자를 만들지 않는다.
+// 입자는 기계 하나(src/particles.js)가 설정 칸으로 만든다(2026-12-02 사용자 결정 "입자 기계 정리"). 이 파일은 그리기만 한다.
 import * as THREE from './three.js';
+import { spawn, step, PRESETS } from './particles.js';
 
 // 줄어들며 흔들리는 값 (따라오기·찌그러짐의 되돌아옴).
 // amount 에서 시작해 half 초마다 방향을 바꾸고, decay 초마다 e 분의 1 로 줄어든다
@@ -40,128 +42,148 @@ export function createFx({ scene, calm }) {
     g.closePath(); g.fill();
   });
 
-  const pool = [];
-  function sprite(map, additive) {
-    let s = pool.find((p) => !p.visible && p.material.map === map);
-    if (!s) {
-      s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
-      s.renderOrder = 5;
-      pool.push(s);
-    }
-    return s;
+  // ---- 동그란 입자(먼지·반짝임)는 붙는 곳(parent)마다, 모양마다 한 번에 그린다 ----
+  // 알갱이마다 그림(Sprite) 하나씩 그리던 것을, 카메라를 보는 네모 여러 장을 한 번에 그리는 것으로 바꿨다.
+  // 크기는 예전 그림과 같이 장면의 칸 단위이고, 화면 속에서 돈다. 안개도 받는다
+  const VERTEX = `
+    attribute vec3 iPos; attribute float iSize; attribute vec4 iColor; attribute float iRot;
+    varying vec2 vUv; varying vec4 vColor;
+    #include <fog_pars_vertex>
+    void main() {
+      vUv = uv; vColor = iColor;
+      vec4 mvPosition = modelViewMatrix * vec4(iPos, 1.0);
+      float c = cos(iRot), s = sin(iRot);
+      vec2 p = position.xy * iSize;
+      mvPosition.xy += vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`;
+  const FRAGMENT = `
+    uniform sampler2D map;
+    varying vec2 vUv; varying vec4 vColor;
+    #include <fog_pars_fragment>
+    void main() {
+      vec4 t = texture2D(map, vUv);
+      gl_FragColor = vec4(vColor.rgb * t.rgb, vColor.a * t.a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }`;
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const batches = new Map(); // parent → { dust, star }
+  function makeBatch(parent, look) {
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = quad.index;
+    geo.setAttribute('position', quad.getAttribute('position'));
+    geo.setAttribute('uv', quad.getAttribute('uv'));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null } }]),
+      vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, fog: true,
+      blending: look === 'star' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    mat.uniforms.map.value = look === 'star' ? starTex : dustTex;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; // 알갱이가 움직이므로 둘레를 셈하지 않는다
+    mesh.renderOrder = 5;
+    const batch = { mesh, geo, cap: 0, list: [] };
+    grow(batch, 32);
+    parent.add(mesh);
+    return batch;
   }
-  // 나뭇잎: 작은 마름모 판. 흔들리며 천천히 떨어진다
+  function grow(batch, cap) {
+    batch.cap = cap;
+    const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
+    batch.geo.setAttribute('iPos', attr(3));
+    batch.geo.setAttribute('iSize', attr(1));
+    batch.geo.setAttribute('iColor', attr(4));
+    batch.geo.setAttribute('iRot', attr(1));
+    batch.geo.instanceCount = 0;
+  }
+  function batchFor(parent, look) {
+    let b = batches.get(parent);
+    if (!b) { b = {}; batches.set(parent, b); }
+    if (!b[look]) b[look] = makeBatch(parent, look);
+    return b[look];
+  }
+  const color = new THREE.Color();
+  function draw(batch) {
+    const n = batch.list.length;
+    if (n > batch.cap) grow(batch, Math.max(n, batch.cap * 2));
+    const pos = batch.geo.getAttribute('iPos'), size = batch.geo.getAttribute('iSize'), col = batch.geo.getAttribute('iColor'), rot = batch.geo.getAttribute('iRot');
+    for (let i = 0; i < n; i++) {
+      const p = batch.list[i];
+      pos.setXYZ(i, p.x, p.y, p.z);
+      size.setX(i, p.size);
+      color.setHex(p.color);
+      col.setXYZW(i, color.r, color.g, color.b, p.alpha);
+      rot.setX(i, p.rot);
+    }
+    batch.geo.instanceCount = n;
+    pos.needsUpdate = size.needsUpdate = col.needsUpdate = rot.needsUpdate = true;
+    batch.list.length = 0;
+  }
+
+  // ---- 잎은 몇 장뿐이라 한 장씩 그린다(뒤척이며 떨어지고 옅어진다) ----
   const leafGeo = new THREE.BufferGeometry();
   leafGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.09, 0.05, 0, 0, 0, 0, 0.09, -0.05, 0, 0], 3));
   leafGeo.setIndex([0, 1, 2, 0, 2, 3]);
   leafGeo.computeVertexNormals();
   const leaves = [];
   const newLeaf = () => new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, transparent: true }));
-  const live = []; // { obj, kind, t, life, v, size, spin, sway }
 
-  function add(obj, parent, item) {
-    if (obj.parent !== parent) parent.add(obj);
-    obj.visible = true;
-    live.push({ obj, ...item, t: 0 });
+  const live = []; // 살아 있는 알갱이 { ...particles.js 의 알갱이, parent, obj(잎) }
+  function emit(settings, parent = scene) {
+    if (calm) return 0;
+    const made = spawn(settings);
+    for (const p of made) {
+      p.parent = parent;
+      if (p.look === 'leaf') {
+        let m = leaves.find((l) => !l.visible);
+        if (!m) { m = newLeaf(); leaves.push(m); }
+        if (m.parent !== parent) parent.add(m);
+        m.visible = true;
+        m.material.color.setHex(p.color);
+        p.obj = m;
+        place(p);
+      }
+      live.push(p);
+    }
+    return made.length;
+  }
+  function place(p) {
+    const m = p.obj;
+    m.position.set(p.x, p.y, p.z);
+    m.rotation.set(p.rx, p.ry, p.rz);
+    m.scale.setScalar(p.size);
+    m.material.opacity = p.alpha;
   }
 
   return {
     get count() { return live.length; },
+    // 설정 칸으로 뿜는다(src/particles.js). 새 입자(연기·반딧불이·불꽃)는 이것으로 만든다
+    emit,
     // 먼지가 퍼진다. 가구가 내려앉을 때, 캐릭터가 멈출 때, 집이 커질 때. 클수록 많이, 넓게.
-    // rx, rz 를 주면 그 크기의 타원 둘레(가구의 가장자리)에서 일어나 밖으로 퍼진다. 가구 밑에 가려지지 않게 한다
-    puff(x, y, z, { count = 6, spread = 0.5, size = 0.32, color = 0xfffaf0, rise = 0.25, life = 0.5, rx = 0, rz = 0, parent = scene } = {}) {
-      if (calm) return;
-      for (let i = 0; i < count; i++) {
-        const s = sprite(dustTex, false);
-        s.material.color.setHex(color);
-        const a = (i / count) * Math.PI * 2 + Math.random() * 0.6;
-        s.position.set(x + Math.cos(a) * (rx + spread * 0.25), y + 0.05, z + Math.sin(a) * (rz + spread * 0.25));
-        const speed = spread * (0.7 + Math.random() * 0.6) / life;
-        add(s, parent, { kind: 'dust', life, size: size * (0.7 + Math.random() * 0.6), v: new THREE.Vector3(Math.cos(a) * speed, rise / life, Math.sin(a) * speed) });
-      }
-    },
+    puff(x, y, z, { parent = scene, ...o } = {}) { emit(PRESETS.puff(x, y, z, o), parent); },
     // 반짝임이 흩어진다. 집을 키우거나 겉모습을 바꿀 때처럼 드문 일에만 쓴다
-    sparkle(x, y, z, { count = 8, radius = 1.5, size = 0.45, life = 0.8, parent = scene } = {}) {
-      if (calm) return;
-      for (let i = 0; i < count; i++) {
-        const s = sprite(starTex, true);
-        s.material.color.setHex(0xffffff);
-        const a = Math.random() * Math.PI * 2, r = radius * Math.sqrt(Math.random());
-        s.position.set(x + Math.cos(a) * r, y + Math.random() * radius * 0.6, z + Math.sin(a) * r);
-        add(s, parent, { kind: 'star', life: life * (0.7 + Math.random() * 0.6), size, delay: Math.random() * 0.25, v: new THREE.Vector3(0, 0.4, 0) });
-      }
-    },
+    sparkle(x, y, z, { parent = scene, ...o } = {}) { emit(PRESETS.sparkle(x, y, z, o), parent); },
     // 나뭇잎이 떨어진다. 나무를 스쳐 지나갈 때
-    leaf(x, y, z, color, { count = 3, parent = scene } = {}) {
-      if (calm) return;
-      for (let i = 0; i < count; i++) {
-        let m = leaves.find((l) => !l.visible);
-        if (!m) { m = newLeaf(); leaves.push(m); }
-        m.material.color.setHex(color);
-        m.material.opacity = 1;
-        m.position.set(x + (Math.random() - 0.5) * 1.4, y - Math.random() * 0.6, z + (Math.random() - 0.5) * 1.4);
-        m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-        m.scale.setScalar(1.6 + Math.random() * 0.8);
-        add(m, parent, { kind: 'leaf', life: 1.6 + Math.random() * 0.6, sway: Math.random() * 6, v: new THREE.Vector3(0, -(0.9 + Math.random() * 0.5), 0) });
-      }
-    },
-    // 바람에 날린 잎이 땅 가까이 한쪽(dir)으로 흘러간다. 숲 쪽으로 눈길을 이끄는 단서(1-10).
-    // 낮게 통통 튀듯 흐르다 옅어진다. 숲으로 이끄는 것이 목적이므로 몇 장만, 가끔만
-    drift(x, y, z, dir, { count = 4, colors = [0x5e9a4a], size = 1.8, speed = 1.6, life = 1.8, parent = scene } = {}) {
-      if (calm) return;
-      for (let i = 0; i < count; i++) {
-        let m = leaves.find((l) => !l.visible);
-        if (!m) { m = newLeaf(); leaves.push(m); }
-        m.material.color.setHex(colors[i % colors.length]);
-        m.material.opacity = 0;
-        const side = (Math.random() - 0.5) * 0.9, back = -i * 0.35;
-        m.position.set(x + dir.x * back - dir.z * side, y, z + dir.z * back + dir.x * side);
-        m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-        m.scale.setScalar(size * (0.85 + Math.random() * 0.3));
-        const v = speed * (0.85 + Math.random() * 0.3);
-        add(m, parent, { kind: 'drift', life: life * (0.85 + Math.random() * 0.3), base: y, delay: i * 0.12, sway: Math.random() * 6, v: new THREE.Vector3(dir.x * v, 0, dir.z * v) });
-      }
-    },
+    leaf(x, y, z, c, { parent = scene, ...o } = {}) { emit(PRESETS.leaf(x, y, z, c, o), parent); },
+    // 바람에 날린 잎이 땅 가까이 한쪽(dir)으로 흘러간다. 숲 쪽으로 눈길을 이끄는 단서(1-10)
+    drift(x, y, z, dir, { parent = scene, ...o } = {}) { emit(PRESETS.drift(x, y, z, dir, o), parent); },
     update(dt) {
       for (let i = live.length - 1; i >= 0; i--) {
         const p = live[i];
-        p.t += dt;
-        const k = p.t / p.life;
-        if (k >= 1 || (p.kind === 'leaf' && p.obj.position.y < 0.02)) { p.obj.visible = false; live.splice(i, 1); continue; }
-        if (p.kind === 'drift') {
-          // 처음엔 빨리, 끝에선 느리게. 두 번 낮게 튀어 오르며 흐르고, 들어올 때와 나갈 때 옅다
-          const kk = Math.max(0, (p.t - p.delay) / (p.life - p.delay));
-          const slow = 1.25 - 0.6 * kk;
-          p.obj.position.x += p.v.x * dt * slow + Math.sin(p.t * 3 + p.sway) * 0.25 * dt * -p.v.z;
-          p.obj.position.z += p.v.z * dt * slow + Math.sin(p.t * 3 + p.sway) * 0.25 * dt * p.v.x;
-          p.obj.position.y = p.base + 0.35 * Math.abs(Math.sin(Math.PI * 2 * kk)) * (1 - 0.5 * kk);
-          p.obj.rotation.z += dt * 5;
-          p.obj.rotation.x = Math.sin(p.t * 5 + p.sway) * 0.9;
-          p.obj.material.opacity = kk <= 0 ? 0 : Math.min(1, kk / 0.12, (1 - kk) / 0.3);
+        if (!step(p, dt)) {
+          if (p.obj) p.obj.visible = false;
+          live.splice(i, 1);
+          // 사라질 때 그 자리에서 다음 기계(Sub Emitter)
+          if (p.settings.onDeath) emit({ ...p.settings.onDeath, at: { x: p.x, y: p.y, z: p.z } }, p.parent);
           continue;
         }
-        if (p.kind === 'dust') {
-          // 처음엔 빨리 퍼지고 곧 느려진다 (감속). 커지면서 옅어진다
-          const slow = Math.max(0, 1 - k * 1.6);
-          p.obj.position.addScaledVector(p.v, dt * slow);
-          const s = p.size * (0.6 + 0.9 * k);
-          p.obj.scale.set(s, s, 1);
-          p.obj.material.opacity = 0.75 * (1 - k) * (1 - k);
-        } else if (p.kind === 'star') {
-          const kk = Math.max(0, (p.t - p.delay) / (p.life - p.delay));
-          const s = p.size * Math.sin(Math.PI * Math.min(1, kk));
-          p.obj.scale.set(s, s, 1);
-          p.obj.material.opacity = Math.sin(Math.PI * Math.min(1, kk));
-          p.obj.material.rotation = kk * 1.2;
-          p.obj.position.addScaledVector(p.v, dt);
-        } else {
-          // 좌우로 흔들리며 내려온다
-          p.obj.position.y += p.v.y * dt;
-          p.obj.position.x += Math.sin(p.t * 3 + p.sway) * 0.6 * dt;
-          p.obj.rotation.z += dt * 2.4;
-          p.obj.rotation.x = Math.sin(p.t * 4 + p.sway) * 0.8;
-        }
+        if (p.obj) place(p);
+        else batchFor(p.parent, p.look).list.push(p);
       }
+      for (const b of batches.values()) for (const batch of Object.values(b)) draw(batch);
     },
   };
 }

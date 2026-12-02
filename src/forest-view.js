@@ -303,6 +303,8 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   }
   return {
     update,
+    // 발견물이 솟거나 주운 것이 날아오는 중인가(그 동안은 그림자를 매 화면 다시 그린다, view.js shadowNeeded)
+    get busy() { return !!pop || anims.length > 0; },
     // 오늘의 발견을 이번에 처음 찾았다
     found(who) {
       counts.found++;
