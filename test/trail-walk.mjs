@@ -34,6 +34,19 @@ export default async function trailWalk(page, { out, logs }) {
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos },
     music: window.__game.trailMusic.state.playing, pace: window.__game.character.pace }));
   const notFading = () => page.waitForFunction(() => !document.getElementById('scene').classList.contains('fading'));
+  // 사람처럼 화면에 보이는 길을 누른다. 원하는 자리가 화면 밖이면(굽은 길) 1칸씩 가까운 자리로 줄인다.
+  // 위쪽 버튼 줄과 아래 막대에 걸리지 않는 곳만 본다
+  const visibleTarget = async (s, st) => {
+    const here = trailNearest(st.pos.x, st.pos.z).s, step = Math.sign(s - here) || 1;
+    const size = await g(() => ({ w: innerWidth, h: innerHeight }));
+    let at = null;
+    for (let want = s; Math.abs(want - here) >= 1.5; want -= step) {
+      const q = trailPoint(want);
+      at = await settledPoint(q.x, q.z);
+      if (at.x > 12 && at.x < size.w - 12 && at.y > 70 && at.y < size.h - 150) return at;
+    }
+    return at;
+  };
   // 숲길의 s 자리를 눌러 걸어가 멈출 때까지. 걷는 동안 띠에서 가장 멀어진 거리와 그린 화면 수도 잰다
   let worst = 0;
   const line = Array.from({ length: Math.ceil(TRAIL_LENGTH / 0.25) + 1 }, (_, i) => { const q = trailPoint(i * 0.25); return [q.x, q.z]; });
@@ -41,8 +54,7 @@ export default async function trailWalk(page, { out, logs }) {
     const started = Date.now();
     const from = trailNearest(...Object.values((await state()).pos));
     await notFading();
-    const p = trailPoint(s);
-    const at = await settledPoint(p.x, p.z);
+    const at = await visibleTarget(s, (await state()));
     await tap(at.x, at.y);
     const walked = await g((pts) => new Promise((done) => {
       let d = 0, n = 0;

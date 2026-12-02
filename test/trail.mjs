@@ -59,15 +59,33 @@ export default async function trailTour(page, { out, logs }) {
   const onVillage = () => new URL(page.url()).pathname === '/';
   const atShelter = () => /\/shelter\.html\?from=forest$/.test(page.url());
   // 숲길의 s 자리를 눌러 걸어가 멈출 때까지 기다린다. 들어선 자리의 s 를 돌려준다
-  const walkTo = async (s) => {
+  // 사람처럼 화면에 보이는 길을 누른다. 원하는 자리가 화면 밖이면(굽은 길) 1칸씩 가까운 자리로 줄인다.
+  // 위쪽 버튼 줄과 아래 막대에 걸리지 않는 곳만 본다
+  const visibleTarget = async (s, st) => {
+    const here = trailNearest(st.pos.x, st.pos.z).s, step = Math.sign(s - here) || 1;
+    const size = await g(() => ({ w: innerWidth, h: innerHeight }));
+    let at = null;
+    for (let want = s; Math.abs(want - here) >= 1.5; want -= step) {
+      const q = trailPoint(want);
+      at = await settledPoint(q.x, q.z);
+      if (at.x > 12 && at.x < size.w - 12 && at.y > 70 && at.y < size.h - 150) return at;
+    }
+    return at;
+  };
+  // 걸음마다 누른 자리와 그 자리에서 땅·드나드는 곳 판정, 시점, 들어선 자리를 바로 찍는다(CI 에서 걸음이 멈추면 원인을 가리려고)
+  const walkTo = async (s, label = '') => {
     await page.waitForFunction(() => !document.getElementById('scene').classList.contains('fading'));
-    const p = trailPoint(s);
-    const at = await settledPoint(p.x, p.z);
+    const before = await state();
+    const at = await visibleTarget(s, before);
+    const probe = await g(([x, y]) => ({ ground: window.__game.view.groundPoint(x, y), pick: window.__game.view.pickFront(x, y), w: innerWidth, h: innerHeight }), [at.x, at.y]);
     await tap(at.x, at.y);
     await frames(3);
     await untilStopped();
     const pos = (await state()).pos;
-    return trailNearest(pos.x, pos.z);
+    const to = trailNearest(pos.x, pos.z);
+    console.log(`진행  ${label} ${JSON.stringify({ want: +s.toFixed(1), from: +trailNearest(before.pos.x, before.pos.z).s.toFixed(1), to: +to.s.toFixed(1), d: +to.d.toFixed(2), dir: before.dir,
+      tap: { x: Math.round(at.x), y: Math.round(at.y) }, screen: [probe.w, probe.h], ground: probe.ground && { x: +probe.ground.x.toFixed(1), z: +probe.ground.z.toFixed(1) }, pick: probe.pick?.special || (probe.pick ? 'object' : null) })}`);
+    return to;
   };
   const house = { x: SHELTER_HOUSE.x, z: SHELTER_HOUSE.z };
   const settled = async () => {
@@ -88,6 +106,9 @@ export default async function trailTour(page, { out, logs }) {
 
   // 1. 숲 공터에서 걸어 들어간다
   await open();
+  // 숲길 주울 거리는 시간대마다 자리가 바뀐다. CI 에서 실패한 그 날짜·시간대(2026-12-02 한국 14시대, 4번째 시간대)로 붙잡아
+  // 늘 같은 자리에서 시험한다(PR #58 GPT 검토: 날짜·시간 고정 재현)
+  await page.clock.setFixedTime(new Date('2026-12-02T05:45:00Z'));
   await g(() => localStorage.removeItem('maeul:shelter-house-seen'));
   await open();
   await place(-8.4, -3);
@@ -105,7 +126,7 @@ export default async function trailTour(page, { out, logs }) {
   const nextFind = trailFind.map((f) => ({ f, s: trailNearest(f.x, f.z).s })).filter((o) => o.s > n.s + 2).sort((a, b) => a.s - b.s)[0];
   if (nextFind) {
     // 굽은 길에서 멀리는 보이지 않으므로, 사람처럼 7칸씩 눌러 주울 거리 몇 걸음 앞까지 간다
-    for (let k = 0; k < 6 && n.s < nextFind.s - 6; k++) n = await walkTo(Math.min(nextFind.s - 5, n.s + 7));
+    for (let k = 0; k < 6 && n.s < nextFind.s - 6; k++) n = await walkTo(Math.min(nextFind.s - 5, n.s + 7), `주울 거리 쪽 ${k + 1}`);
     const fp = await settledPoint(nextFind.f.x, nextFind.f.z, 0.1);
     await tap(fp.x, fp.y);
     await frames(3);
@@ -130,7 +151,7 @@ export default async function trailTour(page, { out, logs }) {
       n = trailNearest(p.x, p.z);
       deepest = n.s;
     }
-    n = await walkTo(Math.min(TRAIL_LENGTH - 4, n.s + 7));
+    n = await walkTo(Math.min(TRAIL_LENGTH - 4, n.s + 7), `들어가기 ${steps + 1}`);
     worstD = Math.max(worstD, n.d);
     steps++;
     if (n.s <= deepest + 0.5) break; // 더 나아가지 못했다

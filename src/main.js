@@ -228,10 +228,12 @@ async function start(saved = {}) {
     const dist = view.chaseDistance;
     const s = Math.max(0, Math.min(TRAIL_LENGTH + 5, n.s - trail.dir * dist));
     const over = Math.max(0, s - (TRAIL_LENGTH - 1.5)); // 집 앞에서 집 쪽으로 들어간 만큼
-    const p = trailPoint(s), t = trailPoint(n.s);
+    // 바라보는 곳은 캐릭터 바로 앞과 숲길을 따라 6칸 앞의 가운데. 굽은 곳에서 나아갈 길이 화면 가장자리로 밀려나지 않게
+    // 길이 굽는 쪽을 미리 본다(세로 화면에서 굽은 길 7칸 앞이 화면 밖으로 나갔다, PR #58 CI)
+    const p = trailPoint(s), t = trailPoint(n.s), ahead = trailPoint(n.s + trail.dir * 6);
     view.chaseTo(
       { x: p.x, y: 1.9 + dist * 0.22 + over * 0.6, z: p.z },
-      { x: character.pos.x + t.tx * trail.dir * 3.5, y: 1.1, z: character.pos.z + t.tz * trail.dir * 3.5 },
+      { x: (character.pos.x + t.tx * trail.dir * 3.5 + ahead.x) / 2, y: 1.1, z: (character.pos.z + t.tz * trail.dir * 3.5 + ahead.z) / 2 },
       snap,
     );
   }
