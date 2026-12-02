@@ -157,6 +157,8 @@ async function start(saved = {}) {
     toggle: () => go(character.place === 'yard' ? 'main' : 'yard'),
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     cancel() { pending = null; },
+    // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
+    get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
     walkToDoor() {
       const spot = character.place === 'yard' ? { x: HOUSE_CENTER_X, z: doorFront().z - 0.8 } : { x: MAT_X + 1, z: matSpot().z + 0.4 };

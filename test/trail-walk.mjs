@@ -97,10 +97,20 @@ export default async function trailWalk(page, { out, logs }) {
   await page.screenshot({ path: `${out}-1-in.png` });
   say('가로 화면에서 숲 공터부터 쉼터 집 앞까지 눌러 걸어 들어간다', n.s >= TRAIL_LENGTH - 3.5, JSON.stringify({ s: +n.s.toFixed(1), steps }));
   say('들어가는 동안 뒤따르는 카메라와 숲길 음악, 느린 걸음이 켜진다', chaseOn && musicOn);
+  // 쉼터로 넘어간 것은 주소 이동 기록으로 본다(쉼터 화면이 뜨면 주소의 from=forest 를 지운다)
+  const navigated = [];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigated.push(f.url()); });
   const housePt = await settledPoint(SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2, SHELTER_HOUSE.z, 1.5);
   await tap(housePt.x, housePt.y);
-  await page.waitForURL(/\/shelter\.html\?from=forest$/, { timeout: 60000 }).catch(() => {});
-  say('쉼터 집을 눌러 들어간다', /\/shelter\.html\?from=forest$/.test(page.url()), page.url());
+  // 실제 시간이 아니라 게임 상태로 기다린다. 걷는 중이거나 문으로 가는 중이면 계속 기다린다(최대 5분, trail.mjs 와 같은 까닭)
+  const went = () => navigated.some((u) => /\/shelter\.html\?from=forest$/.test(u));
+  for (const t0 = Date.now(); !went() && Date.now() - t0 < 300000;) {
+    const st = await g(() => ({ walking: window.__game.character.walking, pending: window.__game.travel.pending })).catch(() => null);
+    if (st && !st.walking && !st.pending) { await page.waitForURL(/\/shelter\.html/, { timeout: 10000 }).catch(() => {}); break; }
+    await page.waitForTimeout(500);
+  }
+  if (went()) await page.waitForLoadState().catch(() => {});
+  say('쉼터 집을 눌러 들어간다', went(), page.url());
 
   // 돌아와 걸어 나오기. 걷기 전에 돌아온 자리와 시점부터 확인한다(0번 걸어도 마지막 검사를 통과하는 일이 없게, GPT 검토)
   await page.goto(origin + '/');

@@ -81,7 +81,7 @@ jobs:
           run_tour feel 390 844 test/feel.mjs yes
           run_tour beach 390 844 test/beach.mjs yes
           run_tour upkeep 390 844 test/upkeep.mjs yes
-          run_tour forest 390 844 test/forest.mjs yes
+          run_tour forest 390 844 test/forest.mjs yes / 360
           run_tour gather 390 844 test/gather.mjs yes
           run_tour found 390 844 test/found.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes
@@ -144,7 +144,7 @@ jobs:
               exit 1
             fi
           }
-          run_trail trail 390 844 test/trail.mjs 900
+          run_trail trail 390 844 test/trail.mjs 1300
 
       - name: 숲길 시험 로그·화면 보관
         if: always()

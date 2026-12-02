@@ -81,13 +81,17 @@ export function createTrailView(parent, { calm = false } = {}) {
 
   // 같은 모양을 많이 그리는 것(나무·덤불·꽃)은 숲길을 따라 몇 토막으로 나눠 한 번에 그린다(InstancedMesh).
   // 한 덩어리로 그리면 화면 밖의 먼 숲까지 늘 그려 느려졌다(이 컨테이너에서 마당 초당 14→9장). 토막마다 둘레 구를 셈해
-  // 카메라와 그림자 범위 밖의 토막은 건너뛴다
-  const CHUNK = 18; // 숲길을 따라 이만큼씩 자른다
+  // 카메라와 그림자 범위 밖의 토막은 건너뛴다.
+  // 길 양쪽을 따로 묶고 9칸씩 자른다. 18칸씩 양쪽을 함께 묶었더니 둘레 구가 반지름 13~16칸이나 되어, 마당 집 앞에서
+  // 화면에 한 그루도 없는 숲길 나무 토막 7개(삼각형 8,200개)를 늘 그렸다(GPT 검토 PR #58 8d4ad2a 뒤 main 과 견주다 찾음)
+  const CHUNK = 9; // 숲길을 따라 이만큼씩 자른다
   const base = new THREE.Object3D(), part = new THREE.Object3D(), m = new THREE.Matrix4(), color = new THREE.Color();
   function chunked(items, parts) {
     const groups = new Map();
     for (const it of items) {
-      const k = Math.floor(Math.max(0, trailNearest(it.x, it.z).s) / CHUNK);
+      const n = trailNearest(it.x, it.z);
+      const side = (it.x - n.x) * -n.tz + (it.z - n.z) * n.tx < 0 ? 'a' : 'b'; // 길의 어느 쪽인가
+      const k = `${Math.floor(Math.max(0, n.s) / CHUNK)}${side}`;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(it);
     }

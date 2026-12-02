@@ -65,6 +65,35 @@ export default async function trailTour(page, { out, logs }) {
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos } }));
   const onVillage = () => new URL(page.url()).pathname === '/';
   const atShelter = () => /\/shelter\.html\?from=forest$/.test(page.url());
+  // 쉼터 집 문까지 걸어가 쉼터로 넘어가기를 기다린다. 실제 시간이 아니라 게임 상태로 기다린다.
+  // CI 는 화면을 느리게 그려 게임 시계가 실제보다 느리게 간다. 60초만 기다리다 그 뒤에 도착해, 다음 검사가 페이지를 여는 중에
+  // 쉼터로 넘어간 적이 있다(PR #58 8d4ad2a CI, GPT 검토). 걷는 중이거나 문으로 가는 중이면 계속 기다리고(최대 5분),
+  // 둘 다 끝났으면 넘어가는 데 10초를 더 준다. 10초마다 문까지 거리를 찍는다. 넘어간 것은 주소 이동 기록으로 본다
+  // (쉼터 화면이 뜨면 주소의 from=forest 를 지우므로 지금 주소만 보면 놓칠 수 있다)
+  const navigated = [];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigated.push(f.url()); });
+  const doorState = () => g(([dx, dz]) => {
+    const c = window.__game.character;
+    return { walking: c.walking, pending: window.__game.travel.pending, dist: +Math.hypot(c.pos.x - dx, c.pos.z - dz).toFixed(2) };
+  }, [SHELTER_HOUSE.door.x, SHELTER_HOUSE.door.z]);
+  const untilShelter = async (label) => {
+    const mark = navigated.length, t0 = Date.now();
+    const went = () => navigated.slice(mark).some((u) => /\/shelter\.html\?from=forest$/.test(u));
+    let said = 0;
+    while (Date.now() - t0 < 300000) {
+      if (went()) { await page.waitForLoadState().catch(() => {}); return true; }
+      const st = await doorState().catch(() => null); // 넘어가는 중이면 읽지 못한다
+      if (st && !st.walking && !st.pending) {
+        await page.waitForURL(/\/shelter\.html/, { timeout: 10000 }).catch(() => {});
+        console.log(`진행  ${label} 멈춤 ${JSON.stringify({ ...st, url: page.url() })}`);
+        if (went()) await page.waitForLoadState().catch(() => {});
+        return went();
+      }
+      if (st && Date.now() - said > 10000) { said = Date.now(); console.log(`진행  ${label} ${JSON.stringify(st)}`); }
+      await page.waitForTimeout(500);
+    }
+    return went();
+  };
   // 숲길의 s 자리를 눌러 걸어가 멈출 때까지 기다린다. 들어선 자리의 s 를 돌려준다
   // 사람처럼 화면에 보이는 길을 누른다. 원하는 자리가 화면 밖이면(굽은 길) 1칸씩 가까운 자리로 줄인다.
   // 위쪽 버튼 줄과 아래 막대에 걸리지 않는 곳만 본다
@@ -199,8 +228,8 @@ export default async function trailTour(page, { out, logs }) {
   const roofHit = await g(([x, y]) => ({ pick: window.__game.view.pickFront(x, y), ground: window.__game.view.groundPoint(x, y) }), [roof.x, roof.y]);
   await tap(roof.x, roof.y);
   const walking = await g(() => window.__game.character.walking);
-  await page.waitForURL(/\/shelter\.html\?from=forest$/, { timeout: 60000 }).catch(() => {});
-  say('쉼터 집을 누르면 문 앞까지 걸어가 쉼터로 간다(땅과 만나지 않는 지붕을 눌러도)', walking && atShelter() && roofHit.pick?.special === 'shelter' && !roofHit.ground,
+  const roofIn = await untilShelter('지붕을 눌러 쉼터로');
+  say('쉼터 집을 누르면 문 앞까지 걸어가 쉼터로 간다(땅과 만나지 않는 지붕을 눌러도)', walking && roofIn && roofHit.pick?.special === 'shelter' && !roofHit.ground,
     JSON.stringify({ url: page.url(), roofHit, roof }));
   const saved = await g(() => JSON.parse(localStorage.getItem('house-lab-web:save') || 'null'));
   const outOk = saved?.pos && Math.hypot(saved.pos.x - SHELTER_HOUSE.out.x, saved.pos.z - SHELTER_HOUSE.out.z) < 0.01;
@@ -332,12 +361,26 @@ export default async function trailTour(page, { out, logs }) {
   await frames(30);
   await tapHouse();
   await frames(6);
+  // 쉼터 집으로 걸어가기 시작한 것을 먼저 확인하고 확대한다. 확대 앞뒤의 걷기, 가는 곳, 문까지 거리, 카메라 거리와
+  // 손가락 이벤트를 남겨, 실패하면 확대가 걷기를 그만두게 했는지 걷기가 느렸는지 가린다(GPT 검토 PR #58 8d4ad2a)
+  const zoomNow = () => g(() => window.__game.view.chaseDistance);
+  const pinchBefore = { ...(await doorState()), zoom: await zoomNow() };
+  await g(() => {
+    window.__pointers = [];
+    const scene = document.getElementById('scene');
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel']) scene.addEventListener(type, () => window.__pointers.push(type));
+  });
   const c = await g(() => ({ x: innerWidth / 2, y: innerHeight / 2 }));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x - 40, y: c.y, id: 1 }, { x: c.x + 40, y: c.y, id: 2 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x - 80, y: c.y, id: 1 }, { x: c.x + 80, y: c.y, id: 2 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitForURL(/\/shelter\.html\?from=forest$/, { timeout: 60000 }).catch(() => {});
-  say('두 손가락 확대는 가던 길을 그만두지 않는다', atShelter());
+  await frames(3);
+  const pinchAfter = { ...(await doorState()), zoom: await zoomNow(), events: await g(() => window.__pointers.join(',')) };
+  console.log(`진행  두 손가락 확대 ${JSON.stringify({ before: pinchBefore, after: pinchAfter })}`);
+  const pinchIn = await untilShelter('두 손가락 확대 뒤 쉼터로');
+  say('두 손가락 확대는 가던 길을 그만두지 않는다',
+    pinchBefore.walking && pinchBefore.pending === 'shelter' && pinchAfter.pending === 'shelter' && pinchAfter.zoom < pinchBefore.zoom && pinchIn,
+    JSON.stringify({ before: pinchBefore, after: pinchAfter, entered: pinchIn }));
 
   // 6. 저장 실패와 구경
   await open();
