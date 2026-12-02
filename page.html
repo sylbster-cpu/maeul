@@ -107,6 +107,13 @@
   .place-btn > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .place-now { font-size: 11.5px; line-height: 1.2; opacity: 0.9; }
   .place-go { font: 400 16px/1.2 var(--font-display); }
+  /* 화면 속도 표시: 위쪽 줄 바로 아래 왼쪽에 작게. 누르는 것을 막지 않는다 */
+  .fps-chip {
+    position: absolute; top: 66px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 3; margin: 0;
+    padding: 2px 8px; border-radius: 999px; font: 12px/1.35 ui-monospace, monospace;
+    background: rgba(17, 35, 29, 0.72); color: #fff; pointer-events: none; white-space: nowrap;
+  }
+  .fps-chip[hidden] { display: none; }
   .save-chip {
     flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     padding: 2px 9px; border-radius: 999px; font-size: 12px;
@@ -396,6 +403,8 @@
   <div class="overlay">
     <!-- 위쪽은 한 줄: [지금 있는 곳(누르면 드나들기) · 저장 상태] [카메라 돌리기 둘, ☰]. 320px 에서도 줄을 바꾸지 않는다(6단계 HUD A).
          공유·온라인·확대·조작법·소리는 ☰ 안에 둔다. 저장이 멈춘 경고는 숨기지 않고 둘째 줄에 띄운다 -->
+    <!-- 화면 속도 표시(☰ 메뉴에서 켬). 누르는 것을 막지 않는다 (src/fps-meter.js) -->
+    <p class="fps-chip" id="fps-chip" aria-live="off" hidden></p>
     <header class="top">
       <div class="place-group">
         <button type="button" id="place-toggle" class="place-btn"><span class="place-now" id="place-name">마당</span><span class="place-go" id="place-go">집 안으로 ›</span></button>
@@ -417,6 +426,7 @@
           </div>
           <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
           <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
+          <button type="button" id="fps-toggle" aria-pressed="false">화면 속도 표시 꺼짐</button>
           <button type="button" id="music-action" hidden>작은 연주</button>
           <!-- 꾸미기 중에만: 자주 쓰지 않거나 한꺼번에 바꾸는 것(6단계 HUD B) -->
           <div class="menu-build" id="menu-build" hidden>
