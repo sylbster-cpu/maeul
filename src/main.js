@@ -215,7 +215,7 @@ async function start(saved = {}) {
   // 순간 이동(드나들기, 저장된 자리)과 방향 키로 걷는 것은 세지 않는다: 방향 키는 화면 기준이라 돌아서면 다시 반대가 된다(GPT 검토 PR #58).
   // 카메라 돌리기 버튼(↶ ↷)은 숲길에서는 앞뒤를 바꾼다
   const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false };
-  // 숲길에서는 천천히 걷는다(2026-12-01 사용자 요청: 음악을 "느껴질 길이이고 속도"). 숲길 약 97칸을 30초쯤에 걷는다(곡 한 바퀴 남짓)
+  // 숲길에서는 천천히 걷는다(2026-12-01 사용자 요청: 음악을 "느껴질 길이이고 속도"). 숲길 약 49칸을 16초쯤에 걷는다(네 마디 곡 한 바퀴 남짓)
   const TRAIL_PACE = 0.6;
   function fadeSwap(change, instant = false) {
     if (calm || instant) { change(); return; }

@@ -17,7 +17,7 @@ export const GATHER = Object.freeze({
 });
 export const GATHER_ORDER = FOREST_DISCOVERIES.map((d) => d.id);
 export const DAILY_FINDS = 6; // 한 시간대에 숲에 놓이는 보통 주울 거리 수
-export const DAILY_TRAIL_FINDS = 5; // 한 시간대에 쉼터로 가는 숲길에 놓이는 수(2026-12-01, 14곳 가운데)
+export const DAILY_TRAIL_FINDS = 4; // 한 시간대에 쉼터로 가는 숲길에 놓이는 수(2026-12-01, 10곳 가운데)
 // 다시 놓이는 간격(시간). 하루를 이만큼씩 나눈 시간대마다 새로 놓인다. 바꾸면 이 값 하나만 바꾼다
 export const SLOT_HOURS = 3;
 export const SLOTS = 24 / SLOT_HOURS;
@@ -57,7 +57,7 @@ export function specialForDay(day) {
   return out;
 }
 
-// 그 날 그 시간대에 숲에 놓이는 것들. [{ id, x, z, kind, size, special }]. 숲의 보통 것 6개, 쉼터로 가는 숲길의 5개, 오늘의 발견.
+// 그 날 그 시간대에 숲에 놓이는 것들. [{ id, x, z, kind, size, special }]. 숲의 보통 것 6개, 쉼터로 가는 숲길의 4개, 오늘의 발견.
 // 보통 것의 id 는 "시간대:s자리"(숲)와 "시간대:t자리"(숲길)라서 시간대마다 다르다. 같은 날·시간대면 늘 같은 답이다.
 // 숲길 것은 따로 섞어 뽑는다. 숲길이 생기기 전과 같은 날·시간대에 숲의 것은 같은 자리·종류·크기다
 const cache = new Map();

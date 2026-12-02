@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import { TRAIL_SONG, BEAT, BAR, LOOP, barEvents } from '../src/trail-music.js';
 import { TRAIL_LENGTH, TRAIL_CHASE_S } from '../src/forest.js';
 
-test('여유로운 빠르기의 여덟 마디 곡이고, 숲길을 천천히 걷는 동안 한 바퀴 남짓 돈다', () => {
+test('여유로운 빠르기의 네 마디 곡이고, 숲길을 천천히 걷는 동안 한 바퀴 남짓 돈다', () => {
   assert.ok(TRAIL_SONG.bpm >= 60 && TRAIL_SONG.bpm <= 84);
-  assert.equal(TRAIL_SONG.bars.length, 8);
-  assert.ok(Math.abs(LOOP - BAR * 8) < 1e-9 && Math.abs(BAR - BEAT * 4) < 1e-9);
+  assert.equal(TRAIL_SONG.bars.length, 4);
+  assert.ok(Math.abs(LOOP - BAR * 4) < 1e-9 && Math.abs(BAR - BEAT * 4) < 1e-9);
   // 숲길(뒤따르는 카메라 구간)을 숲길 걸음(초당 5.2 × 0.6칸)으로 걷는 시간과 견준다
   const walk = (TRAIL_LENGTH - TRAIL_CHASE_S) / (5.2 * 0.6);
-  // 2026-12-01 "길이 짧아 충분히 느끼지는 못하겠네요"로 늘였다가, 2026-12-02 "Bgm을 느낄 수 있을만큼만"으로 줄였다:
+  // 2026-12-02 사용자가 곡을 네 마디로 줄이고 길을 55칸으로 정했다:
   // 곡이 한 바퀴는 다 돌고(서서히 커지는 몇 초를 더해) 두 바퀴째로 오래 넘어가지 않는다
-  assert.ok(walk > 26 && walk < 36, '숲길을 걷는 시간: ' + walk.toFixed(1));
+  assert.ok(walk > 13 && walk < 20, '숲길을 걷는 시간: ' + walk.toFixed(1));
   assert.ok(walk > LOOP * 1.05 && walk < LOOP * 1.35, `곡 ${LOOP.toFixed(1)}초, 걷기 ${walk.toFixed(1)}초`);
 });
 test('마디마다 화음·베이스·가락이 있고, 가락은 마디 안에서 끝나며 바장조 음만 쓴다', () => {
@@ -31,6 +31,6 @@ test('마디마다 화음·베이스·가락이 있고, 가락은 마디 안에�
       if (e.kind === 'bass') assert.ok(e.midi >= 36 && e.midi <= 56);
     }
   }
-  assert.deepEqual(barEvents(8), barEvents(0));
-  assert.deepEqual(barEvents(-1), barEvents(7));
+  assert.deepEqual(barEvents(TRAIL_SONG.bars.length), barEvents(0));
+  assert.deepEqual(barEvents(-1), barEvents(TRAIL_SONG.bars.length - 1));
 });

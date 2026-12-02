@@ -230,11 +230,12 @@ export function trailTrees(seed = FOREST_SEED + 12) {
   return out;
 }
 
-// 쉼터로 가는 숲길의 주울 거리 자리 14곳 (2026-12-01 사용자 요청: "주울 수 있는 아이템이 공동 쉼터 들어가는 길에도").
+// 쉼터로 가는 숲길의 주울 거리 자리 10곳 (2026-12-01 사용자 요청: "주울 수 있는 아이템이 공동 쉼터 들어가는 길에도").
+// 길을 130칸으로 늘였을 때 14곳으로 했다가, 55칸으로 줄이며 10곳으로 되돌렸다(2026-12-02).
 // 길 가장자리(걷는 띠 안, 중심선에서 0.75~1.05칸)에 번갈아 놓여, 걷다가 몇 걸음 비켜 줍는다. 시간대마다 이 가운데 몇 곳에 놓인다(gathering.js)
 export const TRAIL_GATHER_SPOTS = (() => {
   const rand = seededRandom(FOREST_SEED + 53);
-  const n = 14, s0 = TRAIL_CHASE_S + 4, s1 = TRAIL_LENGTH - 6;
+  const n = 10, s0 = TRAIL_CHASE_S + 4, s1 = TRAIL_LENGTH - 6;
   return Object.freeze(Array.from({ length: n }, (_, i) => {
     const p = trailPoint(s0 + (s1 - s0) * (i + 0.2 + rand() * 0.6) / n);
     const side = i % 2 ? 1 : -1, off = 0.75 + rand() * 0.3;
