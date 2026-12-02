@@ -30,6 +30,7 @@ import { createFishing } from './fishing-play.js';
 import { createFishingUI, createCatchCard } from './fishing-ui.js';
 import { createWreathUI } from './wreath-ui.js';
 import { createHintMemory } from './hint-memory.js';
+import { createFpsMeter } from './fps-meter.js';
 
 watchShareHash(window);
 
@@ -281,6 +282,8 @@ async function start(saved = {}) {
   const thumbs = view.thumbnails(Object.keys(PARTS));
   // 화환 만들기 창(5단계). 재료 그림은 꾸미기 목록과 같은 그림을 쓴다
   const wreathUI = createWreathUI({ thumbs });
+  // 화면 속도 표시(☰ 메뉴, 주소의 ?fps=1). 휴대폰에서 부드러움을 숫자로 알려 주기 위한 것 (src/fps-meter.js)
+  const fpsMeter = createFpsMeter({ button: document.getElementById('fps-toggle'), chip: document.getElementById('fps-chip'), storage: openStorage(), search: window.location.search });
   const ui = createUI({
     guest, canImport,
     thumbs,
@@ -529,6 +532,7 @@ async function start(saved = {}) {
   let forestSite = todaysDiscoverySite();
   let forestCueTime = 3.5; // 처음 단서는 3초쯤 뒤에
   function frame(now) {
+    fpsMeter.tick(now);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const dir = input.state.mode === 'walk' || character.place === 'yard' ? input.moveDirection() : input.moveDirection();
@@ -590,7 +594,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio };
+  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter };
   window.__ready = true;
 }
 
