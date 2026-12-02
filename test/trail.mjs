@@ -53,6 +53,13 @@ export default async function trailTour(page, { out, logs }) {
     await page.waitForTimeout(300);
   };
   const toastsSeen = () => g(() => window.__toasts.join(' / '));
+  // 화면 갈무리는 기록용이다. CI 의 세로 화면 집 앞에서 page.screenshot 이 30초 안에 끝나지 않은 적이 있어(원인 미확인),
+  // 찍기 전에 2초 동안 그린 화면 수를 찍어 두고, 15초 안에 못 받으면 건너뛴다. 화면이 정말 멈췄다면 다음 검사들이 실패한다
+  const shot = async (name) => {
+    const fps = await g(() => new Promise((done) => { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else done(n / 2); }; requestAnimationFrame(step); }));
+    console.log(`진행  화면 갈무리 ${name} ${JSON.stringify({ fps })}`);
+    await page.screenshot({ path: `${out}-${name}.png`, timeout: 15000 }).catch((e) => console.log(`진행  화면 갈무리 ${name} 건너뜀 ${e.message.split('\n')[0]}`));
+  };
   const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
   const untilStopped = () => page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 90000 });
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos } }));
@@ -119,7 +126,7 @@ export default async function trailTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.view.chasing, null, { timeout: 10000 }).catch(() => {});
   const entered = await state();
   say('걷는 범위 밖의 숲길에 들어서면 캐릭터 뒤를 따라가는 카메라로 바뀐다', entered.chasing && entered.on && entered.dir === 1, JSON.stringify({ s: n.s.toFixed(1), ...entered }));
-  await page.screenshot({ path: `${out}-1-enter.png` });
+  await shot(`1-enter`);
   const onTrailNow = await g(() => ({ pace: window.__game.character.pace, music: window.__game.trailMusic.state }));
   say('숲길에서는 천천히 걷고 숲길 음악이 시작된다', onTrailNow.pace < 1 && onTrailNow.music.playing && onTrailNow.music.scheduled > 0, JSON.stringify(onTrailNow));
   // 숲길의 주울 거리 하나를 눌러 줍는다(뒤따르는 카메라에서)
@@ -160,7 +167,7 @@ export default async function trailTour(page, { out, logs }) {
   }
   say('뒤따르는 카메라에서도 길을 눌러 쉼터 집 앞까지 걸어간다', deepest >= TRAIL_LENGTH - 6.5, JSON.stringify({ deepest: deepest.toFixed(1), steps }));
   say('걷는 동안 숲길 띠를 벗어나지 않는다', worstD <= TRAIL.walk, worstD.toFixed(2));
-  await page.screenshot({ path: `${out}-2-house.png` });
+  await shot(`2-house`);
   const hint = await toastsSeen();
   say('쉼터 집에 처음 다가가면 한 번 알린다', hint.includes('숲길 끝의 집이 공동 쉼터'), hint.slice(0, 40));
 
@@ -203,7 +210,7 @@ export default async function trailTour(page, { out, logs }) {
   const back = await state();
   say('쉼터에서 돌아오면 그 자리에서 마을 쪽을 보는 뒤따르는 카메라로 시작한다',
     back.chasing && back.dir === -1 && Math.hypot(back.pos.x - SHELTER_HOUSE.out.x, back.pos.z - SHELTER_HOUSE.out.z) < 0.01, JSON.stringify(back));
-  await page.screenshot({ path: `${out}-3-return.png` });
+  await shot(`3-return`);
 
   // 4. 앞뒤 바꾸기와 걸어 나오기
   await page.tap('#cam-left');
@@ -245,7 +252,7 @@ export default async function trailTour(page, { out, logs }) {
   const leftMusic = await g(() => ({ pace: window.__game.character.pace, music: window.__game.trailMusic.state }));
   say('마을 쪽으로 걸어 나오면 내려다보는 카메라로 돌아온다', !left.chasing && !left.on && left.pos.x > -14.5, JSON.stringify({ steps, ...left }));
   say('숲길을 나오면 원래 걸음이 되고 숲길 음악이 멈춘다', leftMusic.pace === 1 && !leftMusic.music.playing, JSON.stringify(leftMusic));
-  await page.screenshot({ path: `${out}-4-out.png` });
+  await shot(`4-out`);
 
   // 걷는 쪽과 반대로 걸으면 카메라가 돌아선다
   await place(trailPoint(TRAIL_CHASE_S + 8).x, trailPoint(TRAIL_CHASE_S + 8).z);

@@ -55,9 +55,21 @@ export default async function shelterPreview(page,{out,logs}){
     const [a,b]=c.split('_').map(Number);
     return Math.hypot(x-a-0.5,z-b-0.5)<0.3;
   },cell);
-  const from=await project('8_6');
+  // 카메라는 걸음이 끝난 뒤에도 잠시 따라 움직인다. 화면 자리가 멈춘 뒤에 잰다(멈추기 전에 재면 느린 CI 에서 25px 문턱을
+  // 0.4px 차이로 넘지 못하거나 한 칸 크기가 바뀌는 중에 재어 흔들렸다. PR #58 CI, 2026-12-02 Claude)
+  const settle=async(cell)=>{
+    let p=await project(cell);
+    for(let i=0;i<60;i++){
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const q=await project(cell);
+      if(Math.hypot(q.x-p.x,q.y-p.y)<0.3)return q;
+      p=q;
+    }
+    return p;
+  };
+  const from=await settle('8_6');
   await tap('8_6');await walk('8_6');
-  const followed=await project('8_6');
+  const followed=await settle('8_6');
   const centerX=viewport.width/2;
   say('걸어서 기존 8칸을 넘어가면 카메라가 따라온다',
     Math.abs(followed.x-centerX)<Math.abs(from.x-centerX)-25,JSON.stringify({from,followed}));
@@ -65,6 +77,7 @@ export default async function shelterPreview(page,{out,logs}){
     const [p,q]=await Promise.all([project(a),project(b)]);
     return Math.hypot(p.x-q.x,p.y-q.y);
   };
+  await settle('6_6');
   const oldScale=await distance('6_6','7_6');
   await page.tap('#build');await page.tap('#kind-lamp');
   const cdp=await page.context().newCDPSession(page);
@@ -79,6 +92,7 @@ export default async function shelterPreview(page,{out,logs}){
   };
   await drag(0.18,0.44,0.82);
   say('꾸미기 중 화면을 밀 때 가구가 놓이지 않는다',Object.keys((await read()).state.items.tree).length===2);
+  await settle('10_11');
   const newScale=await distance('10_11','11_11');
   say('먼 쪽도 한 칸 크기가 유지된다',oldScale>=(portrait?24:20)&&Math.abs(newScale-oldScale)<0.1,
     JSON.stringify({oldScale,newScale}));
