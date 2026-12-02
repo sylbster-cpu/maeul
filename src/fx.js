@@ -71,6 +71,9 @@ export function createFx({ scene, calm }) {
     }`;
   const quad = new THREE.PlaneGeometry(1, 1);
   const batches = new Map(); // parent → { dust, star }
+  // 한도: 한 묶음에 256개, 모두 합쳐 살아 있는 알갱이 600개까지. 넘치는 것은 만들지 않는다.
+  // 연기·낙엽처럼 계속 뿜는 것을 더해도 휴대폰이 버거워지지 않게 한다(GPT 검토 PR #62). 묶음을 키우지 않으므로 버퍼를 갈지 않는다
+  const BATCH_CAP = 256, LIVE_CAP = 600;
   function makeBatch(parent, look) {
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index;
@@ -85,19 +88,15 @@ export function createFx({ scene, calm }) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; // 알갱이가 움직이므로 둘레를 셈하지 않는다
     mesh.renderOrder = 5;
-    const batch = { mesh, geo, cap: 0, list: [] };
-    grow(batch, 32);
+    const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(BATCH_CAP * n), n).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iPos', attr(3));
+    geo.setAttribute('iSize', attr(1));
+    geo.setAttribute('iColor', attr(4));
+    geo.setAttribute('iRot', attr(1));
+    geo.instanceCount = 0;
+    const batch = { mesh, geo, look, list: [] };
     parent.add(mesh);
     return batch;
-  }
-  function grow(batch, cap) {
-    batch.cap = cap;
-    const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n).setUsage(THREE.DynamicDrawUsage);
-    batch.geo.setAttribute('iPos', attr(3));
-    batch.geo.setAttribute('iSize', attr(1));
-    batch.geo.setAttribute('iColor', attr(4));
-    batch.geo.setAttribute('iRot', attr(1));
-    batch.geo.instanceCount = 0;
   }
   function batchFor(parent, look) {
     let b = batches.get(parent);
@@ -106,9 +105,17 @@ export function createFx({ scene, calm }) {
     return b[look];
   }
   const color = new THREE.Color();
-  function draw(batch) {
-    const n = batch.list.length;
-    if (n > batch.cap) grow(batch, Math.max(n, batch.cap * 2));
+  const eye = new THREE.Vector3();
+  function draw(batch, camera) {
+    // 먼지(덮어 칠하기)는 먼 것부터 그린다. 예전에 알갱이마다 그림 하나일 때 three.js 가 하던 것과 같다(GPT 검토 PR #62).
+    // 반짝임(빛 더하기)은 순서와 상관없이 같다
+    if (batch.look === 'dust' && camera && batch.list.length > 1) {
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      batch.mesh.parent.worldToLocal(eye);
+      for (const p of batch.list) p.depth = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
+      batch.list.sort((a, b) => b.depth - a.depth);
+    }
+    const n = Math.min(batch.list.length, BATCH_CAP);
     const pos = batch.geo.getAttribute('iPos'), size = batch.geo.getAttribute('iSize'), col = batch.geo.getAttribute('iColor'), rot = batch.geo.getAttribute('iRot');
     for (let i = 0; i < n; i++) {
       const p = batch.list[i];
@@ -132,9 +139,13 @@ export function createFx({ scene, calm }) {
   const newLeaf = () => new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, transparent: true }));
 
   const live = []; // 살아 있는 알갱이 { ...particles.js 의 알갱이, parent, obj(잎) }
+  // 붙는 곳이 보이지 않으면(다른 장소) 뿜지 않는다
+  const shown = (obj) => { for (let o = obj; o; o = o.parent) if (!o.visible) return false; return true; };
   function emit(settings, parent = scene) {
-    if (calm) return 0;
-    const made = spawn(settings);
+    if (calm || !shown(parent)) return 0;
+    const room = LIVE_CAP - live.length;
+    if (room <= 0) return 0;
+    const made = spawn(Math.floor(settings.count ?? 1) > room ? { ...settings, count: room } : settings);
     for (const p of made) {
       p.parent = parent;
       if (p.look === 'leaf') {
@@ -170,7 +181,8 @@ export function createFx({ scene, calm }) {
     leaf(x, y, z, c, { parent = scene, ...o } = {}) { emit(PRESETS.leaf(x, y, z, c, o), parent); },
     // 바람에 날린 잎이 땅 가까이 한쪽(dir)으로 흘러간다. 숲 쪽으로 눈길을 이끄는 단서(1-10)
     drift(x, y, z, dir, { parent = scene, ...o } = {}) { emit(PRESETS.drift(x, y, z, dir, o), parent); },
-    update(dt) {
+    // camera 를 주면 먼지를 먼 것부터 그린다(view.js 가 지금 그리는 카메라를 준다)
+    update(dt, camera = null) {
       for (let i = live.length - 1; i >= 0; i--) {
         const p = live[i];
         if (!step(p, dt)) {
@@ -183,7 +195,7 @@ export function createFx({ scene, calm }) {
         if (p.obj) place(p);
         else batchFor(p.parent, p.look).list.push(p);
       }
-      for (const b of batches.values()) for (const batch of Object.values(b)) draw(batch);
+      for (const b of batches.values()) for (const batch of Object.values(b)) draw(batch, camera);
     },
   };
 }

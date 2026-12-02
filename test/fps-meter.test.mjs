@@ -52,3 +52,19 @@ test('0.5초마다 초당 화면 수와 가장 오래 걸린 한 화면의 시�
   m.tick(t + 1000);
   assert.equal(f.chip.hidden, true);
 });
+
+test('화면을 떠났다 돌아오면 새로 세어, 숨어 있던 시간이 가장 긴 시간에 섞이지 않는다 (GPT 검토 PR #62)', () => {
+  const f = fake();
+  const listeners = {};
+  const doc = { addEventListener(type, fn) { listeners[type] = fn; } };
+  const m = createFpsMeter({ ...f, search: '?fps=1', doc });
+  let t = 0;
+  m.tick(t);
+  for (let i = 0; i < 4; i++) { t += 50; m.tick(t); }
+  listeners.visibilitychange(); // 숨었다가
+  t += 5000; // 5초 뒤 돌아왔다
+  m.tick(t);
+  for (let i = 0; i < 11; i++) { t += 50; m.tick(t); }
+  assert.ok(m.shown.worst <= 60, JSON.stringify(m.shown));
+  assert.ok(m.shown.fps >= 19 && m.shown.fps <= 21, '간격으로 세면 초당 20장: ' + JSON.stringify(m.shown));
+});

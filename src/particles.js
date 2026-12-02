@@ -8,7 +8,8 @@
 //   at             나오는 자리 {x, y, z}
 //   shape          나오는 곳(Shape): ring(둘레로 퍼짐) · disc(둥근 판 안 무작위) · box(네모 안 무작위) · line(한 방향 뒤로 줄)
 //   life           사는 시간(Start Lifetime) [가장 짧게, 가장 길게]
-//   delay          나타나기까지 기다림 [가장 짧게, 가장 길게] 또는 { step } (알갱이마다 그만큼씩 늦게)
+//   delay          나타나기까지 기다림 [가장 짧게, 가장 길게] 또는 { step } (알갱이마다 그만큼씩 늦게).
+//                  기다리는 동안은 보이지 않고(진하기 0) 빠르기대로 움직인다(예전 반짝임이 그랬다). 나이(0~1)는 나타난 뒤부터 센다
 //   size           크기 [가장 작게, 가장 크게]
 //   speed          처음 빠르기(Start Speed) [가장 느리게, 가장 빠르게]. ring 은 바깥으로, line 은 dir 쪽으로
 //   velocity       모든 알갱이에 더하는 빠르기 {x, y, z} (떠오르기·떨어지기). 칸마다 [작게, 크게] 범위도 된다
@@ -69,7 +70,7 @@ export function spawn(settings, rand = Math.random) {
       rot: 0, rx: rand() * 3, ry: rand() * 3, rz: 0, phase: rand() * 6,
     };
     p.size = p.size0 * (s.sizeOverLife ? s.sizeOverLife(0) : 1);
-    p.alpha = s.alphaOverLife ? s.alphaOverLife(0) : 1;
+    p.alpha = p.delay > 0 ? 0 : s.alphaOverLife ? s.alphaOverLife(0) : 1;
     out.push(p);
   }
   return out;
@@ -93,7 +94,7 @@ export function step(p, dt) {
   }
   if (s.heightOverLife) p.y = p.base + s.heightOverLife(kk);
   p.size = p.size0 * (s.sizeOverLife ? s.sizeOverLife(kk) : 1);
-  p.alpha = s.alphaOverLife ? s.alphaOverLife(kk) : 1;
+  p.alpha = p.t < p.delay ? 0 : s.alphaOverLife ? s.alphaOverLife(kk) : 1; // 기다리는 동안은 보이지 않는다(GPT 검토 PR #62)
   if (s.rotOverLife) p.rot = s.rotOverLife(kk);
   if (s.spin) p.rz += s.spin * dt;
   if (s.tumble) p.rx = Math.sin(p.t * s.tumble.freq + p.phase) * s.tumble.amount;

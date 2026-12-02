@@ -79,3 +79,14 @@ test('새 칸: 중력과 공기 저항, 사라질 때 다음 기계(폭죽의 �
   assert.ok(top > 0.2 && p.vy < 0, '올라갔다가 떨어진다');
   assert.equal(p.settings.onDeath.count, 10, '사라질 때 뿜을 설정을 지닌다(뿜기는 fx.js)');
 });
+
+test('기다리는 동안은 보이지 않고(진하기 0) 빠르기대로 움직이며, 나타난 뒤에 보인다 (GPT 검토 PR #62)', () => {
+  const [p] = spawn({ look: 'star', count: 1, life: 1, delay: [0.3, 0.3], velocity: { x: 0, y: 1, z: 0 } }, seededRandom(2));
+  assert.equal(p.alpha, 0, '처음부터 숨는다');
+  const y0 = p.y;
+  step(p, 0.2);
+  assert.equal(p.alpha, 0, '기다리는 동안 숨는다');
+  assert.ok(p.y > y0, '기다리는 동안에도 움직인다(예전 반짝임과 같다)');
+  step(p, 0.2);
+  assert.equal(p.alpha, 1, '나타난 뒤에는 보인다(진하기 칸이 없으면 1)');
+});

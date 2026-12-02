@@ -44,6 +44,21 @@ export default async function shadowTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.view.place === 'yard', null, { timeout: 10000 });
   await frames(10);
 
+  // 2-1. 카메라를 돌리고 방을 오가도(집을 새로 지어도) 추적하는 것이 늘지 않는다(GPT 검토 PR #62: 버린 문을 계속 잡았다)
+  const tracked0 = await g(() => window.__game.view.feel.shadowTracked);
+  for (let i = 0; i < 8; i++) { await g(() => window.__game.travel.camera(1)); await frames(3); }
+  for (let i = 0; i < 3; i++) {
+    await g(() => window.__game.travel.toggle());
+    await page.waitForFunction(() => window.__game.view.place === 'main', null, { timeout: 10000 });
+    await frames(3);
+    await g(() => window.__game.travel.toggle());
+    await page.waitForFunction(() => window.__game.view.place === 'yard', null, { timeout: 10000 });
+    await frames(3);
+  }
+  const tracked1 = await g(() => window.__game.view.feel.shadowTracked);
+  say('카메라를 여덟 번 돌리고 방을 세 번 오가도 그림자 추적 수가 그대로다', tracked1 === tracked0 && tracked0 > 0, JSON.stringify({ before: tracked0, after: tracked1 }));
+  await frames(20);
+
   // 3. 입자: 한 번에 그리기, 사라질 때 다음 기계
   const batch = await g(async () => {
     const v = window.__game.view, p = window.__game.character.pos;
@@ -57,13 +72,31 @@ export default async function shadowTour(page, { out, logs }) {
   say('반짝임 열두 개를 그림 하나로 한 번에 그린다', batch.meshes.length === 1 && batch.meshes[0] === 12, JSON.stringify(batch));
   await page.screenshot({ path: `${out}-sparkle.png` });
   await frames(40);
+  // 장면 바로 아래 반짝임 묶음에 그려지는 수로 센다(다른 곳의 입자가 사라지는 것과 섞이지 않게)
   const burst = await g(async () => {
     const v = window.__game.view, p = window.__game.character.pos;
-    const before = v.feel.particles;
+    const starsHere = () => { let n = 0; for (const o of v.scene.children) if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.material.blending === 2) n += o.geometry.instanceCount; return n; };
     v.fx.emit({ look: 'star', count: 1, at: { x: p.x, y: 2, z: p.z }, life: 0.15, size: 0.4, onDeath: { look: 'star', count: 6, life: 0.6, size: 0.4, shape: { kind: 'disc', radius: 0.5 } } });
     let most = 0;
-    for (let i = 0; i < 40; i++) { await new Promise((r) => requestAnimationFrame(r)); most = Math.max(most, v.feel.particles - before); }
+    for (let i = 0; i < 40; i++) { await new Promise((r) => requestAnimationFrame(r)); most = Math.max(most, starsHere()); }
     return { most };
   });
   say('사라질 때 그 자리에서 다음 기계가 뿜는다(폭죽의 펑)', burst.most >= 6, JSON.stringify(burst));
+  await frames(40);
+  // 4. 한도와 숨은 곳: 한꺼번에 2000개를 청해도 600개까지만, 보이지 않는 방에는 뿜지 않는다(GPT 검토 PR #62)
+  const caps = await g(async () => {
+    const v = window.__game.view, p = window.__game.character.pos;
+    const before = v.feel.particles;
+    v.fx.emit({ look: 'dust', count: 2000, at: { x: p.x, y: 0.5, z: p.z }, life: 0.5, size: 0.2, shape: { kind: 'disc', radius: 1 } });
+    const many = v.feel.particles - before;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const drawn = [];
+    for (const o of v.scene.children) if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.material.blending !== 2) drawn.push(o.geometry.instanceCount);
+    let inside = null;
+    v.scene.traverse((o) => { if (!inside && o !== v.outside && o.isGroup && o.visible === false) inside = o; });
+    const hidden = inside ? v.fx.emit({ look: 'star', count: 5, life: 1 }, inside) : -1;
+    return { many, drawn, hidden };
+  });
+  say('한꺼번에 많이 청해도 살아 있는 알갱이는 600개, 한 묶음은 256개까지이고, 숨은 곳에는 뿜지 않는다',
+    caps.many <= 600 && caps.many > 0 && caps.drawn.every((n) => n <= 256) && caps.hidden === 0, JSON.stringify(caps));
 }

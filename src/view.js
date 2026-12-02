@@ -83,13 +83,20 @@ export function createView({ canvas, assets, store }) {
   // 움직이며 그림자를 드리우는 것들(캐릭터, 낚싯대, 찌, 낚은 물고기, 문, 나무 잎)을 trackShadow 로 알려 받는다.
   // 지난번 그림자를 그린 뒤로 그중 하나라도 0.015칸 넘게 옮겨졌거나 조금이라도 돌았으면 이번 화면에 다시 그린다.
   // 가구가 내려앉거나 사라질 때, 집이 커질 때, 숲의 발견물이 솟을 때, 장면·그림자 범위가 바뀔 때도 다시 그린다.
-  // 그 밖에는 0.25초마다 한 번(빠뜨린 움직임이 있어도 오래 멈춰 보이지 않게)
+  // 그 밖에는 0.25초마다 한 번(빠뜨린 움직임이 있어도 오래 멈춰 보이지 않게). 0.25초는 게임 시계라(한 화면에 0.05초까지만
+  // 센다) 화면이 아주 느린 기기에서는 실제로 더 길다. 연못의 잠자리처럼 작고 늘 움직이는 장식은 일부러 추적하지 않는다:
+  // 추적하면 늘 매 화면 다시 그려 이 아낌이 없어진다. 그런 것의 그림자는 0.25초마다 따라간다(GPT 검토 PR #62).
+  // 다음 묶음에서 해의 방향이나 그림자 범위를 바꾸면 반드시 forceShadow 를 부른다
   const tracked = new Set();
   const lastSeen = new Map();
   let shadowForce = 2, shadowIdle = 0, shadowRenders = 0, shadowFrames = 0, shadowForced = 0;
   const SHADOW_IDLE = 0.25;
   const forceShadow = () => { shadowForce = Math.max(shadowForce, 1); };
   function trackShadow(obj) { if (obj) tracked.add(obj); }
+  // 다시 만들어 버리는 것(집을 새로 지을 때의 문)은 추적에서 뺀다. 빼지 않으면 버린 것을 계속 잡고 재어
+  // 편집·카메라 돌리기·방 왕복마다 추적 수와 셈이 늘었다(GPT 검토 PR #62)
+  function untrackShadow(obj) { tracked.delete(obj); lastSeen.delete(obj); }
+  const attached = (obj) => { for (let o = obj; o; o = o.parent) if (o === scene) return true; return false; };
   function movedSince(obj) {
     const e = obj.matrixWorld.elements, seen = lastSeen.get(obj);
     if (!seen || seen.visible !== obj.visible) return true; // 나타나거나 사라졌다
@@ -108,6 +115,7 @@ export function createView({ canvas, assets, store }) {
   }
   function shadowDrawn() {
     shadowIdle = 0; shadowRenders++;
+    for (const obj of tracked) if (!attached(obj)) untrackShadow(obj); // 장면에서 빠진 것은 놓아 준다(안전망)
     for (const obj of tracked) lastSeen.set(obj, { e: obj.matrixWorld.elements.slice(), visible: obj.visible });
   }
 
@@ -314,6 +322,7 @@ export function createView({ canvas, assets, store }) {
     const front = d / 2;
     const doorGroup = new THREE.Group();
     doorGroup.add(box(trimMat, 1.62, 2.36, 0.16, 0, base + 1.18, front + 0.02));
+    if (doorHinge) untrackShadow(doorHinge); // 앞서 지은 집의 문
     doorHinge = new THREE.Group();
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
@@ -889,7 +898,7 @@ export function createView({ canvas, assets, store }) {
     get beach() { return beach.waves; }, // 바닷가 파도 (자동 시험이 읽는다)
     get trees() { return trees.map((t) => ({ x: t.x, z: t.z, see: t.see })); }, // 나무 잎이 비치는 정도 (자동 시험이 읽는다)
     get feel() {
-      return { ...counts, shadowRenders, shadowFrames, shadowForced, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
+      return { ...counts, shadowRenders, shadowFrames, shadowForced, shadowTracked: tracked.size, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
     },
     outside, // 마당 장면. 연못(fishing-view.js)이 여기에 붙는다
     trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
@@ -1053,7 +1062,7 @@ export function createView({ canvas, assets, store }) {
         squash(houseGroup, 1 + wobble(houseBump.amount, houseBump.t, 0.14, 0.2));
         if (houseBump.t > 0.9) { houseBump = null; houseGroup.scale.set(1, 1, 1); }
       }
-      fx.update(dt);
+      fx.update(dt, active());
       beach.update(dt);
       forest.update(dt, who);
       trail.update(dt);

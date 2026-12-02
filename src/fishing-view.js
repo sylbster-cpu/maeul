@@ -202,13 +202,14 @@ export function createPondView({ view, figure }) {
     g.add(body, tail, e1, e2);
     g.traverse((o) => { o.castShadow = true; });
     g.visible = false;
-    view.trackShadow?.(g);
     g.userData.tail = tail;
     group.add(g);
     return g;
   }
   const fishMat = flat(0xffffff, { roughness: 0.4, emissive: 0x000000 });
   const leaper = makeFish(fishMat);
+  view.trackShadow?.(leaper); // 낚아 올린 물고기가 뛰어오를 때 그림자도 매 화면 따라간다.
+  // 가끔 뛰는 장식 물고기(jumper)와 잠자리는 일부러 추적하지 않는다(작은 장식이 그림자를 매 화면 다시 그리게 하지 않게, view.js)
   const leaperTail = leaper.userData.tail;
 
   // ---- 연못 안내: 물 위 반짝임, 잠자리, 가끔 뛰는 물고기 ----
