@@ -11,6 +11,15 @@ export default async function trailWalk(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
   const g = (fn, arg) => page.evaluate(fn, arg);
   const origin = new URL(page.url()).origin;
+  // 가로로 눕힌 휴대폰에서도 조작법 판은 처음에 닫혀 있다. 전에는 너비(844)만 보아 열린 채 숲길 왼쪽 약 1/3을 가렸다
+  // (GPT 재검토 PR #62, 2026-12-03). ☰ 메뉴의 "조작법"으로 열고 닫을 수 있다
+  const helpOpen = () => g(() => !document.getElementById('help').hidden);
+  const closedAtStart = !(await helpOpen());
+  await page.tap('#menu-toggle');
+  await page.tap('#help-toggle');
+  const opened = await helpOpen();
+  await page.tap('#help-close');
+  say('가로 터치 화면에서는 조작법 판이 처음에 닫혀 있고, 메뉴로 열고 닫는다', closedAtStart && opened && !(await helpOpen()), JSON.stringify({ closedAtStart, opened }));
   const cdp = await page.context().newCDPSession(page);
   const tap = async (x, y) => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(x), y: Math.round(y), id: 1 }] });
