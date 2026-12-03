@@ -205,7 +205,10 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     help.hidden = !open;
     $('help-toggle').setAttribute('aria-expanded', String(open));
   };
-  if (window.matchMedia('(max-width: 720px)').matches) showHelp(false);
+  // 조작법 판은 데스크톱에서만 처음부터 연다. 좁은 화면이거나 손가락으로 쓰는 기기(가로로 눕힌 휴대폰 포함)에서는 닫아 둔다.
+  // 전에는 너비만 보아 844×390 가로 휴대폰에서 판이 열린 채 숲길 왼쪽 약 1/3을 가렸다(GPT 재검토 PR #62, 2026-12-03 사용자 "지금 고쳐요").
+  // ☰ 메뉴의 "조작법"으로 언제든 연다
+  if (window.matchMedia('(max-width: 720px), (pointer: coarse)').matches) showHelp(false);
   $('help-close').addEventListener('click', () => { showHelp(false); $('menu-toggle').focus(); });
   // 숨긴 걷기 안내를 다시 보이게 한다(src/hint-memory.js)
   $('hints-again').addEventListener('click', () => { on.resetHints?.(); showHelp(false); showToast('처음 안내를 다시 보여 드립니다'); });
