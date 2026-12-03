@@ -3,6 +3,7 @@
 // 1. 마당에 가만히 서 있으면 그림자 지도를 가끔만(0.25초마다) 다시 그리고, 걸으면 매 화면 다시 그린다
 // 2. 집에 들어가면(장면이 바뀌면) 곧 다시 그린다
 // 3. 동그란 입자(반짝임)는 붙는 곳마다 한 번에 그린다. 사라질 때 다음 기계가 그 자리에서 뿜는다
+// 4. 숨은 곳에는 뿜지 않는다(자리가 넉넉할 때 견줘 본다). 5. 살아 있는 알갱이·한 묶음의 한도
 // 화면 수는 실제 시간이 아니라 그린 화면 수로 센다(느린 CI 에서도 같은 뜻이 되게)
 export default async function shadowTour(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
@@ -83,20 +84,28 @@ export default async function shadowTour(page, { out, logs }) {
   });
   say('사라질 때 그 자리에서 다음 기계가 뿜는다(폭죽의 펑)', burst.most >= 6, JSON.stringify(burst));
   await frames(40);
-  // 4. 한도와 숨은 곳: 한꺼번에 2000개를 청해도 600개까지만, 보이지 않는 방에는 뿜지 않는다(GPT 검토 PR #62)
+  // 4. 숨은 곳에는 뿜지 않는다. 자리가 넉넉할 때 본다(한도가 차서 0 이 되는 것과 가르려고, GPT 재검토 PR #62)
+  const hidden = await g(() => {
+    const v = window.__game.view, p = window.__game.character.pos;
+    const room = v.scene.children.find((o) => o.isGroup && o !== v.outside && o.visible === false); // 마당에 있는 동안의 방
+    const free = 600 - v.feel.particles;
+    const inRoom = room ? v.fx.emit({ look: 'star', count: 5, life: 1 }, room) : -1;
+    const here = v.fx.emit({ look: 'star', count: 5, life: 1, at: { x: p.x, y: 1.5, z: p.z } }); // 견줄 것: 보이는 곳에는 뿜는다
+    return { free, inRoom, here };
+  });
+  say('보이지 않는 방에는 뿜지 않는다(자리가 넉넉할 때, 보이는 곳에는 같은 설정으로 뿜는다)', hidden.free >= 50 && hidden.inRoom === 0 && hidden.here === 5, JSON.stringify(hidden));
+  await frames(40);
+  // 5. 한도: 한꺼번에 2000개를 청해도 살아 있는 알갱이는 600개, 한 묶음은 256개까지만 그린다
   const caps = await g(async () => {
     const v = window.__game.view, p = window.__game.character.pos;
     const before = v.feel.particles;
     v.fx.emit({ look: 'dust', count: 2000, at: { x: p.x, y: 0.5, z: p.z }, life: 0.5, size: 0.2, shape: { kind: 'disc', radius: 1 } });
-    const many = v.feel.particles - before;
+    const total = v.feel.particles, many = total - before;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const drawn = [];
     for (const o of v.scene.children) if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.material.blending !== 2) drawn.push(o.geometry.instanceCount);
-    let inside = null;
-    v.scene.traverse((o) => { if (!inside && o !== v.outside && o.isGroup && o.visible === false) inside = o; });
-    const hidden = inside ? v.fx.emit({ look: 'star', count: 5, life: 1 }, inside) : -1;
-    return { many, drawn, hidden };
+    return { many, total, drawn };
   });
-  say('한꺼번에 많이 청해도 살아 있는 알갱이는 600개, 한 묶음은 256개까지이고, 숨은 곳에는 뿜지 않는다',
-    caps.many <= 600 && caps.many > 0 && caps.drawn.every((n) => n <= 256) && caps.hidden === 0, JSON.stringify(caps));
+  say('한꺼번에 많이 청해도 살아 있는 알갱이는 600개, 한 묶음은 256개까지 그린다',
+    caps.total <= 600 && caps.many > 0 && caps.drawn.every((n) => n <= 256), JSON.stringify(caps));
 }
