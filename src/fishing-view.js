@@ -97,6 +97,7 @@ export function createPondView({ view, figure }) {
   rod.rotation.x = ROD_REST;
   rod.visible = false;
   figure.add(rod);
+  view.trackShadow?.(rod); // 휘두를 때 그림자도 매 화면 따라간다(view.js shadowNeeded)
   const tipLocal = new THREE.Vector3(0, ROD_LEN, 0);
   const rodTip = () => { rod.updateWorldMatrix(true, false); return rod.localToWorld(tipLocal.clone()); };
 
@@ -110,6 +111,7 @@ export function createPondView({ view, figure }) {
   bobber.add(top, bottom, stick);
   bobber.traverse((o) => { o.castShadow = true; });
   bobber.visible = false;
+  view.trackShadow?.(bobber);
   group.add(bobber);
   const FLOAT_Y = 0.04; // 떠 있을 때 찌 가운데의 높이. 아래 절반 가까이가 물에 잠긴다
   const LINE_POINTS = 16;
@@ -206,6 +208,8 @@ export function createPondView({ view, figure }) {
   }
   const fishMat = flat(0xffffff, { roughness: 0.4, emissive: 0x000000 });
   const leaper = makeFish(fishMat);
+  view.trackShadow?.(leaper); // 낚아 올린 물고기가 뛰어오를 때 그림자도 매 화면 따라간다.
+  // 가끔 뛰는 장식 물고기(jumper)와 잠자리는 일부러 추적하지 않는다(작은 장식이 그림자를 매 화면 다시 그리게 하지 않게, view.js)
   const leaperTail = leaper.userData.tail;
 
   // ---- 연못 안내: 물 위 반짝임, 잠자리, 가끔 뛰는 물고기 ----

@@ -39,6 +39,7 @@ export function buildFigure() {
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions }) {
   const figure = buildFigure();
   view.scene.add(figure);
+  view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
   const pos = { x: start.x, z: start.z };
   let place = startPlace;
   let facing = Math.PI; // 처음에는 북쪽(집 쪽)을 본다
