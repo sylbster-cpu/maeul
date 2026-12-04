@@ -258,9 +258,9 @@ jobs:
               exit 1
             fi
           }
-          run_trail living 390 844 test/living.mjs 600
-          run_trail living-landscape 844 390 test/living.mjs 600
-          run_trail living-calm 390 844 test/living-calm.mjs 300 1
+          run_trail living 390 844 test/living.mjs 360
+          run_trail living-landscape 844 390 test/living.mjs 360
+          run_trail living-calm 390 844 test/living-calm.mjs 180 1
 
       - name: 살아 있는 세계 시험 로그·화면 보관
         if: always()
