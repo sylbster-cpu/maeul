@@ -7,6 +7,7 @@ import * as THREE from './three.js';
 import { POND } from './parts.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
+import { PRESETS } from './particles.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -14,6 +15,8 @@ const CAST_TIME = 0.7; // fishing-play.js 와 같다
 const WIND = 0.26;
 const FLICK = 0.06;
 const HUSH_BACK = 0.22; // 물기 직전 물고기 그림자가 찌에서 물러나는 거리 (예비동작)
+const LEVEL_FROM = 0.55; // 솟은 물고기가 이때(나는 시간의 비율)부터 든 모습으로 눕기 시작한다
+const FIREWORK_Y = 4.1; // 작은 불꽃이 터지는 높이. 머리 위에 든 물고기(2.35)보다 위
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
 const ease = (k) => k * k * (3 - 2 * k);
 
@@ -318,9 +321,10 @@ export function createPondView({ view, figure }) {
   let body = null; // 캐릭터 몸의 찌그러짐·늘어남 { t, amount }. amount 가 +면 늘어나고 -면 납작해진다
   let fishSquash = null; // 손에 떨어진 물고기의 찌그러짐 { t, amount }
   let flapAmp = 0; // 지금 퍼덕임의 크기 (자동 시험이 읽는다)
-  const fx = { weight: 0, freeze: 0, shake: 0, splash: 0, leapTime: 0, hushes: 0, catches: 0 };
+  const fx = { weight: 0, freeze: 0, shake: 0, splash: 0, leapTime: 0, hushes: 0, catches: 0, fireworks: 0 };
   const spot = new THREE.Vector3();
   const holdAt = new THREE.Vector3();
+  const flightTurn = new THREE.Quaternion();
 
   function placeShadow(x, z, dir, size, opacity) {
     shadow.visible = opacity > 0.01;
@@ -458,6 +462,8 @@ export function createPondView({ view, figure }) {
     get fx() {
       return {
         ...fx, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
+        // 솟거나 들린 물고기의 자리와 나는 정도(0~1), 머리 쪽 방향
+        leaper: leap && leaper.visible ? { x: leaper.position.x, y: leaper.position.y, z: leaper.position.z, k: leap.t, nose: leaper.getWorldDirection(new THREE.Vector3()).toArray(), length: leaper.scale.z } : null,
         glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, z: m.position.z })),
         dragonflies: dragonflies.map((d) => ({ x: d.position.x, y: d.position.y, z: d.position.z })),
       };
@@ -564,8 +570,10 @@ export function createPondView({ view, figure }) {
       splash(shadow.position.x, shadow.position.z, reeling.holding ? 4 : 2, 0.55);
     },
     // 다 끌어올렸다: 물고기가 하얗게 번쩍이며 물을 박차고 솟아 머리 위 손에 떨어진다
-    // (몸과 물고기가 납작해졌다 돌아오고) 퍼덕임이 차츰 잦아든다
-    leapOut(fishId, size, w = weight, onLand = null) {
+    // (몸과 물고기가 납작해졌다 돌아오고) 퍼덕임이 차츰 잦아든다.
+    // firework: 가장 드문 물고기를 처음 낚았을 때만. 물고기와 함께 작은 불티 하나가 솟아, 물고기가 손에 떨어지는 그때
+    // 머리 위에서 터진다(2026-12-04 정돈 셋째 묶음. 종소리·철썩과 같은 순간에 맞춘다, 1-1). 움직임 줄이기에서는 뿜지 않는다(fx.js)
+    leapOut(fishId, size, w = weight, onLand = null, { firework = false } = {}) {
       const k = scaleBy(w);
       const from = new THREE.Vector3(shadow.position.x, WATER_Y, shadow.position.z);
       reeling = null; under = false; shadow.visible = false;
@@ -575,12 +583,23 @@ export function createPondView({ view, figure }) {
       leaper.position.copy(from);
       leaper.visible = true;
       leaper.rotation.set(-Math.PI / 2, 0, 0); // 물을 박차고 위로 솟는 모양
-      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand };
+      // 물이 카메라와 캐릭터 사이에 있으면(바닷가) 솟는 물고기가 얼굴과 몸 가운데를 가렸다(GPT 시각 의견 PR #62,
+      // 2026-12-04 한 화면씩 넘겨 확인). 물고기가 화면에서 캐릭터 옆으로 돌아 오르게 한다. 옆에서 솟을 때(연못)는 그대로다
+      const right = view.basis().right;
+      const off = (from.x - figure.position.x) * right.x + (from.z - figure.position.z) * right.z;
+      const cameFrom = Math.abs(off) < 0.05 ? -1 : Math.sign(off); // 화면에서 어느 쪽으로 돌아 오는지(오른쪽 +1). 정면이면 왼쪽으로
+      const swing = cameFrom * Math.max(0, 0.55 + 0.35 * fishScale - Math.abs(off) * 0.7);
+      // 날아온 쪽으로 머리를 두고 든다(왼쪽에서 왔으면 머리가 오른쪽). 전에는 늘 머리가 오른쪽이라 오른쪽에서 오면 손에서 홱 뒤집혔다
+      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom };
       lift = { t: 0 }; // 낚싯대를 휙 들어 올린다
       flashT = 0.09;
       fishMat.emissive.setHex(0xffffff);
       ripple(from.x, from.z, 0.8 + 0.6 * w, 1);
       splash(from.x, from.z, Math.round(k.splash * 0.7), k.splashPower);
+      if (firework) {
+        const top = { x: figure.position.x, y: FIREWORK_Y, z: figure.position.z };
+        if (view.fx?.emit(PRESETS.firework({ x: from.x, y: WATER_Y + 0.2, z: from.z }, top, { fuse: k.leapTime }), group)) fx.fireworks++;
+      }
     },
     get reeling() { return reeling ? { p: reeling.p, holding: reeling.holding } : null; },
     reset: hideAll,
@@ -697,8 +716,18 @@ export function createPondView({ view, figure }) {
           const k = leap.t;
           leaper.position.lerpVectors(leap.from, holdAt, k);
           leaper.position.y += Math.sin(Math.PI * k) * leap.height;
+          // 곧바로 옆으로 벌어졌다가(얼굴 앞을 비켜) 머리 위로 돌아온다
+          const side = leap.swing * Math.sin(Math.PI * Math.sqrt(k));
+          leaper.position.x += basis.right.x * side;
+          leaper.position.z += basis.right.z * side;
           leaper.rotation.set(0, 0, 0);
           leaper.lookAt(holdAt.x, leaper.position.y + Math.cos(Math.PI * k) * 1.2, holdAt.z);
+          // 끝에서는 머리를 아래로 꽂지 않고 든 모습(옆으로 길게)으로 눕혀 가며 내려앉는다. 전에는 곧추선 채 이마와 머리를 가렸다
+          if (k > LEVEL_FROM) {
+            flightTurn.copy(leaper.quaternion);
+            leaper.lookAt(leaper.position.x + basis.right.x * leap.face, leaper.position.y, leaper.position.z + basis.right.z * leap.face);
+            leaper.quaternion.slerpQuaternions(flightTurn, leaper.quaternion.clone(), ease((k - LEVEL_FROM) / (1 - LEVEL_FROM)));
+          }
           // 빠를 때(뛰어오를 때와 떨어질 때) 나는 쪽으로 늘어나고, 꼭대기에서는 제 모양에 가깝다
           const stretch = calm ? 1 : 1 + 0.3 * Math.abs(Math.cos(Math.PI * k));
           leaper.scale.set(fishScale / Math.sqrt(stretch), fishScale / Math.sqrt(stretch), fishScale * stretch);
@@ -719,7 +748,7 @@ export function createPondView({ view, figure }) {
           const phase = s.flapSpeed * h;
           const flap = flapAmp * Math.sin(phase);
           leaper.position.copy(holdAt);
-          leaper.lookAt(holdAt.x + basis.right.x, holdAt.y + flap * 0.4, holdAt.z + basis.right.z);
+          leaper.lookAt(holdAt.x + basis.right.x * leap.face, holdAt.y + flap * 0.4, holdAt.z + basis.right.z * leap.face);
           leaper.rotateY(flap * 0.5);
           leaperTail.rotation.y = 1.7 * flapAmp * Math.sin(phase - 1.0);
           let sy = 1;

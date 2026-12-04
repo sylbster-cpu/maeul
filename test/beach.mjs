@@ -40,6 +40,52 @@ export default async function beachTour(page, { out, logs }) {
     await tap(p.x, p.y);
     await page.waitForFunction(() => !window.__game.fishing.pressPending, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
   };
+  // 물고기가 손에 떨어질 때까지 기다린다(게임 상태로 본다)
+  const landed = () => page.waitForFunction(() => window.__game.fishing.fx.holdTime > 0, null, { timeout: 15000, polling: 'raf' }).then(() => true).catch(() => false);
+  // 낚은 카드의 등급 표시와 불꽃 수
+  const cardState = () => g(() => {
+    const card = document.getElementById('catch-card'), grade = document.getElementById('catch-tier');
+    return {
+      tier: card.dataset.tier, grade: grade.textContent, gradeHidden: grade.hidden, landed: card.classList.contains('landed'),
+      shake: getComputedStyle(card).animationName.includes('card-shake'),
+      fireworks: window.__game.fishing.fx.fireworks, sparks: window.__game.view.fx.countOf('spark'),
+    };
+  });
+  // 물고기가 솟아 손에 떨어질 때까지 화면마다 잰다. 등줄기(머리 끝~꼬리 끝)가 화면에서 캐릭터 얼굴 한가운데와 얼마나 떨어져 지나는지
+  // (머리 반지름의 몇 배인지, 1보다 크면 얼굴 동그라미 밖), 나는 동안의 불씨 수와 불티가 터진 때(나는 정도 0~1)·그 수
+  const startLeapProbe = () => g(() => {
+    window.__leapProbe = new Promise((done) => {
+      const { view, character } = window.__game;
+      const began = performance.now();
+      let seen = false, clear = Infinity, clearAt = null, n = 0, flying = 0, burst = 0, burstAt = null, tail = 0;
+      const step = () => {
+        const l = window.__game.fishing.fx.leaper;
+        const sparks = view.fx.countOf('spark');
+        if (l && l.k < 1) {
+          seen = true; n++;
+          if (l.k < 0.8) flying = Math.max(flying, sparks);
+          if (sparks > 1 && burstAt === null) burstAt = l.k;
+          burst = Math.max(burst, sparks);
+          const { right } = view.basis();
+          const p = character.pos;
+          const head = view.screenPoint(p.x, p.z, 1.45), rim = view.screenPoint(p.x + right.x * 0.38, p.z + right.z * 0.38, 1.45);
+          const r = Math.hypot(rim.x - head.x, rim.y - head.y);
+          const end = (k) => view.screenPoint(l.x + l.nose[0] * k * l.length, l.z + l.nose[2] * k * l.length, l.y + l.nose[1] * k * l.length);
+          const a = end(0.5), b = end(-0.7);
+          const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+          const t = len2 ? Math.max(0, Math.min(1, ((head.x - a.x) * (b.x - a.x) + (head.y - a.y) * (b.y - a.y)) / len2)) : 0;
+          const d = Math.hypot(a.x + (b.x - a.x) * t - head.x, a.y + (b.y - a.y) * t - head.y) / r;
+          if (d < clear) { clear = d; clearAt = l.k; }
+        } else if (seen) {
+          if (sparks > 1 && burstAt === null) burstAt = 1;
+          burst = Math.max(burst, sparks);
+          if (++tail >= 4) { done({ seen, frames: n, clear: Math.round(clear * 100) / 100, clearAt, flying, burst, burstAt }); return; }
+        } else if (performance.now() - began > 40000) { done({ seen, frames: n, clear: null, clearAt, flying, burst, burstAt }); return; }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  });
 
   await ready();
   const houseBefore = await g(() => JSON.stringify(window.__game.store.state));
@@ -85,6 +131,10 @@ export default async function beachTour(page, { out, logs }) {
   const gobyLanding = await g(() => window.__game.fishing.last?.landing);
   const gobyRare = await g(() => ({ dim: document.getElementById('rare-dim').classList.contains('on'), card: document.getElementById('catch-card').classList.contains('rare') }));
   say('흔한 물고기는 처음 낚아도 화면을 어둡게 하지 않는다', gobyLanding?.tier === 0 && !gobyLanding.rareFirst && !gobyRare.dim && !gobyRare.card, JSON.stringify({ gobyLanding, gobyRare }));
+  // 순간의 연출(정돈 셋째 묶음, 2026-12-04): 흔한 물고기에는 불꽃도, 등급 글자도, 카드 흔들림도 없다
+  await landed();
+  const gobyCard = await cardState();
+  say('흔한 물고기에는 작은 불꽃도, 등급 표시도, 카드 흔들림도 없다', gobyCard.fireworks === 0 && gobyCard.sparks === 0 && gobyCard.tier === '0' && gobyCard.gradeHidden && gobyCard.landed && !gobyCard.shake, JSON.stringify(gobyCard));
   await page.screenshot({ path: `${out}-3-caught.png` });
   await page.waitForFunction(() => window.__game.fishing.phase === 'idle', null, { timeout: 15000, polling: 200 }).catch(() => {});
 
@@ -125,10 +175,11 @@ export default async function beachTour(page, { out, logs }) {
     await g(() => { window.__game.character.teleport(9, 27.5); window.__game.view.snapFocus(9, 27.5); window.__game.fishing.setRandom(() => 0.99); });
     await groundTap(10, 33.2);
     const bit2 = await waitPhase('bite', 30000);
+    await startLeapProbe();
     await pull();
     const got = await waitPhase('result', 20000);
     await frames(2);
-    return g((ok) => ({
+    const at = await g((ok) => ({
       ok,
       fish: window.__game.fishing.last?.fish,
       landing: window.__game.fishing.last?.landing,
@@ -136,16 +187,27 @@ export default async function beachTour(page, { out, logs }) {
       card: document.getElementById('catch-card').classList.contains('rare'),
       name: document.getElementById('catch-name').textContent,
     }), bit2 && got);
+    const leap = await g(() => window.__leapProbe);
+    return { ...at, leap, after: await cardState() };
   };
   const porgy1 = await catchPorgy();
   say('감성돔을 처음 낚으면 주변이 약하게 어두워지고 이름이 강조된다', porgy1.ok && porgy1.fish === 'porgy' && porgy1.landing?.rareFirst && porgy1.dim && porgy1.card && porgy1.name === '감성돔', JSON.stringify(porgy1));
   say('드문 물고기일수록 종소리가 높다(흔함 1.0, 아주 드묾 1.5)', gobyLanding?.chime.pitch === 1 && porgy1.landing?.chime.pitch === 1.5, JSON.stringify({ goby: gobyLanding?.chime, porgy: porgy1.landing?.chime }));
   say('큰 물고기일수록 철썩 소리가 낮고 크다', porgy1.landing?.land.pitch < gobyLanding?.land.pitch && porgy1.landing?.land.gain > gobyLanding?.land.gain, JSON.stringify({ goby: gobyLanding?.land, porgy: porgy1.landing?.land }));
+  // 순간의 연출(정돈 셋째 묶음, 2026-12-04). 작은 불꽃은 물에서 불씨 하나로 올라 물고기가 손에 떨어질 때 머리 위에서 터진다
+  say('가장 드문 물고기를 처음 낚으면 불씨 하나가 오르고, 손에 떨어지는 때에 머리 위에서 불꽃이 터진다',
+    porgy1.after.fireworks === 1 && porgy1.leap.seen && porgy1.leap.flying === 1 && porgy1.leap.burst >= 15 && porgy1.leap.burstAt >= 0.9, JSON.stringify({ fireworks: porgy1.after.fireworks, leap: porgy1.leap }));
+  say('낚은 카드에 등급이 색과 글자로 나오고, 물고기가 떨어지는 때에 카드가 흔들린다',
+    porgy1.after.tier === '2' && porgy1.after.grade === '아주 드묾' && !porgy1.after.gradeHidden && porgy1.after.landed && porgy1.after.shake, JSON.stringify(porgy1.after));
+  // 바닷가에서는 물이 카메라와 캐릭터 사이에 있다. 솟는 물고기의 등줄기가 얼굴(머리 동그라미) 위를 지나지 않아야 한다(GPT 시각 의견 PR #62)
+  say('솟는 큰 물고기가 캐릭터 얼굴을 가리지 않는다', porgy1.leap.seen && porgy1.leap.frames >= 3 && porgy1.leap.clear >= 1, JSON.stringify(porgy1.leap));
   await page.screenshot({ path: `${out}-3b-rare.png` });
   await page.waitForFunction(() => window.__game.fishing.phase === 'idle', null, { timeout: 15000, polling: 200 }).catch(() => {});
   say('카드가 사라지면 어둡게 한 것도 걷힌다', !(await g(() => document.getElementById('rare-dim').classList.contains('on'))));
   const porgy2 = await catchPorgy();
   say('두 번째 감성돔부터는 어둡게 하지 않는다', porgy2.ok && porgy2.fish === 'porgy' && !porgy2.landing?.rareFirst && !porgy2.dim && !porgy2.card, JSON.stringify(porgy2));
+  say('두 번째부터는 불꽃이 없고, 등급 색과 글자는 그대로 나온다',
+    porgy2.after.fireworks === 1 && porgy2.leap.flying === 0 && porgy2.leap.burst === 0 && porgy2.after.tier === '2' && porgy2.after.grade === '아주 드묾' && porgy2.after.shake, JSON.stringify({ after: porgy2.after, leap: porgy2.leap }));
   await page.waitForFunction(() => window.__game.fishing.phase === 'idle', null, { timeout: 15000, polling: 200 }).catch(() => {});
 
   // 7) 넓힌 바깥: 둘레의 나무 곁까지 걸어가고, 줄기는 지나가지 못한다 (2026-11-22 사용자 결정)

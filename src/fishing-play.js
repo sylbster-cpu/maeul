@@ -206,13 +206,14 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
   function landFish() {
     const r = reel;
     reel = null;
-    if (catchCard) catchCard.show({ label: r.label, size: r.size, note: r.note, rare: r.rareFirst });
+    if (catchCard) catchCard.show({ label: r.label, size: r.size, note: r.note, rare: r.rareFirst, tier: r.tier });
     else ui.toast(`${r.label}${objectParticle(r.label)} 낚았습니다! ${r.size}cm. ${r.note}`);
     // 손에 떨어질 때 두 소리: 크기는 낮고 묵직한 철썩(클수록 낮고 크게), 드문 정도는 높은 종소리(드물수록 높게)
     const feel = sizeFeel(r.size);
     const landing = { tier: r.tier, rareFirst: r.rareFirst, land: { pitch: 1.15 - 0.5 * feel, gain: 0.6 + 0.7 * feel }, chime: { pitch: CHIME_PITCH[r.tier] } };
     last = { ...last, landing };
-    pondView.leapOut(r.fish, r.size, r.weight, () => { audio.play('land', landing.land); audio.play('chime', landing.chime); });
+    // 가장 드문 물고기를 처음 낚았을 때는 작은 불꽃이 함께 솟아, 손에 떨어지는 그때 머리 위에서 터진다(정돈 셋째 묶음)
+    pondView.leapOut(r.fish, r.size, r.weight, () => { audio.play('land', landing.land); audio.play('chime', landing.chime); catchCard?.land?.(); }, { firework: r.rareFirst });
     resultTime = CATCH_TIME + 0.3 * r.weight;
     setPhase('result');
   }

@@ -42,7 +42,7 @@ export function createFx({ scene, calm }) {
     g.closePath(); g.fill();
   });
 
-  // ---- 동그란 입자(먼지·반짝임)는 붙는 곳(parent)마다, 모양마다 한 번에 그린다 ----
+  // ---- 동그란 입자(먼지·반짝임·불티)는 붙는 곳(parent)마다, 모양마다 한 번에 그린다 ----
   // 알갱이마다 그림(Sprite) 하나씩 그리던 것을, 카메라를 보는 네모 여러 장을 한 번에 그리는 것으로 바꿨다.
   // 크기는 예전 그림과 같이 장면의 칸 단위이고, 화면 속에서 돈다. 안개도 받는다
   const VERTEX = `
@@ -70,7 +70,7 @@ export function createFx({ scene, calm }) {
       #include <fog_fragment>
     }`;
   const quad = new THREE.PlaneGeometry(1, 1);
-  const batches = new Map(); // parent → { dust, star }
+  const batches = new Map(); // parent → { dust, star, spark }
   // 한도: 한 묶음에 256개, 모두 합쳐 살아 있는 알갱이 600개까지. 넘치는 것은 만들지 않는다.
   // 연기·낙엽처럼 계속 뿜는 것을 더해도 휴대폰이 버거워지지 않게 한다(GPT 검토 PR #62). 묶음을 키우지 않으므로 버퍼를 갈지 않는다
   const BATCH_CAP = 256, LIVE_CAP = 600;
@@ -88,7 +88,8 @@ export function createFx({ scene, calm }) {
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, fog: true,
       blending: look === 'star' ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
-    mat.uniforms.map.value = look === 'star' ? starTex : dustTex;
+    // 불티('spark')는 반짝임과 같은 네 갈래 그림을 빛깔을 입혀 덮어 칠한다. 빛 더하기는 밝은 모래 위에서 묻혀 보이지 않는다
+    mat.uniforms.map.value = look === 'dust' ? dustTex : starTex;
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; // 알갱이가 움직이므로 둘레를 셈하지 않는다
     mesh.renderOrder = 5;
@@ -119,9 +120,9 @@ export function createFx({ scene, calm }) {
     }
     batch.stats = { action: 0, decor: 0 };
     for (const p of batch.list) batch.stats[p.decor ? 'decor' : 'action']++;
-    // 먼지(덮어 칠하기)는 먼 것부터 그린다. 예전에 알갱이마다 그림 하나일 때 three.js 가 하던 것과 같다(GPT 검토 PR #62).
+    // 먼지와 불티(덮어 칠하기)는 먼 것부터 그린다. 예전에 알갱이마다 그림 하나일 때 three.js 가 하던 것과 같다(GPT 검토 PR #62).
     // 반짝임(빛 더하기)은 순서와 상관없이 같다
-    if (batch.look === 'dust' && camera && batch.list.length > 1) {
+    if (batch.look !== 'star' && camera && batch.list.length > 1) {
       eye.setFromMatrixPosition(camera.matrixWorld);
       batch.mesh.parent.worldToLocal(eye);
       for (const p of batch.list) p.depth = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
@@ -186,6 +187,7 @@ export function createFx({ scene, calm }) {
   return {
     get count() { return live.length; },
     get decor() { return decorLive; }, // 장식 입자 수(자동 시험이 읽는다)
+    countOf(look) { return live.reduce((n, p) => n + (p.look === look), 0); }, // 그 모양으로 살아 있는 알갱이 수(자동 시험이 읽는다)
     // 붙는 곳·모양마다 이번 화면에 그린 행동 결과 입자와 장식 입자 수(자동 시험이 읽는다)
     batchStats(parent, look) { return batches.get(parent)?.[look]?.stats || null; },
     // 설정 칸으로 뿜는다(src/particles.js). 새 입자(연기·반딧불이·불꽃)는 이것으로 만든다

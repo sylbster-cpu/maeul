@@ -78,6 +78,7 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
       ui.toast(`숲에서 발견: ${label} ${f.size}cm를 주웠습니다. ${about}`);
     } else {
       view.forest.pick(f.id);
+      character.bow?.(); // 몸을 숙였다 일어난다. 그리는 모습일 뿐이라 걸음과 줍기·저장은 기다리지 않는다(정돈 셋째 묶음)
       audio.play('pick');
       haptics?.pulse(8);
       const note = !was ? ` 처음 주운 ${label}입니다.` : f.size > was.best ? ` 가장 큰 ${label}입니다!` : '';

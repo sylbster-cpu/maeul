@@ -47,6 +47,16 @@ export default async function fishingTour(page, { out, logs }) {
     await tap(p.x, p.y);
     await page.waitForFunction(() => !window.__game.fishing.pressPending, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
   };
+  // 물고기가 손에 떨어질 때까지 기다린다(게임 상태로 본다)
+  const landed = () => page.waitForFunction(() => window.__game.fishing.fx.holdTime > 0, null, { timeout: 15000, polling: 'raf' }).then(() => true).catch(() => false);
+  // 낚은 카드의 등급 표시와 불꽃 수
+  const cardState = () => g(() => {
+    const card = document.getElementById('catch-card'), grade = document.getElementById('catch-tier');
+    return {
+      tier: card.dataset.tier, grade: grade.textContent, gradeHidden: grade.hidden, landed: card.classList.contains('landed'),
+      shake: getComputedStyle(card).animationName.includes('card-shake'), fireworks: window.__game.fishing.fx.fireworks,
+    };
+  });
   const ambience = () => g(() => window.__game.fishing.ambience);
   // 끌어올리는 데 걸린 게임 시간과 그동안 누르고 있던 시간을 잰다. 시작해 두고 일을 일으킨 뒤 받는다
   const startReelProbe = () => g(() => {
@@ -130,6 +140,10 @@ export default async function fishingTour(page, { out, logs }) {
   say('다 끌어올리면 낚은 물고기와 크기를 화면 가운데 카드로 알린다', card.shown && card.name === '송사리' && card.size === '3cm' && card.note.includes('처음 잡은'), JSON.stringify(card));
   say('낚시하는 동안 카메라가 물가와 찌를 가까이 본다', closeAtBite > 0.9, String(closeAtBite));
   say('낚을 때 누른 것으로 걷지 않는다', !(await g(() => window.__game.character.walking)));
+  // 순간의 연출(정돈 셋째 묶음, 2026-12-04): 흔한 물고기의 카드에는 등급 표시도 흔들림도 없다
+  await landed();
+  const plain = await cardState();
+  say('흔한 물고기의 카드에는 등급 표시와 흔들림이 없고 불꽃도 없다', plain.tier === '0' && plain.gradeHidden && plain.landed && !plain.shake && plain.fireworks === 0, JSON.stringify(plain));
   const fx2 = await g(() => ({ hushedAt: window.__game.fishing.hushedAt, bite: window.__game.fishing.plan.bite, fx: window.__game.fishing.fx }));
   say('진짜로 물기 직전에 잠잠해진다', fx2.hushedAt !== null && fx2.bite - fx2.hushedAt > 0.3 && fx2.bite - fx2.hushedAt <= 0.4 + 1e-9, JSON.stringify([fx2.hushedAt, fx2.bite]));
   say('낚아챈 순간 멈춤·흰 번쩍·흔들림·물보라가 함께 온다', fx2.fx.catches === 1 && fx2.fx.freeze > 0 && fx2.fx.shake > 0 && fx2.fx.splash > 0, JSON.stringify({ weight: fx2.fx.weight, freeze: fx2.fx.freeze, shake: fx2.fx.shake, splash: fx2.fx.splash }));
@@ -225,6 +239,10 @@ export default async function fishingTour(page, { out, logs }) {
   say('다른 탭에서 남긴 기록과 함께 저장한다', s.log.carp?.count === 1 && s.log.catfish?.count === 3 && s.log.medaka?.count === 1, JSON.stringify(s.log));
   say('처음 잡은 날은 한국 날짜다', s.log.carp?.first === kst, s.log.carp?.first);
   const fx6 = await g(() => window.__game.fishing.fx);
+  await landed();
+  const rare = await cardState();
+  say('드문 물고기의 카드는 등급이 색과 글자("드묾")로 나오고, 떨어지는 때에 약하게 흔들린다. 불꽃은 가장 드문 것을 처음 낚을 때만이다',
+    rare.tier === '1' && rare.grade === '드묾' && !rare.gradeHidden && rare.landed && rare.shake && rare.fireworks === 0, JSON.stringify(rare));
   say('큰 물고기일수록 멈춤·흔들림·물보라·나는 시간이 크다', fx6.weight > fx2.fx.weight + 0.3 && fx6.freeze > fx2.fx.freeze && fx6.shake > fx2.fx.shake && fx6.splash > fx2.fx.splash && fx6.leapTime > fx2.fx.leapTime, JSON.stringify({ medaka: fx2.fx.weight, carp: fx6.weight }));
   // 게임 시계로 0.6초를 기다린다. 화면 수가 적은 환경에서는 게임 시계가 실제 시간보다 느리다
   await page.waitForFunction(() => window.__game.fishing.phase === 'result' && window.__game.fishing.elapsed >= 0.6, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
