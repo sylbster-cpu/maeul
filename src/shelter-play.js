@@ -106,13 +106,17 @@ function choose(item){
   }
   selected=item;view.select(selected);setMode('edit');message('내 '+label(p.kind)+' · 옮기거나 돌릴 수 있습니다');
 }
-function renderBar(){
+// 머리말만 고친다. 친구 소식이 올 때는 이것만 부른다(아래 버튼 줄을 새로 만들면 그 순간 누르던 버튼이 먹지 않는다)
+function renderHead(){
   $('owned').textContent=mark?MARK_LABELS[mark]+' '+used()+'/6':'참여 미확인';
   const company=together?.present.map(m=>MARK_LABELS[m])??[];
   // 함께 있는 친구가 있으면 "연결됨" 자리에 이름을 적는다(좁은 화면에서 한 줄에 들어가게)
   const withFriends=company.length?company.slice(0,-1).map(name=>name+', ').join('')+withWord(company[company.length-1])+' 함께':'';
   $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||'연결됨'):'공동 쉼터 · 연결 확인 필요')
     :'조작 체험 · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
+}
+function renderBar(){
+  renderHead();
   const bar=$('actions');bar.replaceChildren();
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
@@ -258,7 +262,7 @@ async function start(){
             view.hideFriend(m);
             if(mode==='walk')message(subject(name)+' 자리를 비웠습니다');
           }
-          renderBar();
+          renderHead();
         }});
       document.addEventListener('visibilitychange',()=>together.setVisible(!document.hidden));
       window.addEventListener('pagehide',()=>together.close(),{once:true});

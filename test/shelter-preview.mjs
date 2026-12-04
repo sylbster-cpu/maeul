@@ -33,7 +33,9 @@ export default async function shelterPreview(page,{out,logs}){
     !company.message.includes('바람'),JSON.stringify(company));
   say('걷기 화면에 손인사 버튼이 있고 글자가 잘리지 않는다',company.buttons.some(b=>b[0]==='wave')&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
   // 걷기 시작은 소식을 받은 그 자리에서 읽는다(짧은 걸음은 다음 확인 전에 끝날 수 있다)
-  const setOff=await g(()=>{window.__previewFriend.walk(8.5,2.5);return window.__shelterPreview.view.friends[0].walking;});
+  const setOff=await g(()=>{
+    window.__keptWave=document.getElementById('wave');
+    window.__previewFriend.walk(8.5,2.5);return window.__shelterPreview.view.friends[0].walking;});
   // 캐릭터는 목적지에서 0.1칸 안쪽에 멈출 수 있다(character.js 의 걸음 끝 처리)
   await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-8.5)<0.15&&Math.abs(f.z-2.5)<0.15;},null,{timeout:20000});
   const tagged=await g(()=>{
@@ -43,6 +45,7 @@ export default async function shelterPreview(page,{out,logs}){
   say('친구가 알린 자리까지 걸어가고 이름표가 머리 위를 따라간다',setOff&&tagged.dx<6&&tagged.above>20&&tagged.above<90&&tagged.inside,JSON.stringify(tagged));
   await page.tap('#wave');
   await page.waitForFunction(()=>window.__shelterPreview.view.character.waveAmount>0);
+  say('친구 소식이 와도 누르던 버튼을 새로 만들지 않는다',await g(()=>window.__keptWave===document.getElementById('wave')));
   say('손인사를 누르면 내 캐릭터가 손을 든다',await g(()=>window.__shelterPreview.together.own.wave===1));
   await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0,null,{timeout:20000});
   say('내가 손을 흔들면 친구가 마주 흔들고 알림이 뜬다',await g(()=>document.getElementById('message').textContent==='바람이 손을 흔듭니다'));
