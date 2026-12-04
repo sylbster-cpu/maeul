@@ -3,7 +3,7 @@
 // 걷기와 꾸미기 어디서나 한 번에 연다. 잡아 보거나 주워 본 것만 보여 준다.
 // 처음에는 가진 것 칸을 따로 두었으나, 가진 수는 주운 수와 같아 채집 칸과 겹쳤다. 사용자가 휴대폰으로 보고
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
-import { FISH, FISH_ORDER, WATERS, WATER_ORDER } from './fishing.js';
+import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS } from './fishing.js';
 import { GATHER, GATHER_ORDER, foundCounts } from './gathering.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
@@ -120,9 +120,16 @@ export function createCatchCard() {
   const dim = $('rare-dim');
   return {
     // rare: 가장 드문 물고기를 처음 낚았을 때. 주변을 약하게 어둡게 하고 이름을 강조한다(2026-11-23 사용자 결정, 큰 흔들림은 없음)
-    show({ label, size, note, rare = false }) {
+    // tier: 드문 정도(fishing.js fishTier. 0 흔함, 1 드묾, 2 아주 드묾). 낚을 때마다 카드 테두리의 색과 등급 글자로 알린다
+    // (2026-12-04 정돈 셋째 묶음). 흔한 것은 전과 같은 카드다. 색과 흔들림의 크기는 page.html 의 data-tier 가 정한다
+    show({ label, size, note, rare = false, tier = 0 }) {
       card.classList.toggle('rare', rare);
+      card.classList.remove('landed');
+      card.dataset.tier = String(tier);
       dim.classList.toggle('on', rare);
+      const grade = $('catch-tier');
+      // 옛 화면 파일이 남아 등급 자리가 없어도 낚시가 멈추지 않게 한다(카드를 띄우다 멈추면 끌어올리기에서 못 나온다)
+      if (grade) { grade.textContent = TIER_LABELS[tier] || ''; grade.hidden = !TIER_LABELS[tier]; }
       $('catch-name').textContent = label;
       $('catch-size').textContent = `${size}cm`;
       $('catch-note').textContent = note || '낚았습니다!';
@@ -134,7 +141,15 @@ export function createCatchCard() {
       void card.offsetWidth; // 다시 뜰 때도 처음부터 움직이게 한다
       card.classList.add('pop');
     },
-    hide() { card.hidden = true; hint.style.visibility = ''; dim.classList.remove('on'); },
+    // 물고기가 손에 떨어진 순간. 드문 물고기면 카드가 짧게 흔들린다(종소리·철썩과 같은 순간, 등급이 높을수록 조금 더).
+    // 흔한 물고기와 움직임 줄이기에서는 흔들리지 않는다(page.html)
+    land() {
+      if (card.hidden) return;
+      card.classList.remove('landed');
+      void card.offsetWidth;
+      card.classList.add('landed');
+    },
+    hide() { card.hidden = true; card.classList.remove('landed'); hint.style.visibility = ''; dim.classList.remove('on'); },
     get rare() { return dim.classList.contains('on'); }, // 자동 시험이 읽는다
   };
 }

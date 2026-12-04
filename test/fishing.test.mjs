@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FISH, FISH_ORDER, WATERS, WATER_ORDER, fishIn, waterAt, BITE_WINDOW, HUSH, HUSH_GAP, FAVOR, inWater, rollFish, rollSize, planBite, judge, kstDay, todaysFish, catchWeight, sizeFeel, fishTier,
+  FISH, FISH_ORDER, WATERS, WATER_ORDER, fishIn, waterAt, BITE_WINDOW, HUSH, HUSH_GAP, FAVOR, inWater, rollFish, rollSize, planBite, judge, kstDay, todaysFish, catchWeight, sizeFeel, fishTier, TIER_LABELS,
   createFishingState, createFishingStore, validate, apply, inverseOf,
   serializeFishing, parseFishing, createFishingSaver, FISHING_KEY, FISHING_VERSION,
 } from '../src/fishing.js';
@@ -118,6 +118,9 @@ test('드문 정도의 등급과 크기의 무게감: 소리를 나누는 기준
   });
   // 가장 드문 등급은 물마다 하나씩, 메기와 감성돔이다
   for (const water of WATER_ORDER) assert.equal(fishIn(water).filter((id) => fishTier(id) === 2).length, 1, water);
+  // 등급은 글자로도 알린다(2026-12-04 정돈 셋째 묶음). 흔한 것은 표시가 없고, 등급마다 이름이 다르다
+  assert.deepEqual([...TIER_LABELS], ['', '드묾', '아주 드묾']);
+  for (const id of FISH_ORDER) assert.equal(typeof TIER_LABELS[fishTier(id)], 'string', id);
   // 크기의 무게감은 크기만 본다(드문 정도를 섞지 않는다). 0~1, 클수록 크다
   assert.equal(sizeFeel(3), 0);
   assert.equal(sizeFeel(90), 1);

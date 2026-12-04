@@ -3,15 +3,16 @@
 // three.js 를 부르지 않는다. 알갱이의 자리·크기·투명도만 셈하고, 그리기는 fx.js 가 맡는다(그래서 단위 시험으로 본다).
 //
 // 설정 칸 (영상의 칸 이름을 괄호에 적었다)
-//   look           그리는 모양(Renderer): 'dust' 흐린 동그라미, 'star' 네 갈래 빛(빛 더하기), 'leaf' 마름모 잎
+//   look           그리는 모양(Renderer): 'dust' 흐린 동그라미, 'star' 네 갈래 빛(빛 더하기), 'spark' 빛깔 있는 네 갈래 불티(덮어 칠하기), 'leaf' 마름모 잎
 //   count          한꺼번에 몇 개(Emission)
 //   at             나오는 자리 {x, y, z}
 //   shape          나오는 곳(Shape): ring(둘레로 퍼짐) · disc(둥근 판 안 무작위) · box(네모 안 무작위) · line(한 방향 뒤로 줄)
+//                  · sphere(공 모양, 위아래까지 사방으로 튐. 폭죽의 "펑")
 //   life           사는 시간(Start Lifetime) [가장 짧게, 가장 길게]
 //   delay          나타나기까지 기다림 [가장 짧게, 가장 길게] 또는 { step } (알갱이마다 그만큼씩 늦게).
 //                  기다리는 동안은 보이지 않고(진하기 0) 빠르기대로 움직인다(예전 반짝임이 그랬다). 나이(0~1)는 나타난 뒤부터 센다
 //   size           크기 [가장 작게, 가장 크게]
-//   speed          처음 빠르기(Start Speed) [가장 느리게, 가장 빠르게]. ring 은 바깥으로, line 은 dir 쪽으로
+//   speed          처음 빠르기(Start Speed) [가장 느리게, 가장 빠르게]. ring·sphere 는 바깥으로, line 은 dir 쪽으로
 //   velocity       모든 알갱이에 더하는 빠르기 {x, y, z} (떠오르기·떨어지기). 칸마다 [작게, 크게] 범위도 된다
 //   gravity        중력(Gravity Modifier). 초당 빠르기를 아래로 이만큼 더한다
 //   drag           공기 저항(Drag). 초당 빠르기를 이 비율만큼 줄인다
@@ -27,7 +28,7 @@
 //   color          빛깔(숫자 하나 또는 [숫자...] 알갱이마다 돌려 씀)
 //   onDeath        사라질 때 그 자리에서 이 설정으로 다시 뿜는다(Sub Emitter, 폭죽의 "펑")
 import { WIND } from './wind.js';
-export const LOOKS = Object.freeze(['dust', 'star', 'leaf']);
+export const LOOKS = Object.freeze(['dust', 'star', 'spark', 'leaf']);
 
 const pick = (range, rand) => (Array.isArray(range) ? range[0] + (range[1] - range[0]) * rand() : range ?? 0);
 
@@ -40,7 +41,7 @@ export function spawn(settings, rand = Math.random) {
   const count = Math.max(0, Math.floor(s.count ?? 1));
   for (let i = 0; i < count; i++) {
     const shape = s.shape || { kind: 'point' };
-    let ox = 0, oy = 0, oz = 0, dx = 0, dz = 0;
+    let ox = 0, oy = 0, oz = 0, dx = 0, dy = 0, dz = 0;
     if (shape.kind === 'ring') {
       const a = (i / count) * Math.PI * 2 + rand() * (shape.jitter ?? 0.6);
       dx = Math.cos(a); dz = Math.sin(a);
@@ -55,6 +56,11 @@ export function spawn(settings, rand = Math.random) {
       const side = (rand() - 0.5) * (shape.side ?? 0), back = -i * (shape.gap ?? 0);
       ox = dir.x * back - dir.z * side; oz = dir.z * back + dir.x * side;
       dx = dir.x; dz = dir.z;
+    } else if (shape.kind === 'sphere') {
+      // 공의 겉에서 고르게 고른 방향으로 튄다(위아래를 고르게 뽑아야 꼭대기와 바닥에 몰리지 않는다)
+      const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+      dx = r * Math.cos(a); dy = u; dz = r * Math.sin(a);
+      ox = dx * (shape.radius ?? 0); oy = dy * (shape.radius ?? 0); oz = dz * (shape.radius ?? 0);
     }
     const speed = pick(s.speed, rand);
     const v = s.velocity || { x: 0, y: 0, z: 0 };
@@ -64,7 +70,7 @@ export function spawn(settings, rand = Math.random) {
     const p = {
       look: s.look, settings: s,
       x: at.x + ox, y: at.y + oy, z: at.z + oz, base: at.y + oy,
-      vx: dx * speed + pick(v.x, rand), vy: pick(v.y, rand), vz: dz * speed + pick(v.z, rand),
+      vx: dx * speed + pick(v.x, rand), vy: dy * speed + pick(v.y, rand), vz: dz * speed + pick(v.z, rand),
       t: 0, life, delay: Math.min(delay, life * 0.95),
       size0: pick(s.size ?? 1, rand), size: 0, alpha: 1,
       color: colors[i % colors.length],
@@ -102,6 +108,9 @@ export function step(p, dt) {
   if (s.floor != null && p.y < s.floor) return false;
   return true;
 }
+
+// 작은 불꽃의 빛깔: 짙은 금빛, 노랑, 주황, 다홍(알갱이마다 돌려 쓴다). 밝은 모래와 풀 위에서도 묻히지 않게 짙은 쪽으로 골랐다
+const FIREWORK_TONES = Object.freeze([0xffb21e, 0xffd84a, 0xff7a3c, 0xff5a5a]);
 
 // 지금까지 쓰던 네 가지를 설정 칸으로 옮긴 것. 모양과 움직임은 예전 fx.js 와 같다
 export const PRESETS = Object.freeze({
@@ -157,6 +166,28 @@ export const PRESETS = Object.freeze({
       life: [2.5, 4], size: [0.13, 0.19], speed: 0, velocity: { x: [-0.2, 0.2], y: [-0.05, 0.12], z: [-0.2, 0.2] },
       sway: { freq: 1.5, amount: 0.4 },
       alphaOverLife: (k) => Math.sin(Math.PI * k) * (0.55 + 0.45 * Math.sin(k * Math.PI * 6)),
+    };
+  },
+  // 작은 불꽃(2026-12-04 정돈 셋째 묶음 "순간의 연출", docs/GAME_PRINCIPLES.md 파티클 편의 "쏘는 기계").
+  // 쏘는 알갱이 하나가 from 에서 to 까지 fuse 초 동안 오르며 느려지다가, 다 살고 사라지는 그 자리에서 사방으로 터진다(onDeath).
+  // 가장 드문 물고기를 처음 낚았을 때 한 번만 쓴다(1-7). 영상의 폭죽(한꺼번에 200개)보다 훨씬 작다.
+  // 낮의 밝은 모래 위에서도 보이게 빛 더하기가 아닌 불티('spark')로 그리고, 터진 것은 공기 저항으로 곧 느려져 천천히 내려앉는다
+  firework(from, to, { fuse = 0.6, count = 20, power = 1 } = {}) {
+    const burst = {
+      look: 'spark', count, color: FIREWORK_TONES,
+      shape: { kind: 'sphere', radius: 0.06 },
+      // 처음엔 빠르게 튀어 나가 둥글게 퍼지고(펑), 공기 저항으로 곧 멎은 뒤 천천히 내려앉으며 옅어진다
+      life: [0.8, 1.2], size: [0.4, 0.6], speed: [3.2 * power, 4.4 * power],
+      gravity: 2.4, drag: 3,
+      sizeOverLife: (k) => 1 - 0.5 * k, alphaOverLife: (k) => 1 - k * k, rotOverLife: (k) => k * 1.5,
+    };
+    return {
+      look: 'spark', count: 1, at: { x: from.x, y: from.y, z: from.z }, color: 0xffe27a,
+      life: fuse, size: 0.42, speed: 0,
+      velocity: { x: (to.x - from.x) / fuse, y: (to.y - from.y) / fuse, z: (to.z - from.z) / fuse },
+      // 처음엔 빠르게 솟고 꼭대기에서 멎는다. 넓이가 1 이라 꼭 to 에 닿는다
+      speedOverLife: (k) => 2 * (1 - k),
+      onDeath: burst,
     };
   },
   // 바람에 날린 잎이 땅 가까이 한쪽(dir)으로 흘러간다(1-10). 두 번 낮게 튀어 오르며 흐르고, 들어올 때와 나갈 때 옅다

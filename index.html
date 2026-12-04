@@ -31,6 +31,11 @@ img { max-width: 100%; }
     --on-moss: #ffffff;
     --danger: #c9472f;
     --on-danger: #ffffff;
+    /* 낚은 카드의 등급 색(드묾, 아주 드묾). 글자를 얹어도 읽히는 짙기로 고른다 */
+    --tier1: #2f6fa3;
+    --on-tier1: #ffffff;
+    --tier2: #c9932b;
+    --on-tier2: #33230a;
     --void-top: #33443f;
     --void-bottom: #222e2a;
     --scene-grass: #8fc46f;
@@ -48,6 +53,7 @@ img { max-width: 100%; }
       --sky-top: #16233a; --sky-bottom: #2c3b4c;
       --panel: #1c2b27; --panel-edge: #0d1714; --tile: #273934; --tile-edge: #3a4f48;
       --ink: #e9f2e5; --ink-soft: #a3b7ab; --accent: #f3b24d; --accent-ink: #2b1c00; --moss: #55c3a0; --on-moss: #0d231c; --danger: #f08a73; --on-danger: #2b0d06; --void-top: #141d1a; --void-bottom: #0c1211;
+      --tier1: #7dbbe3; --on-tier1: #0d2233; --tier2: #e0aa3e; --on-tier2: #2b1c00;
       --scene-grass: #35604a; --scene-lawn: #437255; --scene-grid: #e9f2e5;
       --scene-sun: #cdd9ff; --scene-sun-power: 1.5; --scene-sky-power: 0.85;
       color-scheme: dark;
@@ -57,6 +63,7 @@ img { max-width: 100%; }
     --sky-top: #16233a; --sky-bottom: #2c3b4c;
     --panel: #1c2b27; --panel-edge: #0d1714; --tile: #273934; --tile-edge: #3a4f48;
     --ink: #e9f2e5; --ink-soft: #a3b7ab; --accent: #f3b24d; --accent-ink: #2b1c00; --moss: #55c3a0; --on-moss: #0d231c; --danger: #f08a73; --on-danger: #2b0d06; --void-top: #141d1a; --void-bottom: #0c1211;
+      --tier1: #7dbbe3; --on-tier1: #0d2233; --tier2: #e0aa3e; --on-tier2: #2b1c00;
     --scene-grass: #35604a; --scene-lawn: #437255; --scene-grid: #e9f2e5;
     --scene-sun: #cdd9ff; --scene-sun-power: 1.5; --scene-sky-power: 0.85;
     color-scheme: dark;
@@ -388,9 +395,30 @@ img { max-width: 100%; }
     transition: opacity 0.4s ease-out;
   }
   #rare-dim.on { opacity: 1; transition: opacity 0.15s ease-in; }
-  .catch-card.rare { border-color: #c9932b; box-shadow: 0 5px 0 #c9932b; }
   .catch-card.rare #catch-name { color: #b5761a; font-size: 36px; }
-  @media (prefers-reduced-motion: reduce) { .catch-card.pop, .catch-card.pop #catch-size { animation: none; } #rare-dim, #rare-dim.on { transition: none; } }
+  /* 등급별 색·흔들림(2026-12-04 정돈 셋째 묶음, 사용자 결정). 드문 정도(src/fishing.js fishTier)를 낚을 때마다 카드에 보인다.
+     흔한 것은 전과 같은 카드로 둔다(흔한 것이 밋밋해야 드문 것이 산다). 드묾은 푸른 테두리, 아주 드묾은 금빛 테두리다.
+     색만으로 알리지 않게 등급을 글자로도 적는다(GPT 의견). 가장 드문 것을 처음 낚은 때의 어둡게 하기와 큰 이름은 위의 .rare 가 따로 맡는다 */
+  .catch-tags { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  #catch-tier { padding: 1px 9px; white-space: nowrap; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  #catch-tier[hidden] { display: none; }
+  .catch-card[data-tier="1"] { border-color: var(--tier1); box-shadow: 0 5px 0 var(--tier1); }
+  .catch-card[data-tier="1"] #catch-tier { background: var(--tier1); color: var(--on-tier1); }
+  .catch-card[data-tier="2"] { border-color: var(--tier2); box-shadow: 0 5px 0 var(--tier2); }
+  .catch-card[data-tier="2"] #catch-tier { background: var(--tier2); color: var(--on-tier2); }
+  /* 물고기가 손에 떨어지는 순간(종소리·철썩과 같은 때) 카드가 좌우로 짧게 흔들리다 멎는다. 드묾은 3px, 아주 드묾은 6px.
+     약하게만 흔든다(GPT 의견). 흔한 것과 움직임 줄이기에서는 흔들리지 않는다. 뜨는 움직임(transform)과 겹치지 않게 translate·rotate 로 흔든다 */
+  .catch-card.landed[data-tier="1"] { --shake: 3px; --tilt: 0.6deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.32s ease-out; }
+  .catch-card.landed[data-tier="2"] { --shake: 6px; --tilt: 1.2deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.45s ease-out; }
+  @keyframes card-shake {
+    0% { translate: 0 0; rotate: 0deg; }
+    18% { translate: calc(var(--shake) * -1) 0; rotate: calc(var(--tilt) * -1); }
+    40% { translate: calc(var(--shake) * 0.7) 0; rotate: calc(var(--tilt) * 0.7); }
+    62% { translate: calc(var(--shake) * -0.4) 0; rotate: calc(var(--tilt) * -0.4); }
+    82% { translate: calc(var(--shake) * 0.2) 0; rotate: calc(var(--tilt) * 0.2); }
+    100% { translate: 0 0; rotate: 0deg; }
+  }
+  @media (prefers-reduced-motion: reduce) { .catch-card.pop, .catch-card.landed[data-tier], .catch-card.pop #catch-size { animation: none; } #rare-dim, #rare-dim.on { transition: none; } }
 
 
   .loading {
@@ -481,7 +509,7 @@ img { max-width: 100%; }
       <div id="rare-dim" aria-hidden="true"></div>
       <div class="catch-card" id="catch-card" role="status" aria-live="polite" hidden>
         <div class="catch-head"><strong id="catch-name"></strong><span id="catch-size"></span></div>
-        <span id="catch-note"></span>
+        <div class="catch-tags"><span id="catch-tier" hidden></span><span id="catch-note"></span></div>
       </div>
       <!-- 알림·안내와 꾸미기 목록(시트)은 아래 막대 위에 겹쳐 띄운다. 자리를 차지하면 뜨고 질 때마다
            아래쪽이 높아져 3D 화면이 움직인다(6단계 HUD B: 막대를 바꿔도 같은 지점이 화면에서 2px 넘게 움직이지 않는다) -->

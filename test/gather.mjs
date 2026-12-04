@@ -69,8 +69,23 @@ export default async function gatherTour(page, { out, logs }) {
   const { f, s } = plan;
   await g((p) => { window.__game.character.teleport(p.x, p.z); window.__game.view.snapFocus(p.x, p.z); }, s);
   await page.waitForTimeout(400);
+  // 주울 때 몸을 숙였다 일어나는지 화면마다 잰다(정돈 셋째 묶음, 2026-12-04). 숙이기 시작한 화면에 이미 주워져 있어야 한다
+  await g(() => {
+    window.__bowProbe = new Promise((done) => {
+      const began = performance.now();
+      let max = 0, picksAtStart = null, n = 0;
+      const step = () => {
+        const bow = window.__game.character.bowAmount;
+        if (bow > 0) { n++; max = Math.max(max, bow); if (picksAtStart === null) picksAtStart = window.__game.view.forest.state.picks; }
+        else if (n > 0 || performance.now() - began > 30000) { done({ max, picksAtStart, frames: n }); return; }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  });
   await groundTap(f.x, f.z);
   const picked = await page.waitForFunction((id) => window.__game.gathering.store.state.picked.includes(id), f.id, { timeout: 20000 }).then(() => true).catch(() => false);
+  const bow = await g(() => window.__bowProbe);
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(600); // 줍는 연출(0.32초)이 끝나기를 기다린다
   const after = await g((id) => ({
@@ -82,6 +97,23 @@ export default async function gatherTour(page, { out, logs }) {
     !after.forest.items.includes(f.id) && after.forest.picks === 1 && after.toast.includes(`${f.size}cm를 주웠습니다`),
     JSON.stringify({ id: f.id, kind: f.kind, size: f.size, picked: after.log.picked, toast: after.toast.slice(0, 40) }));
   await page.screenshot({ path: `${out}-1-picked.png` });
+  say('주울 때 몸을 숙였다 일어난다. 숙이기 시작한 화면에 이미 주워져 있다(연출이 줍기를 늦추지 않는다)',
+    bow.max > 0.9 && bow.picksAtStart === 1 && bow.frames >= 3 && (await g(() => window.__game.character.bowAmount)) === 0, JSON.stringify(bow));
+  // 숙이는 동안에도 걸음을 막지 않는다: 숙이게 하고 같은 때에 걷게 해, 숙인 채로 자리가 바뀌는지 본다
+  const walk = await g((to) => new Promise((done) => {
+    const c = window.__game.character, from = { ...c.pos }, began = performance.now();
+    let moved = 0, n = 0;
+    c.bow(); c.goTo(to.x, to.z);
+    const step = () => {
+      const bowNow = c.bowAmount;
+      if (bowNow > 0) { n++; moved = Math.max(moved, Math.hypot(c.pos.x - from.x, c.pos.z - from.z)); }
+      else if (n > 0 || performance.now() - began > 10000) { done({ moved, frames: n }); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }), s);
+  say('숙이는 동안에도 걸을 수 있다(입력을 늦추지 않는다)', walk.frames >= 3 && walk.moved > 0.3, JSON.stringify(walk));
+  await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 20000 }).catch(() => {});
 
   // 3. 저장
   const saved = await g(() => ({ text: localStorage.getItem('maeul:gathering'), house: localStorage.getItem('house-lab-web:save'), locks: window.__locks || [] }));

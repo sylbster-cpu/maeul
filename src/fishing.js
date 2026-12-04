@@ -89,6 +89,9 @@ export function fishTier(fish) {
   const share = FISH[fish].weight / ids.reduce((sum, id) => sum + FISH[id].weight, 0);
   return share >= 0.3 ? 0 : share >= 0.15 ? 1 : 2;
 }
+// 등급의 이름. 낚은 카드가 색과 함께 글자로도 알린다(색만으로 알리지 않는다, 2026-12-04 정돈 셋째 묶음·GPT 의견).
+// 흔한 것은 일부러 아무 표시도 하지 않는다(docs/GAME_PRINCIPLES.md 1-7: 흔한 것이 밋밋해야 드문 것이 산다)
+export const TIER_LABELS = Object.freeze(['', '드묾', '아주 드묾']);
 
 // 낚은 물고기의 무게감(0~1). 연출의 크기를 여기에 맞춘다: 크고 드문 물고기일수록 크게.
 // 크기는 송사리 3cm 에서 메기 90cm 까지 로그로 재고, 같은 물 안에서의 드문 정도를 조금 더한다. 판정과 기록에는 쓰지 않는다

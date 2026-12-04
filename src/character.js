@@ -10,6 +10,16 @@ const RADIUS = 0.34;
 const SPEED = 5.2;
 const SIT_TIME = 0.26; // 올라앉고 일어나는 데 걸리는 시간 (초)
 const SIT_SINK = 0.2; // 앉으면 몸의 아랫부분이 앉는 면 아래로 이만큼 내려간다
+// 주울 때 몸 숙이기(2026-12-04 정돈 셋째 묶음, 사용자 결정). 허리(HIP)를 축으로 몸통과 머리·눈이 함께 숙였다 일어난다
+// (2026-11-23 사용자 결정 "도구 동작은 몸 전체가 함께"). 그리는 모습만 바꾼다: 걸음·줍기·저장은 기다리지 않는다(GPT 의견)
+const BOW_TIME = 0.46; // 숙였다 다 일어나기까지(초)
+const BOW_DOWN = 0.1; // 숙이는 데 걸리는 시간. 주운 것이 손에 오기(0.32초) 전에 다 숙인다
+const BOW_HOLD = 0.2; // 이때까지 숙인 채로 있다
+const BOW_ANGLE = 0.6; // 가장 깊이 숙인 각도(라디안, 약 34도)
+const HIP = 0.34; // 숙이는 축의 높이
+const smooth = (k) => k * k * (3 - 2 * k);
+// 숙인 정도(0~1). 빨리 숙이고, 잠깐 머물다, 천천히 일어난다
+const bowCurve = (t) => (t <= 0 || t >= BOW_TIME ? 0 : t < BOW_DOWN ? smooth(t / BOW_DOWN) : t < BOW_HOLD ? 1 : 1 - smooth((t - BOW_HOLD) / (BOW_TIME - BOW_HOLD)));
 
 export function buildFigure() {
   const group = new THREE.Group();
@@ -61,6 +71,10 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 앉는 순간 몸과 방석이 납작해졌다 돌아온다(찌그러짐). 출발하고 멈출 때 마당에서는 흙먼지가 조금 인다
   const LEAN = 0.09;
   let lean = 0, stopT = 9, stopLean = 0, wasMoving = false, breathT = 0, seatT = 9, sitBefore = 0;
+  let bowT = 9, bowK = 0; // 숙이기 시작한 뒤 흐른 시간, 지금 숙인 정도
+  // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
+  // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
+  view.trackShadow?.(figure.userData.upper[0]);
 
   const roomSize = () => roomDimensions ?? LEVELS[store.state.house.level].room;
 
@@ -247,8 +261,17 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     breathT = moved ? 0 : breathT + dt;
     const breath = Math.sin((breathT / 2.8) * Math.PI * 2) * Math.min(1, breathT / 0.8);
     body.scale.set(1 - 0.012 * breath, 1 + 0.035 * breath, 1 - 0.012 * breath);
-    for (const m of upper) m.userData.baseY ??= m.position.y;
-    for (const m of upper) m.position.y = m.userData.baseY + 0.022 * breath;
+    // 줍기: 허리를 축으로 몸통과 머리·눈이 함께 앞으로 숙였다 일어난다. 걷는 중에도 걸음은 그대로다
+    if (bowT < BOW_TIME) bowT += dt;
+    bowK = bowCurve(bowT);
+    const a = bowK * BOW_ANGLE, sin = Math.sin(a), cos = Math.cos(a);
+    for (const m of [body, ...upper]) {
+      const b = (m.userData.base ??= { y: m.position.y, z: m.position.z, rx: m.rotation.x });
+      const up = b.y - HIP + (m === body ? 0 : 0.022 * breath);
+      m.position.y = HIP + up * cos - b.z * sin;
+      m.position.z = up * sin + b.z * cos;
+      m.rotation.x = b.rx + a;
+    }
     // 앉기: 다 앉는 순간 몸이 납작해졌다 돌아오고, 방석도 눌린다
     if (sitK === 1 && sitBefore < 1 && seat) { seatT = 0; view.bump?.(seat.id, 0.07); }
     sitBefore = sitK;
@@ -336,6 +359,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     teleport(x, z) { pos.x = x; pos.z = z; path = []; standNow(); },
     setPace(k) { pace = k; },
     get pace() { return pace; },
+    // 주울 때 몸을 숙였다 일어난다(그리는 모습만). 움직임 줄이기에서는 숙이지 않는다
+    bow() { if (!calm) bowT = 0; },
+    get bowAmount() { return bowK; }, // 지금 숙인 정도 0~1 (자동 시험이 읽는다)
     // 서 있는 채로 한 곳을 바라본다 (낚시할 때 물 쪽)
     face(x, z) { if (Math.hypot(x - pos.x, z - pos.z) > 0.01) facing = Math.atan2(x - pos.x, z - pos.z); },
     // 문 앞에 서 있는지 (마당), 현관 밖으로 나갔는지 (방)

@@ -6,8 +6,8 @@ import { seededRandom } from '../src/forest.js';
 
 const run = (p, dt = 0.05, max = 400) => { let n = 0; while (n < max && step(p, dt)) n++; return n; };
 
-test('그리는 모양은 셋이고, 모르는 모양은 받지 않는다', () => {
-  assert.deepEqual([...LOOKS], ['dust', 'star', 'leaf']);
+test('그리는 모양은 넷이고, 모르는 모양은 받지 않는다', () => {
+  assert.deepEqual([...LOOKS], ['dust', 'star', 'spark', 'leaf']);
   assert.throws(() => spawn({ look: 'smoke' }));
 });
 
@@ -89,4 +89,50 @@ test('기다리는 동안은 보이지 않고(진하기 0) 빠르기대로 움�
   assert.ok(p.y > y0, '기다리는 동안에도 움직인다(예전 반짝임과 같다)');
   step(p, 0.2);
   assert.equal(p.alpha, 1, '나타난 뒤에는 보인다(진하기 칸이 없으면 1)');
+});
+
+test('공 모양(sphere): 위아래까지 사방으로 고르게 튄다', () => {
+  const ps = spawn({ look: 'spark', count: 400, shape: { kind: 'sphere', radius: 0.5 }, speed: 2 }, seededRandom(4));
+  let up = 0, east = 0, sumY = 0;
+  for (const p of ps) {
+    assert.ok(Math.abs(Math.hypot(p.x, p.y, p.z) - 0.5) < 1e-9, '공의 겉에서 난다');
+    assert.ok(Math.abs(Math.hypot(p.vx, p.vy, p.vz) - 2) < 1e-9, '바깥으로 처음 빠르기대로 튄다');
+    assert.ok(p.vx * p.x + p.vy * p.y + p.vz * p.z > 0, '난 자리에서 바깥쪽으로');
+    if (p.vy > 0) up++;
+    if (p.vx > 0) east++;
+    sumY += p.vy;
+  }
+  assert.ok(up > 160 && up < 240 && east > 160 && east < 240, `위아래·좌우로 고르다: 위 ${up}, 동 ${east}`);
+  assert.ok(Math.abs(sumY / 400) < 0.25, '위아래 어느 쪽으로도 몰리지 않는다');
+});
+
+test('작은 불꽃(firework): 쏘는 알갱이 하나가 느려지며 올라 꼭대기에 닿고, 사라지는 자리에서 불티가 터져 곧 느려지며 내려앉는다', () => {
+  const from = { x: 1, y: 0.2, z: 5 }, to = { x: 3, y: 3.9, z: 4 };
+  const s = PRESETS.firework(from, to, { fuse: 0.6 });
+  const shells = spawn(s, seededRandom(6));
+  assert.equal(shells.length, 1, '쏘는 알갱이는 하나');
+  const [shell] = shells;
+  assert.equal(shell.look, 'spark');
+  assert.deepEqual([shell.x, shell.y, shell.z], [1, 0.2, 5]);
+  // 처음 0.1초에 간 거리가 끝 0.1초에 간 거리보다 훨씬 길다(빠르게 솟고 꼭대기에서 멎는다)
+  const dt = 1 / 60;
+  let t = 0, firstLeg = 0, y5 = 0;
+  while (step(shell, dt)) { t += dt; if (t <= 0.1 + 1e-9) firstLeg = shell.y - 0.2; if (t <= 0.5 + 1e-9) y5 = shell.y; }
+  assert.ok(Math.abs(t - 0.6) < 0.03, `사는 시간(도화선)만큼 산다: ${t}`);
+  assert.ok(Math.hypot(shell.x - 3, shell.y - 3.9, shell.z - 4) < 0.15, `터질 자리에 닿는다: ${[shell.x, shell.y, shell.z]}`);
+  assert.ok(firstLeg > (shell.y - y5) * 3, `느려지며 오른다: 처음 ${firstLeg}, 끝 ${shell.y - y5}`);
+  // 사라질 때 그 자리에서 뿜을 설정(뿜기는 fx.js 가 한다)
+  const burst = spawn({ ...s.onDeath, at: { x: shell.x, y: shell.y, z: shell.z } }, seededRandom(8));
+  assert.ok(burst.length >= 12 && burst.length <= 30, `작다(영상의 폭죽 200개와 달리): ${burst.length}`);
+  assert.ok(burst.every((p) => p.look === 'spark'), '불티로 그린다(밝은 모래 위에서도 보이게)');
+  assert.ok(new Set(burst.map((p) => p.color)).size >= 3, '빛깔을 돌려 쓴다');
+  const far = burst.map((p) => {
+    const start = { x: p.x, y: p.y, z: p.z };
+    let reach = 0, speedEnd = 0, alphaEnd = 1;
+    while (step(p, dt)) { reach = Math.max(reach, Math.hypot(p.x - start.x, p.z - start.z)); speedEnd = Math.hypot(p.vx, p.vz); alphaEnd = p.alpha; }
+    return { reach, speedEnd, alphaEnd, life: p.life };
+  });
+  assert.ok(far.every((f) => f.reach < 2), `멀리 흩어지지 않는다: ${Math.max(...far.map((f) => f.reach))}`);
+  assert.ok(far.every((f) => f.speedEnd < 0.6), '공기 저항으로 곧 느려진다');
+  assert.ok(far.every((f) => f.alphaEnd < 0.15 && f.life <= 1.2 + 1e-9), '1초 남짓에 옅어지며 사라진다');
 });
