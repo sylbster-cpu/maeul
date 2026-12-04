@@ -1,7 +1,8 @@
 // 시간대 색감 (2026-12-04 사용자 결정, 정돈 둘째 묶음): 실제 한국 시각에 따라 새벽·낮·저녁·밤의 빛깔이 된다.
 // three.js 를 부르지 않는다. 화면(view.js)은 테마(밝게/어둡게)의 빛 위에 여기서 셈한 배율과 빛깔을 덧입힌다.
-// 밤에도 화면이 어두워 안 보이지 않게 빛의 세기는 낮의 70% 안팎까지만 줄이고, 빛깔(푸름)과 불빛으로 밤을 나타낸다
-// (사용자 결정: "밤에도 어두워 안 보이지 않게 밝기는 둔다").
+// 밤에도 화면이 어두워 안 보이지 않게, 빛깔까지 셈한 밝기(선형 빛의 휘도)를 낮의 60% 넘게 둔다. 밤은 짙게 어둡히지 않고
+// 옅은 푸른 빛, 화면 뒤 밤하늘, 창 불빛, 반딧불이로 나타낸다(사용자 결정: "밤에도 어두워 안 보이지 않게 밝기는 둔다").
+// 처음에는 세기만 셈해 70%라 여겼는데, 푸른 빛깔이 밝기를 깎아 실제로는 약 35%였다(GPT 사전 검토 2026-12-04). 단위 시험이 휘도로 본다
 // 확인용으로 주소에 ?hour=21 처럼 시각(0~24, 소수 가능)을 붙이면 그 시각으로 본다(메뉴에는 없다).
 
 // 시간대마다의 빛
@@ -14,7 +15,7 @@ export const PHASES = Object.freeze({
   dawn: Object.freeze({ sunTint: 0xffd2c2, sunK: 0.85, skyTint: 0xffe6e0, skyK: 0.95, skyTop: 0xf2c4c8, skyBottom: 0xfde8d2, skyMix: 0.75, glow: 0.3, fireflies: 0 }),
   // 저녁빛은 옅은 노을색. 더 짙게 하면 풀밭이 흙빛으로 탁해졌다(2026-12-04 화면으로 견줌)
   dusk: Object.freeze({ sunTint: 0xffc59c, sunK: 0.85, skyTint: 0xffe2c8, skyK: 0.95, skyTop: 0xe9a47f, skyBottom: 0xffdcae, skyMix: 0.8, glow: 0.7, fireflies: 0.3 }),
-  night: Object.freeze({ sunTint: 0xa4b8ff, sunK: 0.6, skyTint: 0x9fb8f0, skyK: 0.95, skyTop: 0x1b2a4a, skyBottom: 0x3b5175, skyMix: 1, glow: 1, fireflies: 1 }),
+  night: Object.freeze({ sunTint: 0xc6d3ff, sunK: 0.9, skyTint: 0xc2d1f5, skyK: 1.05, skyTop: 0x1b2a4a, skyBottom: 0x3b5175, skyMix: 1, glow: 1, fireflies: 1 }),
 });
 
 // 한국 시각(시)에 따른 시간대. 사이는 부드럽게 넘어간다(새벽 5~7시, 저녁 17~19시 반)

@@ -37,7 +37,17 @@ export function createBirds(parent, { calm = false, rand = Math.random } = {}) {
     flight.t = 0; flight.len = SPAN / SPEED; flight.on = true;
     flight.flock = rand() < 0.4 ? 2 : 1;
     flights++;
-    birds.forEach((b, i) => { b.visible = i < flight.flock; b.rotation.y = Math.atan2(dir.x, dir.z); });
+    // 보이게 하는 그 자리에서 바로 날기 시작하는 곳에 둔다. 전에는 다음 화면에야 옮겨, 한 화면 동안 원점이나
+    // 지난 비행의 끝에 나타날 수 있었다(GPT 사전 검토 2026-12-04)
+    birds.forEach((b, i) => { b.visible = i < flight.flock; b.rotation.y = Math.atan2(dir.x, dir.z); if (b.visible) pose(b, i); });
+  }
+  // 날기 시작한 지 flight.t 초 된 자리와 날갯짓. 둘째 새는 조금 뒤 옆에서 따라온다. 날개를 퍼덕이다 가끔 미끄러진다
+  function pose(b, i) {
+    const d = flight.t * SPEED, back = i * 1.1, off = i * 0.9;
+    b.position.set(flight.from.x + flight.dir.x * (d - back) - flight.dir.z * off, flight.from.y + 0.25 * Math.sin(flight.t * 1.3 + i), flight.from.z + flight.dir.z * (d - back) + flight.dir.x * off);
+    const glide = Math.sin(flight.t * 0.9 + i) > 0.6;
+    const flap = glide ? 0.15 : Math.sin(flight.t * 11 + i * 1.7) * 0.7;
+    b.userData.left.rotation.z = flap; b.userData.right.rotation.z = -flap;
   }
 
   return {
@@ -52,19 +62,13 @@ export function createBirds(parent, { calm = false, rand = Math.random } = {}) {
       }
       flight.t += dt;
       if (flight.t >= flight.len) { flight.on = false; birds.forEach((b) => { b.visible = false; }); return; }
-      birds.forEach((b, i) => {
-        if (!b.visible) return;
-        const d = flight.t * SPEED;
-        // 둘째 새는 조금 뒤 옆에서 따라온다. 날개를 퍼덕이다 가끔 미끄러진다
-        const back = i * 1.1, off = i * 0.9;
-        b.position.set(flight.from.x + flight.dir.x * (d - back) - flight.dir.z * off, flight.from.y + 0.25 * Math.sin(flight.t * 1.3 + i), flight.from.z + flight.dir.z * (d - back) + flight.dir.x * off);
-        const glide = Math.sin(flight.t * 0.9 + i) > 0.6;
-        const flap = glide ? 0.15 : Math.sin(flight.t * 11 + i * 1.7) * 0.7;
-        b.userData.left.rotation.z = flap; b.userData.right.rotation.z = -flap;
-      });
+      birds.forEach((b, i) => { if (b.visible) pose(b, i); });
     },
     // 자동 시험과 확인용: 지금 바로 한 번 날린다
     launch(focus) { if (!calm) launch(focus); },
-    get state() { return { flying: flight.on, flights, flock: flight.flock, visible: birds.filter((b) => b.visible).length }; },
+    get state() {
+      return { flying: flight.on, flights, flock: flight.flock, visible: birds.filter((b) => b.visible).length,
+        t: +flight.t.toFixed(2), len: +flight.len.toFixed(2), at: birds.filter((b) => b.visible).map((b) => ({ x: +b.position.x.toFixed(2), y: +b.position.y.toFixed(2), z: +b.position.z.toFixed(2) })) };
+    },
   };
 }

@@ -111,6 +111,14 @@ export function createFx({ scene, calm }) {
   const color = new THREE.Color();
   const eye = new THREE.Vector3();
   function draw(batch, camera) {
+    // 한 묶음에 256개가 넘으면 행동의 결과(줍기·낚시·가구) 입자를 먼저 남기고 장식을 덜어 낸다(GPT 사전 검토 2026-12-04:
+    // 장식이 먼저 차면 결과 입자가 그려지지 않을 수 있었다)
+    if (batch.list.length > BATCH_CAP) {
+      const action = batch.list.filter((p) => !p.decor), decor = batch.list.filter((p) => p.decor);
+      batch.list = action.concat(decor).slice(0, BATCH_CAP);
+    }
+    batch.stats = { action: 0, decor: 0 };
+    for (const p of batch.list) batch.stats[p.decor ? 'decor' : 'action']++;
     // 먼지(덮어 칠하기)는 먼 것부터 그린다. 예전에 알갱이마다 그림 하나일 때 three.js 가 하던 것과 같다(GPT 검토 PR #62).
     // 반짝임(빛 더하기)은 순서와 상관없이 같다
     if (batch.look === 'dust' && camera && batch.list.length > 1) {
@@ -178,6 +186,8 @@ export function createFx({ scene, calm }) {
   return {
     get count() { return live.length; },
     get decor() { return decorLive; }, // 장식 입자 수(자동 시험이 읽는다)
+    // 붙는 곳·모양마다 이번 화면에 그린 행동 결과 입자와 장식 입자 수(자동 시험이 읽는다)
+    batchStats(parent, look) { return batches.get(parent)?.[look]?.stats || null; },
     // 설정 칸으로 뿜는다(src/particles.js). 새 입자(연기·반딧불이·불꽃)는 이것으로 만든다
     emit,
     // 먼지가 퍼진다. 가구가 내려앉을 때, 캐릭터가 멈출 때, 집이 커질 때. 클수록 많이, 넓게.

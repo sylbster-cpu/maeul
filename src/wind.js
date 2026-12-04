@@ -10,15 +10,17 @@ export const WIND = Object.freeze({
   gustFreq: 0.17, gustSpread: 0.05, // 돌풍: 약 37초에 한 번, 바람 방향으로 퍼진다
 });
 
+// 흔들림과 돌풍의 마루가 바람 쪽(dir)으로 지나가도록 자리를 빼 준다. 더하면 마루가 바람을 거슬러 갔다(GPT 사전 검토 2026-12-04)
+export const swayPhase = (t, x, z) => t * WIND.freq - (x * WIND.kx + z * WIND.kz);
+export const gustPhase = (t, x, z) => t * WIND.gustFreq - (x * WIND.dir.x + z * WIND.dir.z) * WIND.gustSpread;
 // 그 시각·그 자리의 흔들림(-1~1). 세기는 돌풍에 따라 0.4~1.0 배
 export function windAt(t, x, z) {
-  const gust = 0.7 + 0.3 * Math.sin(t * WIND.gustFreq + (x * WIND.dir.x + z * WIND.dir.z) * WIND.gustSpread);
-  return Math.sin(t * WIND.freq + x * WIND.kx + z * WIND.kz) * gust;
+  return Math.sin(swayPhase(t, x, z)) * (0.7 + 0.3 * Math.sin(gustPhase(t, x, z)));
 }
 
 // 같은 셈을 그래픽 장치에서 쓰는 글(wind-shader.js). 위 windAt 과 한 글자씩 같은 식이다(단위 시험이 숫자를 견준다)
 export const WIND_GLSL = `
 float windAt(float t, vec2 p) {
-  float gust = 0.7 + 0.3 * sin(t * ${WIND.gustFreq.toFixed(4)} + (p.x * ${WIND.dir.x.toFixed(4)} + p.y * ${WIND.dir.z.toFixed(4)}) * ${WIND.gustSpread.toFixed(4)});
-  return sin(t * ${WIND.freq.toFixed(4)} + p.x * ${WIND.kx.toFixed(4)} + p.y * ${WIND.kz.toFixed(4)}) * gust;
+  float gust = 0.7 + 0.3 * sin(t * ${WIND.gustFreq.toFixed(4)} - (p.x * ${WIND.dir.x.toFixed(4)} + p.y * ${WIND.dir.z.toFixed(4)}) * ${WIND.gustSpread.toFixed(4)});
+  return sin(t * ${WIND.freq.toFixed(4)} - (p.x * ${WIND.kx.toFixed(4)} + p.y * ${WIND.kz.toFixed(4)})) * gust;
 }`;

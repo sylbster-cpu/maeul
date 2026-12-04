@@ -1,7 +1,7 @@
 // 정돈 둘째 묶음 "살아 있는 세계"(2026-12-04)의 규칙: 바람 하나, 시간대 색감, 새 입자 설정
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WIND, windAt, WIND_GLSL } from '../src/wind.js';
+import { WIND, windAt, WIND_GLSL, swayPhase, gustPhase } from '../src/wind.js';
 import { daylight, kstHours, hourOverride, PHASES, KEYS } from '../src/daylight.js';
 import { spawn, step, PRESETS } from '../src/particles.js';
 import { seededRandom } from '../src/forest.js';
@@ -12,6 +12,16 @@ test('바람: -1~1 사이이고, 자리마다 박자가 어긋나며, 방향은 
   for (let t = 0; t < 60; t += 0.1) { const w = windAt(t, 3, -4); lo = Math.min(lo, w); hi = Math.max(hi, w); }
   assert.ok(lo >= -1 && hi <= 1 && hi - lo > 1, `${lo} ~ ${hi}`);
   assert.notEqual(windAt(5, 0, 0).toFixed(3), windAt(5, 6, 0).toFixed(3), '자리가 다르면 박자가 다르다');
+});
+
+test('바람: 흔들림과 돌풍의 마루는 바람 쪽으로 지나간다(GPT 사전 검토 2026-12-04)', () => {
+  // 같은 시각에 바람 쪽으로 한 칸 간 자리는 박자가 늦다 = 마루가 시간이 지나며 그쪽으로 옮겨 간다
+  const [x, z] = [2, -3];
+  assert.ok(swayPhase(10, x + WIND.dir.x, z + WIND.dir.z) < swayPhase(10, x, z));
+  assert.ok(gustPhase(10, x + WIND.dir.x, z + WIND.dir.z) < gustPhase(10, x, z));
+  assert.ok(swayPhase(10.1, x, z) > swayPhase(10, x, z) && gustPhase(10.1, x, z) > gustPhase(10, x, z));
+  assert.ok(Math.abs(windAt(4, x, z) - Math.sin(swayPhase(4, x, z)) * (0.7 + 0.3 * Math.sin(gustPhase(4, x, z)))) < 1e-12);
+  assert.ok(WIND_GLSL.includes('t * 1.3000 - (p.x'), '그래픽 장치 식도 빼 준다');
 });
 
 test('바람: 그래픽 장치용 식(WIND_GLSL)이 같은 수를 쓴다', () => {
@@ -34,10 +44,15 @@ test('시간대: 정오는 낮(테마 그대로), 밤 10시는 밤(푸르고 불
   assert.ok(dusk.glow > 0.5 && ((dusk.skyTop >> 16) & 255) > (dusk.skyTop & 255), '저녁 하늘은 붉다');
 });
 
-test('시간대: 밤에도 빛 세기는 낮의 60% 넘게 둔다(어두워 안 보이지 않게)', () => {
+// 빛깔까지 셈한 밝기: sRGB 빛깔을 선형으로 바꿔 휘도(0.2126R+0.7152G+0.0722B)를 구하고 세기를 곱한다(밝은 테마의 해 2.4, 하늘 1.25).
+// 세기만 더하면 푸른 빛깔이 밝기를 깎는 것을 놓친다(GPT 사전 검토 2026-12-04: 그렇게 셈하면 밤이 약 35%였다). 화면 밝기 자체는 아니다
+const linear = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luma = (hex) => 0.2126 * linear((hex >> 16) & 255) + 0.7152 * linear((hex >> 8) & 255) + 0.0722 * linear(hex & 255);
+test('시간대: 빛깔까지 셈한 밝기를 하루 내내 낮의 60% 넘게 둔다(밤에도 어두워 안 보이지 않게)', () => {
+  const day = 2.4 + 1.25;
   for (let h = 0; h < 24; h += 0.25) {
     const d = daylight(h);
-    const power = d.sunK * 2.4 + d.skyK * 1.25, day = 2.4 + 1.25;
+    const power = luma(d.sunTint) * d.sunK * 2.4 + luma(d.skyTint) * d.skyK * 1.25;
     assert.ok(power / day > 0.6, `${h}시 ${(power / day).toFixed(2)}`);
   }
 });
