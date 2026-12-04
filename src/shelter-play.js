@@ -24,6 +24,14 @@ let together=null,startedAt=0;
 let togetherOff=false;
 const canEdit=()=>!!mark&&connected&&!busy;
 const message=text=>{$('message').textContent=text;};
+// 친구 소식(왔다, 손을 흔든다, 자리를 비웠다)은 잠깐 보이고 걷기 안내로 돌아간다. 그사이 다른 글이 떴으면 건드리지 않는다
+// (2026-12-04 GPT 의견으로 찍어 보니 끝난 손인사 알림이 계속 떠 있었다)
+const NOTICE_MS=4000;
+let noticeTimer=0;
+const notice=text=>{
+  message(text);clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>{if(mode==='walk'&&$('message').textContent===text)message(walkHint);},NOTICE_MS);
+};
 const used=()=>Object.keys(state.items[mark]||{}).length;
 const ownPiece=()=>selected&&state.items[mark]?.[selected.slot];
 const label=kind=>PARTS[kind].label;
@@ -266,13 +274,13 @@ async function start(){
           if(step.action==='appear'){
             view.showFriend(m,step.at);
             // 들어올 때 이미 와 있던 친구는 머리말에만 적는다. 나중에 온 친구는 알린다
-            if(performance.now()-startedAt>4000&&mode==='walk')message(subject(name)+' 쉼터에 왔습니다');
+            if(performance.now()-startedAt>4000&&mode==='walk')notice(subject(name)+' 쉼터에 왔습니다');
           }else if(step.action==='update'){
             view.moveFriend(m,step);
-            if(step.wave){view.waveFriend(m);if(mode==='walk')message(subject(name)+' 손을 흔듭니다');}
+            if(step.wave){view.waveFriend(m);if(mode==='walk')notice(subject(name)+' 손을 흔듭니다');}
           }else if(step.action==='leave'){
             view.hideFriend(m);
-            if(mode==='walk')message(subject(name)+' 자리를 비웠습니다');
+            if(mode==='walk')notice(subject(name)+' 자리를 비웠습니다');
           }
           renderHead();
         }});

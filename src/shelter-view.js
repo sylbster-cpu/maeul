@@ -124,7 +124,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     if(!f.tag)return;
     f.tag.hidden=!f.shown;
     if(!f.shown)return;
-    const c=f.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3,c.pos.z).project(camera);
+    // 손을 드는 동안에는 이름표를 올린다. 보는 방향에 따라 든 손이 이름표에 가렸다(2026-12-04 GPT 의견으로 찍어 보고 고침)
+    const c=f.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
     f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
   }
   function showFriend(mark,at){

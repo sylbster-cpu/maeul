@@ -50,6 +50,11 @@ export default async function shelterPreview(page,{out,logs}){
   await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0,null,{timeout:20000});
   say('내가 손을 흔들면 친구가 마주 흔들고 알림이 뜬다',await g(()=>document.getElementById('message').textContent==='바람이 손을 흔듭니다'));
   await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0.99||matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 손을 드는 동안 이름표가 올라가 든 손을 가리지 않는다(2026-12-04 GPT 의견으로 찍어 보고 고침)
+  const lifted=await g(()=>{
+    const tag=document.querySelector('.friend-tag[data-mark=wind]').getBoundingClientRect(),feet=window.__shelterPreview.view.projectCell('8_2');
+    return feet.y-tag.bottom;});
+  say('친구가 손을 드는 동안 이름표가 올라간다',lifted>tagged.above+8,JSON.stringify({rest:tagged.above,lifted}));
   await page.screenshot({path:out+'-1b-wave.png'});
   await g(()=>window.__previewFriend.away());
   await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===0);
@@ -84,6 +89,9 @@ export default async function shelterPreview(page,{out,logs}){
     JSON.stringify({halted,rested}));
   await g(()=>window.__previewFriend.walk(2.5,8.5));
   await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
+  // 끝난 손인사 알림이 계속 떠 있지 않고 걷기 안내로 돌아간다(2026-12-04 GPT 의견: 걷는 그림에 지난 인사 알림이 남았다)
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
+  say('친구 소식 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   await page.screenshot({path:out+'-1-walk.png'});
   await page.tap('#build');
   say('꾸미기 목록 열림',(await read()).sheet);
