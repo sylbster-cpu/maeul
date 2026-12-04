@@ -119,11 +119,20 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     return f;
   }
   const apart=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  // 이름표를 친구 머리 위에 둔다. 보이고 감추는 것은 다음 화면을 기다리지 않고 바로 한다
+  function placeTag(f){
+    if(!f.tag)return;
+    f.tag.hidden=!f.shown;
+    if(!f.shown)return;
+    const c=f.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3,c.pos.z).project(camera);
+    f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
+  }
   function showFriend(mark,at){
     const f=friendOf(mark);if(!f)return;
     f.character.teleport(at.x,at.z);f.target={x:at.x,z:at.z};
     if(!f.shown)f.pop=calm?1:0;
     f.shown=true;f.character.figure.visible=true;
+    placeTag(f);
   }
   // 친구가 알린 목적지까지 내 화면에서 길을 다시 찾아 걷게 한다. snap 이 있으면 먼저 그 자리로 옮겨 놓는다
   function moveFriend(mark,{snap=null,to}){
@@ -137,6 +146,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const f=friends.get(mark);if(!f?.shown)return;
     f.shown=false;f.target=null;f.character.stop();
     if(calm)f.pop=0;
+    placeTag(f);
   }
   // 손인사할 때 서 있으면 가장 가까운 사람을 본다. 아무도 없으면 화면 쪽을 본다
   function turnToNearest(self){
@@ -159,7 +169,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     for(const f of friends.values()){
       const c=f.character;
       if(!f.shown&&f.pop<=0){
-        if(c.figure.visible){c.figure.visible=false;if(f.tag)f.tag.hidden=true;}
+        c.figure.visible=false;
         continue;
       }
       c.update(dt,null);
@@ -167,11 +177,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       if(f.shown&&f.target&&!c.walking&&apart(c.pos,f.target)>0.3)c.teleport(f.target.x,f.target.z);
       f.pop=Math.max(0,Math.min(1,f.pop+(f.shown?dt:-dt)/POP_TIME));
       c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
-      if(f.tag){
-        const v=new THREE.Vector3(c.figure.position.x,c.figure.position.y+2.3,c.figure.position.z).project(camera);
-        f.tag.hidden=!f.shown;
-        f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
-      }
+      placeTag(f);
     }
   }
   const unseen=new Map();

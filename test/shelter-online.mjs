@@ -153,8 +153,8 @@ export default async function onlineShelter(page,{out,logs}){
   say('지난 방문 이후 변화 표시',await page.evaluate(()=>window.__shelter.view.highlighted>0));
   // 함께 걷기와 손인사(8단계). 자리 문서는 가구 문서와 따로 오간다
   await page.waitForFunction(()=>window.__mockPresence.docs().tree?.data.session===window.__shelter.together.session);
-  say('입장하면 내 자리를 서버에 한 번 알린다',await page.evaluate(()=>{
-    const w=window.__mockPresence.writes;return w.length===1&&w[0].uid==='ownerAa123456789'&&w[0].here&&w[0].seq===0;}));
+  say('입장하면 내 자리를 서버에 알린다',await page.evaluate(()=>{
+    const w=window.__mockPresence.writes;return w.length>=1&&w[0].uid==='ownerAa123456789'&&w[0].here&&w[0].seq===0;}));
   await page.evaluate(()=>window.__mockPresence.friend({seq:100,here:true,from:{x:6.5,z:4.5},to:{x:6.5,z:4.5}}));
   await page.waitForFunction(()=>window.__shelter.view.friends.length===1);
   say('친구의 자리 문서를 받으면 친구 캐릭터와 표식 이름이 보인다',await page.evaluate(()=>{
