@@ -590,16 +590,13 @@ export function createPondView({ view, figure }) {
       const cameFrom = Math.abs(off) < 0.05 ? -1 : Math.sign(off); // 화면에서 어느 쪽으로 돌아 오는지(오른쪽 +1). 정면이면 왼쪽으로
       const swing = cameFrom * Math.max(0, 0.55 + 0.35 * fishScale - Math.abs(off) * 0.7);
       // 날아온 쪽으로 머리를 두고 든다(왼쪽에서 왔으면 머리가 오른쪽). 전에는 늘 머리가 오른쪽이라 오른쪽에서 오면 손에서 홱 뒤집혔다
-      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom };
+      // 불꽃은 솟기 시작하는 화면에 쏜다(아래 update). 여기서 바로 쏘면 불씨만 이번 화면의 시간을 먼저 먹어, 물고기가 떨어지기 한 화면 전에 터진다
+      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom, firework };
       lift = { t: 0 }; // 낚싯대를 휙 들어 올린다
       flashT = 0.09;
       fishMat.emissive.setHex(0xffffff);
       ripple(from.x, from.z, 0.8 + 0.6 * w, 1);
       splash(from.x, from.z, Math.round(k.splash * 0.7), k.splashPower);
-      if (firework) {
-        const top = { x: figure.position.x, y: FIREWORK_Y, z: figure.position.z };
-        if (view.fx?.emit(PRESETS.firework({ x: from.x, y: WATER_Y + 0.2, z: from.z }, top, { fuse: k.leapTime }), group)) fx.fireworks++;
-      }
     },
     get reeling() { return reeling ? { p: reeling.p, holding: reeling.holding } : null; },
     reset: hideAll,
@@ -711,6 +708,14 @@ export function createPondView({ view, figure }) {
         holdAt.set(figure.position.x, 2.35 * figure.scale.y, figure.position.z);
         const basis = view.basis();
         const s = scaleBy(weight);
+        if (leap.firework) {
+          // 작은 불꽃: 물에서 불씨 하나가 올라, 물고기가 손에 떨어지는 때(도화선 = 나는 시간)에 머리 위에서 터진다
+          leap.firework = false;
+          // 불씨도 물고기가 비켜 오르는 쪽 물에서 올라, 얼굴 앞을 지나지 않는다(곧게 오르면 바닷가에서 얼굴 위로 지나갔다)
+          const top = { x: figure.position.x, y: FIREWORK_Y, z: figure.position.z };
+          const start = { x: leap.from.x + basis.right.x * leap.swing * 0.9, y: WATER_Y + 0.2, z: leap.from.z + basis.right.z * leap.swing * 0.9 };
+          if (view.fx?.emit(PRESETS.firework(start, top, { fuse: leap.time }), group)) fx.fireworks++;
+        }
         if (leap.t < 1) {
           leap.t = Math.min(1, leap.t + dt / leap.time);
           const k = leap.t;
@@ -721,7 +726,8 @@ export function createPondView({ view, figure }) {
           leaper.position.x += basis.right.x * side;
           leaper.position.z += basis.right.z * side;
           leaper.rotation.set(0, 0, 0);
-          leaper.lookAt(holdAt.x, leaper.position.y + Math.cos(Math.PI * k) * 1.2, holdAt.z);
+          // 머리 쪽은 비켜난 만큼 옆으로 옮긴 자리를 본다. 손 자리를 그대로 보면 옆으로 비켜도 주둥이가 얼굴 쪽으로 되돌아온다
+          leaper.lookAt(holdAt.x + basis.right.x * side, leaper.position.y + Math.cos(Math.PI * k) * 1.2, holdAt.z + basis.right.z * side);
           // 끝에서는 머리를 아래로 꽂지 않고 든 모습(옆으로 길게)으로 눕혀 가며 내려앉는다. 전에는 곧추선 채 이마와 머리를 가렸다
           if (k > LEVEL_FROM) {
             flightTurn.copy(leaper.quaternion);
