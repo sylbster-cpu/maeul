@@ -6,6 +6,7 @@ import { wobble, squash } from './fx.js';
 import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './forest.js';
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
 import { buildFound, FOUND_COLORS } from './found-model.js';
+import { addWind } from './wind-shader.js';
 import { TREES, TREE_RADIUS, FOREST } from './parts.js';
 
 const LEAF_COLORS = [0xe2c35a, 0xd99a3e, 0xb8d36a, 0xf0dc8a]; // 풀밭에서 눈에 띄는 마른 잎 빛 (숲 잎과 같은 초록이면 풀에 묻힌다)
@@ -138,7 +139,8 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
     stones: scatter(layout.stones, new THREE.DodecahedronGeometry(0.21, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
       [0x9a968c, 0x86837a, 0xaba699], (o, p) => { o.scale.set(p.size, p.size * 0.55, p.size * 0.85); o.position.y = 0.04 * p.size; }),
     // 풀 한 포기는 가는 원뿔 하나. 크기와 기울기를 조금씩 달리한다
-    tufts: scatter(layout.tufts, new THREE.ConeGeometry(0.09, 0.34, 4).translate(0, 0.17, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
+    // 풀 포기는 바람에 끝이 살랑인다(정돈 둘째 묶음, src/wind-shader.js. 움직임 줄이기를 켜면 가만히)
+    tufts: scatter(layout.tufts, new THREE.ConeGeometry(0.09, 0.34, 4).translate(0, 0.17, 0), (calm ? (m) => m : (m) => addWind(m, { from: 0, amount: 0.35, key: 'tuft' }))(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true })),
       [0x4f8a45, 0x5e9a4a, 0x6ea85a], (o, p) => { o.scale.set(p.size, p.size * (0.8 + 0.3 * (p.tone / 2)), p.size); o.rotation.z = (p.size - 1) * 0.5; }),
     // 꽃은 땅에 납작하게 핀 다섯 잎 모양이다. 동그란 알로 두었더니 주울 거리처럼 "땅 위의 작은 물건"으로 보여
     // 주울 거리를 장식으로 알고 지나쳤다(2026-12-02 사용자 관찰, flatBlossom)

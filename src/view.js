@@ -5,6 +5,12 @@ import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
+import { createBirds } from './birds.js';
+import { windAt } from './wind.js';
+import { windUniforms } from './wind-shader.js';
+import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
+import { PRESETS } from './particles.js';
+import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
 import { buildWreath } from './wreath-model.js';
 import { PARTS, WALL_HEIGHT, YARD, TREES, HOUSE_CENTER_X, MAT_X, WINDOW_X, LEVELS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS } from './parts.js';
@@ -234,7 +240,8 @@ export function createView({ canvas, assets, store }) {
   // 마당 남쪽의 바닷가: 모래사장, 바다, 파도 (src/beach-view.js)
   const beach = createBeachView({ parent: outside, calm });
   const forest = createForestView(outside, { fx, calm }); // 숲 (src/forest-view.js)
-  const trail = createTrailView(outside, { calm }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
+  const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
+  const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
   scene.fog = new THREE.Fog(0xe6f3dc, 1e4, 2e4);
@@ -829,14 +836,87 @@ export function createView({ canvas, assets, store }) {
     return object;
   }
 
+  // ---- 살아 있는 세계 (2026-12-04 사용자 결정, 정돈 둘째 묶음) ----
+  // 바람(그래픽 장치에서 흔드는 숲길 나무와 숲 풀의 시각), 숲과 숲길에 가끔 떨어지는 잎, 밤의 반딧불이, 가끔 날아가는 새,
+  // 시간대 빛(5초마다 다시 셈). 모두 장식이라 입자는 장식 몫(fx decor)으로 뿜는다. 움직임 줄이기를 켜면 흔들림·잎·반딧불이·새가 없다
+  const livingCount = { leaves: 0, fireflies: 0 };
+  let lastWho = null;
+  // 화면 위쪽과 오른쪽이 세계에서 어느 방향인지 (걷기 입력과 떨어지는 잎의 자리에 쓴다)
+  function basis() {
+    if (chase.on && place === 'yard') {
+      const fx = chase.look.x - chase.pos.x, fz = chase.look.z - chase.pos.z, len = Math.hypot(fx, fz) || 1;
+      return { forward: { x: fx / len, z: fz / len }, right: { x: -fz / len, z: fx / len } };
+    }
+    const a = targetAzimuth();
+    return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
+  }
+  let leafWait = 3 + Math.random() * 3, flyWait = 0;
+  const LEAF_TONES = [0xb8c95a, 0xd9b450, 0x9fbf5a, 0xe0a24a];
+  function living(dt, who) {
+    lightWait -= dt;
+    if (lightWait <= 0) { lightWait = 5; applyDaylight(); }
+    if (who) lastWho = who;
+    if (calm) return;
+    windUniforms.uWindTime.value = clock;
+    const outdoors = place === 'yard' && who;
+    birds.update(dt, who, !!outdoors);
+    if (!outdoors) return;
+    // 숲과 숲길에서 4~7초에 한 잎. 캐릭터가 바라보는 앞쪽 나무 높이에서 떨어진다
+    if (chase.on || inForest(who)) {
+      leafWait -= dt;
+      if (leafWait <= 0) {
+        leafWait = 4 + Math.random() * 3;
+        const b = basis(), ahead = 3 + Math.random() * 3, side = (Math.random() - 0.5) * 4;
+        const x = who.x + b.forward.x * ahead + b.right.x * side, z = who.z + b.forward.z * ahead + b.right.z * side;
+        if (fx.emit(PRESETS.windLeaf(x, 3.2 + Math.random() * 1.2, z, LEAF_TONES[Math.floor(Math.random() * LEAF_TONES.length)]), outside, { decor: true })) livingCount.leaves++;
+      }
+    }
+    // 밤: 캐릭터 둘레 6칸 안에 반딧불이(초당 2마리쯤, 반딧불이 몫만큼)
+    if (light.fireflies > 0.05) {
+      flyWait -= dt;
+      if (flyWait <= 0) {
+        flyWait = 0.5 / light.fireflies;
+        const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 4.5;
+        if (fx.emit(PRESETS.firefly(who.x + Math.cos(a) * r, 0.4 + Math.random() * 1.2, who.z + Math.sin(a) * r), outside, { decor: true })) livingCount.fireflies++;
+      }
+    }
+  }
+
   // ---- 테마 ----
+  // 테마(밝게/어둡게)의 빛을 바탕으로 기억하고, 그 위에 한국 시각의 시간대 빛을 덧입힌다(src/daylight.js, 정돈 둘째 묶음).
+  // 해의 방향은 바꾸지 않는다(빛깔과 세기만). 그래서 그림자를 새로 그릴 일이 없다(GPT 재검토 PR #62: 해 방향을 바꾸면 forceShadow)
+  const themeBase = { sun: new THREE.Color(), sunPower: 2.4, skyPower: 1.2, skyTop: '#bfe3ee', skyBottom: '#e6f3dc' };
+  const hourOf = () => hourOverride(window.location.search) ?? kstHours(new Date());
+  let light = daylight(hourOf()), skyBottomNow = '#e6f3dc', lightWait = 0;
+  const glowColor = new THREE.Color(0xffc66a);
   function applyTheme() {
     grassMat.color.set(cssVar('--scene-grass') || '#8fc46f');
     lawnMat.color.set(cssVar('--scene-lawn') || '#a9d684');
     gridMat.color.set(cssVar('--scene-grid') || '#1d4035');
-    sun.color.set(cssVar('--scene-sun') || '#fff1d6');
-    sun.intensity = Number(cssVar('--scene-sun-power')) || 2.4;
-    skyLight.intensity = Number(cssVar('--scene-sky-power')) || 1.2;
+    themeBase.sun.set(cssVar('--scene-sun') || '#fff1d6');
+    themeBase.sunPower = Number(cssVar('--scene-sun-power')) || 2.4;
+    themeBase.skyPower = Number(cssVar('--scene-sky-power')) || 1.2;
+    themeBase.skyTop = cssVar('--sky-top') || '#bfe3ee';
+    themeBase.skyBottom = cssVar('--sky-bottom') || '#e6f3dc';
+    applyDaylight();
+  }
+  const hexOf = (css) => new THREE.Color(css).getHex(THREE.SRGBColorSpace);
+  const cssHex = (n) => '#' + n.toString(16).padStart(6, '0');
+  function applyDaylight() {
+    light = daylight(hourOf());
+    sun.color.copy(themeBase.sun).multiply(new THREE.Color(light.sunTint));
+    sun.intensity = themeBase.sunPower * light.sunK;
+    skyLight.color.set(light.skyTint);
+    skyLight.intensity = themeBase.skyPower * light.skyK;
+    // 화면 뒤 하늘(CSS 그라데이션). 테마의 하늘과 시간대의 하늘을 섞는다
+    const top = cssHex(mixHex(hexOf(themeBase.skyTop), light.skyTop, light.skyMix));
+    skyBottomNow = cssHex(mixHex(hexOf(themeBase.skyBottom), light.skyBottom, light.skyMix));
+    document.documentElement.style.setProperty('--sky-top-now', top);
+    document.documentElement.style.setProperty('--sky-bottom-now', skyBottomNow);
+    scene.fog.color.set(skyBottomNow);
+    // 저녁과 밤에는 내 집 창에 불이 켜진다
+    glassMat.emissive.copy(glowColor);
+    glassMat.emissiveIntensity = 0.9 * light.glow;
   }
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -897,6 +977,12 @@ export function createView({ canvas, assets, store }) {
     // 연출 상태 (자동 시험이 읽는다)
     get beach() { return beach.waves; }, // 바닷가 파도 (자동 시험이 읽는다)
     get trees() { return trees.map((t) => ({ x: t.x, z: t.z, see: t.see })); }, // 나무 잎이 비치는 정도 (자동 시험이 읽는다)
+    // 살아 있는 세계의 상태 (자동 시험이 읽는다)
+    get living() {
+      return { ...livingCount, smoke: trail.smoke, decor: fx.decor, birds: birds.state, wind: windUniforms.uWindTime.value,
+        light: { name: light.name, glow: light.glow, fireflies: light.fireflies, sunK: light.sunK, skyBottom: skyBottomNow, sun: sun.color.getHexString(), window: glassMat.emissiveIntensity } };
+    },
+    launchBird: () => birds.launch(lastWho), // 확인용: 지금 새를 날린다
     get feel() {
       return { ...counts, shadowRenders, shadowFrames, shadowForced, shadowTracked: tracked.size, pops: [...pops.entries()].map(([id, p]) => ({ id, kind: p.kind, landed: !!p.landed })), vanishing: vanishing.length, nope: nopeT < 0.4, houseBump: !!houseBump, particles: fx.count, rustling: trees.filter((t) => t.rustle < 0.5).length, door: doorAngle };
     },
@@ -943,7 +1029,7 @@ export function createView({ canvas, assets, store }) {
     setChase(on) {
       if (chase.on === on) return;
       chase.on = on;
-      scene.fog.color.set(cssVar('--sky-bottom') || '#e6f3dc');
+      scene.fog.color.set(skyBottomNow);
       scene.fog.near = on ? 11 : 1e4;
       scene.fog.far = on ? 38 : 2e4;
       chase.shadowAt = null;
@@ -959,14 +1045,7 @@ export function createView({ canvas, assets, store }) {
     get chaseDistance() { return chase.dist; },
     trailTrees: trail.treeCount,
     // 화면 위쪽과 오른쪽이 세계에서 어느 방향인지 (걷기 입력에 쓴다)
-    basis() {
-      if (chase.on && place === 'yard') {
-        const fx = chase.look.x - chase.pos.x, fz = chase.look.z - chase.pos.z, len = Math.hypot(fx, fz) || 1;
-        return { forward: { x: fx / len, z: fz / len }, right: { x: -fz / len, z: fx / len } };
-      }
-      const a = targetAzimuth();
-      return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
-    },
+    basis,
     setGrid(on) {
       gridOn = on;
       yardGrid.visible = on;
@@ -1019,7 +1098,7 @@ export function createView({ canvas, assets, store }) {
           if (near && !tr.near && !calm) { tr.rustle = 0; fx.leaf(tr.x, 3.2, tr.z, tr.color, { count: 3, parent: outside }); }
           tr.near = near;
           tr.rustle += dt;
-          const idle = calm ? 0 : Math.sin(clock * 0.9 + tr.phase) * 0.025;
+          const idle = calm ? 0 : windAt(clock, tr.x, tr.z) * 0.03; // 마을 전체가 같은 바람(src/wind.js)
           const shake = calm ? 0 : wobble(0.12, tr.rustle, 0.16, 0.35);
           const lag = calm ? 0 : wobble(0.18, Math.max(0, tr.rustle - 0.06), 0.16, 0.4); // 위쪽 잎은 늦게, 크게
           tr.crown.rotation.set(tr.crownRot.x + idle + shake, tr.crownRot.y, tr.crownRot.z + shake * 0.6);
@@ -1065,7 +1144,8 @@ export function createView({ canvas, assets, store }) {
       fx.update(dt, active());
       beach.update(dt);
       forest.update(dt, who);
-      trail.update(dt);
+      trail.update(dt, place === 'yard' ? who : null);
+      living(dt, who);
       // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
       if (chase.on && who) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;

@@ -26,6 +26,7 @@
 //   floor          이 높이 아래로 내려가면 사라진다
 //   color          빛깔(숫자 하나 또는 [숫자...] 알갱이마다 돌려 씀)
 //   onDeath        사라질 때 그 자리에서 이 설정으로 다시 뿜는다(Sub Emitter, 폭죽의 "펑")
+import { WIND } from './wind.js';
 export const LOOKS = Object.freeze(['dust', 'star', 'leaf']);
 
 const pick = (range, rand) => (Array.isArray(range) ? range[0] + (range[1] - range[0]) * rand() : range ?? 0);
@@ -130,6 +131,32 @@ export const PRESETS = Object.freeze({
       shape: { kind: 'box', w: 1.4, h: 0.6, d: 1.4 },
       life: [1.6, 2.2], size: [1.6, 2.4], velocity: { x: 0, y: [-1.4, -0.9], z: 0 }, speed: 0,
       sway: { freq: 3, amount: 0.6 }, spin: 2.4, tumble: { freq: 4, amount: 0.8 }, floor: 0.02,
+    };
+  },
+  // 바람에 떨어지는 잎 하나(2026-12-04 정돈 둘째 묶음 "드문 낙엽"). 나무 높이에서 천천히 바람 쪽으로 흐르며 팔랑이다 내려앉는다
+  windLeaf(x, y, z, color) {
+    const fade = (k) => Math.min(1, k / 0.1, (1 - k) / 0.15);
+    return {
+      look: 'leaf', count: 1, at: { x, y, z }, color,
+      life: [5, 7], size: [1.4, 2], speed: 0, velocity: { x: [WIND.dir.x * 0.4, WIND.dir.x * 0.8], y: [-0.55, -0.38], z: [WIND.dir.z * 0.4, WIND.dir.z * 0.8] },
+      sway: { freq: 2.2, amount: 0.8 }, spin: 1.6, tumble: { freq: 2.5, amount: 0.9 }, floor: 0.03, alphaOverLife: fade,
+    };
+  },
+  // 굴뚝 연기 한 덩이(정돈 둘째 묶음). 천천히 오르며 바람 쪽으로 기울고, 커지며 옅어진다
+  smoke(x, y, z) {
+    return {
+      look: 'dust', count: 1, at: { x, y, z }, color: 0xe9e5dd,
+      life: [3, 4], size: [0.4, 0.55], speed: 0, velocity: { x: WIND.dir.x * 0.25, y: [0.4, 0.5], z: WIND.dir.z * 0.25 }, drag: 0.05,
+      sizeOverLife: (k) => 1 + 2.2 * k, alphaOverLife: (k) => 0.4 * Math.min(1, k / 0.15) * (1 - k),
+    };
+  },
+  // 반딧불이 하나(정돈 둘째 묶음, 밤). 둘레를 느리게 떠돌며 밝았다 어두워진다
+  firefly(x, y, z) {
+    return {
+      look: 'star', count: 1, at: { x, y, z }, color: 0xdff27a,
+      life: [2.5, 4], size: [0.13, 0.19], speed: 0, velocity: { x: [-0.2, 0.2], y: [-0.05, 0.12], z: [-0.2, 0.2] },
+      sway: { freq: 1.5, amount: 0.4 },
+      alphaOverLife: (k) => Math.sin(Math.PI * k) * (0.55 + 0.45 * Math.sin(k * Math.PI * 6)),
     };
   },
   // 바람에 날린 잎이 땅 가까이 한쪽(dir)으로 흘러간다(1-10). 두 번 낮게 튀어 오르며 흐르고, 들어올 때와 나갈 때 옅다

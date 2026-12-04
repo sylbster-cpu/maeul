@@ -212,3 +212,61 @@ jobs:
           path: shots/
           if-no-files-found: ignore
           retention-days: 7
+
+  # 살아 있는 세계(정돈 둘째 묶음, 2026-12-04): 시간대·바람·낙엽·연기·새·장식 입자 몫, 그리고 움직임 줄이기에서 멈춤.
+  # verify 가 이미 약 18분이라 25분 한도를 넘지 않게 따로 돌린다(GPT 사전 검토 2026-12-04)
+  living:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: Chromium 자동 시험 준비
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: 로컬 게임 서버 실행
+        run: |
+          node tools/serve.mjs > /tmp/maeul-server.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://localhost:5173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/maeul-server.log
+          exit 1
+
+      - name: 살아 있는 세계 시험(세로, 움직임 줄이기)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          run_trail() {
+            local label="$1" width="$2" height="$3" script="$4" limit="$5"
+            echo "=== ${label} ==="
+            TOUCH=1 CALM="${6:-}" timeout "$limit" node tools/shot.mjs / "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
+            if grep -E '^실패  |^\[pageerror\]|^\[shot\] __ready' "shots/${label}.log"; then
+              echo "브라우저 시험 실패: ${label}"
+              exit 1
+            fi
+          }
+          run_trail living 390 844 test/living.mjs 360
+          run_trail living-landscape 844 390 test/living.mjs 360
+          run_trail living-calm 390 844 test/living-calm.mjs 180 1
+
+      - name: 살아 있는 세계 시험 로그·화면 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: living-browser-test
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
