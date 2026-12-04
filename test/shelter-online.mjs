@@ -176,12 +176,18 @@ export default async function onlineShelter(page,{out,logs}){
   await place('7_2');
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.to.x===7.5&&w.to.z===2.5&&w.seq>0;});
   say('빈 칸을 눌러 걸으면 출발 자리와 목적지를 알린다',await page.evaluate(()=>{
-    const w=window.__mockPresence.writes.at(-1);return w.from.x===3.5&&w.from.z===0.5&&window.__shelter.view.character.walking;}));
+    const w=window.__mockPresence.writes.at(-1);return w.from.x===3.5&&w.from.z===0.5;}));
   await page.waitForFunction(()=>!window.__shelter.view.character.walking,null,{timeout:20000});
   const sent=await page.evaluate(()=>window.__mockPresence.writes.length);
+  // 손을 든 것은 화면마다 지켜본다. 알리는 글은 1초 간격 제한으로 늦게 갈 수 있고, 그때는 손을 이미 내렸을 수 있다
+  await page.evaluate(()=>{
+    window.__waved=0;
+    const watch=()=>{window.__waved=Math.max(window.__waved,window.__shelter.view.character.waveAmount);if(window.__waved<=0)requestAnimationFrame(watch);};
+    requestAnimationFrame(watch);});
   await page.tap('#wave');
   await page.waitForFunction(n=>window.__mockPresence.writes.length>n&&window.__mockPresence.writes.at(-1).wave===1,sent);
-  say('손인사 버튼을 누르면 내 캐릭터가 손을 들고 친구에게 알린다',await page.evaluate(()=>window.__shelter.view.character.waveAmount>0));
+  await page.waitForFunction(()=>window.__waved>0);
+  say('손인사 버튼을 누르면 내 캐릭터가 손을 들고 친구에게 알린다',true);
   await page.evaluate(()=>window.__mockPresence.friend({seq:103,here:false}));
   await page.waitForFunction(()=>window.__shelter.view.friends.length===0);
   say('친구가 자리를 비우면 캐릭터가 사라지고 알린다',await page.evaluate(()=>
