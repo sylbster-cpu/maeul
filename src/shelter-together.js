@@ -7,7 +7,7 @@ import { MARKS } from './shelter-state.js';
 
 const SWEEP_MS = 5000; // 소식이 끊긴 친구를 이 간격으로 살핀다
 
-export function createTogether({ uid, mark, source, members, position, walking, friendPosition = () => null,
+export function createTogether({ uid, mark, source, members, position, walking, destination = () => null, friendPosition = () => null,
   onFriend = () => {}, onStatus = () => {}, now = () => performance.now(), random = Math.random,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
   const session = newSession(random);
@@ -57,9 +57,20 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     own = apply(own, cmd); dirty = true; schedule(urgent);
     return true;
   }
-  // 걷거나 인사하면 물러났던 자리를 되찾고, 비웠던 자리로 돌아온다
+  // 물러난 동안 버린 글의 출발 자리와 목적지가 내 자리에 남아 있다. 되찾을 때는 지금 선 자리(걷는 중이면 가는 곳)로 다시 적는다
+  // (2026-12-04 GPT 재검토: 물러난 뒤 손인사로 되찾으면 버린 목적지가 친구에게 갔다)
+  function relocate() {
+    const at = position(), to = walking() ? (destination() ?? own.to) : null;
+    own = apply(own, to ? { type: 'walk', from: at, to } : { type: 'settle', at });
+  }
+  // 걷거나 인사하면 물러났던 자리를 되찾고, 비웠던 자리로 돌아온다.
+  // 알고 둔 것: 다른 화면에서 되찾으며 한 첫 손인사는 친구 화면에 보이지 않는다. 받는 쪽은 화면(session)이 바뀐 글의
+  // 손인사 횟수를 앞 화면의 것과 견줄 수 없어 지난 인사로 본다(friendStep). 자리는 바로 전해지고, 한 번 더 흔들면 보인다
   function retake() {
-    if (yielded) { yielded = false; confirmed = false; other = null; onStatus({ available, yielded }); }
+    if (yielded) {
+      yielded = false; confirmed = false; other = null; onStatus({ available, yielded });
+      if (own?.here) relocate();
+    }
     if (own && !own.here) own = apply(own, { type: 'back', at: position() });
   }
   function giveWay() {
@@ -76,7 +87,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     yielded = false; confirmed = false; other = null;
     if (wasYielded) onStatus({ available, yielded });
     if (!own.here) own = apply(own, { type: 'back', at: position() });
-    else own = apply(own, { type: 'settle', at: position() });
+    else relocate();
     dirty = true; schedule(true);
   }
   // 멈춘 자리가 알린 목적지와 다르면 보정을 보낸다. 보냈으면 true

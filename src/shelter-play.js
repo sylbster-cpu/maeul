@@ -254,6 +254,7 @@ async function start(){
       startedAt=performance.now();
       together=createTogether({uid,mark,source:presence.source(id,mark),members:()=>state.members,
         position:()=>({x:view.character.pos.x,z:view.character.pos.z}),walking:()=>view.character.walking,
+        destination:()=>view.character.destination,
         friendPosition:m=>view.friendPosition(m),
         onStatus(status){
           const off=!status.available;

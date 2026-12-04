@@ -12,7 +12,7 @@ function setup({ deny = false, hold = false } = {}) {
   const queue = new Map(), writes = [], events = [], steps = [], statuses = [], docs = new Map();
   let receive = null, fail = null, stopped = 0, release = [];
   const pos = { x: 3.5, z: 0.5 };
-  let walking = false;
+  let walking = false, dest = null;
   const friendAt = new Map();
   const emit = () => receive?.([...docs.entries()].map(([mark, value]) => ({ mark, data: value.data, at: value.at })));
   const source = {
@@ -27,7 +27,7 @@ function setup({ deny = false, hold = false } = {}) {
     },
   };
   const together = createTogether({ uid: A, mark: 'tree', source, members: () => ({ tree: A, wind: B }),
-    position: () => ({ ...pos }), walking: () => walking, friendPosition: (m) => friendAt.get(m) ?? null,
+    position: () => ({ ...pos }), walking: () => walking, destination: () => dest, friendPosition: (m) => friendAt.get(m) ?? null,
     onFriend: (m, step) => { steps.push(step); events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
     onStatus: (s) => statuses.push(s), now: () => time, random: () => 0.5,
     timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
@@ -50,7 +50,7 @@ function setup({ deny = false, hold = false } = {}) {
     docs.set('tree', { data: { ...apply(createPresence(A, 'otherOTHER12', { x: 1.5, z: 5.5 }), { type: 'beat' }), ...change }, at }); emit();
   };
   return { together, writes, events, steps, statuses, pos, advance, friend, elsewhere, docs, emit, source, get time() { return time; },
-    set walking(v) { walking = v; }, get stopped() { return stopped; }, fail: (e) => fail(e),
+    set walking(v) { walking = v; }, set dest(v) { dest = v; }, get stopped() { return stopped; }, fail: (e) => fail(e),
     release() { const fns = release; release = []; fns.forEach((fn) => fn()); return tick(); } };
 }
 
@@ -197,6 +197,36 @@ test('보내는 중에 물러나면 뒤따르던 글을 버리고, 보내던 글
   await t.advance(HEARTBEAT_MS); await t.release();
   assert.equal(t.writes.length, 3); // 생존 신호를 잇는다
 });
+test('물러난 뒤 손인사로 되찾으면 버린 목적지가 아니라 지금 선 자리를 알린다', async () => {
+  // 2026-12-04 GPT 재검토: 걷기 글을 보내기 전에 물러나고 다른 자리에 멈춘 뒤 인사하면, 버린 출발 자리와 목적지가 갔다
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(100); t.together.walk({ x: 9.5, z: 0.5 });
+  await t.advance(100); t.elsewhere();
+  t.pos.x = 4.5; assert.equal(t.together.settle(), false);
+  await t.advance(2000);
+  assert.equal(t.writes.length, 1);
+  assert.equal(t.together.wave(), true); await tick();
+  const sent = t.writes.at(-1);
+  assert.deepEqual([sent.from, sent.to, sent.wave, sent.here], [{ x: 4.5, z: 0.5 }, { x: 4.5, z: 0.5 }, 1, true]);
+  assert.equal(t.together.yielded, false);
+});
+
+test('물러난 뒤 걷는 중에 되찾으면 지금 자리에서 가던 곳까지를 알린다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(100); t.together.walk({ x: 9.5, z: 0.5 });
+  await t.advance(1500); t.elsewhere();
+  t.walking = true; t.dest = { x: 9.5, z: 0.5 }; t.pos.x = 6.5;
+  t.together.wave(); await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).from, t.writes.at(-1).to, t.writes.at(-1).wave], [{ x: 6.5, z: 0.5 }, { x: 9.5, z: 0.5 }, 1]);
+  // 다른 화면의 소식이 끊겨 스스로 되찾을 때는 멈춘 자리를 알린다
+  const v = setup(); v.together.start(); await tick();
+  await v.advance(100); v.together.walk({ x: 9.5, z: 0.5 });
+  await v.advance(1500); v.elsewhere();
+  v.pos.x = 5.5;
+  await v.advance(70000);
+  assert.deepEqual([v.writes.at(-1).from, v.writes.at(-1).to, v.writes.at(-1).here], [{ x: 5.5, z: 0.5 }, { x: 5.5, z: 0.5 }, true]);
+});
+
 test('닫힌 화면이 늦게 남긴 자리 비움에는 물러나지 않고 내 자리를 다시 쓴다', async () => {
   const t = setup(); t.together.start(); await tick();
   t.pos.x = 5.5;

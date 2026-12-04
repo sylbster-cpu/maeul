@@ -71,6 +71,19 @@ export default async function shelterPreview(page,{out,logs}){
   await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0);
   await page.waitForFunction(()=>window.__shelterPreview.view.character.waveAmount===0&&window.__shelterPreview.view.friends[0].wave===0,null,{timeout:20000});
   say('손인사를 마친 뒤에도 친구가 도착한 자리에 있다',still(await g(()=>{const f=window.__shelterPreview.view.friends[0];return {walking:f.walking,x:f.x,z:f.z};})));
+  // 걷던 친구가 지금 선 바로 그 자리에 멈췄다고 알리면 가던 옛 길을 버리고 선다(2026-12-04 GPT 재검토 PR #67)
+  await g(()=>window.__previewFriend.walk(9.5,8.5));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return f.walking&&Math.hypot(f.x-2.5,f.z-8.5)>2;},null,{timeout:20000});
+  const halted=await g(()=>{
+    const f=window.__shelterPreview.view.friends[0],at={x:f.x,z:f.z};
+    window.__previewFriend.settle(at.x,at.z);
+    return {at,walking:window.__shelterPreview.view.friends[0].walking};});
+  await page.waitForTimeout(1200);
+  const rested=await g(()=>{const f=window.__shelterPreview.view.friends[0];return {walking:f.walking,x:f.x,z:f.z};});
+  say('걷던 친구가 그 자리에 멈췄다고 알리면 옛 길을 버리고 선다',!halted.walking&&!rested.walking&&Math.hypot(rested.x-halted.at.x,rested.z-halted.at.z)<0.25,
+    JSON.stringify({halted,rested}));
+  await g(()=>window.__previewFriend.walk(2.5,8.5));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
   await page.screenshot({path:out+'-1-walk.png'});
   await page.tap('#build');
   say('꾸미기 목록 열림',(await read()).sheet);

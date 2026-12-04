@@ -23,7 +23,7 @@ function previewPresence(friend){
           if(!cells()[Math.floor(x)+'_'+Math.floor(z)]){walk(x,z);return;}
         }
       }
-      const friendControl={walk,beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
+      const friendControl={walk,settle:(x,z)=>send({type:'settle',at:{x,z}}),beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
         stop(){clearInterval(roam);roam=0;},get at(){return theirs.to;}};
       return {
         watch(onDocs){
