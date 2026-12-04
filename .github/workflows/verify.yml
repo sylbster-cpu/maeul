@@ -89,6 +89,7 @@ jobs:
           run_tour hud-build 360 640 test/hud-build.mjs yes
           run_tour fps 390 844 test/fps.mjs yes
           run_tour shadow 390 844 test/shadow.mjs yes
+          run_tour living 390 844 test/living.mjs yes / 300
           run_tour shelter-preview 360 640 test/shelter-preview.mjs yes /shelter.html?preview=1
           run_tour shelter-preview-landscape 640 360 test/shelter-preview.mjs yes /shelter.html?preview=1
           run_tour shelter-online 360 640 test/shelter-online.mjs yes /shelter.html?preview=1

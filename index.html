@@ -64,7 +64,7 @@ img { max-width: 100%; }
 
   html, body { height: 100%; }
   body {
-    background: linear-gradient(var(--sky-top), var(--sky-bottom));
+    background: linear-gradient(var(--sky-top-now, var(--sky-top)), var(--sky-bottom-now, var(--sky-bottom)));
     color: var(--ink);
     font-family: var(--font-text);
     font-size: 15px;
@@ -395,7 +395,7 @@ img { max-width: 100%; }
 
   .loading {
     position: absolute; inset: 0; display: grid; place-items: center;
-    background: linear-gradient(var(--sky-top), var(--sky-bottom));
+    background: linear-gradient(var(--sky-top-now, var(--sky-top)), var(--sky-bottom-now, var(--sky-bottom)));
     font: 400 20px var(--font-display); color: var(--ink);
   }
 

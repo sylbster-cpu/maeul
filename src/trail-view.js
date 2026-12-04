@@ -5,6 +5,8 @@ import * as THREE from './three.js';
 import { TRAIL, SHELTER_HOUSE } from './parts.js';
 import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
 import { flatBlossom } from './forest-view.js';
+import { addWind } from './wind-shader.js';
+import { PRESETS } from './particles.js';
 
 // 중심선을 따라 폭 2×half 인 띠. s0 부터 s1 까지 step 마다 자른다(끝을 넘으면 곧게 늘인다)
 function ribbon(s0, s1, half, step = 0.5) {
@@ -70,7 +72,10 @@ function buildShelterHouse() {
   return g;
 }
 
-export function createTrailView(parent, { calm = false } = {}) {
+export function createTrailView(parent, { calm = false, fx = null } = {}) {
+  // 바람: 나무는 땅에서 1칸 위부터, 높을수록 흔들린다(줄기와 잎이 같은 높이에서 같이 움직여 떨어져 보이지 않는다).
+  // 덤불은 낮게 조금. 움직임 줄이기를 켜면 넣지 않는다(정돈 둘째 묶음, src/wind-shader.js)
+  const windy = (m, opts) => (calm ? m : addWind(m, opts));
   const group = new THREE.Group();
   parent.add(group);
 
@@ -115,7 +120,7 @@ export function createTrailView(parent, { calm = false } = {}) {
   // 빽빽한 나무 (forest.js trailTrees). 마당의 나무와 같은 모양이고, 숲 깊이 들어갈수록 조금 크다
   const spots = trailTrees();
   const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+  const leafMat = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), { from: 1, amount: 0.03, key: 'trail-tree' });
   const greens = [0x3f8f58, 0x4f9d5d, 0x2f7a4a, 0x62ad62, 0x356f45];
   // 숲길 어귀(걷는 범위 바로 바깥)의 나무는 작고, 안으로 12칸쯤 들어가며 제 크기가 된다(숲 가장자리의 어린 나무).
   // 어귀의 큰 나무는 한 번에 그려 비치게 할 수 없는데, 서쪽에서 내려다보면 숲의 발견 자리를 가렸다(test/forest.mjs, 카메라 270도)
@@ -127,7 +132,7 @@ export function createTrailView(parent, { calm = false } = {}) {
     return base.matrix;
   };
   const treeMeshes = chunked(spots, [
-    { geometry: new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6), material: new THREE.MeshStandardMaterial({ color: 0x7c5034, roughness: 1 }), shadow: true,
+    { geometry: new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6), material: windy(new THREE.MeshStandardMaterial({ color: 0x7c5034, roughness: 1 }), { from: 1, amount: 0.03, key: 'trail-tree' }), shadow: true,
       place: (t, i, mesh) => { part.position.set(0, 1.25, 0); part.rotation.set(0, 0, 0); part.scale.set(1, 1.55, 1); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); } },
     { geometry: leafGeo, material: leafMat, shadow: true,
       place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); } },
@@ -142,7 +147,7 @@ export function createTrailView(parent, { calm = false } = {}) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.walk + 0.25 + rand() * 0.9;
     bushes.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.5 + rand() * 0.5, turn: rand() * 6.28, tone: Math.floor(rand() * 3) });
   }
-  chunked(bushes, [{ geometry: new THREE.IcosahedronGeometry(0.55, 0), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
+  chunked(bushes, [{ geometry: new THREE.IcosahedronGeometry(0.55, 0), material: windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), { from: 0, amount: 0.12, key: 'trail-bush' }),
     place: (b, i, mesh) => {
       base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(b.turn, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
       mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
@@ -171,14 +176,27 @@ export function createTrailView(parent, { calm = false } = {}) {
   const glowMats = new Set();
   shelterHouse.traverse((o) => { if (o.material?.emissiveIntensity) glowMats.add(o.material); });
   let clock = 0;
+  // 굴뚝 연기(정돈 둘째 묶음): 캐릭터가 쉼터 집에서 28칸 안에 있을 때만, 0.7초마다 한 덩이(GPT 의견: 다가갈 때만 조금).
+  // 굴뚝 꼭대기는 buildShelterHouse 의 굴뚝(가운데에서 서쪽 0.9, 북쪽 1.1, 높이 약 4.6)
+  const chimney = { x: SHELTER_HOUSE.x - 0.9, y: 4.65, z: SHELTER_HOUSE.z - 1.1 };
+  let smokeWait = 0, smoke = 0;
   return {
     shelterHouse,
     treeCount: spots.length,
     treeMeshes, // 나무를 그리는 묶음 수(토막 × 세 부분, 자동 시험이 읽는다)
-    update(dt) {
+    get smoke() { return smoke; }, // 피운 연기 덩이 수(자동 시험이 읽는다)
+    // who: 캐릭터 자리(마당에 있을 때만 준다)
+    update(dt, who = null) {
       if (calm) return;
       clock += dt;
       for (const mat of glowMats) mat.emissiveIntensity = 0.8 + 0.08 * Math.sin(clock * 2.3) + 0.04 * Math.sin(clock * 7.1);
+      if (fx && who && Math.hypot(who.x - SHELTER_HOUSE.x, who.z - SHELTER_HOUSE.z) < 28) {
+        smokeWait -= dt;
+        if (smokeWait <= 0) {
+          smokeWait = 0.7;
+          if (fx.emit(PRESETS.smoke(chimney.x + (Math.random() - 0.5) * 0.15, chimney.y, chimney.z + (Math.random() - 0.5) * 0.15), group, { decor: true })) smoke++;
+        }
+      }
     },
   };
 }

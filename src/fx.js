@@ -74,6 +74,10 @@ export function createFx({ scene, calm }) {
   // 한도: 한 묶음에 256개, 모두 합쳐 살아 있는 알갱이 600개까지. 넘치는 것은 만들지 않는다.
   // 연기·낙엽처럼 계속 뿜는 것을 더해도 휴대폰이 버거워지지 않게 한다(GPT 검토 PR #62). 묶음을 키우지 않으므로 버퍼를 갈지 않는다
   const BATCH_CAP = 256, LIVE_CAP = 600;
+  // 장식(낙엽·연기·반딧불이처럼 저절로 계속 나는 것)은 300개까지만. 나머지 몫은 행동의 결과(줍기·낚시·가구의 먼지와 반짝임)에 남긴다
+  // (GPT 재검토 PR #62: 장식이 몫을 다 차지해 결과 입자가 밀리지 않게)
+  const DECOR_CAP = 300;
+  let decorLive = 0;
   function makeBatch(parent, look) {
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index;
@@ -141,13 +145,15 @@ export function createFx({ scene, calm }) {
   const live = []; // 살아 있는 알갱이 { ...particles.js 의 알갱이, parent, obj(잎) }
   // 붙는 곳이 보이지 않으면(다른 장소) 뿜지 않는다
   const shown = (obj) => { for (let o = obj; o; o = o.parent) if (!o.visible) return false; return true; };
-  function emit(settings, parent = scene) {
+  function emit(settings, parent = scene, { decor = false } = {}) {
     if (calm || !shown(parent)) return 0;
-    const room = LIVE_CAP - live.length;
+    const room = Math.min(LIVE_CAP - live.length, decor ? DECOR_CAP - decorLive : Infinity);
     if (room <= 0) return 0;
     const made = spawn(Math.floor(settings.count ?? 1) > room ? { ...settings, count: room } : settings);
     for (const p of made) {
       p.parent = parent;
+      p.decor = decor;
+      if (decor) decorLive++;
       if (p.look === 'leaf') {
         let m = leaves.find((l) => !l.visible);
         if (!m) { m = newLeaf(); leaves.push(m); }
@@ -171,6 +177,7 @@ export function createFx({ scene, calm }) {
 
   return {
     get count() { return live.length; },
+    get decor() { return decorLive; }, // 장식 입자 수(자동 시험이 읽는다)
     // 설정 칸으로 뿜는다(src/particles.js). 새 입자(연기·반딧불이·불꽃)는 이것으로 만든다
     emit,
     // 먼지가 퍼진다. 가구가 내려앉을 때, 캐릭터가 멈출 때, 집이 커질 때. 클수록 많이, 넓게.
@@ -188,8 +195,9 @@ export function createFx({ scene, calm }) {
         if (!step(p, dt)) {
           if (p.obj) p.obj.visible = false;
           live.splice(i, 1);
+          if (p.decor) decorLive--;
           // 사라질 때 그 자리에서 다음 기계(Sub Emitter)
-          if (p.settings.onDeath) emit({ ...p.settings.onDeath, at: { x: p.x, y: p.y, z: p.z } }, p.parent);
+          if (p.settings.onDeath) emit({ ...p.settings.onDeath, at: { x: p.x, y: p.y, z: p.z } }, p.parent, { decor: p.decor });
           continue;
         }
         if (p.obj) place(p);
