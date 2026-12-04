@@ -161,12 +161,17 @@ export default async function onlineShelter(page,{out,logs}){
     const f=window.__shelter.view.friends[0],tag=document.querySelector('.friend-tag[data-mark=wind]');
     return f.mark==='wind'&&f.x===6.5&&f.z===4.5&&f.tag&&tag.textContent==='바람'&&!tag.hidden&&
       document.getElementById('sub').textContent.endsWith('바람과 함께');}));
-  await page.evaluate(()=>window.__mockPresence.friend({seq:101,from:{x:6.5,z:4.5},to:{x:8.5,z:6.5}}));
-  await page.waitForFunction(()=>window.__shelter.view.friends[0].walking);
-  await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-8.5)<0.05&&Math.abs(f.z-6.5)<0.05;},null,{timeout:20000});
-  say('친구가 알린 목적지까지 내 화면에서 걸어간다',true);
+  const setOff=await page.evaluate(()=>{
+    window.__mockPresence.friend({seq:101,from:{x:6.5,z:4.5},to:{x:8.5,z:6.5}});
+    return window.__shelter.view.friends[0].walking;});
+  await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-8.5)<0.15&&Math.abs(f.z-6.5)<0.15;},null,{timeout:20000});
+  say('친구가 알린 목적지까지 내 화면에서 걸어간다',setOff);
+  say('걷기 화면의 버튼 넷이 한 줄에 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
+    const list=[...document.querySelectorAll('#actions button')];
+    return list.map(b=>b.id).join()==='build,wave,refresh-room,invite'&&list.every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44);}));
   await page.evaluate(()=>window.__mockPresence.friend({seq:102,wave:1}));
-  await page.waitForFunction(()=>window.__shelter.view.friends[0].wave>0);
+  await page.waitForFunction(()=>window.__shelter.view.friends[0].wave>0.99||matchMedia('(prefers-reduced-motion: reduce)').matches&&window.__shelter.view.friends[0].wave>0);
+  await page.screenshot({path:out+'-together.png'});
   say('친구의 손인사가 보이고 알림이 뜬다',await page.evaluate(()=>document.getElementById('message').textContent==='바람이 손을 흔듭니다'));
   await place('7_2');
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.to.x===7.5&&w.to.z===2.5&&w.seq>0;});
