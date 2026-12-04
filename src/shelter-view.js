@@ -2,10 +2,15 @@
 import * as THREE from './three.js';
 import { PARTS } from './parts.js';
 import { createCharacter } from './character.js';
-import { ENTRANCE, SHELTER_SIZE } from './shelter-state.js';
+import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
 
-export function createShelterView({ canvas, assets, initial, onUnseenChanges }) {
+// 친구의 옷 색(표식마다 하나). 내 캐릭터는 어디서나 주황이고, 친구는 표식 색으로 가려 본다(2026-12-04 8단계)
+const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
+const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
+
+// tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -94,6 +99,81 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   const character=createCharacter({view:{scene},store:collisionStore,assets,
     start:{x:entryX+0.5,z:entryZ+0.5},place:'main',roomDimensions:[SHELTER_SIZE,SHELTER_SIZE]});
   let highlighted=[],highlightUntil=0,selection=null,walkTarget=null;
+  // 함께 있는 친구들. 같은 캐릭터와 길 찾기를 쓰고, 서로 지나갈 수 있다(캐릭터끼리는 충돌하지 않는다).
+  // 한 번 만든 캐릭터는 떠나도 감춰 두었다가 다시 쓴다(표식은 넷뿐이다)
+  const friends=new Map();
+  let viewW=1,viewH=1,wasWalking=false;
+  function friendOf(mark){
+    let f=friends.get(mark);
+    if(!f&&MARKS.includes(mark)){
+      const c=createCharacter({view:{scene},store:collisionStore,assets,start:{x:entryX+0.5,z:entryZ+0.5},place:'main',
+        roomDimensions:[SHELTER_SIZE,SHELTER_SIZE],coat:FRIEND_COATS[mark]});
+      c.figure.visible=false;
+      let tag=null;
+      if(tags){
+        tag=document.createElement('span');tag.className='friend-tag';tag.dataset.mark=mark;
+        tag.textContent=MARK_LABELS[mark];tag.hidden=true;tags.append(tag);
+      }
+      f={character:c,tag,shown:false,target:null,pop:0};friends.set(mark,f);
+    }
+    return f;
+  }
+  const apart=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  function showFriend(mark,at){
+    const f=friendOf(mark);if(!f)return;
+    f.character.teleport(at.x,at.z);f.target={x:at.x,z:at.z};
+    if(!f.shown)f.pop=calm?1:0;
+    f.shown=true;f.character.figure.visible=true;
+  }
+  // 친구가 알린 목적지까지 내 화면에서 길을 다시 찾아 걷게 한다. snap 이 있으면 먼저 그 자리로 옮겨 놓는다
+  function moveFriend(mark,{snap=null,to}){
+    const f=friends.get(mark);if(!f?.shown)return;
+    const c=f.character;
+    if(snap)c.teleport(snap.x,snap.z);
+    f.target={x:to.x,z:to.z};
+    if(apart(c.pos,to)>0.2&&!c.goTo(to.x,to.z))c.teleport(to.x,to.z);
+  }
+  function hideFriend(mark){
+    const f=friends.get(mark);if(!f?.shown)return;
+    f.shown=false;f.target=null;f.character.stop();
+    if(calm)f.pop=0;
+  }
+  // 손인사할 때 서 있으면 가장 가까운 사람을 본다. 아무도 없으면 화면 쪽을 본다
+  function turnToNearest(self){
+    if(self.walking)return;
+    let best=null,near=Infinity;
+    for(const other of [character,...[...friends.values()].filter(f=>f.shown).map(f=>f.character)]){
+      if(other===self)continue;
+      const d=apart(self.pos,other.pos);
+      if(d>0.05&&d<near){near=d;best=other.pos;}
+    }
+    if(best)self.face(best.x,best.z);
+    else self.face(self.pos.x+13,self.pos.z-16);
+  }
+  function wave(){turnToNearest(character);character.wave();}
+  function waveFriend(mark){
+    const f=friends.get(mark);if(!f?.shown)return;
+    turnToNearest(f.character);f.character.wave();
+  }
+  function drawFriends(dt){
+    for(const f of friends.values()){
+      const c=f.character;
+      if(!f.shown&&f.pop<=0){
+        if(c.figure.visible){c.figure.visible=false;if(f.tag)f.tag.hidden=true;}
+        continue;
+      }
+      c.update(dt,null);
+      // 내 화면에서는 길이 막혀 목적지에 닿지 못했으면 옮겨 놓는다(가구 판이 서로 잠깐 다를 수 있다)
+      if(f.shown&&f.target&&!c.walking&&apart(c.pos,f.target)>0.3)c.teleport(f.target.x,f.target.z);
+      f.pop=Math.max(0,Math.min(1,f.pop+(f.shown?dt:-dt)/POP_TIME));
+      c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
+      if(f.tag){
+        const v=new THREE.Vector3(c.figure.position.x,c.figure.position.y+2.3,c.figure.position.z).project(camera);
+        f.tag.hidden=!f.shown;
+        f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
+      }
+    }
+  }
   const unseen=new Map();
   let reportedUnseen=false;
   const nodes=new Map();
@@ -148,6 +228,15 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
     // 서버에서 친구가 바꾼 물건을 받아도 지금 가던 빈 자리까지 다시 길을 찾는다.
     if(target)walkTo(target.x,target.z);
     else walkTarget=null;
+    // 친구들도 바뀐 가구에 맞춰 선 자리를 비키고, 가던 곳까지 길을 다시 찾는다
+    for(const f of friends.values()){
+      if(!f.shown)continue;
+      const c=f.character,to=f.target;
+      c.stop();
+      const free=freeShelterCell(state,c.pos.x,c.pos.z);
+      if(free){c.teleport(...free);f.target={x:free[0],z:free[1]};}
+      else if(to&&apart(c.pos,to)>0.2)c.goTo(to.x,to.z);
+    }
   }
   function setHighlights(entries) {
     unseen.clear();highlighted=[];highlightUntil=0;
@@ -215,7 +304,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   function resize() {
     const rect=canvas.getBoundingClientRect();
     const w=Math.max(1,rect.width),h=Math.max(1,rect.height),aspect=w/h;
-    renderer.setSize(w,h,false);
+    renderer.setSize(w,h,false);viewW=w;viewH=h;
     const halfW=Math.max(6.35,5.5*aspect),halfH=halfW/aspect;
     Object.assign(camera,{left:-halfW,right:halfW,top:halfH,bottom:-halfH});
     camera.updateProjectionMatrix();
@@ -261,6 +350,9 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
     // 걷기가 끝났거나 친구 가구를 찾아볼 때도 카메라는 자기 목표까지 이동한다.
     updateCamera(1-Math.exp(-6*dt));
     if(!character.walking)walkTarget=null;
+    if(wasWalking&&!character.walking)onWalkEnd();
+    wasWalking=character.walking;
+    drawFriends(dt);
     if(rings.children.length){
       const remaining=highlightUntil-now;
       if(remaining<=0)rings.clear();
@@ -278,6 +370,11 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges }) 
   }
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
+    showFriend, moveFriend, hideFriend, waveFriend, wave,
+    friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},
+    // 지금 보이는 친구들 (자동 시험이 읽는다)
+    get friends(){return [...friends].filter(([,f])=>f.shown).map(([mark,f])=>({mark,x:f.character.pos.x,z:f.character.pos.z,
+      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false}));},
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},
     projectCell(cell){const [x,z]=cell.split('_').map(Number);return point(x+0.5,0,z+0.5);},

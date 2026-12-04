@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTogether } from '../src/shelter-together.js';
+import { createPresence, apply, HEARTBEAT_MS, STALE_MS, SEND_GAP_MS } from '../src/shelter-presence.js';
+const A = 'ownerAa123456789', B = 'guestBb987654321', FS = 'friendFRIEND';
+const SERVER = 1700000000000; // 서버 시계는 내 시계보다 이만큼 앞선다
+const tick = () => new Promise((r) => setImmediate(r));
+
+// 흉내 시계와 타이머, 흉내 서버
+function setup({ deny = false, hold = false } = {}) {
+  let time = 0, ids = 0;
+  const queue = new Map(), writes = [], events = [], statuses = [], docs = new Map();
+  let receive = null, fail = null, stopped = 0, release = [];
+  const pos = { x: 3.5, z: 0.5 };
+  let walking = false;
+  const friendAt = new Map();
+  const emit = () => receive?.([...docs.entries()].map(([mark, value]) => ({ mark, data: value.data, at: value.at })));
+  const source = {
+    watch(onDocs, onError) { receive = onDocs; fail = onError; return () => { stopped++; receive = null; }; },
+    write(doc) {
+      writes.push(doc);
+      if (deny) return Promise.reject(Object.assign(new Error('거절'), { code: 'permission-denied' }));
+      const commit = () => { docs.set('tree', { data: doc, at: SERVER + time }); emit(); };
+      if (hold) return new Promise((resolve) => release.push(() => { commit(); resolve(); }));
+      commit();
+      return Promise.resolve();
+    },
+  };
+  const together = createTogether({ uid: A, mark: 'tree', source, members: () => ({ tree: A, wind: B }),
+    position: () => ({ ...pos }), walking: () => walking, friendPosition: (m) => friendAt.get(m) ?? null,
+    onFriend: (m, step) => { events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
+    onStatus: (s) => statuses.push(s), now: () => time, random: () => 0.5,
+    timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
+  // 시간을 넘기며 때가 된 타이머를 차례로 부른다
+  async function advance(ms) {
+    const end = time + ms;
+    for (;;) {
+      const next = [...queue.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      queue.delete(next[0]); time = Math.max(time, next[1].at); next[1].fn(); await tick();
+    }
+    time = end; await tick();
+  }
+  const friend = (change = {}, at = SERVER + time) => {
+    const old = docs.get('wind')?.data ?? createPresence(B, FS, { x: 6.5, z: 4.5 });
+    docs.set('wind', { data: { ...old, ...change }, at }); emit();
+  };
+  return { together, writes, events, statuses, pos, advance, friend, docs, emit, source,
+    set walking(v) { walking = v; }, get stopped() { return stopped; }, fail: (e) => fail(e),
+    release() { const fns = release; release = []; fns.forEach((fn) => fn()); return tick(); } };
+}
+
+test('시작하면 내 자리를 한 번 보낸다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  assert.equal(t.writes.length, 1);
+  assert.deepEqual([t.writes[0].uid, t.writes[0].seq, t.writes[0].to], [A, 0, { x: 3.5, z: 0.5 }]);
+});
+test('연달아 눌러도 1초에 한 번만 보내고 마지막 목적지는 꼭 보낸다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  for (let i = 1; i <= 5; i++) { t.together.walk({ x: i + 0.5, z: 5.5 }); await t.advance(100); }
+  assert.equal(t.writes.length, 1);
+  await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual(t.writes[1].to, { x: 5.5, z: 5.5 });
+});
+test('손인사와 걷기는 한 글에 함께 실린다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.wave(); await tick();
+  assert.deepEqual([t.writes.length, t.writes[1].wave], [2, 1]);
+  t.together.walk({ x: 6.5, z: 6.5 }); t.together.wave(); await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.length, t.writes[2].wave, t.writes[2].to], [3, 2, { x: 6.5, z: 6.5 }]);
+});
+test('달라진 것이 없으면 20초마다 생존 신호만 보낸다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(HEARTBEAT_MS * 3 + 100);
+  assert.equal(t.writes.length, 4);
+  assert.deepEqual(t.writes.map((w) => w.seq), [0, 1, 2, 3]);
+});
+test('멈춘 자리가 알린 목적지와 다르면 보정을 보낸다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.walking = true; t.together.walk({ x: 8.5, z: 8.5 }); await tick();
+  assert.equal(t.together.settle(), false); // 걷는 동안은 보내지 않는다
+  t.walking = false; t.pos.x = 8.5; t.pos.z = 8.5;
+  assert.equal(t.together.settle(), false); // 목적지에 닿았으면 보내지 않는다
+  t.pos.x = 7.5;
+  assert.equal(t.together.settle(), true);
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).from, t.writes.at(-1).to], [{ x: 7.5, z: 8.5 }, { x: 7.5, z: 8.5 }]);
+});
+test('앞의 글이 적히기 전에는 다음 글을 보내지 않고, 적힌 뒤 마지막 것만 보낸다', async () => {
+  const t = setup({ hold: true }); t.together.start(); await tick();
+  t.together.walk({ x: 5.5, z: 5.5 }); await t.advance(HEARTBEAT_MS * 3);
+  t.together.walk({ x: 9.5, z: 9.5 }); await t.advance(SEND_GAP_MS * 3);
+  assert.equal(t.writes.length, 1);
+  await t.release(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual(t.writes[1].to, { x: 9.5, z: 9.5 });
+});
+test('내 글이 서버에 적힌 것을 본 뒤에야 친구가 보인다', async () => {
+  const t = setup({ hold: true }); t.together.start(); await tick();
+  t.friend({}, SERVER - STALE_MS * 10); // 열흘 전처럼 낡은 글
+  assert.deepEqual(t.events, []);
+  await t.release();
+  assert.deepEqual(t.events, []);
+  t.friend({ seq: 1 });
+  assert.deepEqual(t.events, [['wind', 'appear', false]]);
+  assert.deepEqual(t.together.present, ['wind']);
+});
+test('친구의 걸음과 손인사를 차례로 알린다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1 });
+  t.friend({ seq: 2, from: { x: 6.5, z: 4.5 }, to: { x: 9.5, z: 4.5 } });
+  t.friend({ seq: 2, from: { x: 6.5, z: 4.5 }, to: { x: 9.5, z: 4.5 } }); // 같은 순번은 한 번만
+  t.friend({ seq: 3, wave: 1 });
+  assert.deepEqual(t.events, [['wind', 'appear', false], ['wind', 'update', false], ['wind', 'update', true]]);
+});
+test('60초 소식이 없으면 친구가 떠난 것으로 보고, 다시 오면 다시 보인다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1 });
+  await t.advance(STALE_MS - 6000);
+  assert.equal(t.events.length, 1);
+  await t.advance(12000);
+  assert.deepEqual(t.events.at(-1), ['wind', 'leave', false]);
+  assert.deepEqual(t.together.present, []);
+  t.friend({ seq: 2 });
+  assert.deepEqual(t.events.at(-1), ['wind', 'appear', false]);
+});
+test('자리를 비웠다고 알린 친구는 바로 사라진다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1 }); t.friend({ seq: 2, here: false });
+  assert.deepEqual(t.events.map((e) => e[1]), ['appear', 'leave']);
+});
+test('회원이 아닌 계정이 쓴 자리와 형식이 다른 자리는 보이지 않는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1, uid: 'otherCc555555555' });
+  t.friend({ seq: 2, uid: B, extra: 1 });
+  t.docs.set('star', { data: createPresence('otherCc555555555', FS, { x: 1.5, z: 5.5 }), at: SERVER }); t.emit();
+  assert.deepEqual(t.events, []);
+});
+test('화면을 숨기면 자리를 비웠다고 바로 알리고 생존 신호를 멈춘다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.together.setVisible(false); await tick();
+  assert.deepEqual([t.writes.length, t.writes[1].here], [2, false]);
+  await t.advance(HEARTBEAT_MS * 3);
+  assert.equal(t.writes.length, 2);
+  t.pos.x = 5.5; t.together.setVisible(true); await tick();
+  assert.deepEqual([t.writes.length, t.writes[2].here, t.writes[2].to], [3, true, { x: 5.5, z: 0.5 }]);
+  await t.advance(HEARTBEAT_MS + 100);
+  assert.equal(t.writes.length, 4);
+});
+test('같은 계정의 다른 화면이 내 표식을 쓰면 물러나고, 다시 걸으면 되찾는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  const other = apply(createPresence(A, 'otherOTHER12', { x: 1.5, z: 5.5 }), { type: 'beat' });
+  t.docs.set('tree', { data: other, at: SERVER + 10 }); t.emit();
+  assert.equal(t.together.yielded, true);
+  await t.advance(HEARTBEAT_MS * 2);
+  assert.equal(t.writes.length, 1); // 생존 신호를 멈춘다
+  t.together.setVisible(false); t.together.setVisible(true); await tick();
+  assert.equal(t.writes.length, 1); // 숨겼다 돌아와도 다른 화면의 자리를 건드리지 않는다
+  t.together.walk({ x: 4.5, z: 4.5 }); await tick();
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].here], [false, 2, true]);
+});
+test('새로 연 화면은 지난 화면이 남긴 내 글을 보고 물러나지 않는다', async () => {
+  const t = setup({ hold: true });
+  t.docs.set('tree', { data: createPresence(A, 'otherOTHER12', { x: 1.5, z: 5.5 }), at: SERVER - 5000 });
+  t.together.start(); await tick(); t.emit();
+  assert.equal(t.together.yielded, false);
+  await t.release();
+  assert.equal(t.together.yielded, false);
+});
+test('쓰기가 거절되면 함께 걷기만 끄고 다시 보내지 않는다', async () => {
+  const t = setup({ deny: true }); t.together.start(); await tick(); await tick();
+  assert.equal(t.together.available, false);
+  assert.equal(t.statuses.at(-1).available, false);
+  assert.equal(t.stopped, 1);
+  t.together.walk({ x: 5.5, z: 5.5 }); t.together.wave(); await t.advance(HEARTBEAT_MS * 3);
+  assert.equal(t.writes.length, 1);
+});
+test('읽기가 거절되면 보이던 친구를 내보내고 끈다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1 });
+  t.fail(Object.assign(new Error('거절'), { code: 'permission-denied' }));
+  assert.deepEqual(t.events.map((e) => e[1]), ['appear', 'leave']);
+  assert.equal(t.together.available, false);
+});
+test('닫으면 자리를 비웠다고 한 번 알리고 더 보내지 않는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.together.close(); await tick();
+  assert.deepEqual([t.writes.length, t.writes[1].here, t.stopped], [2, false, 1]);
+  t.together.walk({ x: 5.5, z: 5.5 }); await t.advance(HEARTBEAT_MS * 2);
+  assert.equal(t.writes.length, 2);
+});

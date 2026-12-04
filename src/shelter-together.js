@@ -1,0 +1,148 @@
+// 함께 걷기 진행기. 내 자리를 보내고 친구의 자리를 받아 화면에 알린다. three.js 와 Firebase 를 직접 부르지 않는다.
+// source 는 { watch(받는 함수, 실패 함수) → 그만두는 함수, write(자리 문서) → Promise } 이다
+// (실제 서버는 shelter-presence-service.js, 조작 체험은 shelter-preview.js 의 흉내 친구).
+import { createPresence, readPresence, validate, apply, newSession, createClock, isFresh, friendStep, ownerOf, distance,
+  HEARTBEAT_MS, SEND_GAP_MS, SETTLE_DISTANCE } from './shelter-presence.js';
+import { MARKS } from './shelter-state.js';
+
+const SWEEP_MS = 5000; // 소식이 끊긴 친구를 이 간격으로 살핀다
+
+export function createTogether({ uid, mark, source, members, position, walking, friendPosition = () => null,
+  onFriend = () => {}, onStatus = () => {}, now = () => performance.now(), random = Math.random,
+  timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
+  const session = newSession(random);
+  const clock = createClock();
+  const seen = new Map(); // 표식 → 지난번에 보인 것
+  let own = null, dirty = false, inFlight = false, lastSend = -Infinity;
+  let sendTimer = null, beatTimer = null, sweepTimer = null, unsubscribe = null;
+  let visible = true, closed = false, available = true, latest = [];
+  // 같은 계정의 다른 화면이 내 표식의 자리를 쓰기 시작하면 물러난다(생존 신호를 멈춘다). 다시 걷거나 인사하면 되찾는다.
+  // confirmed: 내가 쓴 것이 서버에 적힌 것을 본 뒤에야 다른 화면의 글을 "나중에 온 것"으로 본다
+  let yielded = false, confirmed = false;
+
+  const stop = (id) => { if (id !== null) timers.clear(id); return null; };
+  function armBeat() {
+    beatTimer = stop(beatTimer);
+    if (closed || !available || !visible || yielded) return;
+    beatTimer = timers.set(() => { beatTimer = null; if (!settle()) push({ type: 'beat' }); }, HEARTBEAT_MS);
+  }
+  function send() {
+    sendTimer = null;
+    if (closed || !available || !dirty) return;
+    dirty = false; inFlight = true; lastSend = now();
+    beatTimer = stop(beatTimer);
+    const doc = own;
+    // 앞의 글이 서버에 적히기 전에는 다음 글을 보내지 않는다. 연결이 끊긴 동안 글이 쌓였다가 한꺼번에 가지 않는다
+    Promise.resolve().then(() => source.write(doc)).then(() => {}, (error) => {
+      if (error?.code === 'permission-denied') disable(error);
+    }).then(() => {
+      inFlight = false;
+      if (closed || !available) return;
+      if (dirty) schedule(false);
+      armBeat();
+    });
+  }
+  function schedule(urgent) {
+    if (closed || !available || inFlight) return;
+    if (sendTimer !== null) { if (!urgent) return; sendTimer = stop(sendTimer); }
+    const wait = urgent ? 0 : Math.max(0, lastSend + SEND_GAP_MS - now());
+    if (wait <= 0) send();
+    else sendTimer = timers.set(send, wait);
+  }
+  function push(cmd, urgent = false) {
+    if (closed || !available || !own || !validate(own, cmd).ok) return false;
+    own = apply(own, cmd); dirty = true; schedule(urgent);
+    return true;
+  }
+  // 걷거나 인사하면 물러났던 자리를 되찾고, 비웠던 자리로 돌아온다
+  function retake() {
+    if (yielded) { yielded = false; confirmed = false; onStatus({ available, yielded }); }
+    if (own && !own.here) own = apply(own, { type: 'back', at: position() });
+  }
+  // 멈춘 자리가 알린 목적지와 다르면 보정을 보낸다. 보냈으면 true
+  function settle() {
+    if (closed || !available || !own || !own.here || yielded || walking()) return false;
+    const at = position();
+    return distance(at, own.to) > SETTLE_DISTANCE && push({ type: 'settle', at });
+  }
+  function evaluate() {
+    if (closed || !available) return;
+    const serverNow = clock.now(now()), people = members();
+    for (const m of MARKS) {
+      if (m === mark) continue;
+      const entry = latest.find((item) => item.mark === m);
+      const doc = entry ? readPresence(entry.data) : null;
+      const valid = !!doc && doc.uid !== uid && ownerOf(people, m, doc) && isFresh(entry.at, serverNow);
+      const step = friendStep(seen.get(m) ?? null, valid ? doc : null, friendPosition(m));
+      if (step.seen) seen.set(m, step.seen); else seen.delete(m);
+      if (step.action !== 'none') onFriend(m, step);
+    }
+  }
+  function receive(docs) {
+    if (closed || !available) return;
+    latest = Array.isArray(docs) ? docs : [];
+    const mine = latest.find((item) => item.mark === mark);
+    const doc = mine ? readPresence(mine.data) : null;
+    if (doc && Number.isFinite(mine.at)) {
+      if (doc.session === session) { clock.observe(mine.at, now()); confirmed = true; }
+      else if (confirmed && !yielded && doc.uid === uid) {
+        yielded = true; beatTimer = stop(beatTimer); onStatus({ available, yielded });
+      }
+    }
+    evaluate();
+  }
+  // 읽기나 쓰기가 거절되면(운영 규칙이 아직 없거나 회원이 아님) 함께 걷기만 끈다. 쉼터 꾸미기는 그대로 된다
+  function disable(error) {
+    if (!available) return;
+    available = false;
+    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer);
+    unsubscribe?.(); unsubscribe = null;
+    for (const m of [...seen.keys()]) { seen.delete(m); onFriend(m, { action: 'leave', seen: null }); }
+    onStatus({ available, yielded, error });
+  }
+  function sweep() {
+    sweepTimer = null;
+    if (closed || !available) return;
+    evaluate();
+    sweepTimer = timers.set(sweep, SWEEP_MS);
+  }
+
+  return {
+    session,
+    get own() { return own; },
+    get available() { return available; },
+    get yielded() { return yielded; },
+    get present() { return [...seen.keys()]; },
+    start() {
+      if (closed || own) return;
+      own = createPresence(uid, session, position()); dirty = true;
+      unsubscribe = source.watch(receive, disable);
+      schedule(true);
+      sweepTimer = timers.set(sweep, SWEEP_MS);
+    },
+    // 걷기 시작. to 는 실제로 걸어갈 끝 자리
+    walk(to) { retake(); return push({ type: 'walk', from: position(), to }); },
+    wave() { retake(); return push({ type: 'wave' }); },
+    settle,
+    // 회원이나 가구가 바뀌었을 때 다시 살핀다
+    refresh() { evaluate(); },
+    setVisible(value) {
+      if (closed || visible === value) return;
+      visible = value;
+      if (!own || !available) return;
+      if (!value) { beatTimer = stop(beatTimer); if (!yielded) push({ type: 'away' }, true); }
+      else if (!yielded && !own.here) push({ type: 'back', at: position() }, true);
+      else armBeat();
+      if (value) evaluate();
+    },
+    // 화면을 닫을 때. 자리를 비웠다고 한 번 알려 보지만 닿는다고 믿지 않는다(닿지 않으면 60초 뒤 사라진다)
+    close() {
+      if (closed) return;
+      const last = available && own?.here && !yielded ? apply(own, { type: 'away' }) : null;
+      closed = true;
+      sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer);
+      unsubscribe?.(); unsubscribe = null;
+      if (last) Promise.resolve().then(() => source.write(last)).catch(() => {});
+    },
+  };
+}

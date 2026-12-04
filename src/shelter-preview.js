@@ -1,5 +1,44 @@
 import { createShelter, apply } from './shelter-state.js';
+import { createPresence, apply as act } from './shelter-presence.js';
 import { mountShelter } from './shelter-play.js';
+
+// 체험 화면의 흉내 친구(바람). 서버 없이 정해진 길을 돌고, 내가 손을 흔들면 마주 흔든다.
+// 실제 서버와 같은 통로 모양(shelter-together.js 의 source)이라 화면 쪽 코드는 같다
+const ROUTE=[[7.5,3.5],[9.5,6.5],[6.5,8.5],[3.5,7.5],[4.5,3.5],[8.5,9.5]];
+const ROAM_MS=7000; // 이만큼마다 다음 자리로 걷는다
+function previewPresence(friend){
+  let cells=()=>({});
+  return {
+    attach(read){cells=read;},
+    source(_id,mark){
+      let receive=null,mine=null,theirs=createPresence(friend,'previewFRND1',{x:6.5,z:3.5}),leg=0,roam=0;
+      const emit=()=>receive?.([...(mine?[{mark,data:mine,at:Date.now()}]:[]),{mark:'wind',data:theirs,at:Date.now()}]);
+      const send=cmd=>{theirs=act(theirs,cmd);emit();};
+      const walk=(x,z)=>send({type:'walk',from:theirs.to,to:{x,z}});
+      function next(){
+        // 가구가 놓인 칸은 건너뛴다
+        for(let i=0;i<ROUTE.length;i++){
+          const [x,z]=ROUTE[leg++%ROUTE.length];
+          if(!cells()[Math.floor(x)+'_'+Math.floor(z)]){walk(x,z);return;}
+        }
+      }
+      const friendControl={walk,wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
+        stop(){clearInterval(roam);roam=0;},get at(){return theirs.to;}};
+      return {
+        watch(onDocs){
+          receive=onDocs;roam=setInterval(()=>{if(theirs.here)next();},ROAM_MS);
+          window.__previewFriend=friendControl; // 자동 시험이 친구를 움직인다
+          return()=>{clearInterval(roam);receive=null;};
+        },
+        async write(doc){
+          const waved=mine&&doc.wave>mine.wave;
+          mine=doc;emit();
+          if(waved&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'wave'});},900);
+        },
+      };
+    },
+  };
+}
 export async function startPreview(){
   const uid='previewOwner01',friend='previewFriend01';
   const place=(slot,kind,cell)=>({type:'place',mark:'wind',slot,piece:{kind,cell,rot:0}});
@@ -8,5 +47,8 @@ export async function startPreview(){
   state=apply(state,friend,place('1','lamp','5_5'));
   const previous=state;
   state=apply(state,friend,place('2','plant','5_6'));
-  return mountShelter({uid,initial:state,previous});
+  const presence=previewPresence(friend);
+  const game=await mountShelter({uid,initial:state,previous,presence});
+  presence.attach(()=>game.state.cells);
+  return game;
 }

@@ -3,6 +3,7 @@ import { getOnlineConnection } from './online.js';
 import { googleAccount } from './google-account.js';
 import { createShelterService } from './shelter-service.js';
 import { createAccountShelter } from './account-shelter.js';
+import { createPresenceService } from './shelter-presence-service.js';
 
 export async function getShelterConnection() {
   const { auth, authSdk, db, api } = await getOnlineConnection();
@@ -16,5 +17,6 @@ export async function getShelterConnection() {
     ...google,
     service: () => createShelterService(current()),
     accountShelter: () => createAccountShelter(current()),
+    presence: () => createPresenceService(current()),
   };
 }

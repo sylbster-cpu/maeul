@@ -43,7 +43,7 @@ async function enter(id,state){
   address(id);
   const kept=memory.complete(id);
   $('loading').textContent='쉼터 풍경을 불러오는 중입니다';$('loading').hidden=false;
-  const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id)});
+  const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id),presence:connection.presence()});
   // 새 규칙이 게시되기 전이나 연결이 끊겨도 기존 브라우저의 재방문은 쓸 수 있다.
   void accountShelter.remember(id).catch(()=>{});
   if(!kept)$('message').textContent='이 브라우저에 주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';

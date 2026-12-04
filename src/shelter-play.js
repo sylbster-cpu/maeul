@@ -4,15 +4,22 @@ import { createShelterView } from './shelter-view.js';
 import { apply, validate, changedFriendPieces, memberMark, MARK_LABELS, SHELTER_KINDS, SLOTS, validCell } from './shelter-state.js';
 import { createShelterSession } from './shelter-session.js';
 import { PARTS } from './parts.js';
+import { createTogether } from './shelter-together.js';
 
 const $=id=>document.getElementById(id);
 const walkHint='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요';
-export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null }) {
+// 받침 없는 이름에는 '가'·'와', 받침 있는 이름에는 '이'·'과'를 붙인다
+const hasFinal=word=>(word.charCodeAt(word.length-1)-0xAC00)%28!==0;
+const subject=word=>word+(hasFinal(word)?'이':'가');
+const withWord=word=>word+(hasFinal(word)?'과':'와');
+// presence: 함께 걷기 통로를 주는 것 { source(id, mark) } (실제 서버는 shelter-presence-service.js, 체험은 흉내 친구). 없으면 혼자 걷는다
+export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null, presence = null }) {
 const place=(m,slot,kind,cell,rot=0)=>({type:'place',mark:m,slot,piece:{kind,cell,rot}});
 let state=initial,mark=memberMark(initial,uid);
 if(!mark)throw new Error('쉼터에 먼저 참여해 주세요');
 let view, session=null, mode='walk',tool=null,rot=0,selected=null,sheet=false,busy=false,connected=true;
 let rememberFrame=0,slowTimer=0;
+let together=null,startedAt=0;
 const canEdit=()=>!!mark&&connected&&!busy;
 const message=text=>{$('message').textContent=text;};
 const used=()=>Object.keys(state.items[mark]||{}).length;
@@ -61,8 +68,10 @@ function setState(next,origin){
       clearSelection();mode='place';message('내 가구가 다른 화면에서 바뀌었습니다. 다시 골라 주세요');
     }
   }
-  if(!mark){showSheet(false);clearSelection();mode='walk';message('이 쉼터의 참여 정보가 바뀌었습니다. 다시 접속해 주세요');}
+  if(!mark){showSheet(false);clearSelection();mode='walk';message('이 쉼터의 참여 정보가 바뀌었습니다. 다시 접속해 주세요');together?.close();}
   view.sync(state,{preserveWalk:origin==='remote'&&mode==='walk'});
+  // 가구에 밀려 선 자리가 바뀌었으면 친구에게 알리고, 회원이 바뀌었으면 보이는 친구를 다시 살핀다
+  together?.settle();together?.refresh();
   // 보는 동안이나 숨겼다 돌아와 받은 친구의 변화도 표시한다. 내 저장 결과에 섞여 온 친구 변화도 같다.
   // 표시하지 않은 채 아래 remember()로 본 판이 되면 그 변화는 끝내 표시되지 않는다.
   const changed=changedFriendPieces(prev,state,uid);
@@ -99,11 +108,14 @@ function choose(item){
 }
 function renderBar(){
   $('owned').textContent=mark?MARK_LABELS[mark]+' '+used()+'/6':'참여 미확인';
-  $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · 연결됨':'공동 쉼터 · 연결 확인 필요'):'조작 체험 · 실제 서버 미연결';
+  const company=together?.present.map(m=>MARK_LABELS[m])??[];
+  const withFriends=company.length?' · '+company.slice(0,-1).map(name=>name+', ').join('')+withWord(company[company.length-1])+' 함께':'';
+  $('sub').textContent=(service?(busy?'저장 확인 중':connected?'공동 쉼터 · 연결됨':'공동 쉼터 · 연결 확인 필요'):'조작 체험 · 실제 서버 미연결')+withFriends;
   const bar=$('actions');bar.replaceChildren();
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
     add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
+    add('wave','손인사',()=>{view.wave();together?.wave();});
     if(service){
       add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message('서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
@@ -139,6 +151,9 @@ async function handleHit(hit){
       message(MARK_LABELS[hit.item.mark]+'의 '+label(p.kind));
     }else if(cell){
       const [x,z]=cell.split('_').map(Number);view.walkTo(x+0.5,z+0.5);message(walkHint);
+      // 실제로 걸어갈 끝 자리만 친구에게 알린다(막힌 칸을 눌렀으면 가장 가까운 빈 칸). 걷지 않게 됐으면 멈춘 자리를 알린다
+      const to=view.character.destination;
+      if(to)together?.walk(to);else together?.settle();
     }
     return;
   }
@@ -170,10 +185,10 @@ async function handleHit(hit){
 async function start(){
   try {
     const assets=await loadAssets(), friendChange=$('friend-change');
-    view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,onUnseenChanges(pending){
+    view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,tags:$('friend-tags'),onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
-    }});
+    },onWalkEnd(){together?.settle();}});
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     $('choices').replaceChildren(...SHELTER_KINDS.map(kind=>button('kind-'+kind,label(kind),()=>pickTool(kind))));
@@ -222,9 +237,35 @@ async function start(){
       window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
       session.start();
     }
+    // 함께 걷기를 시작하지 못해도 쉼터 꾸미기는 그대로 된다
+    if(presence&&mark)try{
+      startedAt=performance.now();
+      together=createTogether({uid,mark,source:presence.source(id,mark),members:()=>state.members,
+        position:()=>({x:view.character.pos.x,z:view.character.pos.z}),walking:()=>view.character.walking,
+        friendPosition:m=>view.friendPosition(m),
+        onFriend(m,step){
+          const name=MARK_LABELS[m];
+          if(step.action==='appear'){
+            view.showFriend(m,step.at);
+            // 들어올 때 이미 와 있던 친구는 머리말에만 적는다. 나중에 온 친구는 알린다
+            if(performance.now()-startedAt>4000&&mode==='walk')message(subject(name)+' 쉼터에 왔습니다');
+          }else if(step.action==='update'){
+            view.moveFriend(m,step);
+            if(step.wave){view.waveFriend(m);if(mode==='walk')message(subject(name)+' 손을 흔듭니다');}
+          }else if(step.action==='leave'){
+            view.hideFriend(m);
+            if(mode==='walk')message(subject(name)+' 자리를 비웠습니다');
+          }
+          renderBar();
+        }});
+      document.addEventListener('visibilitychange',()=>together.setVisible(!document.hidden));
+      window.addEventListener('pagehide',()=>together.close(),{once:true});
+      together.start();
+    }catch(error){console.warn('함께 걷기를 시작하지 못했습니다',error);together=null;}
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
     renderBar();message(walkHint);$('loading').hidden=true;remember();
-    const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view};
+    const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,
+      get together(){return together;}};
     if(!service)window.__shelterPreview=debug;
     else window.__shelter=debug;
     window.__ready=true;
