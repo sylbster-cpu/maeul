@@ -16,9 +16,12 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   let own = null, dirty = false, inFlight = false, lastSend = -Infinity;
   let sendTimer = null, beatTimer = null, sweepTimer = null, unsubscribe = null;
   let visible = true, closed = false, available = true, latest = [];
-  // 같은 계정의 다른 화면이 내 표식의 자리를 쓰기 시작하면 물러난다(생존 신호를 멈춘다). 다시 걷거나 인사하면 되찾는다.
+  // 같은 계정의 다른 화면이 내 표식의 자리를 쓰기 시작하면 물러난다: 생존 신호를 멈추고 보내려던 글도 버린다.
+  // 다시 걷거나 인사하면 되찾는다. 그 화면이 자리를 비웠다고 쓰거나 60초 소식이 없으면, 보이는 화면인 내가 되찾는다.
   // confirmed: 내가 쓴 것이 서버에 적힌 것을 본 뒤에야 다른 화면의 글을 "나중에 온 것"으로 본다
-  let yielded = false, confirmed = false;
+  // 막지 못하는 것: 닫힌 화면이 보낸 걷기 글이 뒤늦게 서버에 적히면(자리를 비웠다는 글이 아니라) 살아 있는 화면이 물러나
+  // 길게는 60초 동안 친구에게 보이지 않는다. 규칙은 다른 화면(session)의 글을 받아들이므로 서버에서는 가르지 못한다
+  let yielded = false, confirmed = false, other = null;
 
   const stop = (id) => { if (id !== null) timers.clear(id); return null; };
   function armBeat() {
@@ -28,7 +31,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   }
   function send() {
     sendTimer = null;
-    if (closed || !available || !dirty) return;
+    if (closed || !available || yielded || !dirty) return;
     dirty = false; inFlight = true; lastSend = now();
     beatTimer = stop(beatTimer);
     const doc = own;
@@ -43,21 +46,38 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     });
   }
   function schedule(urgent) {
-    if (closed || !available || inFlight) return;
+    if (closed || !available || yielded || inFlight) return;
     if (sendTimer !== null) { if (!urgent) return; sendTimer = stop(sendTimer); }
     const wait = urgent ? 0 : Math.max(0, lastSend + SEND_GAP_MS - now());
     if (wait <= 0) send();
     else sendTimer = timers.set(send, wait);
   }
   function push(cmd, urgent = false) {
-    if (closed || !available || !own || !validate(own, cmd).ok) return false;
+    if (closed || !available || yielded || !own || !validate(own, cmd).ok) return false;
     own = apply(own, cmd); dirty = true; schedule(urgent);
     return true;
   }
   // 걷거나 인사하면 물러났던 자리를 되찾고, 비웠던 자리로 돌아온다
   function retake() {
-    if (yielded) { yielded = false; confirmed = false; onStatus({ available, yielded }); }
+    if (yielded) { yielded = false; confirmed = false; other = null; onStatus({ available, yielded }); }
     if (own && !own.here) own = apply(own, { type: 'back', at: position() });
+  }
+  function giveWay() {
+    yielded = true; dirty = false;
+    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer);
+    onStatus({ available, yielded });
+  }
+  // 내 표식을 쓴 다른 화면이 자리를 비웠거나 소식이 끊겼으면, 보이는 화면인 내가 자리를 다시 쓴다
+  function reclaim() {
+    if (closed || !available || !own || !visible || !other) return;
+    if (!yielded && !confirmed) return; // 이미 되찾는 글을 보냈다
+    if (other.here && isFresh(other.at, clock.now(now()))) return;
+    const wasYielded = yielded;
+    yielded = false; confirmed = false; other = null;
+    if (wasYielded) onStatus({ available, yielded });
+    if (!own.here) own = apply(own, { type: 'back', at: position() });
+    else own = apply(own, { type: 'settle', at: position() });
+    dirty = true; schedule(true);
   }
   // 멈춘 자리가 알린 목적지와 다르면 보정을 보낸다. 보냈으면 true
   function settle() {
@@ -84,9 +104,16 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     const mine = latest.find((item) => item.mark === mark);
     const doc = mine ? readPresence(mine.data) : null;
     if (doc && Number.isFinite(mine.at)) {
-      if (doc.session === session) { clock.observe(mine.at, now()); confirmed = true; }
-      else if (confirmed && !yielded && doc.uid === uid) {
-        yielded = true; beatTimer = stop(beatTimer); onStatus({ available, yielded });
+      if (doc.session === session) {
+        clock.observe(mine.at, now()); confirmed = true; other = null;
+        // 물러난 뒤에 내 글이 서버에 마지막으로 적혔으면(보내던 글이 늦게 닿음) 자리는 다시 내 것이다. 생존 신호를 잇는다
+        if (yielded) { yielded = false; onStatus({ available, yielded }); if (!inFlight) armBeat(); }
+      }
+      else if (doc.uid === uid && (confirmed || yielded)) {
+        other = { here: doc.here, at: mine.at };
+        // 살아서 와 있는 다른 화면에만 물러난다. 닫힌 화면이 늦게 남긴 "자리 비움"에는 물러나지 않고 내 자리를 다시 쓴다
+        if (!yielded && doc.here && isFresh(mine.at, clock.now(now()))) giveWay();
+        else reclaim();
       }
     }
     evaluate();
@@ -103,6 +130,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   function sweep() {
     sweepTimer = null;
     if (closed || !available) return;
+    reclaim();
     evaluate();
     sweepTimer = timers.set(sweep, SWEEP_MS);
   }
@@ -131,7 +159,8 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       visible = value;
       if (!own || !available) return;
       if (!value) { beatTimer = stop(beatTimer); if (!yielded) push({ type: 'away' }, true); }
-      else if (!yielded && !own.here) push({ type: 'back', at: position() }, true);
+      else if (yielded) reclaim();
+      else if (!own.here) push({ type: 'back', at: position() }, true);
       else armBeat();
       if (value) evaluate();
     },

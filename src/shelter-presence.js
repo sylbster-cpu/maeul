@@ -89,19 +89,23 @@ export function createClock() {
 }
 export const isFresh = (at, serverNow) => Number.isFinite(at) && Number.isFinite(serverNow) && serverNow - at < STALE_MS;
 
+const samePoint = (a, b) => !!a && !!b && a.x === b.x && a.z === b.z;
 // 친구의 새 소식을 내 화면에서 어떻게 보일지 정한다.
-// seen: 지난번에 보인 것 { session, seq, wave } (보이지 않던 사람이면 null)
+// seen: 지난번에 보인 것 { session, seq, wave, from, to } (보이지 않던 사람이면 null)
 // doc: 지금 유효한 자리 문서(없거나 낡았거나 자리를 비웠으면 null), pos: 내 화면에서 그 친구가 지금 선 자리
-// 돌려주는 것 { action: 'none' | 'appear' | 'leave' | 'update', at, snap, to, wave, seen }
+// 돌려주는 것 { action: 'none' | 'appear' | 'leave' | 'update', at, moved, snap, to, wave, seen }
 export function friendStep(seen, doc, pos) {
   if (!doc || !doc.here) return { action: seen ? 'leave' : 'none', seen: null };
-  const next = { session: doc.session, seq: doc.seq, wave: doc.wave };
+  const next = { session: doc.session, seq: doc.seq, wave: doc.wave, from: { ...doc.from }, to: { ...doc.to } };
   // 처음 보이는 사람은 목적지에 세운다. 지난 손인사는 다시 보이지 않는다
   if (!seen) return { action: 'appear', at: { ...doc.to }, seen: next };
   if (seen.session === doc.session && doc.seq <= seen.seq) return { action: 'none', seen };
   const same = seen.session === doc.session;
-  const far = !pos || distance(pos, doc.from) > SNAP_DISTANCE;
-  return { action: 'update', snap: far ? { ...doc.from } : null, to: { ...doc.to }, wave: same && doc.wave > seen.wave, seen: next };
+  // 걸음이 바뀐 것은 출발 자리나 목적지가 달라졌을 때뿐이다. 생존 신호와 손인사는 순번만 늘리므로 걸음을 건드리지 않는다.
+  // (2026-12-04 GPT 검토: 순번이 늘 때마다 옛 출발 자리와 견주어, 멀리 걸어 도착한 친구를 20초마다 출발 자리로 되돌렸다)
+  const moved = !same || !samePoint(seen.from, doc.from) || !samePoint(seen.to, doc.to);
+  const far = moved && (!pos || distance(pos, doc.from) > SNAP_DISTANCE);
+  return { action: 'update', moved, snap: far ? { ...doc.from } : null, to: { ...doc.to }, wave: same && doc.wave > seen.wave, seen: next };
 }
 
 // 문서 이름이 표식이고, 그 표식의 지금 회원이 쓴 것만 받는다(나간 사람이 남긴 문서는 무시한다)

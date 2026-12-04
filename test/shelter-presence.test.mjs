@@ -74,21 +74,22 @@ test('서버 시계는 가장 덜 늦게 받은 것으로 어림한다', () => {
 test('처음 보이는 친구는 목적지에 서고 지난 손인사는 보이지 않는다', () => {
   const doc = { ...start(), seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } };
   const step = friendStep(null, doc, null);
-  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4 } });
+  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
 });
 test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사한다', () => {
-  const seen = { session: S, seq: 5, wave: 1 };
+  const seen = { session: S, seq: 5, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 } };
   const doc = { ...start(), seq: 5, wave: 1, to: { x: 4.5, z: 4.5 } };
   assert.equal(friendStep(seen, doc, { x: 3.5, z: 0.5 }).action, 'none');
   assert.equal(friendStep(seen, { ...doc, seq: 4 }, { x: 3.5, z: 0.5 }).action, 'none');
   const walk = friendStep(seen, { ...doc, seq: 6 }, { x: 3.5, z: 0.5 });
-  assert.deepEqual(walk, { action: 'update', snap: null, to: { x: 4.5, z: 4.5 }, wave: false, seen: { session: S, seq: 6, wave: 1 } });
+  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false,
+    seen: { session: S, seq: 6, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
   assert.equal(friendStep(seen, { ...doc, seq: 6, wave: 2 }, { x: 3.5, z: 0.5 }).wave, true);
 });
 test('다른 화면으로 바뀌면 순번을 새로 받고 손인사는 다시 보이지 않는다', () => {
   const seen = { session: S, seq: 50, wave: 1 };
   const step = friendStep(seen, { ...start(), session: T, seq: 1, wave: 7 }, { x: 3.5, z: 0.5 });
-  assert.deepEqual([step.action, step.wave, step.seen], ['update', false, { session: T, seq: 1, wave: 7 }]);
+  assert.deepEqual([step.action, step.moved, step.wave, step.seen.session, step.seen.seq, step.seen.wave], ['update', true, false, T, 1, 7]);
 });
 test('내 화면의 친구가 출발 자리와 멀리 어긋났으면 옮겨 놓고 걷게 한다', () => {
   const seen = { session: S, seq: 1, wave: 0 };
@@ -96,6 +97,28 @@ test('내 화면의 친구가 출발 자리와 멀리 어긋났으면 옮겨 놓
   assert.deepEqual(friendStep(seen, doc, { x: 9.5, z: 9.5 - SNAP_DISTANCE - 0.1 }).snap, { x: 9.5, z: 9.5 });
   assert.equal(friendStep(seen, doc, { x: 9.5, z: 9.5 - SNAP_DISTANCE + 0.1 }).snap, null);
   assert.deepEqual(friendStep(seen, doc, null).snap, { x: 9.5, z: 9.5 });
+});
+// 2026-12-04 GPT 검토(PR #67): 순번만 늘린 소식이 옛 출발 자리와 견주어 도착한 친구를 되돌렸다
+test('멀리 걸어 도착한 친구에게 생존 신호와 손인사가 와도 걸음을 되돌리지 않는다', () => {
+  const walked = { ...start(), seq: 3, from: { x: 2.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const seen = friendStep({ session: S, seq: 2, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 2.5, z: 2.5 } }, walked, { x: 2.5, z: 2.5 }).seen;
+  const arrived = { x: 8.5, z: 2.5 };
+  const beat = friendStep(seen, { ...walked, seq: 4 }, arrived);
+  assert.deepEqual([beat.action, beat.moved, beat.snap, beat.wave, beat.to], ['update', false, null, false, { x: 8.5, z: 2.5 }]);
+  const wave = friendStep(beat.seen, { ...walked, seq: 5, wave: 1 }, arrived);
+  assert.deepEqual([wave.action, wave.moved, wave.snap, wave.wave], ['update', false, null, true]);
+});
+test('걷는 중에 온 생존 신호는 가던 걸음을 바꾸지 않는다', () => {
+  const walked = { ...start(), seq: 3, from: { x: 2.5, z: 2.5 }, to: { x: 10.5, z: 2.5 } };
+  const seen = { session: S, seq: 3, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 10.5, z: 2.5 } };
+  const step = friendStep(seen, { ...walked, seq: 4 }, { x: 7, z: 2.5 }); // 출발 자리에서 4.5칸 온 곳
+  assert.deepEqual([step.moved, step.snap], [false, null]);
+});
+test('도착한 자리에서 같은 목적지를 다시 눌러도 옮겨 놓지 않는다', () => {
+  const seen = { session: S, seq: 3, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const again = { ...start(), seq: 4, from: { x: 8.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const step = friendStep(seen, again, { x: 8.5, z: 2.5 });
+  assert.deepEqual([step.moved, step.snap, step.to], [true, null, { x: 8.5, z: 2.5 }]);
 });
 test('소식이 없거나 자리를 비웠으면 떠난 것으로 본다', () => {
   const seen = { session: S, seq: 1, wave: 0 };

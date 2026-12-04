@@ -23,6 +23,7 @@ const WAVE_TIME = 1.5; // 들었다 다 내리기까지(초)
 const WAVE_UP = 0.16; // 드는 데 걸리는 시간
 const WAVE_HOLD = 1.2; // 이때까지 흔든다
 const WAVE_RATE = Math.PI * 2 * 2.6; // 1초에 2.6번 오간다
+const SHOULDER_X = 0.3, SHOULDER_Y = 1.0; // 팔이 시작하는 어깨
 const smooth = (k) => k * k * (3 - 2 * k);
 // 손을 든 정도(0~1)
 const waveCurve = (t) => (t <= 0 || t >= WAVE_TIME ? 0 : t < WAVE_UP ? smooth(t / WAVE_UP) : t < WAVE_HOLD ? 1 : 1 - smooth((t - WAVE_HOLD) / (WAVE_TIME - WAVE_HOLD)));
@@ -50,7 +51,8 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const footL = new THREE.Mesh(footGeo, dark); footL.position.set(-0.16, 0.08, 0.05); footL.scale.set(1, 0.6, 1.35);
   const footR = new THREE.Mesh(footGeo, dark); footR.position.set(0.16, 0.08, 0.05); footR.scale.set(1, 0.6, 1.35);
   const hand = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), skin);
-  const sleeve = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), coat);
+  // 소매: 어깨에서 손까지 잇는 팔. 길이 1 로 만들어 두고 인사할 때 손까지 늘인다(손이 떠 보이지 않게, 2026-12-04 GPT 검토)
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 1, 8), coat);
   hand.visible = sleeve.visible = false;
   for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve]) { m.castShadow = true; group.add(m); }
   group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR], hand, sleeve };
@@ -268,7 +270,10 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       // 작은 화면에서도 보이도록 머리 옆으로 넉넉히 벌려 든다(머리에 가리지 않게)
       const hx = 0.44 + 0.36 * waveK + sway * 0.22, hy = 0.9 + 0.9 * waveK - Math.abs(sway) * 0.08;
       hand.position.set(hx, hy, 0.08);
-      sleeve.position.set(0.36 + (hx - 0.36) * 0.45, 0.95 + (hy - 0.95) * 0.45, 0.05);
+      const dx = hx - SHOULDER_X, dy = hy - SHOULDER_Y;
+      sleeve.position.set(SHOULDER_X + dx / 2, SHOULDER_Y + dy / 2, 0.08);
+      sleeve.rotation.z = Math.atan2(-dx, dy);
+      sleeve.scale.y = Math.hypot(dx, dy);
     }
     if (calm) { figure.rotation.x = 0; return; }
     figure.rotation.z += waveK * 0.05 - sway * 0.06; // 몸도 손과 함께 조금 흔들린다

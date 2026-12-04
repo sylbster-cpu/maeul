@@ -9,7 +9,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 // 흉내 시계와 타이머, 흉내 서버
 function setup({ deny = false, hold = false } = {}) {
   let time = 0, ids = 0;
-  const queue = new Map(), writes = [], events = [], statuses = [], docs = new Map();
+  const queue = new Map(), writes = [], events = [], steps = [], statuses = [], docs = new Map();
   let receive = null, fail = null, stopped = 0, release = [];
   const pos = { x: 3.5, z: 0.5 };
   let walking = false;
@@ -28,7 +28,7 @@ function setup({ deny = false, hold = false } = {}) {
   };
   const together = createTogether({ uid: A, mark: 'tree', source, members: () => ({ tree: A, wind: B }),
     position: () => ({ ...pos }), walking: () => walking, friendPosition: (m) => friendAt.get(m) ?? null,
-    onFriend: (m, step) => { events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
+    onFriend: (m, step) => { steps.push(step); events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
     onStatus: (s) => statuses.push(s), now: () => time, random: () => 0.5,
     timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
   // 시간을 넘기며 때가 된 타이머를 차례로 부른다
@@ -45,7 +45,11 @@ function setup({ deny = false, hold = false } = {}) {
     const old = docs.get('wind')?.data ?? createPresence(B, FS, { x: 6.5, z: 4.5 });
     docs.set('wind', { data: { ...old, ...change }, at }); emit();
   };
-  return { together, writes, events, statuses, pos, advance, friend, docs, emit, source,
+  // 같은 계정의 다른 화면이 내 표식(나무)에 쓴 글
+  const elsewhere = (change = {}, at = SERVER + time) => {
+    docs.set('tree', { data: { ...apply(createPresence(A, 'otherOTHER12', { x: 1.5, z: 5.5 }), { type: 'beat' }), ...change }, at }); emit();
+  };
+  return { together, writes, events, steps, statuses, pos, advance, friend, elsewhere, docs, emit, source, get time() { return time; },
     set walking(v) { walking = v; }, get stopped() { return stopped; }, fail: (e) => fail(e),
     release() { const fns = release; release = []; fns.forEach((fn) => fn()); return tick(); } };
 }
@@ -158,6 +162,67 @@ test('같은 계정의 다른 화면이 내 표식을 쓰면 물러나고, 다�
   t.together.setVisible(false); t.together.setVisible(true); await tick();
   assert.equal(t.writes.length, 1); // 숨겼다 돌아와도 다른 화면의 자리를 건드리지 않는다
   t.together.walk({ x: 4.5, z: 4.5 }); await tick();
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].here], [false, 2, true]);
+});
+// 2026-12-04 GPT 검토(PR #67)
+test('멀리 걸어 도착한 친구의 생존 신호와 손인사는 걸음을 되돌리지 않는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1, from: { x: 2.5, z: 2.5 }, to: { x: 2.5, z: 2.5 } });
+  t.friend({ seq: 2, from: { x: 2.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } }); // 6칸 걷기. 흉내 화면은 목적지에 선 것으로 적는다
+  t.friend({ seq: 3 }); // 20초 생존 신호
+  t.friend({ seq: 4, wave: 1 }); // 손인사
+  assert.deepEqual(t.steps.map((s) => [s.action, s.moved ?? null, s.snap ?? null]),
+    [['appear', null, null], ['update', true, null], ['update', false, null], ['update', false, null]]);
+  assert.equal(t.steps[3].wave, true);
+});
+test('물러나면 보내려던 글을 버린다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(100);
+  t.together.walk({ x: 6.5, z: 6.5 }); // 1초 간격 제한으로 뒤로 미뤄진 글
+  await t.advance(100);
+  t.elsewhere();
+  assert.equal(t.together.yielded, true);
+  await t.advance(SEND_GAP_MS * 5);
+  assert.equal(t.writes.length, 1);
+});
+test('보내는 중에 물러나면 뒤따르던 글을 버리고, 보내던 글이 마지막으로 적히면 자리를 잇는다', async () => {
+  const t = setup({ hold: true }); t.together.start(); await tick(); await t.release();
+  await t.advance(SEND_GAP_MS);
+  t.together.walk({ x: 6.5, z: 6.5 }); await tick(); // 둘째 글을 보내는 중
+  t.together.walk({ x: 9.5, z: 9.5 }); // 뒤따를 글
+  t.elsewhere();
+  assert.deepEqual([t.together.yielded, t.writes.length], [true, 2]);
+  await t.release(); await t.advance(SEND_GAP_MS * 3);
+  assert.deepEqual([t.together.yielded, t.writes.length], [false, 2]); // 서버의 마지막 글이 내 것이므로 물러난 것을 푼다
+  await t.advance(HEARTBEAT_MS); await t.release();
+  assert.equal(t.writes.length, 3); // 생존 신호를 잇는다
+});
+test('닫힌 화면이 늦게 남긴 자리 비움에는 물러나지 않고 내 자리를 다시 쓴다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.pos.x = 5.5;
+  t.elsewhere({ here: false });
+  await tick();
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].here, t.writes[1].to], [false, 2, true, { x: 5.5, z: 0.5 }]);
+  await t.advance(SEND_GAP_MS * 3);
+  assert.equal(t.writes.length, 2); // 한 번만 다시 쓴다
+});
+test('물러난 뒤 다른 화면의 소식이 60초 끊기면 보이는 화면이 자리를 되찾는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.elsewhere();
+  await t.advance(STALE_MS - 10000);
+  assert.deepEqual([t.together.yielded, t.writes.length], [true, 1]);
+  await t.advance(16000);
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].here], [false, 2, true]);
+});
+test('물러난 뒤 다른 화면이 자리를 비우면 보이는 화면이 되찾고, 숨긴 화면은 돌아왔을 때 되찾는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.elsewhere();
+  t.together.setVisible(false); await tick();
+  assert.equal(t.writes.length, 1); // 물러난 화면은 숨겨도 다른 화면의 자리를 건드리지 않는다
+  t.elsewhere({ seq: 5, here: false });
+  await tick();
+  assert.equal(t.writes.length, 1); // 숨긴 동안에는 되찾지 않는다
+  t.together.setVisible(true); await tick();
   assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].here], [false, 2, true]);
 });
 test('새로 연 화면은 지난 화면이 남긴 내 글을 보고 물러나지 않는다', async () => {

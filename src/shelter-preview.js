@@ -6,12 +6,13 @@ import { mountShelter } from './shelter-play.js';
 // 실제 서버와 같은 통로 모양(shelter-together.js 의 source)이라 화면 쪽 코드는 같다
 const ROUTE=[[7.5,3.5],[9.5,6.5],[6.5,8.5],[3.5,7.5],[4.5,3.5],[8.5,9.5]];
 const ROAM_MS=7000; // 이만큼마다 다음 자리로 걷는다
+const BEAT_MS=20000; // 실제 화면처럼 20초마다 생존 신호를 낸다
 function previewPresence(friend){
   let cells=()=>({});
   return {
     attach(read){cells=read;},
     source(_id,mark){
-      let receive=null,mine=null,theirs=createPresence(friend,'previewFRND1',{x:6.5,z:3.5}),leg=0,roam=0;
+      let receive=null,mine=null,theirs=createPresence(friend,'previewFRND1',{x:6.5,z:3.5}),leg=0,roam=0,beat=0;
       const emit=()=>receive?.([...(mine?[{mark,data:mine,at:Date.now()}]:[]),{mark:'wind',data:theirs,at:Date.now()}]);
       const send=cmd=>{theirs=act(theirs,cmd);emit();};
       const walk=(x,z)=>send({type:'walk',from:theirs.to,to:{x,z}});
@@ -22,13 +23,14 @@ function previewPresence(friend){
           if(!cells()[Math.floor(x)+'_'+Math.floor(z)]){walk(x,z);return;}
         }
       }
-      const friendControl={walk,wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
+      const friendControl={walk,beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
         stop(){clearInterval(roam);roam=0;},get at(){return theirs.to;}};
       return {
         watch(onDocs){
           receive=onDocs;roam=setInterval(()=>{if(theirs.here)next();},ROAM_MS);
+          beat=setInterval(()=>{if(theirs.here)send({type:'beat'});},BEAT_MS);
           window.__previewFriend=friendControl; // 자동 시험이 친구를 움직인다
-          return()=>{clearInterval(roam);receive=null;};
+          return()=>{clearInterval(roam);clearInterval(beat);receive=null;};
         },
         async write(doc){
           const waved=mine&&doc.wave>mine.wave;

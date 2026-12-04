@@ -134,12 +134,14 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     f.shown=true;f.character.figure.visible=true;
     placeTag(f);
   }
-  // 친구가 알린 목적지까지 내 화면에서 길을 다시 찾아 걷게 한다. snap 이 있으면 먼저 그 자리로 옮겨 놓는다
-  function moveFriend(mark,{snap=null,to}){
+  // 친구가 알린 목적지까지 내 화면에서 길을 다시 찾아 걷게 한다. snap 이 있으면 먼저 그 자리로 옮겨 놓는다.
+  // 걸음이 바뀌지 않은 소식(moved 가 false: 생존 신호, 손인사)은 가던 길을 그대로 둔다. 서 있는데 자리가 다를 때만 걸어간다
+  function moveFriend(mark,{snap=null,to,moved=true}){
     const f=friends.get(mark);if(!f?.shown)return;
     const c=f.character;
     if(snap)c.teleport(snap.x,snap.z);
     f.target={x:to.x,z:to.z};
+    if(!moved&&c.walking)return;
     if(apart(c.pos,to)>0.2&&!c.goTo(to.x,to.z))c.teleport(to.x,to.z);
   }
   function hideFriend(mark){

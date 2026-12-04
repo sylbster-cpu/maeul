@@ -20,6 +20,8 @@ if(!mark)throw new Error('쉼터에 먼저 참여해 주세요');
 let view, session=null, mode='walk',tool=null,rot=0,selected=null,sheet=false,busy=false,connected=true;
 let rememberFrame=0,slowTimer=0;
 let together=null,startedAt=0;
+// 함께 걷기가 꺼졌는가(자리 읽기·쓰기가 거절됨). 가구 연결과 따로 본다
+let togetherOff=false;
 const canEdit=()=>!!mark&&connected&&!busy;
 const message=text=>{$('message').textContent=text;};
 const used=()=>Object.keys(state.items[mark]||{}).length;
@@ -112,7 +114,7 @@ function renderHead(){
   const company=together?.present.map(m=>MARK_LABELS[m])??[];
   // 함께 있는 친구가 있으면 "연결됨" 자리에 이름을 적는다(좁은 화면에서 한 줄에 들어가게)
   const withFriends=company.length?company.slice(0,-1).map(name=>name+', ').join('')+withWord(company[company.length-1])+' 함께':'';
-  $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||'연결됨'):'공동 쉼터 · 연결 확인 필요')
+  $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||(togetherOff?'친구 보기 꺼짐':'연결됨')):'공동 쉼터 · 연결 확인 필요')
     :'조작 체험 · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
 }
 function renderBar(){
@@ -121,7 +123,11 @@ function renderBar(){
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
     add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
-    add('wave','손인사',()=>{view.wave();together?.wave();});
+    add('wave','손인사',()=>{
+      view.wave();together?.wave();
+      // 친구에게 닿지 않는 인사는 그렇다고 알린다(2026-12-04 GPT 검토)
+      if(togetherOff)message('손인사는 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');
+    });
     if(service){
       add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message('서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
@@ -249,6 +255,11 @@ async function start(){
       together=createTogether({uid,mark,source:presence.source(id,mark),members:()=>state.members,
         position:()=>({x:view.character.pos.x,z:view.character.pos.z}),walking:()=>view.character.walking,
         friendPosition:m=>view.friendPosition(m),
+        onStatus(status){
+          const off=!status.available;
+          if(off&&!togetherOff&&mode==='walk')message('친구 보기를 켜지 못했습니다 · 쉼터 꾸미기는 그대로 됩니다');
+          togetherOff=off;renderHead();
+        },
         onFriend(m,step){
           const name=MARK_LABELS[m];
           if(step.action==='appear'){
@@ -267,7 +278,7 @@ async function start(){
       document.addEventListener('visibilitychange',()=>together.setVisible(!document.hidden));
       window.addEventListener('pagehide',()=>together.close(),{once:true});
       together.start();
-    }catch(error){console.warn('함께 걷기를 시작하지 못했습니다',error);together=null;}
+    }catch(error){console.warn('함께 걷기를 시작하지 못했습니다',error);together=null;togetherOff=true;}
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
     renderBar();message(walkHint);$('loading').hidden=true;remember();
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,
