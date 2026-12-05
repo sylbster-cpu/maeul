@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPresence, readPresence, validate, apply, newSession, validSession, point, createClock, isFresh, friendStep, ownerOf,
+  STALE_MS, SNAP_DISTANCE } from '../src/shelter-presence.js';
+const A = 'ownerAa123456789', S = 'abcdefABCDEF', T = 'zzzzzz000000';
+const start = () => createPresence(A, S, { x: 3.5, z: 0.5 });
+
+test('화면 번호는 영숫자 12자이고 새로 만든 것도 그렇다', () => {
+  assert.ok(validSession(newSession()));
+  assert.ok(validSession(newSession(() => 0.999999999)));
+  assert.equal(validSession('짧음'), false);
+  assert.equal(validSession('abcdefABCDE!'), false);
+});
+test('자리는 쉼터 안으로 모으고 소수 둘째 자리까지만 쓴다', () => {
+  assert.deepEqual(point(3.14159, -2), { x: 3.14, z: 0 });
+  assert.deepEqual(point(99, 11.999), { x: 12, z: 12 });
+});
+test('처음 자리는 선 채로 시작한다', () => {
+  const p = start();
+  assert.deepEqual(p, { version: 1, uid: A, session: S, seq: 0, here: true, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 }, wave: 0 });
+  assert.throws(() => createPresence(A, 'x', { x: 1, z: 1 }));
+  assert.throws(() => createPresence(A, S, { x: 13, z: 1 }));
+});
+test('명령마다 순번이 늘고 걷기·보정·손인사가 따로 적힌다', () => {
+  let p = start();
+  p = apply(p, { type: 'walk', from: { x: 3.5, z: 0.5 }, to: { x: 7.5, z: 6.5 } });
+  assert.deepEqual([p.seq, p.from, p.to], [1, { x: 3.5, z: 0.5 }, { x: 7.5, z: 6.5 }]);
+  p = apply(p, { type: 'wave' });
+  assert.deepEqual([p.seq, p.wave, p.to], [2, 1, { x: 7.5, z: 6.5 }]);
+  p = apply(p, { type: 'settle', at: { x: 6.5, z: 5.5 } });
+  assert.deepEqual([p.seq, p.from, p.to], [3, { x: 6.5, z: 5.5 }, { x: 6.5, z: 5.5 }]);
+  p = apply(p, { type: 'beat' });
+  assert.deepEqual([p.seq, p.wave, p.to], [4, 1, { x: 6.5, z: 5.5 }]);
+});
+test('자리를 비운 동안은 걷기·손인사를 받지 않고 돌아오면 다시 받는다', () => {
+  let p = apply(start(), { type: 'away' });
+  assert.equal(p.here, false);
+  for (const cmd of [{ type: 'walk', from: { x: 1, z: 1 }, to: { x: 2, z: 2 } }, { type: 'wave' }, { type: 'beat' }, { type: 'away' }, { type: 'settle', at: { x: 1, z: 1 } }])
+    assert.equal(validate(p, cmd).ok, false, cmd.type);
+  p = apply(p, { type: 'back', at: { x: 5.5, z: 5.5 } });
+  assert.deepEqual([p.here, p.from, p.to, p.seq], [true, { x: 5.5, z: 5.5 }, { x: 5.5, z: 5.5 }, 2]);
+  assert.equal(validate(p, { type: 'back', at: { x: 1, z: 1 } }).ok, false);
+});
+test('쉼터 밖 자리와 모르는 명령은 거절한다', () => {
+  const p = start();
+  assert.equal(validate(p, { type: 'walk', from: { x: 1, z: 1 }, to: { x: 12.5, z: 1 } }).ok, false);
+  assert.equal(validate(p, { type: 'walk', from: { x: NaN, z: 1 }, to: { x: 2, z: 1 } }).ok, false);
+  assert.equal(validate(p, { type: 'settle', at: { x: 1 } }).ok, false);
+  assert.equal(validate(p, { type: 'jump' }).ok, false);
+  assert.throws(() => apply(p, { type: 'jump' }));
+});
+test('읽은 문서는 엄격히 확인한다', () => {
+  const p = apply(start(), { type: 'wave' });
+  assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), p);
+  for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 2 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
+    { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' }])
+    assert.equal(readPresence(bad), null);
+  const { wave, ...missing } = p;
+  assert.equal(readPresence(missing), null);
+});
+test('서버 시계는 가장 덜 늦게 받은 것으로 어림한다', () => {
+  const clock = createClock();
+  assert.equal(clock.ready, false);
+  assert.equal(clock.now(1000), null);
+  clock.observe(500000, 1300); // 300ms 늦게 받음
+  clock.observe(520000, 21100); // 100ms 늦게 받음
+  clock.observe(540000, 41900); // 900ms 늦게 받음
+  assert.equal(clock.now(41900), 540800);
+  assert.equal(isFresh(540800 - STALE_MS + 1, clock.now(41900)), true);
+  assert.equal(isFresh(540800 - STALE_MS, clock.now(41900)), false);
+  assert.equal(isFresh(null, 1), false);
+  assert.equal(isFresh(1, null), false);
+});
+test('처음 보이는 친구는 목적지에 서고 지난 손인사는 보이지 않는다', () => {
+  const doc = { ...start(), seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } };
+  const step = friendStep(null, doc, null);
+  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
+});
+test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사한다', () => {
+  const seen = { session: S, seq: 5, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 } };
+  const doc = { ...start(), seq: 5, wave: 1, to: { x: 4.5, z: 4.5 } };
+  assert.equal(friendStep(seen, doc, { x: 3.5, z: 0.5 }).action, 'none');
+  assert.equal(friendStep(seen, { ...doc, seq: 4 }, { x: 3.5, z: 0.5 }).action, 'none');
+  const walk = friendStep(seen, { ...doc, seq: 6 }, { x: 3.5, z: 0.5 });
+  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false,
+    seen: { session: S, seq: 6, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
+  assert.equal(friendStep(seen, { ...doc, seq: 6, wave: 2 }, { x: 3.5, z: 0.5 }).wave, true);
+});
+test('다른 화면으로 바뀌면 순번을 새로 받고 손인사는 다시 보이지 않는다', () => {
+  const seen = { session: S, seq: 50, wave: 1 };
+  const step = friendStep(seen, { ...start(), session: T, seq: 1, wave: 7 }, { x: 3.5, z: 0.5 });
+  assert.deepEqual([step.action, step.moved, step.wave, step.seen.session, step.seen.seq, step.seen.wave], ['update', true, false, T, 1, 7]);
+});
+test('내 화면의 친구가 출발 자리와 멀리 어긋났으면 옮겨 놓고 걷게 한다', () => {
+  const seen = { session: S, seq: 1, wave: 0 };
+  const doc = { ...start(), seq: 2, from: { x: 9.5, z: 9.5 }, to: { x: 10.5, z: 9.5 } };
+  assert.deepEqual(friendStep(seen, doc, { x: 9.5, z: 9.5 - SNAP_DISTANCE - 0.1 }).snap, { x: 9.5, z: 9.5 });
+  assert.equal(friendStep(seen, doc, { x: 9.5, z: 9.5 - SNAP_DISTANCE + 0.1 }).snap, null);
+  assert.deepEqual(friendStep(seen, doc, null).snap, { x: 9.5, z: 9.5 });
+});
+// 2026-12-04 GPT 검토(PR #67): 순번만 늘린 소식이 옛 출발 자리와 견주어 도착한 친구를 되돌렸다
+test('멀리 걸어 도착한 친구에게 생존 신호와 손인사가 와도 걸음을 되돌리지 않는다', () => {
+  const walked = { ...start(), seq: 3, from: { x: 2.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const seen = friendStep({ session: S, seq: 2, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 2.5, z: 2.5 } }, walked, { x: 2.5, z: 2.5 }).seen;
+  const arrived = { x: 8.5, z: 2.5 };
+  const beat = friendStep(seen, { ...walked, seq: 4 }, arrived);
+  assert.deepEqual([beat.action, beat.moved, beat.snap, beat.wave, beat.to], ['update', false, null, false, { x: 8.5, z: 2.5 }]);
+  const wave = friendStep(beat.seen, { ...walked, seq: 5, wave: 1 }, arrived);
+  assert.deepEqual([wave.action, wave.moved, wave.snap, wave.wave], ['update', false, null, true]);
+});
+test('걷는 중에 온 생존 신호는 가던 걸음을 바꾸지 않는다', () => {
+  const walked = { ...start(), seq: 3, from: { x: 2.5, z: 2.5 }, to: { x: 10.5, z: 2.5 } };
+  const seen = { session: S, seq: 3, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 10.5, z: 2.5 } };
+  const step = friendStep(seen, { ...walked, seq: 4 }, { x: 7, z: 2.5 }); // 출발 자리에서 4.5칸 온 곳
+  assert.deepEqual([step.moved, step.snap], [false, null]);
+});
+test('도착한 자리에서 같은 목적지를 다시 눌러도 옮겨 놓지 않는다', () => {
+  const seen = { session: S, seq: 3, wave: 0, from: { x: 2.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const again = { ...start(), seq: 4, from: { x: 8.5, z: 2.5 }, to: { x: 8.5, z: 2.5 } };
+  const step = friendStep(seen, again, { x: 8.5, z: 2.5 });
+  assert.deepEqual([step.moved, step.snap, step.to], [true, null, { x: 8.5, z: 2.5 }]);
+});
+test('소식이 없거나 자리를 비웠으면 떠난 것으로 본다', () => {
+  const seen = { session: S, seq: 1, wave: 0 };
+  assert.deepEqual(friendStep(seen, null, null), { action: 'leave', seen: null });
+  assert.deepEqual(friendStep(seen, { ...start(), seq: 2, here: false }, null), { action: 'leave', seen: null });
+  assert.deepEqual(friendStep(null, null, null), { action: 'none', seen: null });
+});
+test('표식의 지금 회원이 쓴 자리만 받는다', () => {
+  const members = { tree: A, wind: 'guestBb987654321' };
+  assert.equal(ownerOf(members, 'tree', start()), true);
+  assert.equal(ownerOf(members, 'wind', start()), false);
+  assert.equal(ownerOf(members, 'star', start()), false);
+  assert.equal(ownerOf(members, 'sun', start()), false);
+});

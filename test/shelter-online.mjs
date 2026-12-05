@@ -78,6 +78,27 @@ export default async function onlineShelter(page,{out,logs}){
       watch(id,cb,cs){receiver=cb;status=cs;cs(true);return()=>{receiver=null;status=null;};}
     };}
   `;
+  // 함께 걷기(자리 문서)의 모의 서버. 쓴 것은 20ms 뒤 서버 시각과 함께 돌아온다
+  const presenceMock=`
+    const key='test:shelter:presence';
+    const read=()=>JSON.parse(localStorage.getItem(key)||'{}');
+    let receive=null,fail=null;
+    const emit=()=>receive?.(Object.entries(read()).map(([mark,v])=>({mark,data:v.data,at:v.at})));
+    const put=(mark,data,at=Date.now())=>{const all=read();all[mark]={data,at};localStorage.setItem(key,JSON.stringify(all));emit();};
+    const base={version:1,uid:'guestBb987654321',session:'friendFRIEND',seq:0,here:true,from:{x:6.5,z:4.5},to:{x:6.5,z:4.5},wave:0};
+    window.__mockPresence={writes:[],docs:read,
+      friend(change,at){put('wind',{...base,...(read().wind?.data.session===base.session?read().wind.data:{}),...change},at);},
+      fail(code){fail?.(Object.assign(new Error('거절'),{code}));}};
+    export function createPresenceService({uid}){return {uid,source(id,mark){return {
+      watch(onDocs,onError){receive=onDocs;fail=onError;emit();return()=>{receive=null;};},
+      async write(doc){
+        window.__mockPresence.writes.push(doc);
+        if(localStorage.getItem('test:shelter:presence-deny'))throw Object.assign(new Error('거절'),{code:'permission-denied'});
+        await new Promise(r=>setTimeout(r,20));put(mark,doc);
+      }
+    };}};}
+  `;
+  await page.context().route('**/src/shelter-presence-service.js',route=>route.fulfill({body:presenceMock,contentType:'text/javascript'}));
   await page.context().route('**/src/online.js',async route=>{
     if(new URL(route.request().frame().url()).pathname.endsWith('/shelter.html')){
       await route.fulfill({body:authMock,contentType:'text/javascript'});
@@ -130,6 +151,81 @@ export default async function onlineShelter(page,{out,logs}){
   await go('/shelter.html#room='+ID);await waitGame();
   say('개설자 재접속 시 친구 가구 유지',await page.evaluate(()=>!!window.__shelter.state.items.wind['0']));
   say('지난 방문 이후 변화 표시',await page.evaluate(()=>window.__shelter.view.highlighted>0));
+  // 함께 걷기와 손인사(8단계). 자리 문서는 가구 문서와 따로 오간다
+  await page.waitForFunction(()=>window.__mockPresence.docs().tree?.data.session===window.__shelter.together.session);
+  say('입장하면 내 자리를 서버에 알린다',await page.evaluate(()=>{
+    const w=window.__mockPresence.writes;return w.length>=1&&w[0].uid==='ownerAa123456789'&&w[0].here&&w[0].seq===0;}));
+  await page.evaluate(()=>window.__mockPresence.friend({seq:100,here:true,from:{x:6.5,z:4.5},to:{x:6.5,z:4.5}}));
+  await page.waitForFunction(()=>window.__shelter.view.friends.length===1);
+  say('친구의 자리 문서를 받으면 친구 캐릭터와 표식 이름이 보인다',await page.evaluate(()=>{
+    const f=window.__shelter.view.friends[0],tag=document.querySelector('.friend-tag[data-mark=wind]');
+    return f.mark==='wind'&&f.x===6.5&&f.z===4.5&&f.tag&&tag.textContent==='바람'&&!tag.hidden&&
+      document.getElementById('sub').textContent.endsWith('바람과 함께');}));
+  const setOff=await page.evaluate(()=>{
+    window.__mockPresence.friend({seq:101,from:{x:6.5,z:4.5},to:{x:10.5,z:8.5}});
+    return window.__shelter.view.friends[0].walking;});
+  await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-10.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
+  say('친구가 알린 목적지까지 내 화면에서 걸어간다',setOff);
+  say('멀리 걸어 도착한 친구는 생존 신호가 와도 출발 자리로 되돌아가지 않는다',await page.evaluate(()=>{
+    window.__mockPresence.friend({seq:102});
+    const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-10.5)<0.15&&Math.abs(f.z-8.5)<0.15;}));
+  say('걷기 화면의 버튼 넷이 한 줄에 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
+    const list=[...document.querySelectorAll('#actions button')];
+    return list.map(b=>b.id).join()==='build,wave,refresh-room,invite'&&list.every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44);}));
+  // 친구가 내 곁으로 와서 인사한다. 화면 밖의 친구로는 손인사가 보이는지 알 수 없다(2026-12-04 GPT 의견: 전에는 그림에 친구가 없었다)
+  await page.evaluate(()=>window.__mockPresence.friend({seq:103,from:{x:10.5,z:8.5},to:{x:5.5,z:2.5}}));
+  await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-5.5)<0.15&&Math.abs(f.z-2.5)<0.15;},null,{timeout:20000});
+  await page.evaluate(()=>window.__mockPresence.friend({seq:104,wave:1}));
+  await page.waitForFunction(()=>window.__shelter.view.friends[0].wave>0.99||matchMedia('(prefers-reduced-motion: reduce)').matches&&window.__shelter.view.friends[0].wave>0);
+  const greeted=await page.evaluate(()=>{
+    const tag=document.querySelector('.friend-tag[data-mark=wind]').getBoundingClientRect(),stage=document.getElementById('stage').getBoundingClientRect();
+    const feet=window.__shelter.view.projectCell('5_2');
+    return {message:document.getElementById('message').textContent,
+      inside:tag.left>=stage.left&&tag.right<=stage.right&&tag.top>=stage.top&&feet.y<=stage.bottom&&feet.x>=stage.left&&feet.x<=stage.right};});
+  await page.screenshot({path:out+'-together.png'});
+  say('친구의 손인사가 화면 안에서 보이고 알림이 뜬다',greeted.message==='바람이 손을 흔듭니다'&&greeted.inside,JSON.stringify(greeted));
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
+  say('손인사 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
+  await place('7_2');
+  await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.to.x===7.5&&w.to.z===2.5&&w.seq>0;});
+  say('빈 칸을 눌러 걸으면 출발 자리와 목적지를 알린다',await page.evaluate(()=>{
+    const w=window.__mockPresence.writes.at(-1);return w.from.x===3.5&&w.from.z===0.5;}));
+  await page.waitForFunction(()=>!window.__shelter.view.character.walking,null,{timeout:20000});
+  const sent=await page.evaluate(()=>window.__mockPresence.writes.length);
+  // 손을 든 것은 화면마다 지켜본다. 알리는 글은 1초 간격 제한으로 늦게 갈 수 있고, 그때는 손을 이미 내렸을 수 있다
+  await page.evaluate(()=>{
+    window.__waved=0;
+    const watch=()=>{window.__waved=Math.max(window.__waved,window.__shelter.view.character.waveAmount);if(window.__waved<=0)requestAnimationFrame(watch);};
+    requestAnimationFrame(watch);});
+  await page.tap('#wave');
+  await page.waitForFunction(n=>window.__mockPresence.writes.length>n&&window.__mockPresence.writes.at(-1).wave===1,sent);
+  await page.waitForFunction(()=>window.__waved>0);
+  say('손인사 버튼을 누르면 내 캐릭터가 손을 들고 친구에게 알린다',true);
+  await page.evaluate(()=>window.__mockPresence.friend({seq:105,here:false}));
+  await page.waitForFunction(()=>window.__shelter.view.friends.length===0);
+  say('친구가 자리를 비우면 캐릭터가 사라지고 알린다',await page.evaluate(()=>
+    document.getElementById('message').textContent==='바람이 자리를 비웠습니다'&&document.querySelector('.friend-tag[data-mark=wind]').hidden&&
+    !document.getElementById('sub').textContent.includes('함께')));
+  await page.evaluate(()=>window.__mockPresence.friend({seq:106,here:true},Date.now()-61000));
+  await page.waitForTimeout(200);
+  say('60초 넘게 묵은 자리 문서로는 친구를 보이지 않는다',await page.evaluate(()=>window.__shelter.view.friends.length===0));
+  // 운영 규칙이 아직 없어 자리 쓰기가 거절돼도 쉼터는 그대로 쓸 수 있다
+  // 같은 주소로는 새로 열리지 않으므로 다시 읽는다
+  const reload=async()=>{await page.reload();await page.waitForFunction(()=>window.__ready===true);await waitGame();};
+  await page.evaluate(()=>localStorage.setItem('test:shelter:presence-deny','1'));
+  await reload();
+  await page.waitForFunction(()=>window.__shelter.together.available===false);
+  const denied=await page.evaluate(()=>{
+    document.getElementById('wave').click();
+    return {writes:window.__mockPresence.writes.length,build:!document.getElementById('build').disabled,
+      friends:window.__shelter.view.friends.length,wave:window.__shelter.view.character.waveAmount};});
+  await page.waitForFunction(()=>window.__shelter.view.character.waveAmount>0);
+  say('자리 쓰기가 거절되면 함께 걷기만 꺼지고 걷기·꾸미기·손인사는 된다',denied.writes===1&&denied.build&&denied.friends===0,JSON.stringify(denied));
+  say('함께 걷기가 꺼지면 머리말과 손인사 알림에 그렇게 적는다',await page.evaluate(()=>
+    document.getElementById('sub').textContent==='공동 쉼터 · 친구 보기 꺼짐'&&
+    document.getElementById('message').textContent.startsWith('손인사는 내 화면에만 보입니다')));
+  await page.evaluate(()=>localStorage.removeItem('test:shelter:presence-deny'));
+  await reload();
   await page.evaluate(()=>window.__mockShelter.offline());
   say('연결이 끊기면 꾸미기 차단',await page.locator('#build').isDisabled());
   await page.evaluate(()=>window.__mockShelter.online());

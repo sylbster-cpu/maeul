@@ -210,6 +210,36 @@ service cloud.firestore {
       allow update: if signedIn() && roomIdFits(roomId) && shelterUidFits(request.auth.uid)
         && shelterUpdate(resource.data, request.resource.data);
       allow delete: if false;
+
+      // 함께 걷기 자리(8단계). 표식마다 문서 하나이고, 가구 문서의 판 번호와 따로 간다.
+      // 회원만 읽고, 그 표식의 회원만 자기 문서를 쓴다. 저장되는 기록이 아니라 지금 어디 있는지만 담는다.
+      match /presence/{mark} {
+        function roomMembers() {
+          return get(/databases/$(database)/documents/shelters/$(roomId)).data.members;
+        }
+        function spot(p) {
+          return shelterKeys(p, ['x', 'z']) && p.x is number && p.z is number
+            && p.x >= 0 && p.x <= 12 && p.z >= 0 && p.z <= 12;
+        }
+        function presenceFits(d) {
+          return shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','updatedAt'])
+            && d.version is int && d.version == 1 && d.uid == request.auth.uid
+            && d.session is string && d.session.matches('^[A-Za-z0-9]{12}$')
+            && d.seq is int && d.seq >= 0 && d.wave is int && d.wave >= 0 && d.here is bool
+            && spot(d.from) && spot(d.to) && d.updatedAt == request.time;
+        }
+        function ownMark() {
+          return signedIn() && roomIdFits(roomId) && mark in marks()
+            && roomMembers()[mark] == request.auth.uid;
+        }
+        allow read: if signedIn() && roomIdFits(roomId) && request.auth.uid in roomMembers().values();
+        allow create: if ownMark() && presenceFits(request.resource.data);
+        // 같은 화면(session)에서는 순번이 늘어야 하고 손인사 횟수가 줄지 않는다. 새 화면은 새로 센다.
+        allow update: if ownMark() && presenceFits(request.resource.data)
+          && (request.resource.data.session != resource.data.session
+            || (request.resource.data.seq > resource.data.seq && request.resource.data.wave >= resource.data.wave));
+        allow delete: if false;
+      }
     }
   }
 }

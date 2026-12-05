@@ -18,13 +18,16 @@ header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#f6f7e
 .back{display:flex;align-items:center;justify-content:center;min-width:54px;padding:0 8px;text-decoration:none;font-size:13px}
 .heading{flex:1;min-width:0;line-height:1.25}
 h1{font-size:17px;margin:0 0 2px;font-weight:730}
-.sub{font-size:12px;color:var(--muted)}
+.sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #owned{font-size:13px;font-weight:700;white-space:nowrap}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden}
 canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #notice{position:absolute;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
 #notice span{display:inline-block;padding:7px 11px;background:#fffdf0eb;border:1px solid #d8dfbf;border-radius:12px;max-width:100%;font-size:13px}
 #friend-change{position:absolute;bottom:8px;right:8px;z-index:1;padding:0 10px;font-size:13px}
+#friend-tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.friend-tag{position:absolute;left:0;top:0;padding:1px 7px;border-radius:9px;background:#fffdf0e6;border:1px solid #d8dfbf;font-size:12px;font-weight:700;white-space:nowrap;will-change:transform}
+.friend-tag[data-mark=tree]{border-color:#6fae5c}.friend-tag[data-mark=wind]{border-color:#5fb4dc}.friend-tag[data-mark=star]{border-color:#e0b92e}.friend-tag[data-mark=moon]{border-color:#9a8fd8}
 #sheet-backdrop{position:absolute;inset:0;background:transparent;z-index:2}
 #sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:var(--paper);border:1px solid var(--edge);border-radius:17px;box-shadow:0 7px 28px #324d3626;padding:10px}
 .sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
@@ -54,6 +57,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
   </header>
   <main id="stage">
     <canvas id="shelter-canvas" aria-label="12×12 공동 쉼터"></canvas>
+    <div id="friend-tags" aria-hidden="true"></div>
     <div id="notice" aria-live="polite"><span id="message"></span></div>
     <button id="friend-change" type="button" hidden>친구가 바꾼 가구 보기</button>
     <div id="sheet-backdrop" hidden></div>

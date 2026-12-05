@@ -17,13 +17,23 @@ const BOW_DOWN = 0.1; // 숙이는 데 걸리는 시간. 주운 것이 손에 �
 const BOW_HOLD = 0.2; // 이때까지 숙인 채로 있다
 const BOW_ANGLE = 0.6; // 가장 깊이 숙인 각도(라디안, 약 34도)
 const HIP = 0.34; // 숙이는 축의 높이
+// 손인사(2026-12-04 8단계 함께 걷기와 손인사). 손을 머리 옆으로 들어 좌우로 흔들고 내린다. 몸도 조금 함께 흔들린다.
+// 평소에는 팔이 없는 모습이라 손과 소매는 인사하는 동안만 보인다. 그리는 모습만 바꾼다
+const WAVE_TIME = 1.5; // 들었다 다 내리기까지(초)
+const WAVE_UP = 0.16; // 드는 데 걸리는 시간
+const WAVE_HOLD = 1.2; // 이때까지 흔든다
+const WAVE_RATE = Math.PI * 2 * 2.6; // 1초에 2.6번 오간다
+const SHOULDER_X = 0.3, SHOULDER_Y = 1.0; // 팔이 시작하는 어깨
 const smooth = (k) => k * k * (3 - 2 * k);
+// 손을 든 정도(0~1)
+const waveCurve = (t) => (t <= 0 || t >= WAVE_TIME ? 0 : t < WAVE_UP ? smooth(t / WAVE_UP) : t < WAVE_HOLD ? 1 : 1 - smooth((t - WAVE_HOLD) / (WAVE_TIME - WAVE_HOLD)));
 // 숙인 정도(0~1). 빨리 숙이고, 잠깐 머물다, 천천히 일어난다
 const bowCurve = (t) => (t <= 0 || t >= BOW_TIME ? 0 : t < BOW_DOWN ? smooth(t / BOW_DOWN) : t < BOW_HOLD ? 1 : 1 - smooth((t - BOW_HOLD) / (BOW_TIME - BOW_HOLD)));
 
-export function buildFigure() {
+// coat: 옷 색. 쉼터에서 친구를 표식 색으로 가려 보이게 할 때만 넘긴다
+export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const group = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: 0xf0a030, roughness: 0.8 });
+  const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf4cfa4, roughness: 0.9 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x5a3a26, roughness: 0.9 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 });
@@ -40,14 +50,18 @@ export function buildFigure() {
   const footGeo = new THREE.SphereGeometry(0.14, 8, 6);
   const footL = new THREE.Mesh(footGeo, dark); footL.position.set(-0.16, 0.08, 0.05); footL.scale.set(1, 0.6, 1.35);
   const footR = new THREE.Mesh(footGeo, dark); footR.position.set(0.16, 0.08, 0.05); footR.scale.set(1, 0.6, 1.35);
-  for (const m of [body, head, cap, eyeL, eyeR, footL, footR]) { m.castShadow = true; group.add(m); }
-  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR] };
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), skin);
+  // 소매: 어깨에서 손까지 잇는 팔. 길이 1 로 만들어 두고 인사할 때 손까지 늘인다(손이 떠 보이지 않게, 2026-12-04 GPT 검토)
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 1, 8), coat);
+  hand.visible = sleeve.visible = false;
+  for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve]) { m.castShadow = true; group.add(m); }
+  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR], hand, sleeve };
   group.rotation.order = 'YXZ'; // 바라보는 쪽으로 돌린 뒤 앞뒤로 기울인다
   return group;
 }
 
-export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions }) {
-  const figure = buildFigure();
+export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
+  const figure = buildFigure(coat === undefined ? {} : { coat });
   view.scene.add(figure);
   view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
   const pos = { x: start.x, z: start.z };
@@ -72,6 +86,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   const LEAN = 0.09;
   let lean = 0, stopT = 9, stopLean = 0, wasMoving = false, breathT = 0, seatT = 9, sitBefore = 0;
   let bowT = 9, bowK = 0; // 숙이기 시작한 뒤 흐른 시간, 지금 숙인 정도
+  let waveT = 9, waveK = 0; // 손인사를 시작한 뒤 흐른 시간, 지금 손을 든 정도
   // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
   // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
   view.trackShadow?.(figure.userData.upper[0]);
@@ -245,8 +260,24 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   }
 
   function gesture(dt, moved) {
-    const { body, upper } = figure.userData;
+    const { body, upper, hand, sleeve } = figure.userData;
+    // 손인사: 손이 어깨에서 머리 옆으로 올라와 좌우로 흔들린다. 움직임 줄이기에서는 흔들지 않고 든 채로 있다가 내린다
+    if (waveT < WAVE_TIME) waveT += dt;
+    waveK = calm ? (waveT < WAVE_TIME ? 1 : 0) : waveCurve(waveT);
+    const sway = calm ? 0 : Math.sin(waveT * WAVE_RATE) * waveK;
+    hand.visible = sleeve.visible = waveK > 0;
+    if (waveK > 0) {
+      // 작은 화면에서도 보이도록 머리 옆으로 넉넉히 벌려 든다(머리에 가리지 않게)
+      const hx = 0.44 + 0.36 * waveK + sway * 0.22, hy = 0.9 + 0.9 * waveK - Math.abs(sway) * 0.08;
+      hand.position.set(hx, hy, 0.08);
+      const dx = hx - SHOULDER_X, dy = hy - SHOULDER_Y;
+      sleeve.position.set(SHOULDER_X + dx / 2, SHOULDER_Y + dy / 2, 0.08);
+      sleeve.rotation.z = Math.atan2(-dx, dy);
+      sleeve.scale.y = Math.hypot(dx, dy);
+    }
     if (calm) { figure.rotation.x = 0; return; }
+    figure.rotation.z += waveK * 0.05 - sway * 0.06; // 몸도 손과 함께 조금 흔들린다
+    if (waveT < 0.3) figure.position.y += Math.sin(waveT / 0.3 * Math.PI) * 0.1; // 손을 들며 살짝 뛴다
     // 걷기: 출발은 바로 기울고(입력의 결과는 즉시), 멈추면 쏠렸다가 반 번 되돌아 멎는다
     if (moved && !wasMoving && place === 'yard') view.fx?.puff(pos.x - Math.sin(facing) * 0.25, 0, pos.z - Math.cos(facing) * 0.25, { count: 2, spread: 0.25, size: 0.22, life: 0.35 });
     if (!moved && wasMoving) {
@@ -362,6 +393,11 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     // 주울 때 몸을 숙였다 일어난다(그리는 모습만). 움직임 줄이기에서는 숙이지 않는다
     bow() { if (!calm) bowT = 0; },
     get bowAmount() { return bowK; }, // 지금 숙인 정도 0~1 (자동 시험이 읽는다)
+    // 손인사를 한다(그리는 모습만). 걷는 중에도 걸음은 그대로다
+    wave() { waveT = 0; },
+    get waveAmount() { return waveK; }, // 지금 손을 든 정도 0~1 (자동 시험이 읽는다)
+    // 걸어갈 끝 자리. 서 있으면 null (쉼터에서 친구에게 목적지를 알릴 때 쓴다)
+    get destination() { const last = path[path.length - 1]; return last ? { x: last[0], z: last[1] } : null; },
     // 서 있는 채로 한 곳을 바라본다 (낚시할 때 물 쪽)
     face(x, z) { if (Math.hypot(x - pos.x, z - pos.z) > 0.01) facing = Math.atan2(x - pos.x, z - pos.z); },
     // 문 앞에 서 있는지 (마당), 현관 밖으로 나갔는지 (방)

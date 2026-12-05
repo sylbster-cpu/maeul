@@ -8,6 +8,8 @@ import { doc, setDoc, getDoc, getDocs, collection, updateDoc, deleteDoc, serverT
 
 import { createShelter, readShelter, apply, memberMark } from '../src/shelter-state.js';
 import { createShelterService } from '../src/shelter-service.js';
+import { createPresence, readPresence, apply as act } from '../src/shelter-presence.js';
+import { createPresenceService } from '../src/shelter-presence-service.js';
 import { createAccountHome } from '../src/account-home.js';
 import { createAccountShelter } from '../src/account-shelter.js';
 import { createState, createStore } from '../src/state.js';
@@ -95,6 +97,59 @@ try {
     change:{type:'join',mark:'star',slot:'',from:'',to:''}}),'같은 UID 두 표식');
   next=apply(s,OTHER,{type:'join',mark:'star'}); await yes(writeRoom(other,next),'세 번째 참여'); s=next;
   next=apply(s,uid4,{type:'join',mark:'moon'}); await yes(writeRoom(db4,next),'네 번째 참여'); s=next;
+  // 함께 걷기 자리 문서(8단계). 이때 회원은 나무=개설자, 바람=친구, 별=다른 사람, 달=네 번째이고 다섯 번째는 회원이 아니다.
+  const here = (db,mark) => doc(db,'shelters',roomId,'presence',mark);
+  const everyone = db => collection(db,'shelters',roomId,'presence');
+  const writeHere = (db,mark,p) => setDoc(here(db,mark),{...p,updatedAt:serverTimestamp()});
+  let mine = createPresence(OWNER,'ownerSESSION',{x:3.5,z:0.5});
+  await no(writeHere(db5,'tree',createPresence(uid5,'fifthSESSION',{x:3.5,z:0.5})),'회원이 아닌 계정의 자리 쓰기');
+  await no(writeHere(guest,'tree',createPresence(GUEST,'guestSESSION',{x:3.5,z:0.5})),'남의 표식에 자리 쓰기');
+  await no(writeHere(owner,'tree',{...mine,uid:GUEST}),'남의 UID로 자리 쓰기');
+  await no(writeHere(owner,'sun',mine),'없는 표식의 자리');
+  await no(writeHere(owner,'tree',{...mine,to:{x:12.5,z:1}}),'쉼터 밖 목적지');
+  await no(writeHere(owner,'tree',{...mine,from:{x:1,z:-0.5}}),'쉼터 밖 출발 자리');
+  await no(writeHere(owner,'tree',{...mine,to:{x:1,z:1,y:3}}),'자리에 허용 밖 값');
+  await no(writeHere(owner,'tree',{...mine,note:'안녕'}),'자리 문서에 허용 밖 필드');
+  await no(writeHere(owner,'tree',{...mine,session:'short'}),'잘못된 화면 번호');
+  await no(writeHere(owner,'tree',{...mine,seq:-1}),'음수 순번');
+  await no(writeHere(owner,'tree',{...mine,wave:0.5}),'정수가 아닌 손인사 횟수');
+  await no(writeHere(owner,'tree',{...mine,version:2}),'모르는 자리 판');
+  await no(setDoc(here(owner,'tree'),{...mine,updatedAt:new Date(0)}),'서버 시각이 아닌 자리 시각');
+  await no(setDoc(here(owner,'tree'),mine),'시각 없는 자리');
+  await yes(writeHere(owner,'tree',mine),'회원이 자기 표식에 자리 쓰기');
+  await no(writeHere(owner,'tree',mine),'같은 화면의 같은 순번 다시 쓰기');
+  let walked = act(mine,{type:'walk',from:{x:3.5,z:0.5},to:{x:7.5,z:6.5}});
+  await yes(writeHere(owner,'tree',walked),'걷기 시작(출발 자리와 목적지)');
+  await no(writeHere(owner,'tree',mine),'같은 화면의 지난 순번');
+  const waved = act(walked,{type:'wave'});
+  await yes(writeHere(owner,'tree',waved),'손인사');
+  await no(writeHere(owner,'tree',{...waved,seq:waved.seq+1,wave:0}),'같은 화면에서 손인사 횟수 줄이기');
+  await yes(writeHere(owner,'tree',act(waved,{type:'away'})),'자리 비움');
+  await yes(writeHere(owner,'tree',createPresence(OWNER,'otherSESSION',{x:5.5,z:5.5})),'같은 계정의 새 화면은 순번을 새로 센다');
+  await yes(writeHere(guest,'wind',createPresence(GUEST,'guestSESSION',{x:4.5,z:1.5})),'구글을 연결한 기존 회원의 자리 쓰기');
+  await yes(getDocs(everyone(guest)),'회원은 모든 자리를 한 번에 읽기');
+  await yes(getDoc(here(db4,'tree')),'회원은 친구의 자리 읽기');
+  await no(getDocs(everyone(db5)),'회원이 아닌 계정의 자리 목록 읽기');
+  await no(getDoc(here(db5,'tree')),'회원이 아닌 계정의 자리 읽기');
+  await no(getDoc(here(anon,'tree')),'미인증 자리 읽기');
+  await no(deleteDoc(here(owner,'tree')),'자리 문서 삭제');
+  await no(setDoc(doc(owner,'shelters','ZZZZZZ0123456789GhIj','presence','tree'),{...mine,updatedAt:serverTimestamp()}),'없는 쉼터의 자리');
+  // 화면이 쓰는 서비스 코드 그대로 쓰고 듣는다.
+  const presenceApi = { collection, doc, onSnapshot, setDoc, serverTimestamp };
+  const channel = (db,uid,mark) => createPresenceService({ uid, db, api: presenceApi }).source(roomId,mark);
+  const friendHere = act(createPresence(GUEST,'guestSESSION',{x:4.5,z:1.5}),{type:'walk',from:{x:4.5,z:1.5},to:{x:8.5,z:2.5}});
+  await yes(channel(guest,GUEST,'wind').write(friendHere),'서비스 코드로 자리 쓰기');
+  const heard = await new Promise((resolve,reject) => {
+    const stop = channel(owner,OWNER,'tree').watch(list => {
+      const wind = list.find(item => item.mark === 'wind');
+      if (wind?.at && wind.data.seq === friendHere.seq) { stop(); resolve(list); }
+    }, reject);
+  });
+  assert.deepEqual(readPresence(heard.find(item => item.mark === 'wind').data), friendHere);
+  assert.ok(heard.every(item => Number.isFinite(item.at)));
+  checks++; console.log('통과 서비스 코드로 친구의 자리와 서버 시각을 들음');
+  await no(new Promise((resolve,reject) => { const stop = channel(db5,uid5,'tree').watch(list => { stop(); resolve(list); }, reject); }),
+    '회원이 아닌 계정의 자리 듣기');
   await no(writeRoom(db5,{...s,revision:s.revision+1,members:{...s.members,extra:uid5},items:{...s.items,extra:{}},
     change:{type:'join',mark:'extra',slot:'',from:'',to:''}}),'다섯 번째 표식');
   await no(writeRoom(db5,{...s,revision:s.revision+1,members:{...s.members,moon:uid5},

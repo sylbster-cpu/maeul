@@ -22,6 +22,76 @@ export default async function shelterPreview(page,{out,logs}){
   say('한 화면에 걷는 장면이 넓게 보인다',before.width<=viewport.width&&before.height<=viewport.height&&
     before.stage/viewport.height>=(portrait?0.75:0.70),JSON.stringify(before));
   const initial=await read();say('친구 가구와 내 빈 슬롯이 보인다',Object.keys(initial.state.items.wind).length===3&&Object.keys(initial.state.items.tree).length===0);
+  // 함께 걷기와 손인사(8단계): 흉내 친구 '바람'이 표식 색 옷과 이름표로 보이고, 걷고, 인사를 받아 준다
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===1);
+  await g(()=>window.__previewFriend.stop());
+  const company=await g(()=>({friend:window.__shelterPreview.view.friends[0],sub:document.getElementById('sub').textContent,
+    subFits:document.getElementById('sub').scrollWidth<=document.getElementById('sub').clientWidth,
+    message:document.getElementById('message').textContent,
+    buttons:[...document.querySelectorAll('#actions button')].map(b=>[b.id,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44])}));
+  say('흉내 친구가 처음부터 와 있고 머리말에 적힌다',company.friend.mark==='wind'&&company.friend.tag&&company.sub==='조작 체험 · 흉내 친구 바람과 함께'&&company.subFits&&
+    !company.message.includes('바람'),JSON.stringify(company));
+  say('걷기 화면에 손인사 버튼이 있고 글자가 잘리지 않는다',company.buttons.some(b=>b[0]==='wave')&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
+  // 걷기 시작은 소식을 받은 그 자리에서 읽는다(짧은 걸음은 다음 확인 전에 끝날 수 있다)
+  const setOff=await g(()=>{
+    window.__keptWave=document.getElementById('wave');
+    window.__previewFriend.walk(8.5,2.5);return window.__shelterPreview.view.friends[0].walking;});
+  // 캐릭터는 목적지에서 0.1칸 안쪽에 멈출 수 있다(character.js 의 걸음 끝 처리)
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-8.5)<0.15&&Math.abs(f.z-2.5)<0.15;},null,{timeout:20000});
+  const tagged=await g(()=>{
+    const tag=document.querySelector('.friend-tag[data-mark=wind]').getBoundingClientRect(),feet=window.__shelterPreview.view.projectCell('8_2');
+    const stage=document.getElementById('stage').getBoundingClientRect();
+    return {dx:Math.abs((tag.left+tag.right)/2-feet.x),above:feet.y-tag.bottom,inside:tag.top>=stage.top&&tag.bottom<=stage.bottom};});
+  say('친구가 알린 자리까지 걸어가고 이름표가 머리 위를 따라간다',setOff&&tagged.dx<6&&tagged.above>20&&tagged.above<90&&tagged.inside,JSON.stringify(tagged));
+  await page.tap('#wave');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.waveAmount>0);
+  say('친구 소식이 와도 누르던 버튼을 새로 만들지 않는다',await g(()=>window.__keptWave===document.getElementById('wave')));
+  say('손인사를 누르면 내 캐릭터가 손을 든다',await g(()=>window.__shelterPreview.together.own.wave===1));
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0,null,{timeout:20000});
+  say('내가 손을 흔들면 친구가 마주 흔들고 알림이 뜬다',await g(()=>document.getElementById('message').textContent==='바람이 손을 흔듭니다'));
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0.99||matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 손을 드는 동안 이름표가 올라가 든 손을 가리지 않는다(2026-12-04 GPT 의견으로 찍어 보고 고침)
+  const lifted=await g(()=>{
+    const tag=document.querySelector('.friend-tag[data-mark=wind]').getBoundingClientRect(),feet=window.__shelterPreview.view.projectCell('8_2');
+    return feet.y-tag.bottom;});
+  say('친구가 손을 드는 동안 이름표가 올라간다',lifted>tagged.above+8,JSON.stringify({rest:tagged.above,lifted}));
+  await page.screenshot({path:out+'-1b-wave.png'});
+  await g(()=>window.__previewFriend.away());
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===0);
+  say('친구가 자리를 비우면 사라지고 머리말에서 빠진다',await g(()=>!document.getElementById('sub').textContent.includes('함께')&&
+    document.getElementById('message').textContent==='바람이 자리를 비웠습니다'));
+  await g(()=>window.__previewFriend.back());
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===1);
+  say('친구가 돌아오면 다시 보인다',await g(()=>document.getElementById('sub').textContent.endsWith('바람과 함께')));
+  // 멀리(8칸쯤) 걸어 도착한 뒤의 생존 신호와 손인사가 친구를 출발 자리로 되돌리지 않는다(2026-12-04 GPT 검토 PR #67)
+  await g(()=>window.__previewFriend.walk(2.5,8.5));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
+  const stayed=await g(()=>{
+    const at=()=>{const f=window.__shelterPreview.view.friends[0];return {walking:f.walking,x:f.x,z:f.z};};
+    window.__previewFriend.beat();const beat=at();
+    window.__previewFriend.wave();const wave=at();
+    return {beat,wave};});
+  const still=p=>!p.walking&&Math.abs(p.x-2.5)<0.15&&Math.abs(p.z-8.5)<0.15;
+  say('멀리 걸어 도착한 친구는 생존 신호와 손인사가 와도 제자리에 있다',still(stayed.beat)&&still(stayed.wave),JSON.stringify(stayed));
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].wave>0);
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.waveAmount===0&&window.__shelterPreview.view.friends[0].wave===0,null,{timeout:20000});
+  say('손인사를 마친 뒤에도 친구가 도착한 자리에 있다',still(await g(()=>{const f=window.__shelterPreview.view.friends[0];return {walking:f.walking,x:f.x,z:f.z};})));
+  // 걷던 친구가 지금 선 바로 그 자리에 멈췄다고 알리면 가던 옛 길을 버리고 선다(2026-12-04 GPT 재검토 PR #67)
+  await g(()=>window.__previewFriend.walk(9.5,8.5));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return f.walking&&Math.hypot(f.x-2.5,f.z-8.5)>2;},null,{timeout:20000});
+  const halted=await g(()=>{
+    const f=window.__shelterPreview.view.friends[0],at={x:f.x,z:f.z};
+    window.__previewFriend.settle(at.x,at.z);
+    return {at,walking:window.__shelterPreview.view.friends[0].walking};});
+  await page.waitForTimeout(1200);
+  const rested=await g(()=>{const f=window.__shelterPreview.view.friends[0];return {walking:f.walking,x:f.x,z:f.z};});
+  say('걷던 친구가 그 자리에 멈췄다고 알리면 옛 길을 버리고 선다',!halted.walking&&!rested.walking&&Math.hypot(rested.x-halted.at.x,rested.z-halted.at.z)<0.25,
+    JSON.stringify({halted,rested}));
+  await g(()=>window.__previewFriend.walk(2.5,8.5));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
+  // 끝난 손인사 알림이 계속 떠 있지 않고 걷기 안내로 돌아간다(2026-12-04 GPT 의견: 걷는 그림에 지난 인사 알림이 남았다)
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
+  say('친구 소식 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   await page.screenshot({path:out+'-1-walk.png'});
   await page.tap('#build');
   say('꾸미기 목록 열림',(await read()).sheet);
