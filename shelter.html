@@ -31,7 +31,9 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 .say-bubble::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:8px;height:8px;margin-left:-4px;background:inherit;border-right:1px solid #c5ceae;border-bottom:1px solid #c5ceae;transform:rotate(45deg)}
 .say-bubble.below::after{bottom:auto;top:-5px;transform:rotate(225deg)}
 .say-bubble.side::after{display:none}
-#talk-open{position:absolute;bottom:8px;left:8px;z-index:1;padding:0 14px;font-size:13px}
+#social{position:absolute;bottom:8px;left:8px;z-index:1;display:flex;gap:5px}
+#social button{padding:0 12px;font-size:13px;white-space:nowrap}
+#stage.social #friend-change{bottom:58px}
 #talk{position:absolute;top:8px;left:8px;right:8px;z-index:2;display:flex;gap:5px}
 #talk input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px}
 #talk button{padding:0 10px;font-size:14px;white-space:nowrap}
@@ -55,7 +57,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 .invite-layer{position:fixed;inset:0;z-index:10;display:flex;align-items:safe center;justify-content:center;background:#35463899;padding:14px;overflow:auto}
 .invite-layer input{display:block;width:100%;min-height:44px;padding:8px;border:1px solid var(--edge);border-radius:8px;font:inherit}
 #loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;background:#d9e8bd;z-index:4}
-@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#talk{top:3px}#stage.talking #notice{top:50px}#talk-open{bottom:3px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
+@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#talk{top:3px}#stage.talking #notice{top:50px}#social{bottom:3px}#stage.social #friend-change{bottom:50px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
 </style>
 </head>
 <body>
@@ -70,7 +72,12 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
     <div id="friend-tags" aria-hidden="true"></div>
     <div id="notice" aria-live="polite"><span id="message"></span></div>
     <button id="friend-change" type="button" hidden>친구가 바꾼 가구 보기</button>
-    <button id="talk-open" type="button" hidden>말하기</button>
+    <div id="social" hidden>
+      <button id="talk-open" type="button" hidden>말하기</button>
+      <button id="wave" type="button">손인사</button>
+      <button id="clap" type="button">박수</button>
+      <button id="sit" type="button">앉기</button>
+    </div>
     <form id="talk" autocomplete="off" hidden>
       <input id="talk-text" type="text" maxlength="40" enterkeyhint="send" placeholder="친구에게 한마디 (40자)" aria-label="친구에게 보낼 말">
       <button id="talk-send" class="primary" type="submit">보내기</button>

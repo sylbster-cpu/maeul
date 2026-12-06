@@ -204,6 +204,10 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     // 걷기 시작. to 는 실제로 걸어갈 끝 자리
     walk(to) { retake(); return push({ type: 'walk', from: position(), to }); },
     wave() { retake(); return push({ type: 'wave' }); },
+    clap() { retake(); return push({ type: 'clap' }); },
+    // 지금 선 자리에 앉는다 / 일어선다. 앉은 채 걷기 시작하면 walk 가 일으킨다
+    sit() { retake(); return push({ type: 'sit', at: position() }); },
+    stand() { retake(); return push({ type: 'stand' }); },
     get sayPending() { return !!sayWait; },
     // 짧은 말. 다듬은 글(sayText)을 넘긴다. 앞의 말이 서버에 적히기 전에는 받지 않는다(false). 결과는 onSay 로 알린다
     say(text) {

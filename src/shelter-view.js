@@ -202,7 +202,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         tag=document.createElement('span');tag.className='friend-tag';tag.dataset.mark=mark;
         tag.textContent=MARK_LABELS[mark];tag.hidden=true;tags.append(tag);
       }
-      f={character:c,tag,shown:false,target:null,pop:0,bubble:null,sayUntil:0};friends.set(mark,f);
+      f={character:c,tag,shown:false,target:null,pop:0,bubble:null,sayUntil:0,sit:false};friends.set(mark,f);
     }
     return f;
   }
@@ -238,7 +238,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   function hideFriend(mark){
     const f=friends.get(mark);if(!f?.shown)return;
-    f.shown=false;f.target=null;f.character.stop();f.sayUntil=0;placeBubble(f,false,0);
+    f.shown=false;f.target=null;f.sit=false;f.character.stop();f.sayUntil=0;placeBubble(f,false,0);
     if(calm)f.pop=0;
     placeTag(f);
   }
@@ -259,6 +259,17 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const f=friends.get(mark);if(!f?.shown)return;
     turnToNearest(f.character);f.character.wave();
   }
+  // 박수도 손인사처럼 서 있으면 가장 가까운 사람을 보고 친다
+  function clap(){turnToNearest(character);character.clap();}
+  function clapFriend(mark){
+    const f=friends.get(mark);if(!f?.shown)return;
+    turnToNearest(f.character);f.character.clap();
+  }
+  // 친구가 앉아 있는가. 걷는 중이면 알린 자리에 닿은 뒤에 앉힌다(drawFriends). 달라졌으면 true
+  function sitFriend(mark,value){
+    const f=friends.get(mark);if(!f?.shown||f.sit===!!value)return false;
+    f.sit=!!value;return true;
+  }
   function sayFriend(mark,text){
     const f=friends.get(mark);if(!f?.shown)return false;
     speak(f,text);return placeBubble(f,true,30);
@@ -274,6 +285,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       c.update(dt,null);
       // 내 화면에서는 길이 막혀 목적지에 닿지 못했으면 옮겨 놓는다(가구 판이 서로 잠깐 다를 수 있다)
       if(f.shown&&f.target&&!c.walking&&apart(c.pos,f.target)>0.3)c.teleport(f.target.x,f.target.z);
+      if(f.sit&&!c.sitting&&!c.walking)c.sitDown();
+      else if(!f.sit&&c.sitting)c.stop();
       f.pop=Math.max(0,Math.min(1,f.pop+(f.shown?dt:-dt)/POP_TIME));
       c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
       placeTag(f);
@@ -337,21 +350,25 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     scene.updateMatrixWorld(true);
     rebuildHighlights();
     showVisibleChanges();
+    // 가구가 바뀌어도 앉아 있던 사람은 그대로 앉아 있는다. 그 자리에 가구가 놓여 비켜야 할 때만 일어난다
+    const seated=character.sitting;
     character.stop();
     for(const fn of listeners)fn();
     const safe=freeShelterCell(state,character.pos.x,character.pos.z);
     if(safe)character.teleport(...safe);
+    else if(seated)character.sitDown();
     // 서버에서 친구가 바꾼 물건을 받아도 지금 가던 빈 자리까지 다시 길을 찾는다.
     if(target)walkTo(target.x,target.z);
     else walkTarget=null;
     // 친구들도 바뀐 가구에 맞춰 선 자리를 비키고, 가던 곳까지 길을 다시 찾는다
     for(const f of friends.values()){
       if(!f.shown)continue;
-      const c=f.character,to=f.target;
+      const c=f.character,to=f.target,sat=c.sitting;
       c.stop();
       const free=freeShelterCell(state,c.pos.x,c.pos.z);
       if(free){c.teleport(...free);f.target={x:free[0],z:free[1]};}
       else if(to&&apart(c.pos,to)>0.2)c.goTo(to.x,to.z);
+      else if(sat&&f.sit)c.sitDown();
     }
   }
   function setHighlights(entries) {
@@ -389,7 +406,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const entry=unseen.values().next().value;
     if(!entry)return;
     const [x,z]=current.items[entry.mark][entry.slot].cell.split('_').map(Number);
-    character.stop();
+    if(character.walking)character.stop(); // 앉아 있으면 앉은 채로 둘러본다
     targetCamera(x+0.5,z+0.5);
   }
   function aimCamera() {
@@ -488,7 +505,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
-    showFriend, moveFriend, hideFriend, waveFriend, wave, say, sayFriend,
+    showFriend, moveFriend, hideFriend, waveFriend, wave, clap, clapFriend, sitFriend, say, sayFriend,
     // 지금의 시간대 빛 (자동 시험이 읽는다)
     get daylight(){return {name:light.name,sun:sun.intensity,sunColor:sun.color.getHex(),sky:sky.intensity,skyColor:sky.color.getHex(),back:scene.background.getHex()};},
     // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
@@ -496,7 +513,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},
     // 지금 보이는 친구들 (자동 시험이 읽는다)
     get friends(){return [...friends].filter(([,f])=>f.shown).map(([mark,f])=>({mark,x:f.character.pos.x,z:f.character.pos.z,
-      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false,
+      walking:f.character.walking,wave:f.character.waveAmount,clap:f.character.clapAmount,claps:f.character.claps,
+      sit:f.character.sitting,sitAmount:f.character.sitAmount,target:f.target,tag:f.tag?!f.tag.hidden:false,
       say:f.bubble&&!f.bubble.hidden?f.bubble.textContent:null}));},
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},

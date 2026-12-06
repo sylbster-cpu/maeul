@@ -113,15 +113,22 @@ try {
   await no(writeHere(owner,'tree',{...mine,session:'short'}),'잘못된 화면 번호');
   await no(writeHere(owner,'tree',{...mine,seq:-1}),'음수 순번');
   await no(writeHere(owner,'tree',{...mine,wave:0.5}),'정수가 아닌 손인사 횟수');
-  await no(writeHere(owner,'tree',{...mine,version:3}),'모르는 자리 판');
+  await no(writeHere(owner,'tree',{...mine,version:4}),'모르는 자리 판');
   // 짧은 말(9단계). 판 2 는 say 와 said 를 싣고, 말이 없던 판 1 문서도 받는다
-  const { say: _say, said: _said, ...bare } = mine;
+  const { say: _say, said: _said, clap: _clap, sit: _sit, ...bare } = mine;
   await no(writeHere(owner,'tree',{...bare,version:2}),'판 2 인데 말 필드가 없는 자리');
   await no(writeHere(owner,'tree',{...mine,version:1}),'판 1 인데 말 필드가 있는 자리');
   await no(writeHere(owner,'tree',{...mine,say:'가'.repeat(41),said:1}),'41자 말');
   await no(writeHere(owner,'tree',{...mine,say:7,said:1}),'글자가 아닌 말');
   await no(writeHere(owner,'tree',{...mine,said:-1}),'음수 말한 횟수');
   await no(writeHere(owner,'tree',{...mine,said:0.5}),'정수가 아닌 말한 횟수');
+  // 몸짓(2026-12-06). 판 3 은 clap 과 sit 을 싣고, 몸짓이 없던 판 2 문서도 받는다
+  const v2 = {...bare,version:2,say:'',said:0};
+  await no(writeHere(owner,'tree',{...v2,version:3}),'판 3 인데 몸짓 필드가 없는 자리');
+  await no(writeHere(owner,'tree',{...mine,version:2}),'판 2 인데 몸짓 필드가 있는 자리');
+  await no(writeHere(owner,'tree',{...mine,clap:-1}),'음수 박수 횟수');
+  await no(writeHere(owner,'tree',{...mine,clap:0.5}),'정수가 아닌 박수 횟수');
+  await no(writeHere(owner,'tree',{...mine,sit:1}),'참·거짓이 아닌 앉기');
   await no(setDoc(here(owner,'tree'),{...mine,updatedAt:new Date(0)}),'서버 시각이 아닌 자리 시각');
   await no(setDoc(here(owner,'tree'),mine),'시각 없는 자리');
   await yes(writeHere(owner,'tree',mine),'회원이 자기 표식에 자리 쓰기');
@@ -132,7 +139,14 @@ try {
   const waved = act(walked,{type:'wave'});
   await yes(writeHere(owner,'tree',waved),'손인사');
   await no(writeHere(owner,'tree',{...waved,seq:waved.seq+1,wave:0}),'같은 화면에서 손인사 횟수 줄이기');
-  const spoke = act(waved,{type:'say',text:'가'.repeat(40)});
+  const clapped = act(waved,{type:'clap'});
+  await yes(writeHere(owner,'tree',clapped),'박수');
+  await no(writeHere(owner,'tree',{...clapped,seq:clapped.seq+1,clap:0}),'같은 화면에서 박수 횟수 줄이기');
+  const sat = act(clapped,{type:'sit',at:{x:7.5,z:6.5}});
+  await yes(writeHere(owner,'tree',sat),'앉기');
+  const stood = act(sat,{type:'stand'});
+  await yes(writeHere(owner,'tree',stood),'일어서기');
+  const spoke = act(stood,{type:'say',text:'가'.repeat(40)});
   await yes(writeHere(owner,'tree',spoke),'40자 말');
   await no(writeHere(owner,'tree',{...spoke,seq:spoke.seq+1,said:0}),'같은 화면에서 말한 횟수 줄이기');
   // 규칙의 size() 는 그림 글자를 두 자로 센다(에뮬레이터). 앱도 같은 방식으로 센다(shelter-presence.js 의 SAY_MAX)
@@ -149,6 +163,12 @@ try {
   await no(writeHere(owner,'tree',{...oldScreen,seq:1}),'판 1 화면의 같은 순번 다시 쓰기');
   await yes(writeHere(owner,'tree',{...oldScreen,version:2,seq:2,say:'안녕',said:1}),'같은 화면이 판 2 로 넘어감');
   await no(writeHere(owner,'tree',{...oldScreen,seq:3}),'말한 횟수가 있던 화면이 판 1 로 되돌아가 횟수를 줄임');
+  // 몸짓이 없던 때의 화면(판 2)이 쓰는 문서도 그대로 받는다
+  const v2Screen = {...v2,session:'oldV2SESSION'};
+  await yes(writeHere(owner,'tree',v2Screen),'판 2 화면의 자리 쓰기');
+  await yes(writeHere(owner,'tree',{...v2Screen,seq:1,say:'안녕',said:1}),'판 2 화면의 말');
+  await yes(writeHere(owner,'tree',{...v2Screen,version:3,seq:2,said:1,clap:1,sit:true}),'같은 화면이 판 3 으로 넘어감');
+  await no(writeHere(owner,'tree',{...v2Screen,seq:3,said:1}),'박수 횟수가 있던 화면이 판 2 로 되돌아가 횟수를 줄임');
   await yes(writeHere(owner,'tree',createPresence(OWNER,'otherSESSION',{x:5.5,z:5.5})),'같은 계정의 새 화면은 순번을 새로 센다');
   await yes(writeHere(guest,'wind',createPresence(GUEST,'guestSESSION',{x:4.5,z:1.5})),'구글을 연결한 기존 회원의 자리 쓰기');
   await yes(getDocs(everyone(guest)),'회원은 모든 자리를 한 번에 읽기');

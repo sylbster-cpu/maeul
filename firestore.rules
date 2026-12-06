@@ -226,7 +226,10 @@ service cloud.firestore {
           return d.version is int
             && ((d.version == 1 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','updatedAt']))
               || (d.version == 2 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','say','said','updatedAt'])
-                && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0));
+                && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0)
+              || (d.version == 3 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','say','said','clap','sit','updatedAt'])
+                && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0
+                && d.clap is int && d.clap >= 0 && d.sit is bool));
         }
         function presenceFits(d) {
           return presenceShape(d) && d.uid == request.auth.uid
@@ -240,11 +243,12 @@ service cloud.firestore {
         }
         allow read: if signedIn() && roomIdFits(roomId) && request.auth.uid in roomMembers().values();
         allow create: if ownMark() && presenceFits(request.resource.data);
-        // 같은 화면(session)에서는 순번이 늘어야 하고 손인사 횟수와 말한 횟수가 줄지 않는다. 새 화면은 새로 센다.
+        // 같은 화면(session)에서는 순번이 늘어야 하고 손인사·말·박수 횟수가 줄지 않는다. 새 화면은 새로 센다.
         allow update: if ownMark() && presenceFits(request.resource.data)
           && (request.resource.data.session != resource.data.session
             || (request.resource.data.seq > resource.data.seq && request.resource.data.wave >= resource.data.wave
-              && request.resource.data.get('said', 0) >= resource.data.get('said', 0)));
+              && request.resource.data.get('said', 0) >= resource.data.get('said', 0)
+              && request.resource.data.get('clap', 0) >= resource.data.get('clap', 0)));
         allow delete: if false;
       }
     }
