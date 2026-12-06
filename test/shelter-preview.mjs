@@ -291,9 +291,9 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#kind-campfire');await page.tap('#craft-make');
   say('만들면 목록이 닫히고 놓을 차례가 된다',await g(()=>!window.__shelterPreview.sheet&&window.__shelterPreview.tool==='campfire'&&
     window.__shelterPreview.crafting.made('campfire')===1&&document.getElementById('message').textContent==='모닥불을 만들었습니다 · 놓을 빈 칸을 누르세요'));
-  await settle('6_2');await tap('6_2');
+  await settle('8_2');await tap('8_2');
   await page.waitForFunction(n=>Object.keys(window.__shelterPreview.state.items.tree).length===n+1,slotsBefore);
-  say('만든 모닥불이 놓이고, 다 놓았으니 고른 가구가 풀린다',await g(()=>Object.values(window.__shelterPreview.state.items.tree).some(p=>p.kind==='campfire'&&p.cell==='6_2')&&
+  say('만든 모닥불이 놓이고, 다 놓았으니 고른 가구가 풀린다',await g(()=>Object.values(window.__shelterPreview.state.items.tree).some(p=>p.kind==='campfire'&&p.cell==='8_2')&&
     window.__shelterPreview.view.craftedCount===1&&window.__shelterPreview.tool===null&&
     document.getElementById('message').textContent==='모닥불을 놓았습니다 · 완료하거나 다른 가구를 고르세요'));
   await page.tap('#catalog');
@@ -310,9 +310,9 @@ export default async function shelterPreview(page,{out,logs}){
     (craftStill?pulse0.every((v,i)=>v===pulse1[i]):pulse0.some((v,i)=>v!==pulse1[i])),JSON.stringify({craftStill,pulse0,pulse1}));
   await item('tree',await g(()=>Object.entries(window.__shelterPreview.state.items.tree).find(([,p])=>p.kind==='campfire')[0]));
   say('걷기 화면에서 만든 가구를 누르면 누구의 무엇인지 알린다',await g(()=>document.getElementById('message').textContent==='나무의 모닥불'));
-  await tap('6_3');await walk('6_3');
-  await tap('6_1');
-  await page.waitForFunction(()=>{const c=window.__shelterPreview.view.character;return !c.walking&&Math.hypot(c.pos.x-6.5,c.pos.z-1.5)<0.3;},null,{timeout:20000});
+  await tap('8_3');await walk('8_3');
+  await tap('8_1');
+  await page.waitForFunction(()=>{const c=window.__shelterPreview.view.character;return !c.walking&&Math.hypot(c.pos.x-8.5,c.pos.z-1.5)<0.3;},null,{timeout:20000});
   say('모닥불 칸은 지나가지 않고 돌아서 걷는다',await g(()=>!window.__shelterPreview.view.character.routeBlocked));
   await page.screenshot({path:out+'-5-crafted.png'});
   const after=await g(()=>Object.entries(localStorage).sort());
