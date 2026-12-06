@@ -257,7 +257,8 @@ export default async function trailTour(page, { out, logs }) {
   const sessions0 = await g(() => window.__game.trailMusic.state.sessions);
   await page.tap('#menu-toggle');
   await page.tap('#sound'); // 메뉴는 열린 채로 있다
-  await page.waitForTimeout(1500);
+  // 음악이 잦아들기를 상태로 기다린다. 실제 시간 1.5초로 기다리면 느린 실행에서 흔들렸다(2026-12-04 PR #65, 2026-12-06 PR #69)
+  await page.waitForFunction(() => window.__game.audio.muted && window.__game.trailMusic.state.level < 0.05, null, { timeout: 20000 }).catch(() => {});
   const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
   await page.tap('#sound');
   // 빠르게 껐다 켜도 앞에 예약된 소리와 겹치지 않게, 새로 틀 때는 새 크기 조절(session)로 처음부터 튼다

@@ -166,6 +166,9 @@ export default async function forestTour(page, { out, logs }) {
   // 6. 가까운 주울 거리의 반짝임
   const { trailNearest, trailPoint } = await import('../src/forest.js');
   const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  // 5번의 걸음이 닿는 자리(-9.5,-7.5) 곁에 그 시간대의 주울 거리(-9.6,-7.4)가 놓이는 날이 있다. 그러면 그것을 줍는데,
+  // 날아오는 0.3초 동안은 아직 보이는 것으로 읽혀 아래에서 이미 주운 것을 고르게 된다(2026-12-06 에 그렇게 실패했다). 다 주운 뒤에 읽는다
+  await page.waitForFunction(() => !window.__game.view.forest.busy, null, { timeout: 10000 }).catch(() => {});
   const spots = (await forestState()).at;
   const ids = Object.keys(spots);
   const nearest = (x, z) => Math.min(...ids.map((id) => Math.hypot(spots[id].x - x, spots[id].z - z)));

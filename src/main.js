@@ -533,7 +533,8 @@ async function start(saved = {}) {
   let forestCueTime = 3.5; // 처음 단서는 3초쯤 뒤에
   function frame(now) {
     fpsMeter.tick(now);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     const dir = input.state.mode === 'walk' || character.place === 'yard' ? input.moveDirection() : input.moveDirection();
     if (dir) { pending = null; fishing.cancel(); } // 방향 키로 걸으면 낚시를 그만둔다

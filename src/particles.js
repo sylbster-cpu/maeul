@@ -84,15 +84,21 @@ export function spawn(settings, rand = Math.random) {
 }
 
 // 알갱이 하나를 dt 초 움직인다. 다 살았으면 false
+// 닿는 자리가 화면 박자에 따라 달라지지 않도록(2026-12-04 GPT 검토: 작은 불꽃의 불씨가 초당 60장에서 3.99칸, 20장에서 3.77칸
+// 올랐다), 빠르기 배율은 이 걸음의 가운데 나이로 재고 마지막 걸음은 남은 수명만큼만 움직인 뒤 사라진다
 export function step(p, dt) {
   const s = p.settings;
+  const t0 = p.t;
   p.t += dt;
   const k = p.t / p.life;
-  if (k >= 1) return false;
-  const kk = p.delay > 0 ? Math.max(0, (p.t - p.delay) / (p.life - p.delay)) : k;
-  const sp = s.speedOverLife ? s.speedOverLife(kk) : 1;
-  p.x += p.vx * dt * sp; p.z += p.vz * dt * sp;
-  if (!s.heightOverLife) p.y += p.vy * dt * sp;
+  const dead = k >= 1;
+  const move = dead ? Math.max(0, p.life - t0) : dt;
+  const age = (t) => (p.delay > 0 ? Math.max(0, (t - p.delay) / (p.life - p.delay)) : t / p.life);
+  const sp = s.speedOverLife ? s.speedOverLife(age(t0 + move / 2)) : 1;
+  p.x += p.vx * move * sp; p.z += p.vz * move * sp;
+  if (!s.heightOverLife) p.y += p.vy * move * sp;
+  if (dead) return false;
+  const kk = age(p.t);
   if (s.gravity) p.vy -= s.gravity * dt;
   if (s.drag) { const f = Math.max(0, 1 - s.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
   if (s.sway) {
