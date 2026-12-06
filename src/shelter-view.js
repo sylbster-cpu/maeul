@@ -4,6 +4,7 @@ import { PARTS } from './parts.js';
 import { createCharacter } from './character.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
+import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 
 // 친구의 옷 색(표식마다 하나). 내 캐릭터는 어디서나 주황이고, 친구는 표식 색으로 가려 본다(2026-12-04 8단계)
 const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
@@ -31,6 +32,26 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:1,far:45});
   sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.035;
   scene.add(sky,sun,sun.target);
+  // 시간대 빛 (2026-12-06 사용자 결정): 마을처럼 한국 시각에 따라 새벽·낮·저녁·밤의 빛깔이 된다(src/daylight.js).
+  // 낮의 빛을 바탕으로 두고 그 위에 배율과 빛깔을 덧입힌다. 해의 방향은 바꾸지 않는다. 쉼터 둘레의 바탕색은 그 시각의 하늘빛과 섞는다.
+  // 밤에도 어두워 안 보이지 않게 하는 것은 daylight.js 가 맡는다. 확인용 주소 shelter.html?preview=1&hour=22
+  const DAY={sun:0xffefd7,sunPower:2.2,sky:0xfff8e9,skyPower:1.45,back:0xd9e8bd,backMix:0.85};
+  const hourOf=()=>hourOverride(window.location.search)??kstHours(new Date());
+  const tint=new THREE.Color();
+  let light=null,lightWait=0;
+  function applyDaylight(){
+    light=daylight(hourOf());
+    // 쉼터는 화면 가득 옅은 풀밭이라 새벽·저녁의 붉은 빛을 그대로 입히면 풀이 흙빛으로 탁해진다(2026-12-06 화면으로 견줌).
+    // 붉은 쪽 빛깔만 60%까지 덜어 쓰고, 밤의 푸른 빛은 그대로 둔다. 사이는 끊기지 않게 잇는다
+    const warm=((light.sunTint>>16&255)-(light.sunTint&255))/255;
+    const soft=Math.min(1,Math.max(0.6,1-2.2*warm));
+    sun.color.set(DAY.sun).multiply(tint.set(mixHex(0xffffff,light.sunTint,soft)));
+    sun.intensity=DAY.sunPower*light.sunK;
+    sky.color.set(DAY.sky).multiply(tint.set(mixHex(0xffffff,light.skyTint,soft)));
+    sky.intensity=DAY.skyPower*light.skyK;
+    scene.background.set(mixHex(DAY.back,light.skyBottom,light.skyMix*DAY.backMix));
+  }
+  applyDaylight();
   const cube=new THREE.BoxGeometry(1,1,1);
   const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:0.9});
   const grass=mat(0x9fbd80), earth=mat(0x917e57), path=mat(0xdcc79e);
@@ -441,6 +462,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   let frame=0,last=performance.now();
   function draw(now){
     const dt=Math.min(0.04,Math.max(0,(now-last)/1000));last=now;
+    // 시간대 빛은 5초쯤마다 다시 셈한다(화면을 켜 둔 채 저녁이 되어도 따라간다)
+    lightWait-=dt;if(lightWait<=0){lightWait=5;applyDaylight();}
     if(character.update(dt,null))followCharacter();
     // 걷기가 끝났거나 친구 가구를 찾아볼 때도 카메라는 자기 목표까지 이동한다.
     updateCamera(1-Math.exp(-6*dt));
@@ -466,6 +489,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
     showFriend, moveFriend, hideFriend, waveFriend, wave, say, sayFriend,
+    // 지금의 시간대 빛 (자동 시험이 읽는다)
+    get daylight(){return {name:light.name,sun:sun.intensity,sunColor:sun.color.getHex(),sky:sky.intensity,skyColor:sky.color.getHex(),back:scene.background.getHex()};},
     // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
     get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},
