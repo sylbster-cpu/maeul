@@ -272,4 +272,35 @@ export default async function shelterPreview(page,{out,logs}){
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});
+  // 낮은 무대(글자판이 올라온 때를 흉내)에서 40자 말풍선: 무대 밖으로 넘쳐 잘리지 않는다. 띄울 높이가 없으면 띄우지 않고 그렇다고 돌려준다
+  // (2026-12-06 GPT 재검토: 발 아래에 둘 때 무대 아래로 넘칠 수 있었다)
+  const LONG='가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타';
+  const low=async height=>{
+    // 화면 높이를 줄여 무대 높이를 맞춘다. 낮은 화면에서는 머리말과 버튼 줄의 높이도 바뀌므로 몇 번 다시 맞춘다
+    for(let turn=0;turn<4;turn++){
+      const stage=await g(()=>document.getElementById('stage').getBoundingClientRect().height),size=page.viewportSize();
+      if(Math.abs(stage-height)<2)break;
+      await page.setViewportSize({width:size.width,height:Math.round(size.height-(stage-height))});
+      await page.waitForTimeout(150);
+    }
+    await page.waitForTimeout(400);
+    return page.evaluate(async text=>{
+      const v=window.__shelterPreview.view,at=v.character.pos;
+      v.showFriend('moon',{x:at.x-0.7,z:at.z-0.3});
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const own=v.say(text),friend=v.sayFriend('moon',text);
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const stage=document.getElementById('stage').getBoundingClientRect(),note=document.getElementById('message').getBoundingClientRect();
+      const rects=[...document.querySelectorAll('.say-bubble')].filter(e=>!e.hidden).map(e=>e.getBoundingClientRect());
+      const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+      return {own,friend,count:rects.length,stage:stage.height,tall:rects[0]?.height??null,note:rects.some(r=>note.height>0&&hit(r,note)),
+        inside:rects.every(r=>r.top>=stage.top-0.5&&r.bottom<=stage.bottom+0.5&&r.left>=stage.left-0.5&&r.right<=stage.right+0.5)};},LONG);
+  };
+  const lowStage=await low(170);
+  await page.screenshot({path:out+'-5-say-low.png'});
+  say('낮은 무대에서도 40자 말풍선 둘이 무대 안에 모두 들어온다',lowStage.own&&lowStage.friend&&lowStage.count===2&&lowStage.inside&&!lowStage.note,JSON.stringify(lowStage));
+  const tooLow=await low(96);
+  say('말풍선이 들어갈 높이가 없으면 띄우지 않고 그렇다고 알린다',!tooLow.own&&!tooLow.friend&&tooLow.count===0,JSON.stringify(tooLow));
+  await g(()=>window.__shelterPreview.view.hideFriend('moon'));
+  await page.setViewportSize(viewport);
 }

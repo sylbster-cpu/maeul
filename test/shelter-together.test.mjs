@@ -186,6 +186,31 @@ test('물러나 있느라 지우지 못한 말은 되찾은 뒤의 글에 싣지
   assert.deepEqual([t.writes.length > before, t.writes.at(-1).say, t.writes.at(-1).said], [true, '', 1]);
 });
 
+// 2026-12-06 GPT 재검토: 말을 지우는 글만 실패하면 다음 생존 신호까지(말한 지 30초) 서버에 말이 남았다
+test('말을 지우는 글이 실패하면 2초 뒤 다시 보내 지운다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('곧 지울 말'); await tick();
+  await t.advance(SAY_KEEP_MS - 1);
+  t.breakNext();
+  await t.advance(1);
+  assert.deepEqual([t.docs.get('tree').data.say, t.together.own.say], ['곧 지울 말', '']);
+  await t.advance(2000);
+  assert.deepEqual([t.docs.get('tree').data.say, t.docs.get('tree').data.said], ['', 1]);
+});
+test('지우는 글을 다시 보내는 것은 두 번까지이고, 그 뒤에는 생존 신호가 지운다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('곧 지울 말'); await tick();
+  await t.advance(SAY_KEEP_MS - 1);
+  const before = t.writes.length;
+  t.breakNext(); await t.advance(1); // 지우는 글 실패
+  t.breakNext(); await t.advance(2000); // 첫 번째 다시 보내기 실패
+  t.breakNext(); await t.advance(2000); // 두 번째 다시 보내기 실패
+  assert.equal(t.writes.length, before + 3);
+  await t.advance(10000);
+  assert.deepEqual([t.writes.length, t.docs.get('tree').data.say], [before + 3, '곧 지울 말']);
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.docs.get('tree').data.say, '');
+});
 test('친구의 말을 알리고, 같은 말이 다시 실려 와도 또 알리지 않는다', async () => {
   const t = setup(); t.together.start(); await tick();
   t.friend({ seq: 1, version: 2, say: '', said: 0 });

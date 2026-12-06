@@ -27,6 +27,10 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   // sayWait: 서버에 적힌 것을 아직 확인하지 못한 말 { said, text }. flying: 지금 쓰고 있는 문서.
   // 적힌 것을 확인했다는 것이지 친구가 읽었다는 것은 아니다
   let sayWait = null, flying = null, sayDue = null, quietTimer = null;
+  // 서버에 지금 말이 적혀 있는가(마지막으로 적힌 글에 말이 실렸는가). 말을 지우는 글이 가지 못하면 2초 뒤 다시 보낸다(두 번까지).
+  // 그래도 안 되면 다음 생존 신호나 다른 글이 지운다(2026-12-06 GPT 재검토: 지우는 글만 실패하면 말이 20초 넘게 남았다)
+  let wroteSay = false, quietTries = 0, retryTimer = null;
+  const QUIET_RETRY_MS = 2000, QUIET_RETRIES = 2;
   const carries = (doc, wait) => !!doc && !!wait && doc.said === wait.said && doc.say === wait.text;
   // 가지 못한 말. 내 자리에 남겨 두면 다음 글에 실려 뒤늦게 가므로 지운다. 화면에는 보내지 못했다고 알린다
   function sayFailed(reason) {
@@ -63,6 +67,11 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       return false;
     }).then((written) => {
       inFlight = false; flying = null;
+      if (written) { wroteSay = !!doc.say; quietTries = 0; retryTimer = stop(retryTimer); }
+      else if (!doc.say && wroteSay && quietTries < QUIET_RETRIES && !closed && available && !yielded) {
+        quietTries++; retryTimer = stop(retryTimer);
+        retryTimer = timers.set(() => { retryTimer = null; if (wroteSay && !yielded) { dirty = true; schedule(false); } }, QUIET_RETRY_MS);
+      }
       if (carries(doc, sayWait)) {
         if (!written) sayFailed('write');
         else { const wait = sayWait; sayWait = null; if (!closed) { armQuiet(wait); onSay({ ok: true, text: wait.text }); } }
@@ -105,7 +114,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   }
   function giveWay() {
     yielded = true; dirty = false;
-    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer);
+    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); retryTimer = stop(retryTimer);
     if (!carries(flying, sayWait)) sayFailed('yield');
     onStatus({ available, yielded });
   }
@@ -165,6 +174,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     if (!available) return;
     available = false;
     sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer); quietTimer = stop(quietTimer);
+    retryTimer = stop(retryTimer);
     sayFailed('off');
     unsubscribe?.(); unsubscribe = null;
     for (const m of [...seen.keys()]) { seen.delete(m); onFriend(m, { action: 'leave', seen: null }); }
@@ -222,6 +232,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       const last = available && own?.here && !yielded ? apply(own, { type: 'away' }) : null;
       closed = true;
       sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer); quietTimer = stop(quietTimer);
+      retryTimer = stop(retryTimer);
       unsubscribe?.(); unsubscribe = null;
       if (last) Promise.resolve().then(() => source.write(last)).catch(() => {});
     },

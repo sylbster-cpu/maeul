@@ -111,6 +111,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     if(!holder.bubble){
       holder.bubble=document.createElement('span');holder.bubble.className='say-bubble';holder.bubble.hidden=true;tags.append(holder.bubble);
     }
+    // 방금 말한 사람의 말풍선을 맨 위에 그린다(아주 낮은 무대에서 긴 말풍선끼리 비킬 자리가 없으면 겹친다)
+    if(tags.lastChild!==holder.bubble)tags.append(holder.bubble);
     holder.bubble.textContent=text;
     holder.sayUntil=performance.now()+SAY_BASE_MS+SAY_PER_CHAR_MS*text.length;
   }
@@ -118,7 +120,9 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   // 위쪽 알림 칸·입력 칸 때문에 머리 위에 둘 자리가 없으면 발 아래에 둔다. 전에는 아래로 밀어 이름표와 얼굴을 덮었다
   // (2026-12-06 GPT 검토). placed: 이번 화면에서 먼저 놓은 말풍선과 다른 친구의 이름표. 겹치면 가장 조금 움직여 비킨다
   // (옆, 위, 아래 가운데. 제 머리 쪽으로는 가지 않는다). 옆으로 비켜도 꼬리는 말한 사람을 가리킨다.
-  // 말한 사람이 화면 밖이면 띄우지 않는다(그때는 알림 칸에 이름과 함께 적는다). 화면에 떠 있으면 true
+  // 위에도 아래에도 자리가 없으면 옆에 두고, 옆도 안 되면 무대 안으로 당겨 말한 사람을 덮는다. 어느 때든 말풍선 전체가
+  // 무대 안에 들어온다(2026-12-06 GPT 재검토: 발 아래에 둘 때 무대 아래로 넘쳐 잘릴 수 있었다).
+  // 말한 사람이 화면 밖이거나 무대가 말풍선보다 낮으면 띄우지 않는다(그때는 알림 칸에 이름과 함께 적는다). 화면에 떠 있으면 true
   function placeBubble(holder,shown,gap,placed=null){
     const el=holder.bubble;if(!el)return false;
     const c=holder.character;
@@ -130,14 +134,21 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
     el.hidden=!on;
     if(!on)return false;
-    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4;
-    // y 는 말풍선의 아래쪽 끝. 위아래를 오갈 때 떨리지 않도록, 아래에 있던 것은 자리가 넉넉해져야 위로 올린다
-    let y=py-gap,below=y-h<top+(el.classList.contains('below')?12:0);
-    if(below){
-      const foot=new THREE.Vector3(c.pos.x,c.figure.position.y,c.pos.z).project(camera);
-      y=Math.max(top+h,(1-foot.y)*viewH/2+12+h);
-    }
+    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4,floor=viewH-4;
+    if(floor-top<h){el.hidden=true;return false;}
     let x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
+    // y 는 말풍선의 아래쪽 끝. 위아래를 오갈 때 떨리지 않도록, 아래에 있던 것은 자리가 넉넉해져야 위로 올린다
+    let y=py-gap,below=false,side=false;
+    if(y-h<top+(el.classList.contains('below')?12:0)){
+      const foot=new THREE.Vector3(c.pos.x,c.figure.position.y,c.pos.z).project(camera),footY=(1-foot.y)*viewH/2;
+      if(footY+12+h<=floor){y=footY+12+h;below=true;}
+      else{
+        side=true;
+        y=Math.max(top+h,Math.min(floor,(py+footY)/2+h/2));
+        if(px+26+w<=viewW-4)x=px+26+w/2;
+        else if(px-26-w>=4)x=px-26-w/2;
+      }
+    }
     if(placed){
       for(let turn=0;turn<4;turn++){
         const hit=placed.find(r=>r.owner!==holder&&x-w/2<r.right&&x+w/2>r.left&&y-h<r.bottom&&y>r.top);
@@ -147,14 +158,14 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         if(left-w/2>=4)moves.push({x:left,y,cost:x-left+(px-left>w/2-10?500:0)});
         if(right+w/2<=viewW-4)moves.push({x:right,y,cost:right-x+(right-px>w/2-10?500:0)});
         if(up-h>=top)moves.push({x,y:up,cost:y-up+(below?1000:0)});
-        if(down<=viewH-4)moves.push({x,y:down,cost:down-y+(below?0:1000)});
+        if(down<=floor)moves.push({x,y:down,cost:down-y+(below||side?0:1000)});
         if(!moves.length)break;
         const best=moves.reduce((a,b)=>b.cost<a.cost?b:a);
         x=best.x;y=best.y;
       }
       placed.push({owner:null,left:x-w/2,right:x+w/2,top:y-h,bottom:y});
     }
-    el.classList.toggle('below',below);
+    el.classList.toggle('below',below);el.classList.toggle('side',side);
     el.style.setProperty('--tail',Math.max(-(w/2-10),Math.min(w/2-10,px-x)).toFixed(1)+'px');
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)';
     return true;

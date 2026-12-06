@@ -61,6 +61,8 @@ function openTalk(open){
   talking=open;syncTalk();
   if(talking)$('talk-text').focus();
 }
+// 내 말풍선. 무대가 너무 낮아 말풍선을 띄울 자리가 없으면 알림 칸에 적는다
+const showOwnSay=text=>{if(!view.say(text))notice('나: '+text);};
 // 보내기 단추. 앞의 말이 서버에 적히기 전에는 다음 말을 보내지 않는다(진행기가 받지 않는다). 그동안 "보내는 중"으로 보인다
 let sayGapUntil=0,sayNagTimer=0;
 function syncSend(){
@@ -73,12 +75,12 @@ function sendTalk(event){
   const input=$('talk-text'),text=sayText(input.value);
   if(!text||!together||$('talk-send').disabled)return;
   if(togetherOff){
-    view.say(text);input.value='';input.focus();
+    showOwnSay(text);input.value='';input.focus();
     message('말은 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');return;
   }
   // 받지 않으면 적은 글을 그대로 둔다
   if(!together.say(text)){message(together.sayPending?'앞의 말을 보내는 중입니다':'지금은 말을 보낼 수 없습니다');syncSend();return;}
-  view.say(text);
+  showOwnSay(text);
   input.value='';input.focus();
   sayGapUntil=performance.now()+SEND_GAP_MS;setTimeout(syncSend,SEND_GAP_MS+20);
   // 연결이 끊겨 있으면 쓰기가 끝나지 않는다. 몇 초 지나도 가지 않았으면 알린다
