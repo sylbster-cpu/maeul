@@ -27,6 +27,16 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 #friend-change{position:absolute;bottom:8px;right:8px;z-index:1;padding:0 10px;font-size:13px}
 #friend-tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .friend-tag{position:absolute;left:0;top:0;padding:1px 7px;border-radius:9px;background:#fffdf0e6;border:1px solid #d8dfbf;font-size:12px;font-weight:700;white-space:nowrap;will-change:transform}
+.say-bubble{position:absolute;left:0;top:0;z-index:1;max-width:min(190px,72%);padding:5px 9px;border-radius:12px;background:#fffdf4;border:1px solid #c5ceae;box-shadow:0 2px 8px #324d3622;font-size:13px;line-height:1.3;text-align:center;overflow-wrap:anywhere;will-change:transform}
+.say-bubble::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:8px;height:8px;margin-left:-4px;background:inherit;border-right:1px solid #c5ceae;border-bottom:1px solid #c5ceae;transform:rotate(45deg)}
+.say-bubble.below::after{bottom:auto;top:-5px;transform:rotate(225deg)}
+.say-bubble.side::after{display:none}
+#talk-open{position:absolute;bottom:8px;left:8px;z-index:1;padding:0 14px;font-size:13px}
+#talk{position:absolute;top:8px;left:8px;right:8px;z-index:2;display:flex;gap:5px}
+#talk input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px}
+#talk button{padding:0 10px;font-size:14px;white-space:nowrap}
+#stage.talking #notice{top:60px}
+#stage.talking #notice.idle{display:none}
 .friend-tag[data-mark=tree]{border-color:#6fae5c}.friend-tag[data-mark=wind]{border-color:#5fb4dc}.friend-tag[data-mark=star]{border-color:#e0b92e}.friend-tag[data-mark=moon]{border-color:#9a8fd8}
 #sheet-backdrop{position:absolute;inset:0;background:transparent;z-index:2}
 #sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:var(--paper);border:1px solid var(--edge);border-radius:17px;box-shadow:0 7px 28px #324d3626;padding:10px}
@@ -45,7 +55,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 .invite-layer{position:fixed;inset:0;z-index:10;display:flex;align-items:safe center;justify-content:center;background:#35463899;padding:14px;overflow:auto}
 .invite-layer input{display:block;width:100%;min-height:44px;padding:8px;border:1px solid var(--edge);border-radius:8px;font:inherit}
 #loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;background:#d9e8bd;z-index:4}
-@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
+@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#talk{top:3px}#stage.talking #notice{top:50px}#talk-open{bottom:3px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
 </style>
 </head>
 <body>
@@ -60,6 +70,12 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
     <div id="friend-tags" aria-hidden="true"></div>
     <div id="notice" aria-live="polite"><span id="message"></span></div>
     <button id="friend-change" type="button" hidden>친구가 바꾼 가구 보기</button>
+    <button id="talk-open" type="button" hidden>말하기</button>
+    <form id="talk" autocomplete="off" hidden>
+      <input id="talk-text" type="text" maxlength="40" enterkeyhint="send" placeholder="친구에게 한마디 (40자)" aria-label="친구에게 보낼 말">
+      <button id="talk-send" class="primary" type="submit">보내기</button>
+      <button id="talk-close" type="button">닫기</button>
+    </form>
     <div id="sheet-backdrop" hidden></div>
     <section id="sheet" aria-label="가구 고르기" hidden>
       <div class="sheet-head"><strong>쉼터 가구</strong><button id="sheet-close" type="button">닫기</button></div>

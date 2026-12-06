@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTogether } from '../src/shelter-together.js';
-import { createPresence, apply, HEARTBEAT_MS, STALE_MS, SEND_GAP_MS } from '../src/shelter-presence.js';
+import { createPresence, apply, HEARTBEAT_MS, STALE_MS, SEND_GAP_MS, SAY_KEEP_MS } from '../src/shelter-presence.js';
 const A = 'ownerAa123456789', B = 'guestBb987654321', FS = 'friendFRIEND';
 const SERVER = 1700000000000; // 서버 시계는 내 시계보다 이만큼 앞선다
 const tick = () => new Promise((r) => setImmediate(r));
@@ -10,7 +10,8 @@ const tick = () => new Promise((r) => setImmediate(r));
 function setup({ deny = false, hold = false } = {}) {
   let time = 0, ids = 0;
   const queue = new Map(), writes = [], events = [], steps = [], statuses = [], docs = new Map();
-  let receive = null, fail = null, stopped = 0, release = [];
+  let receive = null, fail = null, stopped = 0, release = [], breakNext = false;
+  const says = [];
   const pos = { x: 3.5, z: 0.5 };
   let walking = false, dest = null;
   const friendAt = new Map();
@@ -20,6 +21,7 @@ function setup({ deny = false, hold = false } = {}) {
     write(doc) {
       writes.push(doc);
       if (deny) return Promise.reject(Object.assign(new Error('거절'), { code: 'permission-denied' }));
+      if (breakNext) { breakNext = false; return Promise.reject(new Error('쓰기 실패')); }
       const commit = () => { docs.set('tree', { data: doc, at: SERVER + time }); emit(); };
       if (hold) return new Promise((resolve) => release.push(() => { commit(); resolve(); }));
       commit();
@@ -29,7 +31,7 @@ function setup({ deny = false, hold = false } = {}) {
   const together = createTogether({ uid: A, mark: 'tree', source, members: () => ({ tree: A, wind: B }),
     position: () => ({ ...pos }), walking: () => walking, destination: () => dest, friendPosition: (m) => friendAt.get(m) ?? null,
     onFriend: (m, step) => { steps.push(step); events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
-    onStatus: (s) => statuses.push(s), now: () => time, random: () => 0.5,
+    onStatus: (s) => statuses.push(s), onSay: (r) => says.push([r.ok, r.text]), now: () => time, random: () => 0.5,
     timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
   // 시간을 넘기며 때가 된 타이머를 차례로 부른다
   async function advance(ms) {
@@ -49,7 +51,7 @@ function setup({ deny = false, hold = false } = {}) {
   const elsewhere = (change = {}, at = SERVER + time) => {
     docs.set('tree', { data: { ...apply(createPresence(A, 'otherOTHER12', { x: 1.5, z: 5.5 }), { type: 'beat' }), ...change }, at }); emit();
   };
-  return { together, writes, events, steps, statuses, pos, advance, friend, elsewhere, docs, emit, source, get time() { return time; },
+  return { together, writes, events, steps, statuses, says, set hold(v) { hold = v; }, set deny(v) { deny = v; }, breakNext() { breakNext = true; }, pos, advance, friend, elsewhere, docs, emit, source, get time() { return time; },
     set walking(v) { walking = v; }, set dest(v) { dest = v; }, get stopped() { return stopped; }, fail: (e) => fail(e),
     release() { const fns = release; release = []; fns.forEach((fn) => fn()); return tick(); } };
 }
@@ -74,6 +76,150 @@ test('손인사와 걷기는 한 글에 함께 실린다', async () => {
   t.together.walk({ x: 6.5, z: 6.5 }); t.together.wave(); await t.advance(SEND_GAP_MS);
   assert.deepEqual([t.writes.length, t.writes[2].wave, t.writes[2].to], [3, 2, { x: 6.5, z: 6.5 }]);
 });
+test('말은 걷기와 한 글에 실리고, 적힌 뒤 10초에 지워져 간다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(SEND_GAP_MS);
+  assert.equal(t.together.say('안녕'), true);
+  t.together.walk({ x: 6.5, z: 2.5 });
+  await tick(); // 말이 실린 글이 지금 적힌다(흉내 시계는 글이 나가기 전에 넘기면 적힌 때가 늦게 잡힌다)
+  assert.deepEqual(t.says, [[true, '안녕']]);
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).said, t.writes.at(-1).to], ['안녕', 1, { x: 6.5, z: 2.5 }]);
+  assert.equal(t.together.say(' 다듬지 않은 말'), false);
+  assert.equal(t.together.say(''), false);
+  t.pos.x = 6.5; t.pos.z = 2.5;
+  const before = t.writes.length;
+  await t.advance(SAY_KEEP_MS - SEND_GAP_MS - 1);
+  assert.equal(t.writes.length, before);
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.length, t.writes.at(-1).say, t.writes.at(-1).said], [before + 1, '', 1]);
+});
+// 2026-12-06 GPT 검토: 쓰기가 1초 넘게 걸리는 동안 두 번 말하면 첫 말이 덮여 서버에 가지 않았다
+test('앞의 말이 서버에 적히기 전에는 다음 말을 받지 않아, 쓰기가 늦어도 말이 사라지지 않는다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.hold = true;
+  t.together.walk({ x: 6.5, z: 2.5 }); await tick(); // 이 글의 응답이 늦는다
+  assert.equal(t.together.say('첫 번째'), true);
+  await t.advance(SEND_GAP_MS + 100);
+  assert.equal(t.together.say('두 번째'), false);
+  assert.deepEqual([t.together.sayPending, t.together.own.say, t.together.own.said, t.says.length], [true, '첫 번째', 1, 0]);
+  await t.release(); await tick(); // 걷기 글이 적히고 첫 말이 나간다
+  assert.equal(t.together.say('두 번째'), false);
+  await t.release();
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).said, t.together.sayPending], ['첫 번째', 1, false]);
+  assert.deepEqual(t.says, [[true, '첫 번째']]);
+  assert.equal(t.together.say('두 번째'), true);
+  await t.advance(SEND_GAP_MS); await t.release();
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).said], ['두 번째', 2]);
+  assert.deepEqual(t.says, [[true, '첫 번째'], [true, '두 번째']]);
+  assert.deepEqual(t.writes.filter((w) => w.say).map((w) => w.say), ['첫 번째', '두 번째']);
+});
+// 2026-12-06 GPT 검토: 계속 걷거나 인사하면 생존 신호가 가지 않아 마지막 말이 70초 뒤에도 서버에 남았다
+test('말한 뒤 계속 손인사를 해도 10초 뒤에는 말이 실리지 않는다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('두 번째'); await tick(); await t.advance(SEND_GAP_MS);
+  for (let i = 0; i < 7; i++) { await t.advance(9000); t.together.wave(); await t.advance(SEND_GAP_MS); }
+  assert.equal(t.writes.at(-1).wave, 7);
+  // 말이 실린 글은 말한 글 하나뿐이다. 10초 뒤의 글에는 말이 없다
+  assert.deepEqual(t.writes.filter((w) => w.say).map((w) => w.seq), [1]);
+  assert.ok(t.writes.filter((w) => !w.say && w.wave >= 1).length >= 7);
+  assert.equal(t.docs.get('tree').data.say, '');
+});
+test('새 말을 하면 앞의 말의 정리 기한은 버리고 새 말부터 다시 센다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('하나'); await tick(); await t.advance(SAY_KEEP_MS - 1000);
+  t.together.say('둘'); await tick(); await t.advance(2000);
+  assert.equal(t.docs.get('tree').data.say, '둘');
+  await t.advance(SAY_KEEP_MS - 2000 - 1);
+  assert.equal(t.docs.get('tree').data.say, '둘');
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.docs.get('tree').data.say, t.docs.get('tree').data.said], ['', 2]);
+});
+test('쓰기가 실패한 말은 가지 못했다고 알리고, 다음 글에 뒤늦게 실리지 않는다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.breakNext();
+  assert.equal(t.together.say('안 가는 말'), true); await tick();
+  assert.deepEqual([t.says, t.together.sayPending, t.together.own.say], [[[false, '안 가는 말']], false, '']);
+  await t.advance(SEND_GAP_MS);
+  t.together.walk({ x: 6.5, z: 2.5 }); await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).to], ['', { x: 6.5, z: 2.5 }]);
+  // 다시 보내면 간다. 말한 횟수는 건너뛰어도 늘기만 한다
+  assert.equal(t.together.say('다시'), true); await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.docs.get('tree').data.say, t.docs.get('tree').data.said, t.says.at(-1)], ['다시', 2, [true, '다시']]);
+});
+test('보내기 전에 화면을 떠나면 그 말은 가지 못했다고 알린다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.hold = true;
+  t.together.walk({ x: 6.5, z: 2.5 }); await tick();
+  t.together.say('잠깐만');
+  t.together.setVisible(false);
+  assert.deepEqual([t.says, t.together.sayPending], [[[false, '잠깐만']], false]);
+  await t.release(); await t.advance(SEND_GAP_MS); await t.release();
+  assert.deepEqual([t.docs.get('tree').data.here, t.docs.get('tree').data.say], [false, '']);
+  assert.equal(t.writes.some((w) => w.say), false);
+});
+test('말이 실린 글을 쓰는 동안 화면을 떠나면 그 글의 결과로 알린다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.hold = true;
+  t.together.say('먼저 갈게'); await tick();
+  t.together.setVisible(false);
+  assert.deepEqual([t.says.length, t.together.sayPending], [0, true]);
+  await t.release();
+  assert.deepEqual(t.says, [[true, '먼저 갈게']]);
+});
+test('친구 보기가 꺼지면 기다리던 말은 가지 못했다고 알린다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.deny = true;
+  assert.equal(t.together.say('안녕'), true); await tick();
+  assert.deepEqual([t.says, t.together.available], [[[false, '안녕']], false]);
+  assert.equal(t.together.say('안녕'), false);
+});
+test('물러나 있느라 지우지 못한 말은 되찾은 뒤의 글에 싣지 않는다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('곧 갈게'); await tick(); await t.advance(2000);
+  t.elsewhere(); // 같은 계정의 다른 화면이 자리를 쓴다 → 물러난다
+  assert.equal(t.together.yielded, true);
+  const before = t.writes.length;
+  await t.advance(SAY_KEEP_MS);
+  assert.equal(t.writes.length, before);
+  t.together.wave(); await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.length > before, t.writes.at(-1).say, t.writes.at(-1).said], [true, '', 1]);
+});
+
+// 2026-12-06 GPT 재검토: 말을 지우는 글만 실패하면 다음 생존 신호까지(말한 지 30초) 서버에 말이 남았다
+test('말을 지우는 글이 실패하면 2초 뒤 다시 보내 지운다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('곧 지울 말'); await tick();
+  await t.advance(SAY_KEEP_MS - 1);
+  t.breakNext();
+  await t.advance(1);
+  assert.deepEqual([t.docs.get('tree').data.say, t.together.own.say], ['곧 지울 말', '']);
+  await t.advance(2000);
+  assert.deepEqual([t.docs.get('tree').data.say, t.docs.get('tree').data.said], ['', 1]);
+});
+test('지우는 글을 다시 보내는 것은 두 번까지이고, 그 뒤에는 생존 신호가 지운다', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.say('곧 지울 말'); await tick();
+  await t.advance(SAY_KEEP_MS - 1);
+  const before = t.writes.length;
+  t.breakNext(); await t.advance(1); // 지우는 글 실패
+  t.breakNext(); await t.advance(2000); // 첫 번째 다시 보내기 실패
+  t.breakNext(); await t.advance(2000); // 두 번째 다시 보내기 실패
+  assert.equal(t.writes.length, before + 3);
+  await t.advance(10000);
+  assert.deepEqual([t.writes.length, t.docs.get('tree').data.say], [before + 3, '곧 지울 말']);
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.docs.get('tree').data.say, '');
+});
+test('친구의 말을 알리고, 같은 말이 다시 실려 와도 또 알리지 않는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1, version: 2, say: '', said: 0 });
+  t.friend({ seq: 2, say: '여기야', said: 1 });
+  t.friend({ seq: 3, to: { x: 7.5, z: 4.5 } });
+  t.friend({ seq: 4, say: '' });
+  assert.deepEqual(t.steps.map((s) => s.say ?? null), [null, '여기야', null, null]);
+});
+
 test('달라진 것이 없으면 20초마다 생존 신호만 보낸다', async () => {
   const t = setup(); t.together.start(); await tick();
   await t.advance(HEARTBEAT_MS * 3 + 100);

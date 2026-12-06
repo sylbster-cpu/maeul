@@ -10,7 +10,7 @@ const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
 const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
 
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
-export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, onWalkEnd = () => {} }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -103,6 +103,73 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   // 한 번 만든 캐릭터는 떠나도 감춰 두었다가 다시 쓴다(표식은 넷뿐이다)
   const friends=new Map();
   let viewW=1,viewH=1,wasWalking=false;
+  // 말풍선(9단계). 내 것과 친구 것 모두 머리 위에 몇 초 띄운다. 말이 길수록 조금 더 오래 띄운다
+  const SAY_BASE_MS=4000,SAY_PER_CHAR_MS=60;
+  const me={character,bubble:null,sayUntil:0};
+  function speak(holder,text){
+    if(!tags||!text)return;
+    if(!holder.bubble){
+      holder.bubble=document.createElement('span');holder.bubble.className='say-bubble';holder.bubble.hidden=true;tags.append(holder.bubble);
+    }
+    // 방금 말한 사람의 말풍선을 맨 위에 그린다(아주 낮은 무대에서 긴 말풍선끼리 비킬 자리가 없으면 겹친다)
+    if(tags.lastChild!==holder.bubble)tags.append(holder.bubble);
+    holder.bubble.textContent=text;
+    holder.sayUntil=performance.now()+SAY_BASE_MS+SAY_PER_CHAR_MS*text.length;
+  }
+  // gap: 머리 위로 띄울 화면 거리(친구는 이름표 위에 놓는다). 화면 가장자리에서는 안쪽으로 당긴다.
+  // 위쪽 알림 칸·입력 칸 때문에 머리 위에 둘 자리가 없으면 발 아래에 둔다. 전에는 아래로 밀어 이름표와 얼굴을 덮었다
+  // (2026-12-06 GPT 검토). placed: 이번 화면에서 먼저 놓은 말풍선과 다른 친구의 이름표. 겹치면 가장 조금 움직여 비킨다
+  // (옆, 위, 아래 가운데. 제 머리 쪽으로는 가지 않는다). 옆으로 비켜도 꼬리는 말한 사람을 가리킨다.
+  // 위에도 아래에도 자리가 없으면 옆에 두고, 옆도 안 되면 무대 안으로 당겨 말한 사람을 덮는다. 어느 때든 말풍선 전체가
+  // 무대 안에 들어온다(2026-12-06 GPT 재검토: 발 아래에 둘 때 무대 아래로 넘쳐 잘릴 수 있었다).
+  // 말한 사람이 화면 밖이거나 무대가 말풍선보다 낮으면 띄우지 않는다(그때는 알림 칸에 이름과 함께 적는다). 화면에 떠 있으면 true
+  function placeBubble(holder,shown,gap,placed=null){
+    const el=holder.bubble;if(!el)return false;
+    const c=holder.character;
+    let on=shown&&holder.sayUntil>performance.now(),px=0,py=0;
+    if(on){
+      const v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
+      px=(v.x+1)*viewW/2;py=(1-v.y)*viewH/2;
+      on=px>=0&&px<=viewW&&py>=0&&py<=viewH+40;
+    }
+    el.hidden=!on;
+    if(!on)return false;
+    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4,floor=viewH-4;
+    if(floor-top<h){el.hidden=true;return false;}
+    let x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
+    // y 는 말풍선의 아래쪽 끝. 위아래를 오갈 때 떨리지 않도록, 아래에 있던 것은 자리가 넉넉해져야 위로 올린다
+    let y=py-gap,below=false,side=false;
+    if(y-h<top+(el.classList.contains('below')?12:0)){
+      const foot=new THREE.Vector3(c.pos.x,c.figure.position.y,c.pos.z).project(camera),footY=(1-foot.y)*viewH/2;
+      if(footY+12+h<=floor){y=footY+12+h;below=true;}
+      else{
+        side=true;
+        y=Math.max(top+h,Math.min(floor,(py+footY)/2+h/2));
+        if(px+26+w<=viewW-4)x=px+26+w/2;
+        else if(px-26-w>=4)x=px-26-w/2;
+      }
+    }
+    if(placed){
+      for(let turn=0;turn<4;turn++){
+        const hit=placed.find(r=>r.owner!==holder&&x-w/2<r.right&&x+w/2>r.left&&y-h<r.bottom&&y>r.top);
+        if(!hit)break;
+        const moves=[],left=hit.left-6-w/2,right=hit.right+6+w/2,up=hit.top-6,down=hit.bottom+6+h;
+        // 꼬리가 닿지 않을 만큼 옆으로 가는 것과, 말한 사람 쪽으로 넘어가는 것은 뒤로 미룬다
+        if(left-w/2>=4)moves.push({x:left,y,cost:x-left+(px-left>w/2-10?500:0)});
+        if(right+w/2<=viewW-4)moves.push({x:right,y,cost:right-x+(right-px>w/2-10?500:0)});
+        if(up-h>=top)moves.push({x,y:up,cost:y-up+(below?1000:0)});
+        if(down<=floor)moves.push({x,y:down,cost:down-y+(below||side?0:1000)});
+        if(!moves.length)break;
+        const best=moves.reduce((a,b)=>b.cost<a.cost?b:a);
+        x=best.x;y=best.y;
+      }
+      placed.push({owner:null,left:x-w/2,right:x+w/2,top:y-h,bottom:y});
+    }
+    el.classList.toggle('below',below);el.classList.toggle('side',side);
+    el.style.setProperty('--tail',Math.max(-(w/2-10),Math.min(w/2-10,px-x)).toFixed(1)+'px');
+    el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)';
+    return true;
+  }
   function friendOf(mark){
     let f=friends.get(mark);
     if(!f&&MARKS.includes(mark)){
@@ -114,7 +181,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         tag=document.createElement('span');tag.className='friend-tag';tag.dataset.mark=mark;
         tag.textContent=MARK_LABELS[mark];tag.hidden=true;tags.append(tag);
       }
-      f={character:c,tag,shown:false,target:null,pop:0};friends.set(mark,f);
+      f={character:c,tag,shown:false,target:null,pop:0,bubble:null,sayUntil:0};friends.set(mark,f);
     }
     return f;
   }
@@ -126,7 +193,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     if(!f.shown)return;
     // 손을 드는 동안에는 이름표를 올린다. 보는 방향에 따라 든 손이 이름표에 가렸다(2026-12-04 GPT 의견으로 찍어 보고 고침)
     const c=f.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
-    f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
+    f.tagX=(v.x+1)*viewW/2;f.tagY=(1-v.y)*viewH/2;
+    f.tag.style.transform='translate('+f.tagX.toFixed(1)+'px,'+f.tagY.toFixed(1)+'px) translate(-50%,-100%)';
   }
   function showFriend(mark,at){
     const f=friendOf(mark);if(!f)return;
@@ -149,7 +217,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   function hideFriend(mark){
     const f=friends.get(mark);if(!f?.shown)return;
-    f.shown=false;f.target=null;f.character.stop();
+    f.shown=false;f.target=null;f.character.stop();f.sayUntil=0;placeBubble(f,false,0);
     if(calm)f.pop=0;
     placeTag(f);
   }
@@ -170,6 +238,11 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const f=friends.get(mark);if(!f?.shown)return;
     turnToNearest(f.character);f.character.wave();
   }
+  function sayFriend(mark,text){
+    const f=friends.get(mark);if(!f?.shown)return false;
+    speak(f,text);return placeBubble(f,true,30);
+  }
+  function say(text){speak(me,text);return placeBubble(me,true,6);}
   function drawFriends(dt){
     for(const f of friends.values()){
       const c=f.character;
@@ -184,6 +257,17 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
       placeTag(f);
     }
+    // 누가 말하는 동안에는 말풍선이 다른 친구의 이름표를 덮지 않게 한다. 내 말풍선을 먼저 놓고 친구들 것이 비킨다
+    const placed=[],at=performance.now();
+    if(me.sayUntil>at||[...friends.values()].some(f=>f.sayUntil>at)){
+      for(const f of friends.values()){
+        if(!f.shown||!f.tag)continue;
+        const w=f.tag.offsetWidth,h=f.tag.offsetHeight;
+        placed.push({owner:f,left:f.tagX-w/2,right:f.tagX+w/2,top:f.tagY-h,bottom:f.tagY});
+      }
+    }
+    placeBubble(me,true,6,placed);
+    for(const f of friends.values())placeBubble(f,f.shown,30,placed);
   }
   const unseen=new Map();
   let reportedUnseen=false;
@@ -381,11 +465,14 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
-    showFriend, moveFriend, hideFriend, waveFriend, wave,
+    showFriend, moveFriend, hideFriend, waveFriend, wave, say, sayFriend,
+    // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
+    get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},
     // 지금 보이는 친구들 (자동 시험이 읽는다)
     get friends(){return [...friends].filter(([,f])=>f.shown).map(([mark,f])=>({mark,x:f.character.pos.x,z:f.character.pos.z,
-      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false}));},
+      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false,
+      say:f.bubble&&!f.bubble.hidden?f.bubble.textContent:null}));},
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},
     projectCell(cell){const [x,z]=cell.split('_').map(Number);return point(x+0.5,0,z+0.5);},

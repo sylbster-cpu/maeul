@@ -5,6 +5,7 @@ import { apply, validate, changedFriendPieces, memberMark, MARK_LABELS, SHELTER_
 import { createShelterSession } from './shelter-session.js';
 import { PARTS } from './parts.js';
 import { createTogether } from './shelter-together.js';
+import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 
 const $=id=>document.getElementById(id);
 const walkHint='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요';
@@ -22,8 +23,11 @@ let rememberFrame=0,slowTimer=0;
 let together=null,startedAt=0;
 // 함께 걷기가 꺼졌는가(자리 읽기·쓰기가 거절됨). 가구 연결과 따로 본다
 let togetherOff=false;
+// 말하기 입력 칸이 열려 있는가(9단계 말풍선). 걷기 화면에서만 쓴다
+let talking=false;
 const canEdit=()=>!!mark&&connected&&!busy;
-const message=text=>{$('message').textContent=text;};
+// 걷기 안내만 떠 있을 때는 idle 표시를 한다. 말하기 입력 칸이 열려 있는 동안에는 그 안내를 감춰 말풍선 자리를 넓힌다
+const message=text=>{$('message').textContent=text;$('notice').classList.toggle('idle',text===walkHint);};
 // 친구 소식(왔다, 손을 흔든다, 자리를 비웠다)은 잠깐 보이고 걷기 안내로 돌아간다. 그사이 다른 글이 떴으면 건드리지 않는다
 // (2026-12-04 GPT 의견으로 찍어 보니 끝난 손인사 알림이 계속 떠 있었다)
 const NOTICE_MS=4000;
@@ -45,6 +49,52 @@ function showSheet(show){
 }
 function setMode(next){
   mode=next;view.buildMode(next!=='walk');view.select(selected);renderBar();
+}
+// 말하기 단추와 입력 칸. 입력 칸은 화면 위쪽에 둔다(아래쪽은 휴대폰 글자판이 가린다)
+function syncTalk(){
+  const can=mode==='walk'&&!!together;
+  if(!can)talking=false;
+  $('talk').hidden=!talking;$('stage').classList.toggle('talking',talking);
+  $('talk-open').hidden=!can||talking;
+}
+function openTalk(open){
+  talking=open;syncTalk();
+  if(talking)$('talk-text').focus();
+}
+// 내 말풍선. 무대가 너무 낮아 말풍선을 띄울 자리가 없으면 알림 칸에 적는다
+const showOwnSay=text=>{if(!view.say(text))notice('나: '+text);};
+// 보내기 단추. 앞의 말이 서버에 적히기 전에는 다음 말을 보내지 않는다(진행기가 받지 않는다). 그동안 "보내는 중"으로 보인다
+let sayGapUntil=0,sayNagTimer=0;
+function syncSend(){
+  const waiting=!!together?.sayPending;
+  $('talk-send').disabled=waiting||performance.now()<sayGapUntil;
+  $('talk-send').textContent=waiting?'보내는 중':'보내기';
+}
+function sendTalk(event){
+  event.preventDefault();
+  const input=$('talk-text'),text=sayText(input.value);
+  if(!text||!together||$('talk-send').disabled)return;
+  if(togetherOff){
+    showOwnSay(text);input.value='';input.focus();
+    message('말은 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');return;
+  }
+  // 받지 않으면 적은 글을 그대로 둔다
+  if(!together.say(text)){message(together.sayPending?'앞의 말을 보내는 중입니다':'지금은 말을 보낼 수 없습니다');syncSend();return;}
+  showOwnSay(text);
+  input.value='';input.focus();
+  sayGapUntil=performance.now()+SEND_GAP_MS;setTimeout(syncSend,SEND_GAP_MS+20);
+  // 연결이 끊겨 있으면 쓰기가 끝나지 않는다. 몇 초 지나도 가지 않았으면 알린다
+  clearTimeout(sayNagTimer);
+  sayNagTimer=setTimeout(()=>{if(together?.sayPending&&mode==='walk')notice('말이 아직 가지 않았습니다 · 연결을 확인해 주세요');},3000);
+  syncSend();
+}
+// 말이 서버에 적혔거나(ok) 가지 못했다. 가지 못한 말은 입력 칸이 비어 있으면 되돌려 놓는다
+function onSaid(result){
+  clearTimeout(sayNagTimer);syncSend();
+  if(result.ok)return;
+  const input=$('talk-text');
+  if(!sayText(input.value))input.value=result.text;
+  if(mode==='walk'&&!togetherOff)notice('말을 보내지 못했습니다 · 다시 보내 주세요');
 }
 function clearSelection(){selected=null;view.select(null);}
 function finish(){
@@ -126,7 +176,7 @@ function renderHead(){
     :'조작 체험 · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
 }
 function renderBar(){
-  renderHead();
+  renderHead();syncTalk();
   const bar=$('actions');bar.replaceChildren();
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
@@ -205,7 +255,13 @@ async function handleHit(hit){
 async function start(){
   try {
     const assets=await loadAssets(), friendChange=$('friend-change');
-    view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,tags:$('friend-tags'),onUnseenChanges(pending){
+    view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,tags:$('friend-tags'),
+      // 말풍선이 위쪽 알림 칸(과 말하기 입력 칸)에 가리지 않게 그 아래로 내린다
+      sayTop:()=>{
+        const top=$('stage').getBoundingClientRect().top;
+        return Math.max(0,...['notice','talk'].map(id=>{const r=$(id).getBoundingClientRect();return r.height?r.bottom-top:0;}));
+      },
+      onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
     },onWalkEnd(){together?.settle();}});
@@ -264,6 +320,7 @@ async function start(){
         position:()=>({x:view.character.pos.x,z:view.character.pos.z}),walking:()=>view.character.walking,
         destination:()=>view.character.destination,
         friendPosition:m=>view.friendPosition(m),
+        onSay:onSaid,
         onStatus(status){
           const off=!status.available;
           if(off&&!togetherOff&&mode==='walk')message('친구 보기를 켜지 못했습니다 · 쉼터 꾸미기는 그대로 됩니다');
@@ -278,6 +335,8 @@ async function start(){
           }else if(step.action==='update'){
             view.moveFriend(m,step);
             if(step.wave){view.waveFriend(m);if(mode==='walk')notice(subject(name)+' 손을 흔듭니다');}
+            // 말은 머리 위 말풍선으로 보인다. 말한 친구가 화면 밖이면 알림 칸에 이름과 함께 잠깐 적는다
+            if(step.say&&!view.sayFriend(m,step.say)&&mode==='walk')notice(name+': '+step.say);
           }else if(step.action==='leave'){
             view.hideFriend(m);
             if(mode==='walk')notice(subject(name)+' 자리를 비웠습니다');
@@ -288,6 +347,9 @@ async function start(){
       window.addEventListener('pagehide',()=>together.close(),{once:true});
       together.start();
     }catch(error){console.warn('함께 걷기를 시작하지 못했습니다',error);together=null;togetherOff=true;}
+    $('talk-open').addEventListener('click',()=>openTalk(true));
+    $('talk-close').addEventListener('click',()=>openTalk(false));
+    $('talk').addEventListener('submit',sendTalk);
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
     renderBar();message(walkHint);$('loading').hidden=true;remember();
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,

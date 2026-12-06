@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPresence, readPresence, validate, apply, newSession, validSession, point, createClock, isFresh, friendStep, ownerOf,
-  STALE_MS, SNAP_DISTANCE } from '../src/shelter-presence.js';
+import { createPresence, readPresence, validate, apply, newSession, validSession, point, createClock, isFresh, friendStep, ownerOf, sayText,
+  STALE_MS, SNAP_DISTANCE, SAY_MAX } from '../src/shelter-presence.js';
 const A = 'ownerAa123456789', S = 'abcdefABCDEF', T = 'zzzzzz000000';
 const start = () => createPresence(A, S, { x: 3.5, z: 0.5 });
 
@@ -17,7 +17,7 @@ test('자리는 쉼터 안으로 모으고 소수 둘째 자리까지만 쓴다'
 });
 test('처음 자리는 선 채로 시작한다', () => {
   const p = start();
-  assert.deepEqual(p, { version: 1, uid: A, session: S, seq: 0, here: true, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 }, wave: 0 });
+  assert.deepEqual(p, { version: 2, uid: A, session: S, seq: 0, here: true, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 }, wave: 0, say: '', said: 0 });
   assert.throws(() => createPresence(A, 'x', { x: 1, z: 1 }));
   assert.throws(() => createPresence(A, S, { x: 13, z: 1 }));
 });
@@ -52,11 +52,72 @@ test('쉼터 밖 자리와 모르는 명령은 거절한다', () => {
 test('읽은 문서는 엄격히 확인한다', () => {
   const p = apply(start(), { type: 'wave' });
   assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), p);
-  for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 2 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
-    { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' }])
+  for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 3 }, { ...p, version: 1 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
+    { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' },
+    { ...p, say: 3 }, { ...p, said: -1 }, { ...p, said: 1.5 }])
     assert.equal(readPresence(bad), null);
   const { wave, ...missing } = p;
   assert.equal(readPresence(missing), null);
+});
+test('말이 없던 판 1 문서는 말이 없는 것으로 읽는다', () => {
+  const { say, said, ...bare } = apply(start(), { type: 'wave' });
+  const old = { ...bare, version: 1 };
+  assert.deepEqual(readPresence(old), { ...bare, version: 2, say: '', said: 0 });
+  assert.equal(readPresence({ ...bare, version: 2 }), null);
+});
+test('규칙은 통과하지만 다듬지 않은 말이 와도 그 사람은 그대로 읽고 말만 다듬는다', () => {
+  // 2026-12-06 GPT 검토: 규칙은 길이만 보는데 읽기는 다듬은 말만 받아, 앞뒤 빈칸이 있는 말을 쓴 친구가 통째로 사라졌다
+  const p = apply(apply(start(), { type: 'walk', from: { x: 3.5, z: 0.5 }, to: { x: 6.5, z: 2.5 } }), { type: 'say', text: '안녕' });
+  for (const [raw, clean] of [[' 두 칸 ', '두 칸'], ['줄\n바꿈', '줄 바꿈'], ['   ', ''], ['안  녕', '안 녕']]) {
+    const read = readPresence({ ...p, say: raw });
+    assert.deepEqual([read.say, read.said, read.to, read.here], [clean, 1, { x: 6.5, z: 2.5 }, true]);
+  }
+  // 규칙이 막는 긴 말이 어떻게든 왔으면 말만 버린다
+  assert.equal(readPresence({ ...p, say: '가'.repeat(SAY_MAX + 1) }).say, '');
+});
+test('보낼 말은 빈칸과 줄바꿈을 다듬고 40자까지 받는다', () => {
+  assert.equal(sayText('  안녕\n하세요\t  반가워요 '), '안녕 하세요 반가워요');
+  assert.equal(sayText('\u0000가\u2028나'), '가 나');
+  assert.equal(sayText('   '), '');
+  assert.equal(sayText(7), '');
+  const p = start();
+  assert.equal(validate(p, { type: 'say', text: '가'.repeat(SAY_MAX) }).ok, true);
+  assert.equal(validate(p, { type: 'say', text: '가'.repeat(SAY_MAX + 1) }).ok, false);
+  // 그림 글자는 두 자로 센다(서버 규칙과 같은 방식)
+  assert.equal(validate(p, { type: 'say', text: '😀'.repeat(20) }).ok, true);
+  assert.equal(validate(p, { type: 'say', text: '😀'.repeat(21) }).ok, false);
+  for (const text of ['', ' 안녕', '안녕 ', '안\n녕', '안  녕', 5, null, undefined]) assert.equal(validate(p, { type: 'say', text }).ok, false);
+  assert.equal(validate(apply(p, { type: 'away' }), { type: 'say', text: '안녕' }).ok, false);
+});
+test('말하면 말과 횟수가 적히고, 다음 생존 신호나 자리 비움에 말은 지워진다', () => {
+  let p = apply(start(), { type: 'say', text: '안녕' });
+  assert.deepEqual([p.say, p.said, p.seq], ['안녕', 1, 1]);
+  p = apply(p, { type: 'walk', from: { x: 3.5, z: 0.5 }, to: { x: 5.5, z: 2.5 } });
+  p = apply(p, { type: 'wave' });
+  assert.deepEqual([p.say, p.said], ['안녕', 1]);
+  p = apply(p, { type: 'say', text: '이리 와' });
+  assert.deepEqual([p.say, p.said], ['이리 와', 2]);
+  assert.deepEqual([apply(p, { type: 'beat' }).say, apply(p, { type: 'beat' }).said], ['', 2]);
+  assert.deepEqual([apply(p, { type: 'away' }).say, apply(p, { type: 'away' }).said], ['', 2]);
+  // 지난 말 지우기. 말한 횟수는 그대로이고, 지울 말이 없으면 받지 않는다
+  const hushed = apply(p, { type: 'quiet' });
+  assert.deepEqual([hushed.say, hushed.said, hushed.seq, hushed.to], ['', 2, p.seq + 1, p.to]);
+  assert.equal(validate(hushed, { type: 'quiet' }).ok, false);
+});
+test('친구의 말은 같은 화면에서 말한 횟수가 늘었을 때만 보인다', () => {
+  const at = { x: 3.5, z: 0.5 };
+  const seen = { session: S, seq: 5, wave: 0, said: 1, from: at, to: at };
+  const doc = { ...start(), seq: 6, say: '안녕', said: 2 };
+  const step = friendStep(seen, doc, at);
+  assert.deepEqual([step.action, step.moved, step.say, step.wave, step.seen.said], ['update', false, '안녕', false, 2]);
+  // 걷기나 생존 신호에 같은 말이 다시 실려 와도 또 보이지 않는다
+  assert.equal(friendStep(step.seen, { ...doc, seq: 7 }, at).say, null);
+  assert.equal(friendStep(step.seen, { ...doc, seq: 7, say: '' }, at).say, null);
+  // 처음 보이는 친구의 지난 말과 다른 화면으로 바뀐 글의 말은 보이지 않는다
+  assert.equal(friendStep(null, doc, null).say, undefined);
+  assert.equal(friendStep(seen, { ...doc, session: T, seq: 1, said: 9 }, at).say, null);
+  // 말이 없던 때에 본 것(said 없음)에서 이어져도 된다
+  assert.equal(friendStep({ session: S, seq: 5, wave: 0, from: at, to: at }, doc, at).say, '안녕');
 });
 test('서버 시계는 가장 덜 늦게 받은 것으로 어림한다', () => {
   const clock = createClock();
@@ -74,7 +135,7 @@ test('서버 시계는 가장 덜 늦게 받은 것으로 어림한다', () => {
 test('처음 보이는 친구는 목적지에 서고 지난 손인사는 보이지 않는다', () => {
   const doc = { ...start(), seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } };
   const step = friendStep(null, doc, null);
-  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
+  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4, said: 0, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
 });
 test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사한다', () => {
   const seen = { session: S, seq: 5, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 } };
@@ -82,8 +143,8 @@ test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사
   assert.equal(friendStep(seen, doc, { x: 3.5, z: 0.5 }).action, 'none');
   assert.equal(friendStep(seen, { ...doc, seq: 4 }, { x: 3.5, z: 0.5 }).action, 'none');
   const walk = friendStep(seen, { ...doc, seq: 6 }, { x: 3.5, z: 0.5 });
-  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false,
-    seen: { session: S, seq: 6, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
+  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false, say: null,
+    seen: { session: S, seq: 6, wave: 1, said: 0, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
   assert.equal(friendStep(seen, { ...doc, seq: 6, wave: 2 }, { x: 3.5, z: 0.5 }).wave, true);
 });
 test('다른 화면으로 바뀌면 순번을 새로 받고 손인사는 다시 보이지 않는다', () => {
