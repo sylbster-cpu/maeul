@@ -103,9 +103,10 @@ export default async function shelterPreview(page,{out,logs}){
     const note=document.getElementById('message').getBoundingClientRect();
     return {shown:!document.getElementById('talk').hidden,button:document.getElementById('talk-open').hidden,
       focus:document.activeElement===document.getElementById('talk-text'),top:form.top-stage.top,inside:form.left>=0&&form.right<=innerWidth,
-      clear:note.top>=form.bottom,heights:[...document.querySelectorAll('#talk input,#talk button')].every(e=>e.getBoundingClientRect().height>=44),
+      hint:getComputedStyle(document.getElementById('notice')).display,note:note.height,heights:[...document.querySelectorAll('#talk input,#talk button')].every(e=>e.getBoundingClientRect().height>=44),
       fit:[...document.querySelectorAll('#talk button')].every(b=>b.scrollWidth<=b.clientWidth+1)};});
-  say('말하기를 누르면 화면 위쪽에 입력 칸이 열리고 알림과 겹치지 않는다',opened.shown&&opened.button&&opened.focus&&opened.top<12&&opened.inside&&opened.clear&&opened.heights&&opened.fit,JSON.stringify(opened));
+  // 입력 칸이 열려 있는 동안 걷기 안내는 감춘다(말풍선 자리를 넓힌다). 친구 소식 같은 다른 알림은 입력 칸 아래에 뜬다
+  say('말하기를 누르면 화면 위쪽에 입력 칸이 열리고 걷기 안내는 감춰진다',opened.shown&&opened.button&&opened.focus&&opened.top<12&&opened.inside&&opened.hint==='none'&&opened.heights&&opened.fit,JSON.stringify(opened));
   await page.fill('#talk-text','  안녕하세요   반가워요  ');
   await page.tap('#talk-send');
   const spoke=await g(()=>{
@@ -119,14 +120,18 @@ export default async function shelterPreview(page,{out,logs}){
     spoke.input===''&&spoke.wait&&spoke.above>20&&spoke.dx<40&&spoke.inside,JSON.stringify(spoke));
   await page.waitForFunction(()=>window.__shelterPreview.view.friends[0].say==='안녕하세요',null,{timeout:20000});
   const heard=await g(()=>{
-    const bubble=[...document.querySelectorAll('.say-bubble')].find(e=>!e.hidden&&e.textContent==='안녕하세요').getBoundingClientRect();
-    const tag=document.querySelector('.friend-tag[data-mark=wind]').getBoundingClientRect(),stage=document.getElementById('stage').getBoundingClientRect();
-    const note=document.getElementById('message').getBoundingClientRect();
-    return {message:document.getElementById('message').textContent,overTag:tag.top-bubble.bottom,dx:Math.abs((bubble.left+bubble.right)/2-(tag.left+tag.right)/2),
-      pushed:bubble.top-note.bottom,inside:bubble.left>=stage.left&&bubble.right<=stage.right&&bubble.top>=note.bottom};});
-  // 화면 안의 친구는 말풍선만 뜨고 알림 칸은 그대로다. 말풍선은 이름표 바로 위에 오고, 위쪽에 선 친구의 것은 알림 칸 바로 아래로 내려온다
-  say('화면 안에 있는 친구의 말은 말풍선으로 뜨고 알림 칸에 가리지 않는다',!heard.message.startsWith('바람:')&&heard.dx<40&&heard.inside&&
-    ((heard.overTag>=0&&heard.overTag<30)||heard.pushed<8),JSON.stringify(heard));
+    const rect=e=>e.getBoundingClientRect(),hit=(a,b)=>a.width>0&&b.width>0&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+    const bubbles=[...document.querySelectorAll('.say-bubble')].filter(e=>!e.hidden);
+    const el=bubbles.find(e=>e.textContent==='안녕하세요'),bubble=rect(el),mine=bubbles.find(e=>e!==el);
+    const tag=rect(document.querySelector('.friend-tag[data-mark=wind]')),stage=rect(document.getElementById('stage'));
+    return {message:document.getElementById('message').textContent,below:el.classList.contains('below'),overTag:tag.top-bubble.bottom,
+      dx:Math.abs((bubble.left+bubble.right)/2-(tag.left+tag.right)/2),hitsTag:hit(bubble,tag),hitsForm:hit(bubble,rect(document.getElementById('talk'))),
+      hitsNote:hit(bubble,rect(document.getElementById('message'))),hitsMine:!!mine&&hit(bubble,rect(mine)),
+      inside:bubble.left>=stage.left&&bubble.right<=stage.right&&bubble.top>=stage.top&&bubble.bottom<=stage.bottom};});
+  // 화면 안의 친구는 말풍선만 뜨고 알림 칸은 그대로다. 말풍선은 이름표 바로 위에 오고, 위에 자리가 없으면 발 아래에 온다(2026-12-06 GPT 검토:
+  // 전에는 알림 칸 아래로 밀려 이름표와 얼굴을 덮었다)
+  say('화면 안에 있는 친구의 말은 말풍선으로 뜨고 이름표·입력 칸·내 말풍선을 가리지 않는다',!heard.message.startsWith('바람:')&&heard.dx<40&&heard.inside&&
+    !heard.hitsTag&&!heard.hitsForm&&!heard.hitsNote&&!heard.hitsMine&&(heard.below||(heard.overTag>=0&&heard.overTag<30)),JSON.stringify(heard));
   await page.screenshot({path:out+'-1c-say.png'});
   await page.waitForFunction(()=>!document.getElementById('talk-send').disabled);
   await page.fill('#talk-text','    ');
@@ -142,8 +147,24 @@ export default async function shelterPreview(page,{out,logs}){
   say('40자 말도 여러 줄 말풍선으로 화면 안에 뜬다',long.said===2&&long.width<=200&&long.inside,JSON.stringify(long));
   await page.waitForFunction(()=>window.__shelterPreview.view.ownSay===null&&window.__shelterPreview.view.friends[0].say===null,null,{timeout:30000});
   say('말풍선은 몇 초 뒤 사라진다',await g(()=>[...document.querySelectorAll('.say-bubble')].every(e=>e.hidden)));
+  // 바로 곁에 선 두 사람이 함께 말해도 말풍선이 서로 겹치지 않는다(화면에 친구 하나를 직접 세워 본다)
+  const stacked=await g(async()=>{
+    const v=window.__shelterPreview.view,at=v.character.pos;
+    v.showFriend('moon',{x:at.x-0.7,z:at.z-0.3});
+    v.say('여기서 만나요 우리');v.sayFriend('moon','좋아요 지금 갈게요');
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const rects=[...document.querySelectorAll('.say-bubble')].filter(e=>!e.hidden).map(e=>e.getBoundingClientRect());
+    const stage=document.getElementById('stage').getBoundingClientRect(),form=document.getElementById('talk').getBoundingClientRect();
+    const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+    const tag=document.querySelector('.friend-tag[data-mark=moon]').getBoundingClientRect();
+    return {count:rects.length,overlap:rects.length===2&&hit(rects[0],rects[1]),form:rects.some(r=>hit(r,form)),tag:rects.some(r=>hit(r,tag)),
+      inside:rects.every(r=>r.left>=stage.left&&r.right<=stage.right&&r.top>=stage.top&&r.bottom<=stage.bottom)};});
+  await page.screenshot({path:out+'-1d-say-near.png'});
+  await g(()=>window.__shelterPreview.view.hideFriend('moon'));
+  say('곁에 선 두 사람의 말풍선은 서로도, 이름표와도 겹치지 않는다',stacked.count===2&&!stacked.overlap&&!stacked.form&&!stacked.tag&&stacked.inside,JSON.stringify(stacked));
   await page.tap('#talk-close');
-  say('닫기를 누르면 입력 칸이 닫히고 말하기 단추가 돌아온다',await g(()=>document.getElementById('talk').hidden&&!document.getElementById('talk-open').hidden));
+  say('닫기를 누르면 입력 칸이 닫히고 말하기 단추와 걷기 안내가 돌아온다',await g(()=>document.getElementById('talk').hidden&&!document.getElementById('talk-open').hidden&&
+    getComputedStyle(document.getElementById('notice')).display!=='none'));
   await page.tap('#talk-open');
   await page.tap('#build');
   say('꾸미기 목록 열림',(await read()).sheet);

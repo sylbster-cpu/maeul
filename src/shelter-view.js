@@ -114,21 +114,48 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     holder.bubble.textContent=text;
     holder.sayUntil=performance.now()+SAY_BASE_MS+SAY_PER_CHAR_MS*text.length;
   }
-  // gap: 머리 위로 띄울 화면 거리(친구는 이름표 위에 놓는다). 화면 가장자리와 위쪽 알림 칸에서는 안쪽으로 당긴다.
+  // gap: 머리 위로 띄울 화면 거리(친구는 이름표 위에 놓는다). 화면 가장자리에서는 안쪽으로 당긴다.
+  // 위쪽 알림 칸·입력 칸 때문에 머리 위에 둘 자리가 없으면 발 아래에 둔다. 전에는 아래로 밀어 이름표와 얼굴을 덮었다
+  // (2026-12-06 GPT 검토). placed: 이번 화면에서 먼저 놓은 말풍선과 다른 친구의 이름표. 겹치면 가장 조금 움직여 비킨다
+  // (옆, 위, 아래 가운데. 제 머리 쪽으로는 가지 않는다). 옆으로 비켜도 꼬리는 말한 사람을 가리킨다.
   // 말한 사람이 화면 밖이면 띄우지 않는다(그때는 알림 칸에 이름과 함께 적는다). 화면에 떠 있으면 true
-  function placeBubble(holder,shown,gap){
+  function placeBubble(holder,shown,gap,placed=null){
     const el=holder.bubble;if(!el)return false;
+    const c=holder.character;
     let on=shown&&holder.sayUntil>performance.now(),px=0,py=0;
     if(on){
-      const c=holder.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
+      const v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
       px=(v.x+1)*viewW/2;py=(1-v.y)*viewH/2;
       on=px>=0&&px<=viewW&&py>=0&&py<=viewH+40;
     }
     el.hidden=!on;
     if(!on)return false;
-    const w=el.offsetWidth,h=el.offsetHeight;
-    const x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
-    const y=Math.max(h+sayTop()+4,py-gap);
+    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4;
+    // y 는 말풍선의 아래쪽 끝. 위아래를 오갈 때 떨리지 않도록, 아래에 있던 것은 자리가 넉넉해져야 위로 올린다
+    let y=py-gap,below=y-h<top+(el.classList.contains('below')?12:0);
+    if(below){
+      const foot=new THREE.Vector3(c.pos.x,c.figure.position.y,c.pos.z).project(camera);
+      y=Math.max(top+h,(1-foot.y)*viewH/2+12+h);
+    }
+    let x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
+    if(placed){
+      for(let turn=0;turn<4;turn++){
+        const hit=placed.find(r=>r.owner!==holder&&x-w/2<r.right&&x+w/2>r.left&&y-h<r.bottom&&y>r.top);
+        if(!hit)break;
+        const moves=[],left=hit.left-6-w/2,right=hit.right+6+w/2,up=hit.top-6,down=hit.bottom+6+h;
+        // 꼬리가 닿지 않을 만큼 옆으로 가는 것과, 말한 사람 쪽으로 넘어가는 것은 뒤로 미룬다
+        if(left-w/2>=4)moves.push({x:left,y,cost:x-left+(px-left>w/2-10?500:0)});
+        if(right+w/2<=viewW-4)moves.push({x:right,y,cost:right-x+(right-px>w/2-10?500:0)});
+        if(up-h>=top)moves.push({x,y:up,cost:y-up+(below?1000:0)});
+        if(down<=viewH-4)moves.push({x,y:down,cost:down-y+(below?0:1000)});
+        if(!moves.length)break;
+        const best=moves.reduce((a,b)=>b.cost<a.cost?b:a);
+        x=best.x;y=best.y;
+      }
+      placed.push({owner:null,left:x-w/2,right:x+w/2,top:y-h,bottom:y});
+    }
+    el.classList.toggle('below',below);
+    el.style.setProperty('--tail',Math.max(-(w/2-10),Math.min(w/2-10,px-x)).toFixed(1)+'px');
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)';
     return true;
   }
@@ -155,7 +182,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     if(!f.shown)return;
     // 손을 드는 동안에는 이름표를 올린다. 보는 방향에 따라 든 손이 이름표에 가렸다(2026-12-04 GPT 의견으로 찍어 보고 고침)
     const c=f.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
-    f.tag.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
+    f.tagX=(v.x+1)*viewW/2;f.tagY=(1-v.y)*viewH/2;
+    f.tag.style.transform='translate('+f.tagX.toFixed(1)+'px,'+f.tagY.toFixed(1)+'px) translate(-50%,-100%)';
   }
   function showFriend(mark,at){
     const f=friendOf(mark);if(!f)return;
@@ -217,9 +245,18 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       f.pop=Math.max(0,Math.min(1,f.pop+(f.shown?dt:-dt)/POP_TIME));
       c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
       placeTag(f);
-      placeBubble(f,f.shown,30);
     }
-    placeBubble(me,true,6);
+    // 누가 말하는 동안에는 말풍선이 다른 친구의 이름표를 덮지 않게 한다. 내 말풍선을 먼저 놓고 친구들 것이 비킨다
+    const placed=[],at=performance.now();
+    if(me.sayUntil>at||[...friends.values()].some(f=>f.sayUntil>at)){
+      for(const f of friends.values()){
+        if(!f.shown||!f.tag)continue;
+        const w=f.tag.offsetWidth,h=f.tag.offsetHeight;
+        placed.push({owner:f,left:f.tagX-w/2,right:f.tagX+w/2,top:f.tagY-h,bottom:f.tagY});
+      }
+    }
+    placeBubble(me,true,6,placed);
+    for(const f of friends.values())placeBubble(f,f.shown,30,placed);
   }
   const unseen=new Map();
   let reportedUnseen=false;

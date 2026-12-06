@@ -5,7 +5,9 @@
 // 자리 비움·돌아옴, 20초 생존 신호만 보낸다.
 //
 // 짧은 말(9단계 말풍선)도 이 문서에 싣는다: 마지막에 한 말(say)과 말한 횟수(said). 대화 기록을 따로 쌓지 않는다.
-// 말은 다음 생존 신호나 자리를 비울 때 지운다. 말이 실린 문서가 판 2 이고, 말이 없던 판 1 문서도 그대로 읽는다.
+// 말은 서버에 적힌 뒤 10초쯤 지나면 지운다(quiet). 생존 신호와 자리 비움 때도 지운다. 화면이 갑자기 꺼지면 지우는 글이
+// 가지 못해 마지막 말이 문서에 남는다(그 표식으로 다시 들어오면 덮어쓴다. 남은 말은 누구의 화면에도 다시 뜨지 않는다).
+// 말이 실린 문서가 판 2 이고, 말이 없던 판 1 문서도 그대로 읽는다.
 //
 // 내 자리는 validate → apply 로만 바꾼다. 반대 명령(inverseOf)은 두지 않는다. 순번이 늘기만 하는 일시 신호라
 // 되돌릴 기록이 없고, 걸음을 되돌리는 명령을 친구에게 보내는 것은 뜻이 없다.
@@ -15,6 +17,7 @@ export const PRESENCE_VERSION = 2; // 2: 짧은 말(say, said)을 더했다. 판
 // 한 번에 보내는 말의 길이. 자바스크립트의 글자 수(UTF-16 단위)로 센다. 한글은 한 자, 그림 글자는 대개 두 자다.
 // Firestore 규칙의 size() 가 에뮬레이터에서 그렇게 셌다(그림 글자 40개는 거절됨). 입력 칸의 maxlength 도 같은 방식이다
 export const SAY_MAX = 40;
+export const SAY_KEEP_MS = 10000; // 말이 서버에 적힌 뒤 이만큼 지나면 지운다. 화면의 말풍선(4초 남짓)보다 넉넉히 길다
 export const HEARTBEAT_MS = 20000; // 달라진 것이 없어도 이만큼마다 한 번 보낸다(생존 신호)
 export const STALE_MS = 60000; // 이만큼 소식이 없으면 자리를 비운 것으로 본다
 export const SEND_GAP_MS = 1000; // 연달아 눌러도 이 간격보다 자주 보내지 않는다(마지막 것은 꼭 보낸다)
@@ -43,7 +46,9 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // 보낼 말을 다듬는다: 줄바꿈과 제어 문자는 빈칸으로, 이어진 빈칸은 하나로, 앞뒤 빈칸은 뗀다. 글자가 아니면 ''
 export const sayText = (raw) => (typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim() : '');
 const sayLength = (text) => text.length;
-const validSay = (text) => typeof text === 'string' && sayLength(text) <= SAY_MAX && sayText(text) === text;
+// 서버에서 읽은 말. 규칙은 길이만 보므로 다듬지 않은 말이 올 수 있다. 그때 그 사람이 사라지지 않도록 말만 다듬어 읽는다
+// (2026-12-06 GPT 검토: 앞뒤 빈칸이 있는 말을 받으면 문서 전체를 버려 친구 캐릭터가 사라졌다). 다듬어도 길면 말만 버린다
+const readSay = (text) => { const clean = sayText(text); return sayLength(clean) <= SAY_MAX ? clean : ''; };
 
 export function createPresence(uid, session, at) {
   if (typeof uid !== 'string' || !uid) throw new Error('계정을 확인할 수 없습니다');
@@ -64,15 +69,16 @@ export function readPresence(data) {
   if ((!old && data.version !== PRESENCE_VERSION) || typeof data.uid !== 'string' || !data.uid || !validSession(data.session)) return null;
   if (!Number.isInteger(data.seq) || data.seq < 0 || !Number.isInteger(data.wave) || data.wave < 0) return null;
   if (typeof data.here !== 'boolean' || !validPoint(data.from) || !validPoint(data.to)) return null;
-  if (!old && (!validSay(data.say) || !Number.isInteger(data.said) || data.said < 0)) return null;
+  if (!old && (typeof data.say !== 'string' || !Number.isInteger(data.said) || data.said < 0)) return null;
   return { version: PRESENCE_VERSION, uid: data.uid, session: data.session, seq: data.seq, here: data.here,
     from: { x: data.from.x, z: data.from.z }, to: { x: data.to.x, z: data.to.z }, wave: data.wave,
-    say: old ? '' : data.say, said: old ? 0 : data.said };
+    say: old ? '' : readSay(data.say), said: old ? 0 : data.said };
 }
 
 const ok = { ok: true };
 const no = (reason) => ({ ok: false, reason });
-// 내 자리를 바꾸는 명령. walk: 걷기 시작, settle: 멈춘 자리 보정, wave: 손인사, say: 짧은 말, away: 화면을 떠남, back: 돌아옴, beat: 생존 신호
+// 내 자리를 바꾸는 명령. walk: 걷기 시작, settle: 멈춘 자리 보정, wave: 손인사, say: 짧은 말, quiet: 지난 말 지우기,
+// away: 화면을 떠남, back: 돌아옴, beat: 생존 신호
 export function validate(state, cmd) {
   if (!state || !cmd) return no('명령이 없습니다');
   if (cmd.type === 'walk') return validPoint(cmd.from) && validPoint(cmd.to) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no('자리가 쉼터 밖입니다');
@@ -83,6 +89,7 @@ export function validate(state, cmd) {
     if (sayLength(cmd.text) > SAY_MAX) return no('말은 ' + SAY_MAX + '자까지 보낼 수 있습니다');
     return state.here ? ok : no('자리를 비운 동안은 보내지 않습니다');
   }
+  if (cmd.type === 'quiet') return state.say ? ok : no('지울 말이 없습니다');
   if (cmd.type === 'away') return state.here ? ok : no('이미 자리를 비웠습니다');
   if (cmd.type === 'back') return validPoint(cmd.at) ? (state.here ? no('이미 와 있습니다') : ok) : no('자리가 쉼터 밖입니다');
   return no('알 수 없는 명령입니다');
@@ -96,7 +103,7 @@ export function apply(state, cmd) {
   else if (cmd.type === 'wave') next.wave = state.wave + 1;
   else if (cmd.type === 'say') { next.say = cmd.text; next.said = state.said + 1; }
   else if (cmd.type === 'away') { next.here = false; next.from = { ...state.to }; next.say = ''; }
-  else if (cmd.type === 'beat') next.say = ''; // 지난 말은 다음 생존 신호에 지운다(서버에 남겨 두지 않는다)
+  else if (cmd.type === 'quiet' || cmd.type === 'beat') next.say = ''; // 지난 말을 서버에 남겨 두지 않는다. 말한 횟수는 그대로다
   return next;
 }
 

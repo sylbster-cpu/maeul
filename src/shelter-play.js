@@ -26,7 +26,8 @@ let togetherOff=false;
 // 말하기 입력 칸이 열려 있는가(9단계 말풍선). 걷기 화면에서만 쓴다
 let talking=false;
 const canEdit=()=>!!mark&&connected&&!busy;
-const message=text=>{$('message').textContent=text;};
+// 걷기 안내만 떠 있을 때는 idle 표시를 한다. 말하기 입력 칸이 열려 있는 동안에는 그 안내를 감춰 말풍선 자리를 넓힌다
+const message=text=>{$('message').textContent=text;$('notice').classList.toggle('idle',text===walkHint);};
 // 친구 소식(왔다, 손을 흔든다, 자리를 비웠다)은 잠깐 보이고 걷기 안내로 돌아간다. 그사이 다른 글이 떴으면 건드리지 않는다
 // (2026-12-04 GPT 의견으로 찍어 보니 끝난 손인사 알림이 계속 떠 있었다)
 const NOTICE_MS=4000;
@@ -60,15 +61,38 @@ function openTalk(open){
   talking=open;syncTalk();
   if(talking)$('talk-text').focus();
 }
+// 보내기 단추. 앞의 말이 서버에 적히기 전에는 다음 말을 보내지 않는다(진행기가 받지 않는다). 그동안 "보내는 중"으로 보인다
+let sayGapUntil=0,sayNagTimer=0;
+function syncSend(){
+  const waiting=!!together?.sayPending;
+  $('talk-send').disabled=waiting||performance.now()<sayGapUntil;
+  $('talk-send').textContent=waiting?'보내는 중':'보내기';
+}
 function sendTalk(event){
   event.preventDefault();
   const input=$('talk-text'),text=sayText(input.value);
   if(!text||!together||$('talk-send').disabled)return;
-  view.say(text);together.say(text);
+  if(togetherOff){
+    view.say(text);input.value='';input.focus();
+    message('말은 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');return;
+  }
+  // 받지 않으면 적은 글을 그대로 둔다
+  if(!together.say(text)){message(together.sayPending?'앞의 말을 보내는 중입니다':'지금은 말을 보낼 수 없습니다');syncSend();return;}
+  view.say(text);
   input.value='';input.focus();
-  // 자리 글은 1초에 한 번만 간다. 그 안에 또 보내면 앞의 말이 묻히므로 잠깐 막는다
-  $('talk-send').disabled=true;setTimeout(()=>{$('talk-send').disabled=false;},SEND_GAP_MS);
-  if(togetherOff)message('말은 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');
+  sayGapUntil=performance.now()+SEND_GAP_MS;setTimeout(syncSend,SEND_GAP_MS+20);
+  // 연결이 끊겨 있으면 쓰기가 끝나지 않는다. 몇 초 지나도 가지 않았으면 알린다
+  clearTimeout(sayNagTimer);
+  sayNagTimer=setTimeout(()=>{if(together?.sayPending&&mode==='walk')notice('말이 아직 가지 않았습니다 · 연결을 확인해 주세요');},3000);
+  syncSend();
+}
+// 말이 서버에 적혔거나(ok) 가지 못했다. 가지 못한 말은 입력 칸이 비어 있으면 되돌려 놓는다
+function onSaid(result){
+  clearTimeout(sayNagTimer);syncSend();
+  if(result.ok)return;
+  const input=$('talk-text');
+  if(!sayText(input.value))input.value=result.text;
+  if(mode==='walk'&&!togetherOff)notice('말을 보내지 못했습니다 · 다시 보내 주세요');
 }
 function clearSelection(){selected=null;view.select(null);}
 function finish(){
@@ -231,7 +255,10 @@ async function start(){
     const assets=await loadAssets(), friendChange=$('friend-change');
     view=createShelterView({canvas:$('shelter-canvas'),assets,initial:state,tags:$('friend-tags'),
       // 말풍선이 위쪽 알림 칸(과 말하기 입력 칸)에 가리지 않게 그 아래로 내린다
-      sayTop:()=>$('notice').getBoundingClientRect().bottom-$('stage').getBoundingClientRect().top,
+      sayTop:()=>{
+        const top=$('stage').getBoundingClientRect().top;
+        return Math.max(0,...['notice','talk'].map(id=>{const r=$(id).getBoundingClientRect();return r.height?r.bottom-top:0;}));
+      },
       onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
@@ -291,6 +318,7 @@ async function start(){
         position:()=>({x:view.character.pos.x,z:view.character.pos.z}),walking:()=>view.character.walking,
         destination:()=>view.character.destination,
         friendPosition:m=>view.friendPosition(m),
+        onSay:onSaid,
         onStatus(status){
           const off=!status.available;
           if(off&&!togetherOff&&mode==='walk')message('친구 보기를 켜지 못했습니다 · 쉼터 꾸미기는 그대로 됩니다');

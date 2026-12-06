@@ -2,13 +2,13 @@
 // source 는 { watch(받는 함수, 실패 함수) → 그만두는 함수, write(자리 문서) → Promise } 이다
 // (실제 서버는 shelter-presence-service.js, 조작 체험은 shelter-preview.js 의 흉내 친구).
 import { createPresence, readPresence, validate, apply, newSession, createClock, isFresh, friendStep, ownerOf, distance,
-  HEARTBEAT_MS, SEND_GAP_MS, SETTLE_DISTANCE } from './shelter-presence.js';
+  HEARTBEAT_MS, SEND_GAP_MS, SETTLE_DISTANCE, SAY_KEEP_MS } from './shelter-presence.js';
 import { MARKS } from './shelter-state.js';
 
 const SWEEP_MS = 5000; // 소식이 끊긴 친구를 이 간격으로 살핀다
 
 export function createTogether({ uid, mark, source, members, position, walking, destination = () => null, friendPosition = () => null,
-  onFriend = () => {}, onStatus = () => {}, now = () => performance.now(), random = Math.random,
+  onFriend = () => {}, onStatus = () => {}, onSay = () => {}, now = () => performance.now(), random = Math.random,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
   const session = newSession(random);
   const clock = createClock();
@@ -22,6 +22,25 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   // 막지 못하는 것: 닫힌 화면이 보낸 걷기 글이 뒤늦게 서버에 적히면(자리를 비웠다는 글이 아니라) 살아 있는 화면이 물러나
   // 길게는 60초 동안 친구에게 보이지 않는다. 규칙은 다른 화면(session)의 글을 받아들이므로 서버에서는 가르지 못한다
   let yielded = false, confirmed = false, other = null;
+  // 말은 걸음과 달리 마지막 것만 가면 되는 것이 아니다. 앞의 말이 서버에 적힌 것을 확인하기 전에는 다음 말을 받지 않는다
+  // (2026-12-06 GPT 검토: 쓰기가 1초 넘게 걸리는 동안 두 번 말하면 첫 말이 덮여 사라졌다).
+  // sayWait: 서버에 적힌 것을 아직 확인하지 못한 말 { said, text }. flying: 지금 쓰고 있는 문서.
+  // 적힌 것을 확인했다는 것이지 친구가 읽었다는 것은 아니다
+  let sayWait = null, flying = null, sayDue = null, quietTimer = null;
+  const carries = (doc, wait) => !!doc && !!wait && doc.said === wait.said && doc.say === wait.text;
+  // 가지 못한 말. 내 자리에 남겨 두면 다음 글에 실려 뒤늦게 가므로 지운다. 화면에는 보내지 못했다고 알린다
+  function sayFailed(reason) {
+    if (!sayWait) return;
+    const wait = sayWait; sayWait = null;
+    if (carries(own, wait)) own = apply(own, { type: 'quiet' });
+    if (!closed) onSay({ ok: false, text: wait.text, reason });
+  }
+  // 적힌 말은 SAY_KEEP_MS 뒤에 지운다. 그사이 다른 글(걷기, 손인사)이 가도 기한은 다시 세지 않는다
+  function armQuiet(wait) {
+    quietTimer = stop(quietTimer);
+    sayDue = now() + SAY_KEEP_MS;
+    quietTimer = timers.set(() => { quietTimer = null; if (carries(own, wait)) push({ type: 'quiet' }); }, SAY_KEEP_MS);
+  }
 
   const stop = (id) => { if (id !== null) timers.clear(id); return null; };
   function armBeat() {
@@ -34,12 +53,20 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     if (closed || !available || yielded || !dirty) return;
     dirty = false; inFlight = true; lastSend = now();
     beatTimer = stop(beatTimer);
+    // 기한이 지난 말은 어떤 글에도 싣지 않는다(물러나 있던 동안 지우는 글을 보내지 못했을 때)
+    if (own.say && !sayWait && sayDue !== null && now() >= sayDue) own = apply(own, { type: 'quiet' });
     const doc = own;
+    flying = doc;
     // 앞의 글이 서버에 적히기 전에는 다음 글을 보내지 않는다. 연결이 끊긴 동안 글이 쌓였다가 한꺼번에 가지 않는다
-    Promise.resolve().then(() => source.write(doc)).then(() => {}, (error) => {
+    Promise.resolve().then(() => source.write(doc)).then(() => true, (error) => {
       if (error?.code === 'permission-denied') disable(error);
-    }).then(() => {
-      inFlight = false;
+      return false;
+    }).then((written) => {
+      inFlight = false; flying = null;
+      if (carries(doc, sayWait)) {
+        if (!written) sayFailed('write');
+        else { const wait = sayWait; sayWait = null; if (!closed) { armQuiet(wait); onSay({ ok: true, text: wait.text }); } }
+      }
       if (closed || !available) return;
       if (dirty) schedule(false);
       armBeat();
@@ -54,7 +81,10 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   }
   function push(cmd, urgent = false) {
     if (closed || !available || yielded || !own || !validate(own, cmd).ok) return false;
-    own = apply(own, cmd); dirty = true; schedule(urgent);
+    own = apply(own, cmd); dirty = true;
+    // 보내기 전에 말이 지워졌으면(화면을 떠남) 가지 못한 것이다. 지금 쓰고 있는 문서에 실렸으면 그 결과를 기다린다
+    if (sayWait && !carries(own, sayWait) && !carries(flying, sayWait)) sayFailed('dropped');
+    schedule(urgent);
     return true;
   }
   // 물러난 동안 버린 글의 출발 자리와 목적지가 내 자리에 남아 있다. 되찾을 때는 지금 선 자리(걷는 중이면 가는 곳)로 다시 적는다
@@ -76,6 +106,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   function giveWay() {
     yielded = true; dirty = false;
     sendTimer = stop(sendTimer); beatTimer = stop(beatTimer);
+    if (!carries(flying, sayWait)) sayFailed('yield');
     onStatus({ available, yielded });
   }
   // 내 표식을 쓴 다른 화면이 자리를 비웠거나 소식이 끊겼으면, 보이는 화면인 내가 자리를 다시 쓴다
@@ -133,7 +164,8 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   function disable(error) {
     if (!available) return;
     available = false;
-    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer);
+    sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer); quietTimer = stop(quietTimer);
+    sayFailed('off');
     unsubscribe?.(); unsubscribe = null;
     for (const m of [...seen.keys()]) { seen.delete(m); onFriend(m, { action: 'leave', seen: null }); }
     onStatus({ available, yielded, error });
@@ -162,8 +194,15 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     // 걷기 시작. to 는 실제로 걸어갈 끝 자리
     walk(to) { retake(); return push({ type: 'walk', from: position(), to }); },
     wave() { retake(); return push({ type: 'wave' }); },
-    // 짧은 말. 다듬은 글(sayText)을 넘긴다. 보내기 전에 또 말하면 마지막 말만 간다(자리 문서 하나에 마지막 말만 싣는다)
-    say(text) { retake(); return push({ type: 'say', text }); },
+    get sayPending() { return !!sayWait; },
+    // 짧은 말. 다듬은 글(sayText)을 넘긴다. 앞의 말이 서버에 적히기 전에는 받지 않는다(false). 결과는 onSay 로 알린다
+    say(text) {
+      if (sayWait || closed || !available || !own) return false;
+      retake();
+      if (!push({ type: 'say', text })) return false;
+      sayWait = { said: own.said, text }; sayDue = null; quietTimer = stop(quietTimer);
+      return true;
+    },
     settle,
     // 회원이나 가구가 바뀌었을 때 다시 살핀다
     refresh() { evaluate(); },
@@ -182,7 +221,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       if (closed) return;
       const last = available && own?.here && !yielded ? apply(own, { type: 'away' }) : null;
       closed = true;
-      sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer);
+      sendTimer = stop(sendTimer); beatTimer = stop(beatTimer); sweepTimer = stop(sweepTimer); quietTimer = stop(quietTimer);
       unsubscribe?.(); unsubscribe = null;
       if (last) Promise.resolve().then(() => source.write(last)).catch(() => {});
     },

@@ -94,6 +94,9 @@ export default async function onlineShelter(page,{out,logs}){
       async write(doc){
         window.__mockPresence.writes.push(doc);
         if(localStorage.getItem('test:shelter:presence-deny'))throw Object.assign(new Error('거절'),{code:'permission-denied'});
+        // 시험에서 쓰기를 붙잡아 두거나(gate) 한 번 실패시킨다(breakNext)
+        if(window.__mockPresence.breakNext){window.__mockPresence.breakNext=false;throw new Error('쓰기 실패');}
+        if(window.__mockPresence.gate)await window.__mockPresence.gate;
         await new Promise(r=>setTimeout(r,20));put(mark,doc);
       }
     };}};}
@@ -197,6 +200,33 @@ export default async function onlineShelter(page,{out,logs}){
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.say==='좋아요'&&w.said===1&&w.version===2;});
   say('말하기로 보낸 말이 내 말풍선에 뜨고 자리 문서에 실려 간다',await page.evaluate(()=>window.__shelter.view.ownSay==='좋아요'));
   await page.screenshot({path:out+'-say.png'});
+  // 쓰기가 늦으면 앞의 말이 적힐 때까지 다음 말을 보내지 않고, 적어 둔 글은 그대로 둔다(2026-12-06 GPT 검토: 첫 말이 덮여 사라졌다)
+  await page.waitForFunction(()=>!document.getElementById('talk-send').disabled);
+  await page.evaluate(()=>{window.__mockPresence.gate=new Promise(r=>{window.__mockPresence.open=r;});});
+  await page.fill('#talk-text','하나');
+  await page.tap('#talk-send');
+  await page.waitForTimeout(1300);
+  await page.fill('#talk-text','둘');
+  await page.press('#talk-text','Enter');
+  const held=await page.evaluate(()=>{const b=document.getElementById('talk-send');
+    return {disabled:b.disabled,label:b.textContent,input:document.getElementById('talk-text').value,said:window.__shelter.together.own.said,
+      pending:window.__shelter.together.sayPending,fit:b.scrollWidth<=b.clientWidth+1};});
+  say('앞의 말이 서버에 적히기 전에는 보내기가 "보내는 중"으로 막히고 적은 글이 남는다',held.disabled&&held.label==='보내는 중'&&held.input==='둘'&&held.said===2&&held.pending&&held.fit,JSON.stringify(held));
+  await page.evaluate(()=>{window.__mockPresence.open();window.__mockPresence.gate=null;});
+  await page.waitForFunction(()=>{const b=document.getElementById('talk-send');return !b.disabled&&b.textContent==='보내기';});
+  await page.tap('#talk-send');
+  await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.say==='둘'&&w.said===3;});
+  say('앞의 말이 적힌 뒤에 다음 말이 가서 두 말이 모두 서버에 적힌다',await page.evaluate(()=>{
+    const said=window.__mockPresence.writes.filter(w=>w.say).map(w=>w.say+w.said);return said.includes('하나2')&&said.includes('둘3');}));
+  // 쓰기가 실패한 말은 알리고 입력 칸에 되돌려 놓는다
+  await page.waitForFunction(()=>!document.getElementById('talk-send').disabled);
+  await page.evaluate(()=>{window.__mockPresence.breakNext=true;});
+  await page.fill('#talk-text','셋');
+  await page.tap('#talk-send');
+  await page.waitForFunction(()=>document.getElementById('message').textContent.startsWith('말을 보내지 못했습니다'));
+  say('가지 못한 말은 알리고 입력 칸에 되돌려 놓는다',await page.evaluate(()=>document.getElementById('talk-text').value==='셋'&&
+    !window.__shelter.together.sayPending&&window.__shelter.together.own.say===''));
+  await page.fill('#talk-text','');
   await page.tap('#talk-close');
   // 화면 밖으로 걸어간 친구가 말하면 말풍선 대신 알림 칸에 이름과 함께 뜬다
   await page.evaluate(()=>window.__mockPresence.friend({seq:106,from:{x:5.5,z:2.5},to:{x:11.5,z:11.5}}));

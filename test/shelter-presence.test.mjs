@@ -54,7 +54,7 @@ test('읽은 문서는 엄격히 확인한다', () => {
   assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), p);
   for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 3 }, { ...p, version: 1 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
     { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' },
-    { ...p, say: 3 }, { ...p, say: '가'.repeat(SAY_MAX + 1) }, { ...p, say: ' 앞에 빈칸' }, { ...p, say: '줄\n바꿈' }, { ...p, said: -1 }, { ...p, said: 1.5 }])
+    { ...p, say: 3 }, { ...p, said: -1 }, { ...p, said: 1.5 }])
     assert.equal(readPresence(bad), null);
   const { wave, ...missing } = p;
   assert.equal(readPresence(missing), null);
@@ -64,6 +64,16 @@ test('말이 없던 판 1 문서는 말이 없는 것으로 읽는다', () => {
   const old = { ...bare, version: 1 };
   assert.deepEqual(readPresence(old), { ...bare, version: 2, say: '', said: 0 });
   assert.equal(readPresence({ ...bare, version: 2 }), null);
+});
+test('규칙은 통과하지만 다듬지 않은 말이 와도 그 사람은 그대로 읽고 말만 다듬는다', () => {
+  // 2026-12-06 GPT 검토: 규칙은 길이만 보는데 읽기는 다듬은 말만 받아, 앞뒤 빈칸이 있는 말을 쓴 친구가 통째로 사라졌다
+  const p = apply(apply(start(), { type: 'walk', from: { x: 3.5, z: 0.5 }, to: { x: 6.5, z: 2.5 } }), { type: 'say', text: '안녕' });
+  for (const [raw, clean] of [[' 두 칸 ', '두 칸'], ['줄\n바꿈', '줄 바꿈'], ['   ', ''], ['안  녕', '안 녕']]) {
+    const read = readPresence({ ...p, say: raw });
+    assert.deepEqual([read.say, read.said, read.to, read.here], [clean, 1, { x: 6.5, z: 2.5 }, true]);
+  }
+  // 규칙이 막는 긴 말이 어떻게든 왔으면 말만 버린다
+  assert.equal(readPresence({ ...p, say: '가'.repeat(SAY_MAX + 1) }).say, '');
 });
 test('보낼 말은 빈칸과 줄바꿈을 다듬고 40자까지 받는다', () => {
   assert.equal(sayText('  안녕\n하세요\t  반가워요 '), '안녕 하세요 반가워요');
@@ -89,6 +99,10 @@ test('말하면 말과 횟수가 적히고, 다음 생존 신호나 자리 비�
   assert.deepEqual([p.say, p.said], ['이리 와', 2]);
   assert.deepEqual([apply(p, { type: 'beat' }).say, apply(p, { type: 'beat' }).said], ['', 2]);
   assert.deepEqual([apply(p, { type: 'away' }).say, apply(p, { type: 'away' }).said], ['', 2]);
+  // 지난 말 지우기. 말한 횟수는 그대로이고, 지울 말이 없으면 받지 않는다
+  const hushed = apply(p, { type: 'quiet' });
+  assert.deepEqual([hushed.say, hushed.said, hushed.seq, hushed.to], ['', 2, p.seq + 1, p.to]);
+  assert.equal(validate(hushed, { type: 'quiet' }).ok, false);
 });
 test('친구의 말은 같은 화면에서 말한 횟수가 늘었을 때만 보인다', () => {
   const at = { x: 3.5, z: 0.5 };
