@@ -139,6 +139,54 @@ export default async function onlineShelter(page,{out,logs}){
   }
   await place('0_0');await page.waitForFunction(()=>!!window.__shelter.state.items.tree['0']);
   await page.tap('#done');
+  // 주운 것으로 만들기(2026-12-06 사용자 결정 "재료를 써서 만듦"). 이 기기의 채집 기록을 쓰고, 쉼터 서버에는 가구 종류만 간다
+  const gatherBefore=await page.evaluate(()=>localStorage.getItem('maeul:gathering'));
+  await page.evaluate(()=>localStorage.setItem('maeul:gathering',JSON.stringify({format:'gather-log',version:3,
+    log:{pinecone:{best:5,first:'2026-12-01',count:5}},day:null,picked:[]})));
+  await page.tap('#build');
+  const craftList=await page.evaluate(()=>[...document.querySelectorAll('#choices button')].map(b=>[b.id,b.textContent,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44]));
+  say('가구 목록에 만드는 가구 둘이 드는 것과 함께 보이고 글자가 잘리지 않는다',craftList.length===6&&craftList.every(b=>b[2]&&b[3])&&
+    craftList.some(b=>b[0]==='kind-campfire'&&b[1]==='모닥불만들기 · 솔방울 4개')&&
+    craftList.some(b=>b[0]==='kind-mushroom_lamp'&&b[1]==='버섯 등불만들기 · 작은 버섯 3개'),JSON.stringify(craftList));
+  await page.tap('#kind-mushroom_lamp');
+  say('주운 것이 모자라면 무엇이 모자란지 알리고 만들기 버튼을 내지 않는다',await page.evaluate(()=>
+    document.getElementById('craft-text').textContent==='작은 버섯이 3개 필요합니다 (쓸 수 있는 것 0개) · 숲에서 주울 수 있습니다'&&
+    !document.getElementById('craft-make')&&document.getElementById('choices').hidden));
+  await page.tap('#craft-back');
+  await page.tap('#kind-campfire');
+  say('만들기 전에 드는 것을 적고 한 번 더 묻는다',await page.evaluate(()=>
+    document.getElementById('craft-text').textContent==='솔방울 4개를 써서 모닥불을 만듭니다'&&!!document.getElementById('craft-make')&&
+    JSON.parse(localStorage.getItem('maeul:gathering')).version===3));
+  await page.screenshot({path:out+'-craft-confirm.png'});
+  await page.tap('#craft-make');
+  const crafted=await page.evaluate(()=>({record:JSON.parse(localStorage.getItem('maeul:gathering')),tool:window.__shelter.tool,sheet:window.__shelter.sheet,
+    message:document.getElementById('message').textContent}));
+  say('만들면 이 기기의 채집 기록에 쓴 수와 만든 수가 적히고 놓을 차례가 된다',crafted.record.version===4&&
+    crafted.record.spent.pinecone===4&&crafted.record.made.campfire===1&&crafted.record.log.pinecone.count===5&&
+    crafted.tool==='campfire'&&!crafted.sheet&&crafted.message==='모닥불을 만들었습니다 · 놓을 빈 칸을 누르세요',JSON.stringify(crafted));
+  await place('6_6');await page.waitForFunction(()=>window.__shelter.state.items.tree['1']?.kind==='campfire');
+  const fire=await page.evaluate(()=>({server:localStorage.getItem('test:shelter:server'),tool:window.__shelter.tool,drawn:window.__shelter.view.craftedCount,
+    message:document.getElementById('message').textContent}));
+  say('만든 모닥불을 놓으면 쉼터 서버에는 가구 종류만 가고 채집 기록의 수는 가지 않는다',JSON.parse(fire.server).items.tree['1'].kind==='campfire'&&
+    !/spent|made|pinecone/.test(fire.server)&&fire.drawn===1,fire.server);
+  say('만든 것을 다 놓으면 고른 가구가 풀린다',fire.tool===null&&fire.message==='모닥불을 놓았습니다 · 완료하거나 다른 가구를 고르세요',JSON.stringify(fire));
+  await place('6_5');
+  say('가구를 고르지 않고 빈 칸을 누르면 목록이 뜨고, 모닥불은 다시 만들어야 한다',await page.evaluate(()=>window.__shelter.sheet&&
+    document.getElementById('kind-campfire').textContent==='모닥불만들기 · 솔방울 4개'&&Object.keys(window.__shelter.state.items.tree).length===2));
+  await page.tap('#kind-campfire');
+  say('남은 솔방울 하나로는 더 만들지 못한다',await page.evaluate(()=>
+    document.getElementById('craft-text').textContent==='솔방울이 4개 필요합니다 (쓸 수 있는 것 1개) · 숲에서 주울 수 있습니다'&&!document.getElementById('craft-make')));
+  await page.tap('#craft-back');await page.tap('#sheet-close');
+  {const p=await page.evaluate(()=>window.__shelter.view.projectItem('tree','1'));await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>window.__shelter.mode==='edit');
+  say('내 모닥불을 고르면 옮기거나 돌릴 수 있다',await page.evaluate(()=>document.getElementById('message').textContent==='내 모닥불 · 옮기거나 돌릴 수 있습니다'));
+  await page.tap('#remove');await page.waitForFunction(()=>!window.__shelter.state.items.tree['1']);
+  say('치운 모닥불은 다시 놓을 수 있다고 알리고 목록에 만든 것으로 남는다',await page.evaluate(()=>
+    document.getElementById('message').textContent==='내 가구를 치웠습니다 · 만든 모닥불은 다시 놓을 수 있습니다'&&window.__shelter.view.craftedCount===0));
+  await page.tap('#catalog');
+  say('치운 뒤 목록의 모닥불은 만든 것 1개다',await page.evaluate(()=>document.getElementById('kind-campfire').textContent==='모닥불만든 것 1개'));
+  await page.tap('#sheet-close');await page.tap('#done');
+  await page.evaluate(text=>{if(text===null)localStorage.removeItem('maeul:gathering');else localStorage.setItem('maeul:gathering',text);},gatherBefore);
   await go('/shelter.html?friend=1#room='+ID);
   await page.locator('#google-sign-in').waitFor({state:'visible'});
   say('초대 주소에서 로그인 전에 새 자리 버튼 감춤',!(await page.locator('#join-room').isVisible()));

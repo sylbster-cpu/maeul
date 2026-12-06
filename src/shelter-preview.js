@@ -1,6 +1,7 @@
 import { createShelter, apply } from './shelter-state.js';
 import { createPresence, apply as act } from './shelter-presence.js';
 import { mountShelter } from './shelter-play.js';
+import { createCrafting } from './shelter-craft.js';
 
 // 체험 화면의 흉내 친구(바람). 서버 없이 정해진 길을 돌고, 내가 손을 흔들거나 박수를 치면 따라 하고, 내가 앉으면 따라 앉는다.
 // 실제 서버와 같은 통로 모양(shelter-together.js 의 source)이라 화면 쪽 코드는 같다
@@ -56,7 +57,9 @@ export async function startPreview(){
   const previous=state;
   state=apply(state,friend,place('2','plant','5_6'));
   const presence=previewPresence(friend);
-  const game=await mountShelter({uid,initial:state,previous,presence});
+  // 체험 화면에서는 내 채집 기록을 쓰지 않는다. 체험용 재료로 만들어 본다(모닥불 하나와 버섯 등불 하나를 만들 만큼)
+  const crafting=createCrafting({trial:{pinecone:5,mushroom:3}});
+  const game=await mountShelter({uid,initial:state,previous,presence,crafting});
   presence.attach(()=>game.state.cells);
   return game;
 }

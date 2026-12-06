@@ -209,6 +209,17 @@ try {
   await no(writeRoom(owner,{...next,items:{...next.items,tree:{'0':{kind:'stool',cell:'3_0',rot:0}}},
     cells:{'3_0':{mark:'tree',slot:'0'}},change:{...next.change,to:'3_0'}}),'입구 칸');
   await yes(writeRoom(owner,next),'내 가구 배치'); s=next;
+  // 주운 것으로 만든 가구(2026-12-06). 규칙은 종류만 본다. 만든 수는 기기 안의 채집 기록에만 있다
+  for(const kind of ['campfire','mushroom_lamp']){
+    next=apply(s,OWNER,put('tree','5','9_9',kind));
+    await yes(writeRoom(owner,next),'만든 가구 배치: '+kind); s=next;
+    await no(writeRoom(owner,{...s,revision:s.revision+1,items:{...s.items,tree:{...s.items.tree,'5':{...s.items.tree['5'],made:1}}},
+      change:{type:'rotate',mark:'tree',slot:'5',from:'9_9',to:'9_9'}}),'가구에 만든 수 끼워 넣기: '+kind);
+    next=apply(s,OWNER,{type:'remove',mark:'tree',slot:'5',expect:s.items.tree['5']});
+    await yes(writeRoom(owner,next),'만든 가구 치우기: '+kind); s=next;
+  }
+  await no(writeRoom(owner,{...s,revision:s.revision+1,items:{...s.items,tree:{...s.items.tree,'5':{kind:'bonfire',cell:'9_9',rot:0}}},
+    cells:{...s.cells,'9_9':{mark:'tree',slot:'5'}},change:{type:'place',mark:'tree',slot:'5',from:'',to:'9_9'}}),'모르는 만든 가구');
   // 8×8에서 가운데 입구를 12×12 기준으로 옮겼다면 겹쳤을 기존 가구도 그대로 읽고 고친다.
   const legacyPlacement=apply(s,GUEST,put('wind','5','5_0','lamp',1));
   await env.withSecurityRulesDisabled(async context => {

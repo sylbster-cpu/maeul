@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   GATHER, GATHER_ORDER, DAILY_FINDS, DAILY_TRAIL_FINDS, SPECIAL_ID, findsForDay, findById, createGatherState, createGatherStore, pickedOn,
   validate, apply, inverseOf, serializeGather, parseGather, createGatherSaver, GATHER_KEY, GATHER_VERSION, validDay,
+  CRAFT, CRAFT_ORDER, ownedFound, spentFound, madeCount, craftCheck, craftCostText,
   kstSlot, nextSlotHour, specialForDay, SLOTS, SLOT_HOURS,
 } from '../src/gathering.js';
 import { createGathering } from '../src/gathering-play.js';
@@ -230,7 +231,7 @@ test('1판 기록(미리 보기)은 종류별 기록을 남기고, 그날 주운
   assert.ok(r.ok && r.dropped === 0);
   assert.deepEqual(r.state.log, { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } });
   assert.equal(r.state.day, null);
-  assert.equal(GATHER_VERSION, 3);
+  assert.equal(GATHER_VERSION, 4);
 });
 test('모르는 자리 id 가 섞인 기록은 아는 자리만 남긴다(숲길 자리를 늘이기 전 미리 보기 기록)', () => {
   const day = DAY, forest = findsForDay(day, 0).filter((f) => /:s\d+$/.test(f.id)).slice(0, 2).map((f) => f.id);
@@ -240,12 +241,12 @@ test('모르는 자리 id 가 섞인 기록은 아는 자리만 남긴다(숲길
   assert.deepEqual(r.state.picked, ['special', ...forest]);
   assert.equal(r.dropped, 2);
 });
-test('2판 기록은 그대로 3판이 된다(숲길 주울 거리가 생기며 판 번호만 올렸다)', () => {
+test('2판 기록은 그대로 3판을 거쳐 4판이 된다(숲길 주울 거리가 생기며 판 번호만 올렸다)', () => {
   const day = DAY, id = findsForDay(day, 0).find((f) => /:s\d+$/.test(f.id)).id;
   const old = JSON.stringify({ format: 'gather-log', version: 2, log: { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } }, day, picked: ['special', id] });
   const r = parseGather(old);
   assert.ok(r.ok && r.dropped === 0);
-  assert.equal(r.state.version, 3);
+  assert.equal(r.state.version, 4);
   assert.deepEqual(r.state.picked, ['special', id]);
   // 3판 게임이 쓴 숲길 것도 다시 읽힌다
   const t = findsForDay(day, 0).find((f) => /:t\d+$/.test(f.id)).id;
@@ -266,4 +267,108 @@ test('시간대가 바뀌면 알려서, 열린 기록 창이 남은 수와 다�
   assert.equal(seen.at(-1), g.slot, '숲 화면에도 새 시간대를 알린다');
   g.update(5);
   assert.equal(calls, 1, '바뀌지 않으면 알리지 않는다');
+});
+
+// ---- 만들기 (2026-12-06 사용자 결정 "재료를 써서 만듦") ----
+const withLog = (counts) => {
+  const store = createGatherStore();
+  for (const [kind, count] of Object.entries(counts)) {
+    assert.ok(store.dispatch({ type: 'setGatherEntry', kind, entry: { best: GATHER[kind].min, first: DAY, count } }).ok);
+  }
+  return store;
+};
+test('만들 것마다 드는 수가 있고, 아는 주운 것만 쓴다', () => {
+  assert.deepEqual(CRAFT_ORDER, ['campfire', 'mushroom_lamp']);
+  for (const item of CRAFT_ORDER) {
+    const cost = Object.entries(CRAFT[item].cost);
+    assert.ok(cost.length >= 1);
+    for (const [kind, n] of cost) assert.ok(GATHER_ORDER.includes(kind) && Number.isInteger(n) && n >= 1);
+  }
+  assert.equal(craftCostText('campfire'), '솔방울 4개');
+});
+test('만들면 주운 것이 드는 만큼 줄고 만든 수가 는다. 모자라면 만들지 못한다', () => {
+  const store = withLog({ pinecone: 5, mushroom: 2 });
+  assert.equal(store.can({ type: 'craft', item: 'mushroom_lamp' }).ok, false, '버섯 2개로는 버섯 등불을 만들지 못한다');
+  assert.equal(store.can({ type: 'craft', item: 'nothing' }).ok, false);
+  assert.equal(store.can({ type: 'craft', item: 'constructor' }).ok, false);
+  const before = store.state;
+  const r = store.dispatch({ type: 'craft', item: 'campfire' });
+  assert.ok(r.ok);
+  assert.deepEqual(before.spent, {}, '받은 상태는 고치지 않는다');
+  assert.deepEqual(store.state.spent, { pinecone: 4 });
+  assert.deepEqual(store.state.made, { campfire: 1 });
+  assert.equal(store.state.log.pinecone.count, 5, '주운 수(기록)는 그대로다');
+  assert.deepEqual(ownedFound(store.state), { pinecone: 1, mushroom: 2, feather: 0 });
+  assert.deepEqual(spentFound(store.state), { pinecone: 4, mushroom: 0, feather: 0 });
+  assert.equal(madeCount(store.state, 'campfire'), 1);
+  assert.equal(madeCount(store.state, 'mushroom_lamp'), 0);
+  assert.equal(store.dispatch({ type: 'craft', item: 'campfire' }).ok, false, '남은 솔방울 1개로는 하나 더 만들지 못한다');
+  // 되돌리는 명령
+  assert.deepEqual(r.inverse, { type: 'setCrafted', spent: {}, made: {} });
+  assert.ok(store.dispatch(r.inverse).ok);
+  assert.deepEqual(store.state.spent, {});
+  assert.deepEqual(store.state.made, {});
+  assert.deepEqual(ownedFound(store.state), { pinecone: 5, mushroom: 2, feather: 0 });
+});
+test('쓴 수는 주운 수를 넘지 못하고, 쓴 뒤에는 그보다 적게 고치지 못한다', () => {
+  const store = withLog({ pinecone: 4 });
+  assert.equal(store.can({ type: 'setCrafted', spent: { pinecone: 5 }, made: {} }).ok, false);
+  assert.equal(store.can({ type: 'setCrafted', spent: { pinecone: 0 }, made: {} }).ok, false, '0 은 적지 않는다');
+  assert.equal(store.can({ type: 'setCrafted', spent: { rock: 1 }, made: {} }).ok, false);
+  assert.equal(store.can({ type: 'setCrafted', spent: {}, made: { throne: 1 } }).ok, false);
+  assert.equal(store.can({ type: 'setCrafted', spent: [], made: {} }).ok, false);
+  assert.ok(store.dispatch({ type: 'craft', item: 'campfire' }).ok);
+  assert.equal(store.can({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: 5, first: DAY, count: 3 } }).ok, false);
+  assert.equal(store.can({ type: 'setGatherEntry', kind: 'pinecone', entry: null }).ok, false);
+  assert.ok(store.can({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: 5, first: DAY, count: 4 } }).ok);
+});
+test('집에 놓아 둔 것은 만드는 데 쓰지 못한다(craftCheck)', () => {
+  const store = withLog({ pinecone: 5 });
+  assert.ok(craftCheck(store.state, 'campfire').ok);
+  assert.ok(craftCheck(store.state, 'campfire', { pinecone: 1 }).ok);
+  const held = craftCheck(store.state, 'campfire', { pinecone: 2 });
+  assert.equal(held.ok, false);
+  assert.deepEqual(held.lack, { pinecone: { need: 4, free: 3, placed: 2 } });
+  assert.match(held.reason, /집에 놓은 것을 치우면/);
+  const none = craftCheck(createGatherState(), 'campfire');
+  assert.equal(none.ok, false);
+  assert.match(none.reason, /솔방울이 4개 필요합니다.*숲에서/);
+  assert.equal(craftCheck(store.state, 'nothing').ok, false);
+});
+test('3판 기록은 쓴 것도 만든 것도 없는 4판이 되고, 4판은 쓴 수와 만든 수를 그대로 되읽는다', () => {
+  const old = JSON.stringify({ format: 'gather-log', version: 3, log: { pinecone: { best: 9.5, first: DAY, count: 6 } }, day: null, picked: [] });
+  const r = parseGather(old);
+  assert.ok(r.ok && r.dropped === 0);
+  assert.equal(r.state.version, 4);
+  assert.deepEqual(r.state.spent, {});
+  assert.deepEqual(r.state.made, {});
+  const store = createGatherStore(r.state);
+  assert.ok(store.dispatch({ type: 'craft', item: 'campfire' }).ok);
+  const text = serializeGather(store.state);
+  assert.equal(JSON.parse(text).version, 4);
+  const again = parseGather(text);
+  assert.ok(again.ok && again.dropped === 0);
+  assert.deepEqual(again.state.spent, { pinecone: 4 });
+  assert.deepEqual(again.state.made, { campfire: 1 });
+  assert.deepEqual(again.state.log, store.state.log);
+});
+test('맞지 않는 만들기 기록은 아는 것만 남기고 쓴 수를 주운 수에 맞춘다. 만든 것은 지우지 않는다', () => {
+  const text = JSON.stringify({ format: 'gather-log', version: 4, log: { pinecone: { best: 9.5, first: DAY, count: 3 } }, day: null, picked: [],
+    spent: { pinecone: 8, rock: 2, mushroom: -1 }, made: { campfire: 2, throne: 1, mushroom_lamp: 0.5 } });
+  const r = parseGather(text);
+  assert.ok(r.ok);
+  assert.equal(r.dropped, 1);
+  assert.deepEqual(r.state.spent, { pinecone: 3 });
+  assert.deepEqual(r.state.made, { campfire: 2 });
+  // 글자가 아닌 것이 와도 읽기가 예외로 끝나지 않는다
+  const odd = parseGather(JSON.stringify({ format: 'gather-log', version: 4, log: {}, day: null, picked: [], spent: 'x', made: [1] }));
+  assert.ok(odd.ok && odd.dropped === 1);
+  assert.deepEqual(odd.state.spent, {});
+  assert.deepEqual(odd.state.made, {});
+});
+test('4판 기록은 3판까지만 아는 게임에서 더 새로운 판으로 읽힌다(판 번호가 올라 저장을 멈춘다)', () => {
+  const text = JSON.stringify({ format: 'gather-log', version: GATHER_VERSION + 1, log: {}, day: null, picked: [] });
+  const r = parseGather(text);
+  assert.equal(r.ok, false);
+  assert.equal(r.newer, true);
 });

@@ -1,0 +1,114 @@
+// 주운 것으로 쉼터 가구 만들기 (2026-12-06 사용자 결정 "재료를 써서 만듦")
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCrafting } from '../src/shelter-craft.js';
+import { CRAFT_ORDER, GATHER_KEY, GATHER_VERSION, parseGather } from '../src/gathering.js';
+import { SHELTER_KINDS, SHELTER_CRAFTED, createShelter, readShelter, validate, apply } from '../src/shelter-state.js';
+import { PARTS, SHELTER_PARTS, partOf } from '../src/parts.js';
+import { shelterProjection } from '../src/shelter-projection.js';
+import { createState, createStore, layerOf, footprint } from '../src/state.js';
+import { SAVE_KEY, serialize } from '../src/save.js';
+
+const A = 'ownerAa123456789';
+const memory = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m }; };
+const record = (counts, extra = {}) => JSON.stringify({ format: 'gather-log', version: 3, day: null, picked: [],
+  log: Object.fromEntries(Object.entries(counts).map(([k, count]) => [k, { best: 5, first: '2026-12-01', count }])), ...extra });
+
+test('만드는 가구는 쉼터 가구 종류에 있고 집 꾸미기 목록에는 없다', () => {
+  assert.deepEqual([...SHELTER_CRAFTED], [...CRAFT_ORDER]);
+  for (const kind of SHELTER_CRAFTED) {
+    assert.ok(SHELTER_KINDS.includes(kind));
+    assert.equal(Object.prototype.hasOwnProperty.call(PARTS, kind), false, '집 목록에 넣지 않는다');
+    const part = partOf(kind);
+    assert.equal(part, SHELTER_PARTS[kind]);
+    assert.ok(part.crafted && part.label && part.bounds && !part.model);
+    assert.equal(layerOf(kind), 'furniture');
+    assert.deepEqual(footprint({ part: kind, x: 2, y: 3, rot: 1 }).cells, [[2, 3]]);
+  }
+  assert.equal(partOf('stool'), PARTS.stool);
+  assert.equal(partOf('nothing'), undefined);
+  assert.equal(partOf('constructor'), undefined);
+});
+test('집 규칙은 쉼터에서 만든 가구를 집에 놓게 두지 않는다', () => {
+  const store = createStore(createState());
+  const r = store.dispatch({ type: 'placeObject', id: 'o1', space: 'yard', part: 'campfire', x: 1, y: 1, rot: 0 });
+  assert.equal(r.ok, false);
+});
+test('쉼터 규칙은 만든 가구를 다른 가구처럼 놓고 읽는다(만든 수는 보지 않는다)', () => {
+  let s = createShelter(A);
+  const cmd = { type: 'place', mark: 'tree', slot: '0', piece: { kind: 'campfire', cell: '6_6', rot: 0 } };
+  assert.ok(validate(s, A, cmd).ok);
+  s = apply(s, A, cmd);
+  s = apply(s, A, { type: 'place', mark: 'tree', slot: '1', piece: { kind: 'mushroom_lamp', cell: '7_6', rot: 2 } });
+  assert.deepEqual(readShelter(s), s);
+  const p = shelterProjection(s);
+  assert.equal(p.state.spaces.main.objects['tree-0'].part, 'campfire');
+  assert.equal(p.derived.occ.main.furniture.get('7,6'), 'tree-1');
+});
+test('만들면 이 기기의 채집 기록에 쓴 수와 만든 수를 적어 저장한다', () => {
+  const storage = memory({ [GATHER_KEY]: record({ pinecone: 9, mushroom: 2 }) });
+  const crafting = createCrafting({ storage });
+  assert.equal(crafting.trial, false);
+  assert.equal(crafting.made('campfire'), 0);
+  assert.ok(crafting.check('campfire').ok);
+  assert.equal(crafting.check('mushroom_lamp').ok, false);
+  assert.equal(crafting.costText('campfire'), '솔방울 4개');
+  assert.deepEqual(crafting.craft('campfire'), { ok: true, made: 1 });
+  assert.deepEqual(crafting.craft('campfire'), { ok: true, made: 2 });
+  assert.equal(crafting.craft('campfire').ok, false, '남은 솔방울은 하나다');
+  assert.equal(crafting.craft('mushroom_lamp').ok, false);
+  assert.equal(crafting.made('campfire'), 2);
+  const saved = JSON.parse(storage.getItem(GATHER_KEY));
+  assert.equal(saved.version, GATHER_VERSION);
+  assert.deepEqual(saved.spent, { pinecone: 8 });
+  assert.deepEqual(saved.made, { campfire: 2 });
+  assert.equal(saved.log.pinecone.count, 9, '주운 수는 그대로다');
+  const again = parseGather(storage.getItem(GATHER_KEY));
+  assert.ok(again.ok && again.dropped === 0);
+  // 마을에서 더 주워 오면(다른 화면이 기록을 고치면) 다시 읽어 만들 수 있다
+  storage.setItem(GATHER_KEY, JSON.stringify({ ...saved, log: { ...saved.log, pinecone: { ...saved.log.pinecone, count: 12 } } }));
+  assert.ok(crafting.check('campfire').ok);
+});
+test('집에 놓아 둔 주운 것은 쓰지 못한다. 집 저장은 읽기만 한다', () => {
+  const house = createStore(createState());
+  for (const [id, x] of [['a', 1], ['b', 2]]) assert.ok(house.dispatch({ type: 'placeObject', id, space: 'yard', part: 'found_pinecone', x, y: 1, rot: 0 }).ok);
+  const houseText = serialize(house.state);
+  const storage = memory({ [GATHER_KEY]: record({ pinecone: 5 }), [SAVE_KEY]: houseText });
+  const crafting = createCrafting({ storage });
+  const can = crafting.check('campfire');
+  assert.equal(can.ok, false);
+  assert.match(can.reason, /집에 놓은 것을 치우면/);
+  assert.equal(crafting.craft('campfire').ok, false);
+  assert.equal(storage.getItem(SAVE_KEY), houseText);
+  assert.equal(JSON.parse(storage.getItem(GATHER_KEY)).version, 3, '만들지 못하면 기록을 고쳐 쓰지 않는다');
+  // 집 저장을 읽지 못하면 놓인 것이 없는 것으로 본다
+  storage.setItem(SAVE_KEY, 'broken');
+  assert.ok(crafting.check('campfire').ok);
+});
+test('기록을 읽거나 쓰지 못하면 만들지 않고 까닭을 알린다', () => {
+  assert.equal(createCrafting({ storage: null }).check('campfire').ok, false);
+  assert.equal(createCrafting({ storage: null }).craft('campfire').ok, false);
+  assert.equal(createCrafting({ storage: null }).made('campfire'), 0);
+  const newer = memory({ [GATHER_KEY]: JSON.stringify({ format: 'gather-log', version: GATHER_VERSION + 1, log: {}, day: null, picked: [] }) });
+  const r = createCrafting({ storage: newer }).craft('campfire');
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /새로 고쳐/);
+  const broken = memory({ [GATHER_KEY]: 'not json' });
+  assert.equal(createCrafting({ storage: broken }).check('campfire').ok, false);
+  assert.equal(broken.getItem(GATHER_KEY), 'not json', '읽지 못한 기록을 덮어쓰지 않는다');
+  // 쓰기가 막힌 저장소: 만들지 않은 것이다
+  const text = record({ pinecone: 4 });
+  const readOnly = { getItem: (k) => (k === GATHER_KEY ? text : null), setItem() { throw new Error('가득 참'); } };
+  const blocked = createCrafting({ storage: readOnly });
+  assert.equal(blocked.craft('campfire').ok, false);
+  assert.equal(blocked.made('campfire'), 0);
+});
+test('체험용 재료로 만들면 저장소를 건드리지 않는다', () => {
+  const crafting = createCrafting({ trial: { pinecone: 5, mushroom: 3 } });
+  assert.equal(crafting.trial, true);
+  assert.ok(crafting.craft('campfire').ok);
+  assert.ok(crafting.craft('mushroom_lamp').ok);
+  assert.equal(crafting.craft('campfire').ok, false);
+  assert.equal(crafting.made('campfire'), 1);
+  assert.equal(crafting.made('mushroom_lamp'), 1);
+});

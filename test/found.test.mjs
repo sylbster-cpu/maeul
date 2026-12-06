@@ -116,9 +116,9 @@ test('가진 수·놓인 수·남은 수를 세고, 버튼 줄과 안내 줄이 
   assert.ok(place('found_pinecone', 1, 1).ok);
   assert.ok(place('found_feather', 3, 1).ok);
   const c = foundCounts(store.state, gather({ pinecone: 3, feather: 1 }));
-  assert.deepEqual(c.pinecone, { owned: 3, placed: 1, available: 2 });
-  assert.deepEqual(c.feather, { owned: 1, placed: 1, available: 0 });
-  assert.deepEqual(c.mushroom, { owned: 0, placed: 0, available: 0 });
+  assert.deepEqual(c.pinecone, { owned: 3, placed: 1, available: 2, spent: 0 });
+  assert.deepEqual(c.feather, { owned: 1, placed: 1, available: 0, spent: 0 });
+  assert.deepEqual(c.mushroom, { owned: 0, placed: 0, available: 0, spent: 0 });
   // 버튼 아래 줄: 남은 수, 0 이면 "다 놓음"(가진 것을 모두 놓음)과 "아직 없음"(주운 적 없음)
   assert.equal(foundShort(c.pinecone), '남은 2개');
   assert.equal(foundShort(c.feather), '다 놓음');
