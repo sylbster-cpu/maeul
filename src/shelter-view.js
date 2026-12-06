@@ -10,7 +10,7 @@ const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
 const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
 
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
-export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, onWalkEnd = () => {} }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -103,6 +103,35 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   // 한 번 만든 캐릭터는 떠나도 감춰 두었다가 다시 쓴다(표식은 넷뿐이다)
   const friends=new Map();
   let viewW=1,viewH=1,wasWalking=false;
+  // 말풍선(9단계). 내 것과 친구 것 모두 머리 위에 몇 초 띄운다. 말이 길수록 조금 더 오래 띄운다
+  const SAY_BASE_MS=4000,SAY_PER_CHAR_MS=60;
+  const me={character,bubble:null,sayUntil:0};
+  function speak(holder,text){
+    if(!tags||!text)return;
+    if(!holder.bubble){
+      holder.bubble=document.createElement('span');holder.bubble.className='say-bubble';holder.bubble.hidden=true;tags.append(holder.bubble);
+    }
+    holder.bubble.textContent=text;
+    holder.sayUntil=performance.now()+SAY_BASE_MS+SAY_PER_CHAR_MS*text.length;
+  }
+  // gap: 머리 위로 띄울 화면 거리(친구는 이름표 위에 놓는다). 화면 가장자리와 위쪽 알림 칸에서는 안쪽으로 당긴다.
+  // 말한 사람이 화면 밖이면 띄우지 않는다(그때는 알림 칸에 이름과 함께 적는다). 화면에 떠 있으면 true
+  function placeBubble(holder,shown,gap){
+    const el=holder.bubble;if(!el)return false;
+    let on=shown&&holder.sayUntil>performance.now(),px=0,py=0;
+    if(on){
+      const c=holder.character,v=new THREE.Vector3(c.pos.x,c.figure.position.y+2.3+0.7*c.waveAmount,c.pos.z).project(camera);
+      px=(v.x+1)*viewW/2;py=(1-v.y)*viewH/2;
+      on=px>=0&&px<=viewW&&py>=0&&py<=viewH+40;
+    }
+    el.hidden=!on;
+    if(!on)return false;
+    const w=el.offsetWidth,h=el.offsetHeight;
+    const x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
+    const y=Math.max(h+sayTop()+4,py-gap);
+    el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)';
+    return true;
+  }
   function friendOf(mark){
     let f=friends.get(mark);
     if(!f&&MARKS.includes(mark)){
@@ -114,7 +143,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         tag=document.createElement('span');tag.className='friend-tag';tag.dataset.mark=mark;
         tag.textContent=MARK_LABELS[mark];tag.hidden=true;tags.append(tag);
       }
-      f={character:c,tag,shown:false,target:null,pop:0};friends.set(mark,f);
+      f={character:c,tag,shown:false,target:null,pop:0,bubble:null,sayUntil:0};friends.set(mark,f);
     }
     return f;
   }
@@ -149,7 +178,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   function hideFriend(mark){
     const f=friends.get(mark);if(!f?.shown)return;
-    f.shown=false;f.target=null;f.character.stop();
+    f.shown=false;f.target=null;f.character.stop();f.sayUntil=0;placeBubble(f,false,0);
     if(calm)f.pop=0;
     placeTag(f);
   }
@@ -170,6 +199,11 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const f=friends.get(mark);if(!f?.shown)return;
     turnToNearest(f.character);f.character.wave();
   }
+  function sayFriend(mark,text){
+    const f=friends.get(mark);if(!f?.shown)return false;
+    speak(f,text);return placeBubble(f,true,30);
+  }
+  function say(text){speak(me,text);return placeBubble(me,true,6);}
   function drawFriends(dt){
     for(const f of friends.values()){
       const c=f.character;
@@ -183,7 +217,9 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       f.pop=Math.max(0,Math.min(1,f.pop+(f.shown?dt:-dt)/POP_TIME));
       c.figure.scale.setScalar(Math.max(0.001,f.pop*f.pop*(3-2*f.pop)));
       placeTag(f);
+      placeBubble(f,f.shown,30);
     }
+    placeBubble(me,true,6);
   }
   const unseen=new Map();
   let reportedUnseen=false;
@@ -381,11 +417,14 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   }
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
-    showFriend, moveFriend, hideFriend, waveFriend, wave,
+    showFriend, moveFriend, hideFriend, waveFriend, wave, say, sayFriend,
+    // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
+    get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},
     // 지금 보이는 친구들 (자동 시험이 읽는다)
     get friends(){return [...friends].filter(([,f])=>f.shown).map(([mark,f])=>({mark,x:f.character.pos.x,z:f.character.pos.z,
-      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false}));},
+      walking:f.character.walking,wave:f.character.waveAmount,target:f.target,tag:f.tag?!f.tag.hidden:false,
+      say:f.bubble&&!f.bubble.hidden?f.bubble.textContent:null}));},
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},
     projectCell(cell){const [x,z]=cell.split('_').map(Number);return point(x+0.5,0,z+0.5);},

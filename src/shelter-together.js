@@ -162,6 +162,8 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     // 걷기 시작. to 는 실제로 걸어갈 끝 자리
     walk(to) { retake(); return push({ type: 'walk', from: position(), to }); },
     wave() { retake(); return push({ type: 'wave' }); },
+    // 짧은 말. 다듬은 글(sayText)을 넘긴다. 보내기 전에 또 말하면 마지막 말만 간다(자리 문서 하나에 마지막 말만 싣는다)
+    say(text) { retake(); return push({ type: 'say', text }); },
     settle,
     // 회원이나 가구가 바뀌었을 때 다시 살핀다
     refresh() { evaluate(); },

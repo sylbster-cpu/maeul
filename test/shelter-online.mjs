@@ -186,6 +186,24 @@ export default async function onlineShelter(page,{out,logs}){
   say('친구의 손인사가 화면 안에서 보이고 알림이 뜬다',greeted.message==='바람이 손을 흔듭니다'&&greeted.inside,JSON.stringify(greeted));
   await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
   say('손인사 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
+  // 9단계 말풍선. 모의 친구는 말이 없던 판 1 문서로 보이다가 판 2 로 말한다
+  await page.evaluate(()=>window.__mockPresence.friend({seq:105,version:2,say:'여기 앉아요',said:1}));
+  await page.waitForFunction(()=>window.__shelter.view.friends[0].say==='여기 앉아요');
+  say('판 1 로 보이던 친구가 판 2 로 말하면 말풍선이 뜬다(화면 안이라 알림 칸은 그대로)',await page.evaluate(()=>
+    !document.getElementById('message').textContent.startsWith('바람:')&&window.__shelter.view.friends.length===1));
+  await page.tap('#talk-open');
+  await page.fill('#talk-text','좋아요');
+  await page.tap('#talk-send');
+  await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.say==='좋아요'&&w.said===1&&w.version===2;});
+  say('말하기로 보낸 말이 내 말풍선에 뜨고 자리 문서에 실려 간다',await page.evaluate(()=>window.__shelter.view.ownSay==='좋아요'));
+  await page.screenshot({path:out+'-say.png'});
+  await page.tap('#talk-close');
+  // 화면 밖으로 걸어간 친구가 말하면 말풍선 대신 알림 칸에 이름과 함께 뜬다
+  await page.evaluate(()=>window.__mockPresence.friend({seq:106,from:{x:5.5,z:2.5},to:{x:11.5,z:11.5}}));
+  await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-11.5)<0.15&&Math.abs(f.z-11.5)<0.15;},null,{timeout:30000});
+  await page.evaluate(()=>window.__mockPresence.friend({seq:107,say:'여기는 멀어요',said:2}));
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='바람: 여기는 멀어요');
+  say('화면 밖 친구의 말은 알림 칸에 이름과 함께 뜬다',await page.evaluate(()=>window.__shelter.view.friends[0].say===null));
   await place('7_2');
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.to.x===7.5&&w.to.z===2.5&&w.seq>0;});
   say('빈 칸을 눌러 걸으면 출발 자리와 목적지를 알린다',await page.evaluate(()=>{
@@ -201,12 +219,12 @@ export default async function onlineShelter(page,{out,logs}){
   await page.waitForFunction(n=>window.__mockPresence.writes.length>n&&window.__mockPresence.writes.at(-1).wave===1,sent);
   await page.waitForFunction(()=>window.__waved>0);
   say('손인사 버튼을 누르면 내 캐릭터가 손을 들고 친구에게 알린다',true);
-  await page.evaluate(()=>window.__mockPresence.friend({seq:105,here:false}));
+  await page.evaluate(()=>window.__mockPresence.friend({seq:108,here:false}));
   await page.waitForFunction(()=>window.__shelter.view.friends.length===0);
   say('친구가 자리를 비우면 캐릭터가 사라지고 알린다',await page.evaluate(()=>
     document.getElementById('message').textContent==='바람이 자리를 비웠습니다'&&document.querySelector('.friend-tag[data-mark=wind]').hidden&&
     !document.getElementById('sub').textContent.includes('함께')));
-  await page.evaluate(()=>window.__mockPresence.friend({seq:106,here:true},Date.now()-61000));
+  await page.evaluate(()=>window.__mockPresence.friend({seq:109,here:true},Date.now()-61000));
   await page.waitForTimeout(200);
   say('60초 넘게 묵은 자리 문서로는 친구를 보이지 않는다',await page.evaluate(()=>window.__shelter.view.friends.length===0));
   // 운영 규칙이 아직 없어 자리 쓰기가 거절돼도 쉼터는 그대로 쓸 수 있다

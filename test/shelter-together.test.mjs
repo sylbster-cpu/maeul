@@ -74,6 +74,29 @@ test('손인사와 걷기는 한 글에 함께 실린다', async () => {
   t.together.walk({ x: 6.5, z: 6.5 }); t.together.wave(); await t.advance(SEND_GAP_MS);
   assert.deepEqual([t.writes.length, t.writes[2].wave, t.writes[2].to], [3, 2, { x: 6.5, z: 6.5 }]);
 });
+test('말은 걷기와 한 글에 실리고, 다음 생존 신호에 지워져 간다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  await t.advance(SEND_GAP_MS);
+  assert.equal(t.together.say('안녕'), true);
+  t.together.walk({ x: 6.5, z: 2.5 });
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).said, t.writes.at(-1).to], ['안녕', 1, { x: 6.5, z: 2.5 }]);
+  assert.equal(t.together.say(' 다듬지 않은 말'), false);
+  assert.equal(t.together.say(''), false);
+  t.pos.x = 6.5; t.pos.z = 2.5;
+  await t.advance(HEARTBEAT_MS);
+  assert.deepEqual([t.writes.at(-1).say, t.writes.at(-1).said], ['', 1]);
+});
+
+test('친구의 말을 알리고, 같은 말이 다시 실려 와도 또 알리지 않는다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1, version: 2, say: '', said: 0 });
+  t.friend({ seq: 2, say: '여기야', said: 1 });
+  t.friend({ seq: 3, to: { x: 7.5, z: 4.5 } });
+  t.friend({ seq: 4, say: '' });
+  assert.deepEqual(t.steps.map((s) => s.say ?? null), [null, '여기야', null, null]);
+});
+
 test('달라진 것이 없으면 20초마다 생존 신호만 보낸다', async () => {
   const t = setup(); t.together.start(); await tick();
   await t.advance(HEARTBEAT_MS * 3 + 100);

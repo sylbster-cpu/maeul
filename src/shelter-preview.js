@@ -7,12 +7,13 @@ import { mountShelter } from './shelter-play.js';
 const ROUTE=[[7.5,3.5],[9.5,6.5],[6.5,8.5],[3.5,7.5],[4.5,3.5],[8.5,9.5]];
 const ROAM_MS=7000; // 이만큼마다 다음 자리로 걷는다
 const BEAT_MS=20000; // 실제 화면처럼 20초마다 생존 신호를 낸다
+const REPLIES=['안녕하세요','반가워요','좋아요','여기 좋네요']; // 내가 말하면 차례로 대답한다
 function previewPresence(friend){
   let cells=()=>({});
   return {
     attach(read){cells=read;},
     source(_id,mark){
-      let receive=null,mine=null,theirs=createPresence(friend,'previewFRND1',{x:6.5,z:3.5}),leg=0,roam=0,beat=0;
+      let receive=null,mine=null,theirs=createPresence(friend,'previewFRND1',{x:6.5,z:3.5}),leg=0,roam=0,beat=0,reply=0;
       const emit=()=>receive?.([...(mine?[{mark,data:mine,at:Date.now()}]:[]),{mark:'wind',data:theirs,at:Date.now()}]);
       const send=cmd=>{theirs=act(theirs,cmd);emit();};
       const walk=(x,z)=>send({type:'walk',from:theirs.to,to:{x,z}});
@@ -23,7 +24,7 @@ function previewPresence(friend){
           if(!cells()[Math.floor(x)+'_'+Math.floor(z)]){walk(x,z);return;}
         }
       }
-      const friendControl={walk,settle:(x,z)=>send({type:'settle',at:{x,z}}),beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
+      const friendControl={walk,settle:(x,z)=>send({type:'settle',at:{x,z}}),say:text=>send({type:'say',text}),beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
         stop(){clearInterval(roam);roam=0;},get at(){return theirs.to;}};
       return {
         watch(onDocs){
@@ -33,9 +34,10 @@ function previewPresence(friend){
           return()=>{clearInterval(roam);clearInterval(beat);receive=null;};
         },
         async write(doc){
-          const waved=mine&&doc.wave>mine.wave;
+          const waved=mine&&doc.wave>mine.wave,spoke=mine&&doc.said>mine.said;
           mine=doc;emit();
           if(waved&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'wave'});},900);
+          if(spoke&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'say',text:REPLIES[reply++%REPLIES.length]});},1300);
         },
       };
     },
