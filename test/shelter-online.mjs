@@ -255,7 +255,9 @@ export default async function onlineShelter(page,{out,logs}){
   // 몸짓(2026-12-06). 내 박수와 앉기가 판 3 문서로 간다
   await page.tap('#clap');
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1);return w.clap===1&&w.version===3&&w.sit===false;});
-  say('박수를 누르면 박수 횟수가 실려 간다',await page.evaluate(()=>window.__shelter.view.character.clapAmount>0||window.__shelter.view.character.claps>0));
+  // 박수 모습은 다음 화면부터 그려진다. 바로 읽지 않고 기다린다(CI 에서 알림 글이 뜬 직후에 읽어 0 이 나왔다, 2026-12-07)
+  const shows=fn=>page.waitForFunction(fn,null,{timeout:10000}).then(()=>true,()=>false);
+  say('박수를 누르면 박수 횟수가 실려 간다',await shows(()=>window.__shelter.view.character.clapAmount>0||window.__shelter.view.character.claps>0));
   await page.tap('#sit');
   await page.waitForFunction(()=>{const w=window.__mockPresence.writes.at(-1),p=window.__shelter.view.character.pos;
     return w.sit===true&&Math.abs(w.to.x-p.x)<0.02&&Math.abs(w.to.z-p.z)<0.02&&w.from.x===w.to.x&&w.from.z===w.to.z;});
@@ -266,7 +268,7 @@ export default async function onlineShelter(page,{out,logs}){
   // 말과 몸짓이 없던 판의 문서로 보이던 친구가 판 3 으로 박수 치고 앉는다
   await page.evaluate(()=>window.__mockPresence.friend({seq:108,version:3,clap:1,sit:false}));
   await page.waitForFunction(()=>document.getElementById('message').textContent==='바람이 박수를 칩니다');
-  say('친구가 박수를 치면 알린다',await page.evaluate(()=>{const f=window.__shelter.view.friends[0];return f.clap>0||f.claps>0;}));
+  say('친구가 박수를 치면 알린다',await shows(()=>{const f=window.__shelter.view.friends[0];return f.clap>0||f.claps>0;}));
   await page.evaluate(()=>window.__mockPresence.friend({seq:109,sit:true}));
   await page.waitForFunction(()=>{const f=window.__shelter.view.friends[0];return f.sit&&f.sitAmount===1;},null,{timeout:20000});
   say('친구가 앉으면 앉은 모습으로 보이고 알린다',await page.evaluate(()=>document.getElementById('message').textContent==='바람이 앉았습니다'));
