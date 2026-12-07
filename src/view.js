@@ -969,6 +969,7 @@ export function createView({ canvas, assets, store }) {
 
   return {
     scene, camera, renderer, rebuild, showGhosts, pop, vanish, celebrate, groundPoint, wallPoint, pick, pickFront, thumbnails,
+    outside, // 마당 장면. 마을에 온 친구의 캐릭터를 여기에 넣는다(src/village-friends.js)
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     nope() { nopeT = 0; counts.nopes++; },

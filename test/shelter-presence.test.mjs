@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPresence, readPresence, validate, apply, newSession, validSession, point, createClock, isFresh, friendStep, ownerOf, sayText,
-  STALE_MS, SNAP_DISTANCE, SAY_MAX } from '../src/shelter-presence.js';
+  STALE_MS, SNAP_DISTANCE, SAY_MAX, PRESENCE_VERSION, PLACE_BOUNDS, PLACES, placeOf } from '../src/shelter-presence.js';
 const A = 'ownerAa123456789', S = 'abcdefABCDEF', T = 'zzzzzz000000';
 const start = () => createPresence(A, S, { x: 3.5, z: 0.5 });
 
@@ -51,7 +51,8 @@ test('쉼터 밖 자리와 모르는 명령은 거절한다', () => {
 });
 test('읽은 문서는 엄격히 확인한다', () => {
   const p = apply(start(), { type: 'wave' });
-  assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), p);
+  // 읽은 것에는 있는 곳이 붙는다. 판 3 까지의 문서는 쉼터에서 쓴 것이다
+  assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), { ...p, version: PRESENCE_VERSION, place: 'shelter' });
   for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 4 }, { ...p, version: 2 }, { ...p, version: 1 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
     { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' },
     { ...p, say: 3 }, { ...p, said: -1 }, { ...p, said: 1.5 }, { ...p, clap: -1 }, { ...p, clap: 0.5 }, { ...p, clap: '1' }, { ...p, sit: 1 }, { ...p, sit: null }])
@@ -62,12 +63,12 @@ test('읽은 문서는 엄격히 확인한다', () => {
 test('말이 없던 판 1 문서는 말이 없는 것으로 읽는다', () => {
   const { say, said, clap, sit, ...bare } = apply(start(), { type: 'wave' });
   const old = { ...bare, version: 1 };
-  assert.deepEqual(readPresence(old), { ...bare, version: 3, say: '', said: 0, clap: 0, sit: false });
+  assert.deepEqual(readPresence(old), { ...bare, version: PRESENCE_VERSION, say: '', said: 0, clap: 0, sit: false, place: 'shelter' });
   assert.equal(readPresence({ ...bare, version: 2 }), null);
 });
 test('몸짓이 없던 판 2 문서는 박수 0번, 서 있는 것으로 읽는다', () => {
   const { clap, sit, ...v2 } = apply(apply(start(), { type: 'wave' }), { type: 'say', text: '안녕' });
-  assert.deepEqual(readPresence({ ...v2, version: 2 }), { ...v2, version: 3, clap: 0, sit: false });
+  assert.deepEqual(readPresence({ ...v2, version: 2 }), { ...v2, version: PRESENCE_VERSION, clap: 0, sit: false, place: 'shelter' });
   // 판 2 에 몸짓 칸이 섞였거나 판 3 에 몸짓 칸이 빠졌으면 받지 않는다
   assert.equal(readPresence({ ...v2, version: 2, clap: 0, sit: false }), null);
   assert.equal(readPresence({ ...v2, version: 3 }), null);
@@ -230,4 +231,50 @@ test('표식의 지금 회원이 쓴 자리만 받는다', () => {
   assert.equal(ownerOf(members, 'wind', start()), false);
   assert.equal(ownerOf(members, 'star', start()), false);
   assert.equal(ownerOf(members, 'sun', start()), false);
+});
+
+// ---- 마을(판 4, 2026-12-07 사용자 결정 "모든 곳에서") ----
+test('쉼터의 자리는 판 3 꼴 그대로이고 마을의 자리에만 있는 곳이 실린다', () => {
+  const inShelter = createPresence(A, S, { x: 3.5, z: 0.5 });
+  assert.equal(inShelter.version, 3);
+  assert.equal('place' in inShelter, false, '옛 쉼터 화면이 읽을 수 있게 쉼터 문서는 바꾸지 않는다');
+  assert.equal(placeOf(inShelter), 'shelter');
+  const inVillage = createPresence(A, S, { x: -30.25, z: 20.5 }, 'village');
+  assert.equal(inVillage.version, 4);
+  assert.equal(inVillage.place, 'village');
+  assert.deepEqual(inVillage.to, { x: -30.25, z: 20.5 });
+  assert.equal(placeOf(inVillage), 'village');
+  assert.deepEqual([...PLACES], ['shelter', 'village']);
+  assert.throws(() => createPresence(A, S, { x: 1, z: 1 }, 'moon'));
+  assert.throws(() => createPresence(A, S, { x: PLACE_BOUNDS.village.x0 - 1, z: 1 }, 'village'));
+  assert.throws(() => createPresence(A, S, { x: -1, z: 1 }), '쉼터의 자리는 여전히 0~12 이다');
+});
+test('마을의 자리는 바깥 지도 범위에서 걷고, 읽을 때도 그 범위로 확인한다', () => {
+  const b = PLACE_BOUNDS.village;
+  assert.ok(b.x0 <= -61 && b.z0 <= -15 && b.x1 >= 38.5 && b.z1 >= 32.1, '숲길 서쪽 끝에서 바닷가까지 덮는다');
+  assert.ok(b.x0 >= -200 && b.z0 >= -200 && b.x1 <= 200 && b.z1 <= 200, '서버 규칙의 상자(-200~200) 안이다');
+  let p = createPresence(A, S, { x: 12, z: 12 }, 'village');
+  assert.ok(validate(p, { type: 'walk', from: { x: 12, z: 12 }, to: { x: -40.5, z: 25.5 } }).ok);
+  p = apply(p, { type: 'walk', from: { x: 12, z: 12 }, to: { x: -40.5, z: 25.5 } });
+  assert.deepEqual(p.to, { x: -40.5, z: 25.5 });
+  assert.equal(p.place, 'village');
+  assert.equal(validate(p, { type: 'walk', from: { x: 12, z: 12 }, to: { x: b.x1 + 1, z: 0 } }).ok, false);
+  assert.match(validate(p, { type: 'settle', at: { x: 0, z: b.z1 + 5 } }).reason, /마을 밖/);
+  p = apply(p, { type: 'settle', at: { x: 30.123, z: -14.987 } });
+  assert.deepEqual(p.to, { x: 30.12, z: -14.99 });
+  const read = readPresence(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(read, p);
+  // 범위 밖, 모르는 곳, 판과 맞지 않는 꼴은 받지 않는다
+  for (const bad of [{ ...p, to: { x: 300, z: 0 } }, { ...p, place: 'shelter' }, { ...p, place: 'sea' }, { ...p, version: 3 }, (({ place, ...rest }) => rest)(p),
+    (({ place, ...rest }) => ({ ...rest, version: 3, to: { x: -5, z: 3 } }))(p)])
+    assert.equal(readPresence(bad), null, JSON.stringify(bad));
+});
+test('마을에서는 걷는 모습만 주고받는다', () => {
+  const p = createPresence(A, S, { x: 12, z: 12 }, 'village');
+  for (const cmd of [{ type: 'wave' }, { type: 'clap' }, { type: 'sit', at: { x: 12, z: 12 } }, { type: 'say', text: '안녕' }])
+    assert.equal(validate(p, cmd).ok, false, cmd.type);
+  for (const cmd of [{ type: 'beat' }, { type: 'away' }, { type: 'settle', at: { x: 13, z: 12 } }]) assert.ok(validate(p, cmd).ok, cmd.type);
+  const away = apply(p, { type: 'away' });
+  assert.ok(validate(away, { type: 'back', at: { x: -20, z: 5 } }).ok);
+  assert.equal(apply(away, { type: 'back', at: { x: -20, z: 5 } }).place, 'village');
 });

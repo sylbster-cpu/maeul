@@ -221,7 +221,13 @@ service cloud.firestore {
           return shelterKeys(p, ['x', 'z']) && p.x is number && p.z is number
             && p.x >= 0 && p.x <= 12 && p.z >= 0 && p.z <= 12;
         }
+        // 마을의 자리(판 4). 바깥 지도는 쉼터보다 넓다. 앱은 걸을 수 있는 범위만 쓰고, 규칙은 넉넉한 상자만 본다
+        function farSpot(p) {
+          return shelterKeys(p, ['x', 'z']) && p.x is number && p.z is number
+            && p.x >= -200 && p.x <= 200 && p.z >= -200 && p.z <= 200;
+        }
         // 판 2 는 짧은 말(say)과 말한 횟수(said)를 싣는다(9단계 말풍선). 말이 없던 판 1 화면이 쓰는 문서도 그대로 받는다.
+        // 판 4 는 있는 곳(place)을 싣는다. 마을 화면만 판 4 로 쓰고(place 는 'village'), 쉼터 화면은 판 3 그대로 쓴다.
         function presenceShape(d) {
           return d.version is int
             && ((d.version == 1 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','updatedAt']))
@@ -229,13 +235,17 @@ service cloud.firestore {
                 && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0)
               || (d.version == 3 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','say','said','clap','sit','updatedAt'])
                 && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0
-                && d.clap is int && d.clap >= 0 && d.sit is bool));
+                && d.clap is int && d.clap >= 0 && d.sit is bool)
+              || (d.version == 4 && shelterKeys(d, ['version','uid','session','seq','here','from','to','wave','say','said','clap','sit','place','updatedAt'])
+                && d.say is string && d.say.size() <= 40 && d.said is int && d.said >= 0
+                && d.clap is int && d.clap >= 0 && d.sit is bool && d.place == 'village'));
         }
         function presenceFits(d) {
           return presenceShape(d) && d.uid == request.auth.uid
             && d.session is string && d.session.matches('^[A-Za-z0-9]{12}$')
             && d.seq is int && d.seq >= 0 && d.wave is int && d.wave >= 0 && d.here is bool
-            && spot(d.from) && spot(d.to) && d.updatedAt == request.time;
+            && ((d.version == 4 && farSpot(d.from) && farSpot(d.to)) || (d.version != 4 && spot(d.from) && spot(d.to)))
+            && d.updatedAt == request.time;
         }
         function ownMark() {
           return signedIn() && roomIdFits(roomId) && mark in marks()

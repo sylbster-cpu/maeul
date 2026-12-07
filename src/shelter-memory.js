@@ -12,6 +12,21 @@ export function shelterLink(id) {
   if (!validShelterId(id)) throw new Error('쉼터 주소가 올바르지 않습니다');
   return ROOT + '#room=' + id;
 }
+// 이 브라우저가 기억하는 쉼터들 [{ uid, id }]. 저장소를 읽기만 한다.
+// 마을 화면이 친구를 보려고 Firebase 를 불러올지 정할 때 쓴다(기억하는 쉼터가 없으면 불러오지 않는다. village-friends.js)
+export function rememberedShelters(storage) {
+  const found = [];
+  try {
+    const count = storage?.length ?? 0;
+    for (let i = 0; i < count; i++) {
+      const key = storage.key(i), match = /^maeul:shelter:([A-Za-z0-9_-]{6,128}):recent$/.exec(key || '');
+      if (!match) continue;
+      const id = storage.getItem(key);
+      if (validShelterId(id)) found.push({ uid: match[1], id });
+    }
+  } catch { return []; }
+  return found;
+}
 export function createShelterMemory(storage, uid) {
   if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) throw new Error('쉼터 사용자 정보가 맞지 않습니다');
   const prefix = 'maeul:shelter:' + uid + ':';

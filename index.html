@@ -88,6 +88,11 @@ img { max-width: 100%; }
   #scene.fading { opacity: 0; }
   body[data-mode="build"] #scene { cursor: crosshair; }
 
+  /* 마을에 온 친구의 이름표. 표식 색 테두리(쉼터 화면과 같다) */
+  #friend-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .friend-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: #fffdf0e6; color: #2f3a2c; border: 1px solid #d8dfbf; font-size: 12px; font-weight: 700; white-space: nowrap; will-change: transform; }
+  .friend-tag[hidden] { display: none; }
+  .friend-tag[data-mark="tree"] { border-color: #6fae5c; } .friend-tag[data-mark="wind"] { border-color: #5fb4dc; } .friend-tag[data-mark="star"] { border-color: #e0b92e; } .friend-tag[data-mark="moon"] { border-color: #9a8fd8; }
   .overlay {
     position: absolute; inset: 0;
     display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
@@ -440,6 +445,9 @@ img { max-width: 100%; }
 
 <div class="app">
   <canvas id="scene" tabindex="0" aria-label="마당과 방. 걷기 모드에서는 땅을 눌러 걷고, 꾸미기 모드에서는 가구를 놓습니다."></canvas>
+
+  <!-- 마을에 온 같은 쉼터 친구의 이름표(src/village-friends.js). 누르는 것을 막지 않는다 -->
+  <div id="friend-tags" aria-hidden="true"></div>
 
   <div class="overlay">
     <!-- 위쪽은 한 줄: [지금 있는 곳(누르면 드나들기) · 저장 상태] [카메라 돌리기 둘, ☰]. 320px 에서도 줄을 바꾸지 않는다(6단계 HUD A).

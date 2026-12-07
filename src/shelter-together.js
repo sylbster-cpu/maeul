@@ -7,8 +7,11 @@ import { MARKS } from './shelter-state.js';
 
 const SWEEP_MS = 5000; // 소식이 끊긴 친구를 이 간격으로 살핀다
 
+// place: 내가 있는 곳('shelter' 또는 'village'). 같은 곳에 있는 친구만 알린다.
+// sparse: 같은 곳에 친구가 보이지 않는 동안은 걸음을 보내지 않고 생존 신호만 보낸다(마을에서 쓴다. 혼자 오래 걸어도 쓰기가 늘지 않게).
+//   생존 신호는 늘 가므로 서로를 발견할 수 있고, 친구가 보이면 그때의 내 자리를 바로 보낸다
 export function createTogether({ uid, mark, source, members, position, walking, destination = () => null, friendPosition = () => null,
-  onFriend = () => {}, onStatus = () => {}, onSay = () => {}, now = () => performance.now(), random = Math.random,
+  onFriend = () => {}, onStatus = () => {}, onSay = () => {}, place = 'shelter', sparse = false, now = () => performance.now(), random = Math.random,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) } }) {
   const session = newSession(random);
   const clock = createClock();
@@ -47,6 +50,7 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   }
 
   const stop = (id) => { if (id !== null) timers.clear(id); return null; };
+  const alone = () => sparse && seen.size === 0;
   function armBeat() {
     beatTimer = stop(beatTimer);
     if (closed || !available || !visible || yielded) return;
@@ -139,15 +143,20 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   function evaluate() {
     if (closed || !available) return;
     const serverNow = clock.now(now()), people = members();
+    let appeared = false;
     for (const m of MARKS) {
       if (m === mark) continue;
       const entry = latest.find((item) => item.mark === m);
       const doc = entry ? readPresence(entry.data) : null;
-      const valid = !!doc && doc.uid !== uid && ownerOf(people, m, doc) && isFresh(entry.at, serverNow);
+      // 다른 곳(쉼터와 마을)에 있는 친구는 여기 없는 것이다
+      const valid = !!doc && doc.uid !== uid && doc.place === place && ownerOf(people, m, doc) && isFresh(entry.at, serverNow);
       const step = friendStep(seen.get(m) ?? null, valid ? doc : null, friendPosition(m));
       if (step.seen) seen.set(m, step.seen); else seen.delete(m);
+      if (step.action === 'appear') appeared = true;
       if (step.action !== 'none') onFriend(m, step);
     }
+    // 걸음을 보내지 않고 있었으면, 친구가 보인 지금의 내 자리(걷는 중이면 가는 곳)를 보낸다
+    if (sparse && appeared && own?.here && !yielded) { relocate(); dirty = true; schedule(false); }
   }
   function receive(docs) {
     if (closed || !available) return;
@@ -196,13 +205,13 @@ export function createTogether({ uid, mark, source, members, position, walking, 
     get present() { return [...seen.keys()]; },
     start() {
       if (closed || own) return;
-      own = createPresence(uid, session, position()); dirty = true;
+      own = createPresence(uid, session, position(), place); dirty = true;
       unsubscribe = source.watch(receive, disable);
       schedule(true);
       sweepTimer = timers.set(sweep, SWEEP_MS);
     },
     // 걷기 시작. to 는 실제로 걸어갈 끝 자리
-    walk(to) { retake(); return push({ type: 'walk', from: position(), to }); },
+    walk(to) { retake(); return alone() ? false : push({ type: 'walk', from: position(), to }); },
     wave() { retake(); return push({ type: 'wave' }); },
     clap() { retake(); return push({ type: 'clap' }); },
     // 지금 선 자리에 앉는다 / 일어선다. 앉은 채 걷기 시작하면 walk 가 일으킨다
@@ -217,7 +226,8 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       sayWait = { said: own.said, text }; sayDue = null; quietTimer = stop(quietTimer);
       return true;
     },
-    settle,
+    // 멈춘 자리 보정. 혼자인 동안(sparse)에는 보내지 않고 다음 생존 신호에 맡긴다
+    settle() { return alone() ? false : settle(); },
     // 회원이나 가구가 바뀌었을 때 다시 살핀다
     refresh() { evaluate(); },
     setVisible(value) {

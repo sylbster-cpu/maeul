@@ -7,12 +7,12 @@ const SERVER = 1700000000000; // 서버 시계는 내 시계보다 이만큼 앞
 const tick = () => new Promise((r) => setImmediate(r));
 
 // 흉내 시계와 타이머, 흉내 서버
-function setup({ deny = false, hold = false } = {}) {
+function setup({ deny = false, hold = false, place = undefined, sparse = undefined, at = { x: 3.5, z: 0.5 } } = {}) {
   let time = 0, ids = 0;
   const queue = new Map(), writes = [], events = [], steps = [], statuses = [], docs = new Map();
   let receive = null, fail = null, stopped = 0, release = [], breakNext = false;
   const says = [];
-  const pos = { x: 3.5, z: 0.5 };
+  const pos = { ...at };
   let walking = false, dest = null;
   const friendAt = new Map();
   const emit = () => receive?.([...docs.entries()].map(([mark, value]) => ({ mark, data: value.data, at: value.at })));
@@ -32,6 +32,7 @@ function setup({ deny = false, hold = false } = {}) {
     position: () => ({ ...pos }), walking: () => walking, destination: () => dest, friendPosition: (m) => friendAt.get(m) ?? null,
     onFriend: (m, step) => { steps.push(step); events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
     onStatus: (s) => statuses.push(s), onSay: (r) => says.push([r.ok, r.text]), now: () => time, random: () => 0.5,
+    ...(place ? { place } : {}), ...(sparse ? { sparse } : {}),
     timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
   // 시간을 넘기며 때가 된 타이머를 차례로 부른다
   async function advance(ms) {
@@ -460,5 +461,76 @@ test('닫으면 자리를 비웠다고 한 번 알리고 더 보내지 않는다
   t.together.close(); await tick();
   assert.deepEqual([t.writes.length, t.writes[1].here, t.stopped], [2, false, 1]);
   t.together.walk({ x: 5.5, z: 5.5 }); await t.advance(HEARTBEAT_MS * 2);
+  assert.equal(t.writes.length, 2);
+});
+
+// ---- 마을(2026-12-07 사용자 결정 "모든 곳에서") ----
+const townFriend = (at = { x: -20.5, z: 10.5 }) => createPresence(B, FS, at, 'village');
+test('쉼터 화면은 쉼터 자리(판 3 꼴)를, 마을 화면은 있는 곳이 실린 판 4 자리를 보낸다', async () => {
+  const s = setup(); s.together.start(); await tick();
+  assert.equal(s.writes[0].version, 3);
+  assert.equal('place' in s.writes[0], false);
+  const v = setup({ place: 'village', at: { x: 12, z: 14 } }); v.together.start(); await tick();
+  assert.deepEqual([v.writes[0].version, v.writes[0].place, v.writes[0].to], [4, 'village', { x: 12, z: 14 }]);
+});
+test('다른 곳에 있는 친구는 여기 없는 것으로 본다', async () => {
+  // 쉼터 화면: 친구가 마을에 있으면 보이지 않는다. 쉼터로 오면 나타나고, 마을로 가면 떠난다
+  const s = setup(); s.together.start(); await tick();
+  s.docs.set('wind', { data: townFriend(), at: SERVER }); s.emit();
+  assert.deepEqual(s.events, []);
+  assert.deepEqual(s.together.present, []);
+  s.docs.set('wind', { data: createPresence(B, 'friendSHELT1', { x: 6.5, z: 4.5 }), at: SERVER }); s.emit();
+  assert.deepEqual(s.events.map((e) => e[1]), ['appear']);
+  s.docs.set('wind', { data: townFriend(), at: SERVER }); s.emit();
+  assert.deepEqual(s.events.map((e) => e[1]), ['appear', 'leave']);
+  // 마을 화면: 쉼터에 있는 친구는 보이지 않고 마을에 있는 친구만 보인다
+  const v = setup({ place: 'village', at: { x: 12, z: 14 } }); v.together.start(); await tick();
+  v.docs.set('wind', { data: createPresence(B, FS, { x: 6.5, z: 4.5 }), at: SERVER }); v.emit();
+  assert.deepEqual(v.events, []);
+  v.docs.set('wind', { data: townFriend(), at: SERVER }); v.emit();
+  assert.deepEqual(v.events.map((e) => e[1]), ['appear']);
+  assert.deepEqual(v.steps[0].at, { x: -20.5, z: 10.5 });
+});
+test('마을에서 혼자인 동안은 걸음을 보내지 않고 생존 신호만 보낸다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await tick();
+  assert.equal(t.writes.length, 1);
+  for (let i = 0; i < 5; i++) { assert.equal(t.together.walk({ x: 13 + i, z: 14 }), false); await t.advance(SEND_GAP_MS); }
+  assert.equal(t.together.settle(), false);
+  assert.equal(t.writes.length, 1, '혼자 걸어도 쓰기가 늘지 않는다');
+  // 생존 신호는 간다. 멈춰 선 자리가 알린 자리와 다르면 그때 고쳐 보낸다
+  t.pos.x = 17; t.pos.z = 14;
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual(t.writes[1].to, { x: 17, z: 14 });
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 3);
+  assert.equal(t.writes[2].seq, 2);
+});
+test('마을에서 친구가 보이면 그때의 내 자리를 바로 보내고, 그 뒤로는 걸음을 보낸다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await t.advance(SEND_GAP_MS);
+  // 혼자 걷던 중(가는 곳은 알리지 않았다)에 친구가 나타난다
+  t.together.walk({ x: 20.5, z: 14.5 }); t.pos.x = 15; t.walking = true; t.dest = { x: 20.5, z: 14.5 };
+  await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 1);
+  t.docs.set('wind', { data: townFriend(), at: SERVER + t.time }); t.emit(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual([t.writes[1].from, t.writes[1].to], [{ x: 15, z: 14 }, { x: 20.5, z: 14.5 }]);
+  // 친구가 있는 동안은 걸음이 간다
+  assert.equal(t.together.walk({ x: 10.5, z: 10.5 }), true); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 3);
+  assert.deepEqual(t.writes[2].to, { x: 10.5, z: 10.5 });
+  // 친구가 쉼터로 가면 다시 혼자다
+  t.docs.set('wind', { data: createPresence(B, 'friendSHELT1', { x: 6.5, z: 4.5 }), at: SERVER + t.time }); t.emit();
+  assert.equal(t.together.walk({ x: 11.5, z: 10.5 }), false);
+  // 서 있을 때 친구가 나타나면 선 자리를 보낸다
+  t.walking = false; t.dest = null; t.pos.x = 11.5; t.pos.z = 10.5;
+  const before = t.writes.length;
+  t.docs.set('wind', { data: { ...townFriend(), session: 'friendTOWN22' }, at: SERVER + t.time }); t.emit(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, before + 1);
+  assert.deepEqual(t.writes[before].to, { x: 11.5, z: 10.5 });
+});
+test('쉼터 화면은 혼자여도 걸음을 보낸다(아끼기는 마을에서만 쓴다)', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.together.walk({ x: 5.5, z: 5.5 }), true); await t.advance(SEND_GAP_MS);
   assert.equal(t.writes.length, 2);
 });
