@@ -183,6 +183,12 @@ try {
   await no(writeHere(owner,'tree',{...town,from:{x:0,z:-200.5}}),'마을 범위 밖 출발 자리');
   await no(writeHere(owner,'tree',{...town,to:{x:1,z:1,y:3}}),'마을 자리에 허용 밖 값');
   await no(writeHere(owner,'tree',{...town,note:'안녕'}),'마을 자리 문서에 허용 밖 필드');
+  // 마을에서는 걷는 모습만 주고받는다. 판 4 에는 말과 몸짓이 실리지 않는다(2026-12-07 GPT 검토)
+  await no(writeHere(owner,'tree',{...town,say:'안녕',said:1}),'마을 자리에 말');
+  await no(writeHere(owner,'tree',{...town,said:1}),'마을 자리에 말한 횟수');
+  await no(writeHere(owner,'tree',{...town,wave:1}),'마을 자리에 손인사');
+  await no(writeHere(owner,'tree',{...town,clap:1}),'마을 자리에 박수');
+  await no(writeHere(owner,'tree',{...town,sit:true}),'마을 자리에 앉기');
   await no(writeHere(owner,'tree',{...town,version:3}),'판 3 인데 있는 곳이 실린 자리');
   await no(writeHere(owner,'tree',{...createPresence(OWNER,'townSESSION0',{x:5.5,z:5.5}),from:{x:-40.5,z:25.5}}),'쉼터 자리(판 3)에 마을 좌표');
   await yes(writeHere(owner,'tree',town),'마을의 자리 쓰기');

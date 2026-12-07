@@ -54,7 +54,13 @@ export function createTogether({ uid, mark, source, members, position, walking, 
   function armBeat() {
     beatTimer = stop(beatTimer);
     if (closed || !available || !visible || yielded) return;
-    beatTimer = timers.set(() => { beatTimer = null; if (!settle()) push({ type: 'beat' }); }, HEARTBEAT_MS);
+    beatTimer = timers.set(() => {
+      beatTimer = null;
+      // 혼자 걷는 중(sparse)에는 걸음을 보내지 않았다. 생존 신호 대신 지금 자리와 가는 곳을 적어, 나중에 온 친구가
+      // 오래된 자리에서 나를 보지 않게 한다. 쓰기는 늘지 않는다(2026-12-07 GPT 검토 PR #75)
+      if (alone() && own?.here && !yielded && walking()) { relocate(); dirty = true; schedule(false); return; }
+      if (!settle()) push({ type: 'beat' });
+    }, HEARTBEAT_MS);
   }
   function send() {
     sendTimer = null;
