@@ -303,4 +303,28 @@ export default async function shelterPreview(page,{out,logs}){
   say('말풍선이 들어갈 높이가 없으면 띄우지 않고 그렇다고 알린다',!tooLow.own&&!tooLow.friend&&tooLow.count===0,JSON.stringify(tooLow));
   await g(()=>window.__shelterPreview.view.hideFriend('moon'));
   await page.setViewportSize(viewport);
+  // 시간대 빛: 정오는 낮의 빛 그대로, 저녁은 붉은 쪽, 밤은 푸른 쪽이고 밝기는 낮의 60%를 넘는다(확인용 주소 ?hour=)
+  const base=page.url().split('&hour=')[0];
+  const at=async hour=>{
+    await page.goto(base+'&hour='+hour);
+    await page.waitForFunction(()=>window.__ready===true&&!!window.__shelterPreview,null,{timeout:30000});
+    return g(()=>window.__shelterPreview.view.daylight);
+  };
+  const linear=c=>{const v=c/255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;};
+  const luma=hex=>0.2126*linear(hex>>16&255)+0.7152*linear(hex>>8&255)+0.0722*linear(hex&255);
+  const power=d=>luma(d.sunColor)*d.sun+luma(d.skyColor)*d.sky;
+  const red=hex=>hex>>16&255, blue=hex=>hex&255;
+  const noon=await at(12);
+  say('정오의 쉼터는 낮의 빛 그대로다',noon.name==='day'&&noon.sunColor===0xffefd7&&noon.skyColor===0xfff8e9&&
+    Math.abs(noon.sun-2.2)<1e-9&&Math.abs(noon.sky-1.45)<1e-9&&noon.back===0xd9e8bd,JSON.stringify(noon));
+  const dusk=await at(18.3);
+  await page.screenshot({path:out+'-6-dusk.png'});
+  say('저녁의 쉼터는 붉은 쪽 빛이다',dusk.name==='dusk'&&red(dusk.sunColor)-blue(dusk.sunColor)>red(noon.sunColor)-blue(noon.sunColor)+20&&
+    power(dusk)/power(noon)>0.6,JSON.stringify(dusk));
+  const night=await at(22);
+  await page.screenshot({path:out+'-7-night.png'});
+  say('밤의 쉼터는 푸른 쪽 빛이고 밝기는 낮의 60%를 넘는다',night.name==='night'&&blue(night.sunColor)>red(night.sunColor)&&
+    blue(night.back)>red(night.back)&&power(night)/power(noon)>0.6&&power(night)<power(noon),JSON.stringify({...night,ratio:power(night)/power(noon)}));
+  const nightCompany=await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===1,null,{timeout:20000}).then(()=>true).catch(()=>false);
+  say('밤에도 흉내 친구와 함께 걷는 화면이 그대로 열린다',nightCompany);
 }
