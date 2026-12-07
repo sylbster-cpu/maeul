@@ -87,7 +87,9 @@ export default async function gatherTour(page, { out, logs }) {
   const picked = await page.waitForFunction((id) => window.__game.gathering.store.state.picked.includes(id), f.id, { timeout: 20000 }).then(() => true).catch(() => false);
   const bow = await g(() => window.__bowProbe);
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 20000 }).catch(() => {});
-  await page.waitForTimeout(600); // 줍는 연출(0.32초)이 끝나기를 기다린다
+  // 줍는 연출(0.32초)이 끝나기를 게임 상태로 기다린다. 실제 시간 0.6초로 기다리면 느린 실행에서 흔들렸다(2026-12-02 PR #59)
+  await page.waitForFunction((id) => !window.__game.view.forest.state.items.includes(id) &&
+    (document.getElementById('toast')?.textContent || '').includes('주웠습니다'), f.id, { timeout: 20000 }).catch(() => {});
   const after = await g((id) => ({
     log: window.__game.gathering.store.state, forest: window.__game.view.forest.state, toast: document.getElementById('toast')?.textContent || '',
     pos: { ...window.__game.character.pos },

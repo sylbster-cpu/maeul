@@ -319,7 +319,11 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       if (far > 0) path.splice(0, far);
       const dx = path[0][0] - pos.x, dz = path[0][1] - pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.1) path.shift();
+      if (dist < 0.1) {
+        // 마지막 지점이면 그 자리에 정확히 선다. 전에는 0.1칸 안쪽 어디서든 멈춰, 알린 목적지와 선 자리가 조금 달랐다(2026-12-04 8단계 시험)
+        if (path.length === 1 && dist > 0 && !blocked(path[0][0], path[0][1])) { pos.x = path[0][0]; pos.z = path[0][1]; }
+        path.shift();
+      }
       else dir = { x: dx / dist, z: dz / dist };
     }
     let moved = false;

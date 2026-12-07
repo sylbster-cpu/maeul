@@ -106,6 +106,15 @@ test('공 모양(sphere): 위아래까지 사방으로 고르게 튄다', () => 
   assert.ok(Math.abs(sumY / 400) < 0.25, '위아래 어느 쪽으로도 몰리지 않는다');
 });
 
+test('불씨가 닿는 자리는 화면 박자가 달라도 같다', () => {
+  // 2026-12-04 GPT 검토: 초당 60장에서 3.99칸, 20장에서 3.77칸 올랐다(목표 4.1칸)
+  const from = { x: 1, y: 0.2, z: 5 }, to = { x: 3, y: 4.3, z: 4 };
+  for (const dt of [1 / 120, 1 / 60, 1 / 30, 1 / 20, 0.05, 0.07]) {
+    const [shell] = spawn(PRESETS.firework(from, to, { fuse: 0.6 }), seededRandom(6));
+    while (step(shell, dt));
+    assert.ok(Math.hypot(shell.x - to.x, shell.y - to.y, shell.z - to.z) < 1e-6, `dt ${dt}: ${[shell.x, shell.y, shell.z]}`);
+  }
+});
 test('작은 불꽃(firework): 쏘는 알갱이 하나가 느려지며 올라 꼭대기에 닿고, 사라지는 자리에서 불티가 터져 곧 느려지며 내려앉는다', () => {
   const from = { x: 1, y: 0.2, z: 5 }, to = { x: 3, y: 3.9, z: 4 };
   const s = PRESETS.firework(from, to, { fuse: 0.6 });

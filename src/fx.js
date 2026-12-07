@@ -152,6 +152,8 @@ export function createFx({ scene, calm }) {
   const newLeaf = () => new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, transparent: true }));
 
   const live = []; // 살아 있는 알갱이 { ...particles.js 의 알갱이, parent, obj(잎) }
+  // update 가 도는 동안 새로 뿜은 알갱이(사라질 때의 다음 기계). 그 화면에 바로 그리도록 모아 둔다
+  let born = null;
   // 붙는 곳이 보이지 않으면(다른 장소) 뿜지 않는다
   const shown = (obj) => { for (let o = obj; o; o = o.parent) if (!o.visible) return false; return true; };
   function emit(settings, parent = scene, { decor = false } = {}) {
@@ -173,6 +175,7 @@ export function createFx({ scene, calm }) {
         place(p);
       }
       live.push(p);
+      born?.push(p);
     }
     return made.length;
   }
@@ -202,6 +205,7 @@ export function createFx({ scene, calm }) {
     drift(x, y, z, dir, { parent = scene, ...o } = {}) { emit(PRESETS.drift(x, y, z, dir, o), parent); },
     // camera 를 주면 먼지를 먼 것부터 그린다(view.js 가 지금 그리는 카메라를 준다)
     update(dt, camera = null) {
+      born = [];
       for (let i = live.length - 1; i >= 0; i--) {
         const p = live[i];
         if (!step(p, dt)) {
@@ -215,6 +219,9 @@ export function createFx({ scene, calm }) {
         if (p.obj) place(p);
         else batchFor(p.parent, p.look).list.push(p);
       }
+      // 불씨가 사라진 바로 그 화면에 불티가 보이게 한다(2026-12-04 GPT 검토: 다음 화면에야 그려져 한 화면 비었다)
+      for (const p of born) if (!p.obj) batchFor(p.parent, p.look).list.push(p);
+      born = null;
       for (const b of batches.values()) for (const batch of Object.values(b)) draw(batch, camera);
     },
   };
