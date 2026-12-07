@@ -17,7 +17,7 @@ test('자리는 쉼터 안으로 모으고 소수 둘째 자리까지만 쓴다'
 });
 test('처음 자리는 선 채로 시작한다', () => {
   const p = start();
-  assert.deepEqual(p, { version: 2, uid: A, session: S, seq: 0, here: true, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 }, wave: 0, say: '', said: 0 });
+  assert.deepEqual(p, { version: 3, uid: A, session: S, seq: 0, here: true, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 }, wave: 0, say: '', said: 0, clap: 0, sit: false });
   assert.throws(() => createPresence(A, 'x', { x: 1, z: 1 }));
   assert.throws(() => createPresence(A, S, { x: 13, z: 1 }));
 });
@@ -52,18 +52,47 @@ test('쉼터 밖 자리와 모르는 명령은 거절한다', () => {
 test('읽은 문서는 엄격히 확인한다', () => {
   const p = apply(start(), { type: 'wave' });
   assert.deepEqual(readPresence(JSON.parse(JSON.stringify(p))), p);
-  for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 3 }, { ...p, version: 1 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
+  for (const bad of [null, {}, { ...p, extra: 1 }, { ...p, version: 4 }, { ...p, version: 2 }, { ...p, version: 1 }, { ...p, session: 'x' }, { ...p, seq: 1.5 }, { ...p, seq: -1 },
     { ...p, wave: '1' }, { ...p, here: 1 }, { ...p, to: { x: 1, z: 13 } }, { ...p, from: { x: 1, z: 1, y: 0 } }, { ...p, uid: '' },
-    { ...p, say: 3 }, { ...p, said: -1 }, { ...p, said: 1.5 }])
+    { ...p, say: 3 }, { ...p, said: -1 }, { ...p, said: 1.5 }, { ...p, clap: -1 }, { ...p, clap: 0.5 }, { ...p, clap: '1' }, { ...p, sit: 1 }, { ...p, sit: null }])
     assert.equal(readPresence(bad), null);
   const { wave, ...missing } = p;
   assert.equal(readPresence(missing), null);
 });
 test('말이 없던 판 1 문서는 말이 없는 것으로 읽는다', () => {
-  const { say, said, ...bare } = apply(start(), { type: 'wave' });
+  const { say, said, clap, sit, ...bare } = apply(start(), { type: 'wave' });
   const old = { ...bare, version: 1 };
-  assert.deepEqual(readPresence(old), { ...bare, version: 2, say: '', said: 0 });
+  assert.deepEqual(readPresence(old), { ...bare, version: 3, say: '', said: 0, clap: 0, sit: false });
   assert.equal(readPresence({ ...bare, version: 2 }), null);
+});
+test('몸짓이 없던 판 2 문서는 박수 0번, 서 있는 것으로 읽는다', () => {
+  const { clap, sit, ...v2 } = apply(apply(start(), { type: 'wave' }), { type: 'say', text: '안녕' });
+  assert.deepEqual(readPresence({ ...v2, version: 2 }), { ...v2, version: 3, clap: 0, sit: false });
+  // 판 2 에 몸짓 칸이 섞였거나 판 3 에 몸짓 칸이 빠졌으면 받지 않는다
+  assert.equal(readPresence({ ...v2, version: 2, clap: 0, sit: false }), null);
+  assert.equal(readPresence({ ...v2, version: 3 }), null);
+});
+test('박수는 횟수만 늘고, 앉기는 그 자리에 앉아 걷기 시작하면 일어난다', () => {
+  let p = apply(start(), { type: 'walk', from: { x: 3.5, z: 0.5 }, to: { x: 7.5, z: 6.5 } });
+  p = apply(p, { type: 'clap' });
+  assert.deepEqual([p.seq, p.clap, p.wave, p.to, p.sit], [2, 1, 0, { x: 7.5, z: 6.5 }, false]);
+  assert.equal(validate(p, { type: 'stand' }).ok, false);
+  assert.equal(validate(p, { type: 'sit', at: { x: 13, z: 1 } }).ok, false);
+  p = apply(p, { type: 'sit', at: { x: 6.44, z: 5.5 } });
+  assert.deepEqual([p.seq, p.sit, p.from, p.to], [3, true, { x: 6.44, z: 5.5 }, { x: 6.44, z: 5.5 }]);
+  assert.equal(validate(p, { type: 'sit', at: { x: 6.5, z: 5.5 } }).ok, false);
+  // 앉은 채로 박수, 손인사, 말, 생존 신호, 보정을 해도 앉아 있다
+  for (const cmd of [{ type: 'clap' }, { type: 'wave' }, { type: 'say', text: '안녕' }, { type: 'beat' }, { type: 'settle', at: { x: 6.5, z: 5.5 } }]) p = apply(p, cmd);
+  assert.deepEqual([p.sit, p.clap], [true, 2]);
+  // 자리를 비웠다 돌아와도 앉아 있다. 비운 동안은 박수도 앉기도 받지 않는다
+  p = apply(p, { type: 'away' });
+  assert.equal(validate(p, { type: 'clap' }).ok, false);
+  assert.equal(validate({ ...p, sit: false }, { type: 'sit', at: { x: 6.5, z: 5.5 } }).ok, false);
+  p = apply(p, { type: 'back', at: { x: 6.5, z: 5.5 } });
+  assert.equal(p.sit, true);
+  const up = apply(p, { type: 'stand' });
+  assert.deepEqual([up.sit, up.to], [false, { x: 6.5, z: 5.5 }]);
+  assert.equal(apply(p, { type: 'walk', from: { x: 6.5, z: 5.5 }, to: { x: 2.5, z: 2.5 } }).sit, false);
 });
 test('규칙은 통과하지만 다듬지 않은 말이 와도 그 사람은 그대로 읽고 말만 다듬는다', () => {
   // 2026-12-06 GPT 검토: 규칙은 길이만 보는데 읽기는 다듬은 말만 받아, 앞뒤 빈칸이 있는 말을 쓴 친구가 통째로 사라졌다
@@ -135,7 +164,10 @@ test('서버 시계는 가장 덜 늦게 받은 것으로 어림한다', () => {
 test('처음 보이는 친구는 목적지에 서고 지난 손인사는 보이지 않는다', () => {
   const doc = { ...start(), seq: 9, wave: 4, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } };
   const step = friendStep(null, doc, null);
-  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, seen: { session: S, seq: 9, wave: 4, said: 0, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
+  assert.deepEqual(step, { action: 'appear', at: { x: 8.5, z: 8.5 }, sit: false, seen: { session: S, seq: 9, wave: 4, said: 0, clap: 0, from: { x: 1, z: 1 }, to: { x: 8.5, z: 8.5 } } });
+  // 앉아 있는 친구는 처음 보일 때부터 앉아 있다. 지난 박수는 보이지 않는다
+  const sat = friendStep(null, { ...doc, sit: true, clap: 3 }, null);
+  assert.deepEqual([sat.action, sat.sit, sat.clap ?? false, sat.seen.clap], ['appear', true, false, 3]);
 });
 test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사한다', () => {
   const seen = { session: S, seq: 5, wave: 1, from: { x: 3.5, z: 0.5 }, to: { x: 3.5, z: 0.5 } };
@@ -143,9 +175,14 @@ test('같은 화면의 새 순번만 받고 손인사가 늘었을 때만 인사
   assert.equal(friendStep(seen, doc, { x: 3.5, z: 0.5 }).action, 'none');
   assert.equal(friendStep(seen, { ...doc, seq: 4 }, { x: 3.5, z: 0.5 }).action, 'none');
   const walk = friendStep(seen, { ...doc, seq: 6 }, { x: 3.5, z: 0.5 });
-  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false, say: null,
-    seen: { session: S, seq: 6, wave: 1, said: 0, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
+  assert.deepEqual(walk, { action: 'update', moved: true, snap: null, to: { x: 4.5, z: 4.5 }, wave: false, clap: false, sit: false, say: null,
+    seen: { session: S, seq: 6, wave: 1, said: 0, clap: 0, from: { x: 3.5, z: 0.5 }, to: { x: 4.5, z: 4.5 } } });
   assert.equal(friendStep(seen, { ...doc, seq: 6, wave: 2 }, { x: 3.5, z: 0.5 }).wave, true);
+  // 박수도 같은 화면에서 횟수가 늘었을 때만 보인다. 앉은 것은 횟수가 아니라 지금의 모습이다
+  const clapped = friendStep(seen, { ...doc, seq: 6, clap: 1, sit: true }, { x: 3.5, z: 0.5 });
+  assert.deepEqual([clapped.clap, clapped.wave, clapped.sit, clapped.seen.clap], [true, false, true, 1]);
+  assert.equal(friendStep({ ...seen, clap: 1 }, { ...doc, seq: 7, clap: 1 }, { x: 3.5, z: 0.5 }).clap, false);
+  assert.equal(friendStep({ ...seen, clap: 1 }, { ...doc, session: T, seq: 1, clap: 5 }, { x: 3.5, z: 0.5 }).clap, false);
 });
 test('다른 화면으로 바뀌면 순번을 새로 받고 손인사는 다시 보이지 않는다', () => {
   const seen = { session: S, seq: 50, wave: 1 };

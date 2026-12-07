@@ -56,6 +56,33 @@ function syncTalk(){
   if(!can)talking=false;
   $('talk').hidden=!talking;$('stage').classList.toggle('talking',talking);
   $('talk-open').hidden=!can||talking;
+  syncSocial();
+}
+// 무대 아래 왼쪽의 한 줄: 말하기, 손인사, 박수, 앉기. 걷기 화면에서만 보인다(2026-12-06 몸짓을 더하며 손인사를 아래 줄에서 옮김)
+function syncSocial(){
+  const walk=mode==='walk'&&!!view;
+  $('social').hidden=!walk;$('stage').classList.toggle('social',walk);
+  for(const id of ['wave','clap','sit'])$(id).disabled=busy;
+  if(view)$('sit').textContent=view.character.sitting?'일어서기':'앉기';
+}
+// 내 캐릭터가 앉아 있는지와 친구에게 알린 것을 맞춘다. 걸으면 일어나고(진행기의 walk), 걷지 못했는데 일어났으면 따로 알린다
+function syncPose(){
+  const sitting=view.character.sitting,own=together?.own;
+  if(own?.here&&own.sit!==sitting){if(sitting)together.sit();else together.stand();}
+  syncSocial();
+}
+// 친구에게 닿지 않는 몸짓은 그렇다고 알린다(2026-12-04 GPT 검토)
+const soloNote=what=>{if(togetherOff)message(what+' 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');};
+function mountSocial(){
+  $('wave').addEventListener('click',()=>{view.wave();together?.wave();soloNote('손인사는');});
+  $('clap').addEventListener('click',()=>{view.clap();together?.clap();soloNote('박수는');});
+  $('sit').addEventListener('click',()=>{
+    const c=view.character;
+    if(c.sitting){c.stop();message(walkHint);}
+    else{c.sitDown();message('앉았습니다 · 다른 곳을 누르면 일어나 걷습니다');}
+    syncPose();
+    if(c.sitting)soloNote('앉은 모습은');
+  });
 }
 function openTalk(open){
   talking=open;syncTalk();
@@ -106,7 +133,9 @@ function pickTool(kind){
 }
 function openCatalog(){
   if(!canEdit())return;
-  if(mode==='walk'){view.character.stop();setMode('place');}
+  // 걷다가 꾸미기를 열면 멈춘다. 앉아 있었으면 일어나므로 친구에게도 일어난 것으로 알린다
+  // (2026-12-07 GPT 검토: 알리지 않아 친구 화면에는 계속 앉아 있었다)
+  if(mode==='walk'){view.character.stop();setMode('place');syncPose();}
   showSheet(true);
 }
 function remember(){
@@ -132,6 +161,7 @@ function setState(next,origin){
   view.sync(state,{preserveWalk:origin==='remote'&&mode==='walk'});
   // 가구에 밀려 선 자리가 바뀌었으면 친구에게 알리고, 회원이 바뀌었으면 보이는 친구를 다시 살핀다
   together?.settle();together?.refresh();
+  if(view)syncPose(); // 앉은 자리에 가구가 놓여 비켰으면 일어난 것으로 알린다
   // 보는 동안이나 숨겼다 돌아와 받은 친구의 변화도 표시한다. 내 저장 결과에 섞여 온 친구 변화도 같다.
   // 표시하지 않은 채 아래 remember()로 본 판이 되면 그 변화는 끝내 표시되지 않는다.
   const changed=changedFriendPieces(prev,state,uid);
@@ -181,11 +211,6 @@ function renderBar(){
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
     add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
-    add('wave','손인사',()=>{
-      view.wave();together?.wave();
-      // 친구에게 닿지 않는 인사는 그렇다고 알린다(2026-12-04 GPT 검토)
-      if(togetherOff)message('손인사는 내 화면에만 보입니다 · 친구 보기가 꺼져 있습니다');
-    });
     if(service){
       add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message('서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
@@ -224,6 +249,7 @@ async function handleHit(hit){
       // 실제로 걸어갈 끝 자리만 친구에게 알린다(막힌 칸을 눌렀으면 가장 가까운 빈 칸). 걷지 않게 됐으면 멈춘 자리를 알린다
       const to=view.character.destination;
       if(to)together?.walk(to);else together?.settle();
+      syncPose();
     }
     return;
   }
@@ -281,7 +307,8 @@ async function start(){
       if(!down.dragging){
         if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<=12)return;
         down.dragging=true;
-        view.character.stop();
+        // 화면을 밀면 걷던 것을 멈춘다. 앉아 있으면 앉은 채로 둔다(멈추면 일어나는데 친구에게는 앉은 것으로 남았다. 2026-12-07 GPT 검토)
+        if(!view.character.sitting)view.character.stop();
       }
       view.pan(down.x,down.y,e.clientX,e.clientY);
       down.x=e.clientX;down.y=e.clientY;
@@ -329,12 +356,14 @@ async function start(){
         onFriend(m,step){
           const name=MARK_LABELS[m];
           if(step.action==='appear'){
-            view.showFriend(m,step.at);
+            view.showFriend(m,step.at);view.sitFriend(m,step.sit);
             // 들어올 때 이미 와 있던 친구는 머리말에만 적는다. 나중에 온 친구는 알린다
             if(performance.now()-startedAt>4000&&mode==='walk')notice(subject(name)+' 쉼터에 왔습니다');
           }else if(step.action==='update'){
             view.moveFriend(m,step);
             if(step.wave){view.waveFriend(m);if(mode==='walk')notice(subject(name)+' 손을 흔듭니다');}
+            if(step.clap){view.clapFriend(m);if(mode==='walk')notice(subject(name)+' 박수를 칩니다');}
+            if(view.sitFriend(m,step.sit)&&step.sit&&mode==='walk')notice(subject(name)+' 앉았습니다');
             // 말은 머리 위 말풍선으로 보인다. 말한 친구가 화면 밖이면 알림 칸에 이름과 함께 잠깐 적는다
             if(step.say&&!view.sayFriend(m,step.say)&&mode==='walk')notice(name+': '+step.say);
           }else if(step.action==='leave'){
@@ -348,6 +377,7 @@ async function start(){
       together.start();
     }catch(error){console.warn('함께 걷기를 시작하지 못했습니다',error);together=null;togetherOff=true;}
     $('talk-open').addEventListener('click',()=>openTalk(true));
+    mountSocial();
     $('talk-close').addEventListener('click',()=>openTalk(false));
     $('talk').addEventListener('submit',sendTalk);
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;

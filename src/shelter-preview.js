@@ -2,7 +2,7 @@ import { createShelter, apply } from './shelter-state.js';
 import { createPresence, apply as act } from './shelter-presence.js';
 import { mountShelter } from './shelter-play.js';
 
-// 체험 화면의 흉내 친구(바람). 서버 없이 정해진 길을 돌고, 내가 손을 흔들면 마주 흔든다.
+// 체험 화면의 흉내 친구(바람). 서버 없이 정해진 길을 돌고, 내가 손을 흔들거나 박수를 치면 따라 하고, 내가 앉으면 따라 앉는다.
 // 실제 서버와 같은 통로 모양(shelter-together.js 의 source)이라 화면 쪽 코드는 같다
 const ROUTE=[[7.5,3.5],[9.5,6.5],[6.5,8.5],[3.5,7.5],[4.5,3.5],[8.5,9.5]];
 const ROAM_MS=7000; // 이만큼마다 다음 자리로 걷는다
@@ -24,18 +24,22 @@ function previewPresence(friend){
           if(!cells()[Math.floor(x)+'_'+Math.floor(z)]){walk(x,z);return;}
         }
       }
-      const friendControl={walk,settle:(x,z)=>send({type:'settle',at:{x,z}}),say:text=>send({type:'say',text}),beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
+      const friendControl={walk,settle:(x,z)=>send({type:'settle',at:{x,z}}),say:text=>send({type:'say',text}),beat:()=>send({type:'beat'}),wave:()=>send({type:'wave'}),clap:()=>send({type:'clap'}),sit:()=>send({type:'sit',at:theirs.to}),stand:()=>send({type:'stand'}),away:()=>send({type:'away'}),back:()=>send({type:'back',at:theirs.to}),
         stop(){clearInterval(roam);roam=0;},get at(){return theirs.to;}};
       return {
         watch(onDocs){
-          receive=onDocs;roam=setInterval(()=>{if(theirs.here)next();},ROAM_MS);
+          receive=onDocs;roam=setInterval(()=>{if(theirs.here&&!theirs.sit)next();},ROAM_MS);
           beat=setInterval(()=>{if(theirs.here)send({type:'beat'});},BEAT_MS);
           window.__previewFriend=friendControl; // 자동 시험이 친구를 움직인다
           return()=>{clearInterval(roam);clearInterval(beat);receive=null;};
         },
         async write(doc){
-          const waved=mine&&doc.wave>mine.wave,spoke=mine&&doc.said>mine.said;
+          const waved=mine&&doc.wave>mine.wave,spoke=mine&&doc.said>mine.said,clapped=mine&&doc.clap>mine.clap;
+          const sat=mine&&doc.sit&&!mine.sit,stood=mine&&!doc.sit&&mine.sit;
           mine=doc;emit();
+          if(clapped&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'clap'});},900);
+          if(sat&&theirs.here)setTimeout(()=>{if(theirs.here&&!theirs.sit&&mine.sit)send({type:'sit',at:theirs.to});},1000);
+          if(stood&&theirs.here)setTimeout(()=>{if(theirs.here&&theirs.sit&&!mine.sit)send({type:'stand'});},1000);
           if(waved&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'wave'});},900);
           if(spoke&&theirs.here)setTimeout(()=>{if(theirs.here)send({type:'say',text:REPLIES[reply++%REPLIES.length]});},1300);
         },

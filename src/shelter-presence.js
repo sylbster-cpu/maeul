@@ -9,11 +9,14 @@
 // 가지 못해 마지막 말이 문서에 남는다(그 표식으로 다시 들어오면 덮어쓴다. 남은 말은 누구의 화면에도 다시 뜨지 않는다).
 // 말이 실린 문서가 판 2 이고, 말이 없던 판 1 문서도 그대로 읽는다.
 //
+// 몸짓(2026-12-06): 박수는 손인사처럼 횟수(clap)만 적고, 앉기는 지금 앉아 있는가(sit)를 적는다. 이것이 실린 문서가 판 3 이다.
+// 앉은 채로 걷기 시작하면 일어난 것이다. 판 1·2 문서는 박수 0번, 서 있는 것으로 읽는다.
+//
 // 내 자리는 validate → apply 로만 바꾼다. 반대 명령(inverseOf)은 두지 않는다. 순번이 늘기만 하는 일시 신호라
 // 되돌릴 기록이 없고, 걸음을 되돌리는 명령을 친구에게 보내는 것은 뜻이 없다.
 import { SHELTER_SIZE, MARKS } from './shelter-state.js';
 
-export const PRESENCE_VERSION = 2; // 2: 짧은 말(say, said)을 더했다. 판 1 문서는 말이 없는 것으로 읽는다
+export const PRESENCE_VERSION = 3; // 2: 짧은 말(say, said). 3: 몸짓(clap, sit). 앞선 판의 문서는 없는 것을 빈 값으로 읽는다
 // 한 번에 보내는 말의 길이. 자바스크립트의 글자 수(UTF-16 단위)로 센다. 한글은 한 자, 그림 글자는 대개 두 자다.
 // Firestore 규칙의 size() 가 에뮬레이터에서 그렇게 셌다(그림 글자 40개는 거절됨). 입력 칸의 maxlength 도 같은 방식이다
 export const SAY_MAX = 40;
@@ -25,7 +28,8 @@ export const SNAP_DISTANCE = 3; // 친구가 알린 출발 자리와 내 화면�
 export const SETTLE_DISTANCE = 0.2; // 멈춘 자리가 알린 목적지와 이만큼 넘게 다르면 보정을 보낸다
 
 const KEYS_V1 = ['version', 'uid', 'session', 'seq', 'here', 'from', 'to', 'wave'];
-const KEYS = [...KEYS_V1, 'say', 'said'];
+const KEYS_V2 = [...KEYS_V1, 'say', 'said'];
+const KEYS = [...KEYS_V2, 'clap', 'sit'];
 const SESSION = /^[A-Za-z0-9]{12}$/;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const round = (v) => Math.round(v * 100) / 100;
@@ -55,35 +59,42 @@ export function createPresence(uid, session, at) {
   if (!validSession(session)) throw new Error('화면 번호가 잘못되었습니다');
   if (!validPoint(at)) throw new Error('자리가 쉼터 밖입니다');
   const p = point(at.x, at.z);
-  return { version: PRESENCE_VERSION, uid, session, seq: 0, here: true, from: p, to: { ...p }, wave: 0, say: '', said: 0 };
+  return { version: PRESENCE_VERSION, uid, session, seq: 0, here: true, from: p, to: { ...p }, wave: 0, say: '', said: 0, clap: 0, sit: false };
 }
 
 // 서버에서 읽은 자리 문서를 엄격히 확인한다. 형식이 다르면 null (그 사람만 보이지 않는다)
 export function readPresence(data) {
   if (!data || typeof data !== 'object') return null;
   const keys = Object.keys(data);
-  // 판 1(말이 없던 때의 화면이 쓴 것)도 읽는다. 말이 없는 것으로 본다
-  const old = data.version === 1;
-  const expected = old ? KEYS_V1 : KEYS;
+  // 판 1(말이 없던 때)과 판 2(몸짓이 없던 때)의 화면이 쓴 것도 읽는다. 없는 것은 빈 값으로 본다
+  const old = data.version === 1, plain = old || data.version === 2;
+  const expected = old ? KEYS_V1 : plain ? KEYS_V2 : KEYS;
   if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) return null;
-  if ((!old && data.version !== PRESENCE_VERSION) || typeof data.uid !== 'string' || !data.uid || !validSession(data.session)) return null;
+  if ((!plain && data.version !== PRESENCE_VERSION) || typeof data.uid !== 'string' || !data.uid || !validSession(data.session)) return null;
   if (!Number.isInteger(data.seq) || data.seq < 0 || !Number.isInteger(data.wave) || data.wave < 0) return null;
   if (typeof data.here !== 'boolean' || !validPoint(data.from) || !validPoint(data.to)) return null;
   if (!old && (typeof data.say !== 'string' || !Number.isInteger(data.said) || data.said < 0)) return null;
+  if (!plain && (!Number.isInteger(data.clap) || data.clap < 0 || typeof data.sit !== 'boolean')) return null;
   return { version: PRESENCE_VERSION, uid: data.uid, session: data.session, seq: data.seq, here: data.here,
     from: { x: data.from.x, z: data.from.z }, to: { x: data.to.x, z: data.to.z }, wave: data.wave,
-    say: old ? '' : readSay(data.say), said: old ? 0 : data.said };
+    say: old ? '' : readSay(data.say), said: old ? 0 : data.said, clap: plain ? 0 : data.clap, sit: plain ? false : data.sit };
 }
 
 const ok = { ok: true };
 const no = (reason) => ({ ok: false, reason });
-// 내 자리를 바꾸는 명령. walk: 걷기 시작, settle: 멈춘 자리 보정, wave: 손인사, say: 짧은 말, quiet: 지난 말 지우기,
-// away: 화면을 떠남, back: 돌아옴, beat: 생존 신호
+// 내 자리를 바꾸는 명령. walk: 걷기 시작, settle: 멈춘 자리 보정, wave: 손인사, clap: 박수, sit: 그 자리에 앉기, stand: 일어서기,
+// say: 짧은 말, quiet: 지난 말 지우기, away: 화면을 떠남, back: 돌아옴, beat: 생존 신호
 export function validate(state, cmd) {
   if (!state || !cmd) return no('명령이 없습니다');
   if (cmd.type === 'walk') return validPoint(cmd.from) && validPoint(cmd.to) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no('자리가 쉼터 밖입니다');
   if (cmd.type === 'settle') return validPoint(cmd.at) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no('자리가 쉼터 밖입니다');
-  if (cmd.type === 'wave' || cmd.type === 'beat') return state.here ? ok : no('자리를 비운 동안은 보내지 않습니다');
+  if (cmd.type === 'wave' || cmd.type === 'clap' || cmd.type === 'beat') return state.here ? ok : no('자리를 비운 동안은 보내지 않습니다');
+  if (cmd.type === 'sit') {
+    if (!validPoint(cmd.at)) return no('자리가 쉼터 밖입니다');
+    if (!state.here) return no('자리를 비운 동안은 앉지 않습니다');
+    return state.sit ? no('이미 앉아 있습니다') : ok;
+  }
+  if (cmd.type === 'stand') return state.sit ? ok : no('앉아 있지 않습니다');
   if (cmd.type === 'say') {
     if (typeof cmd.text !== 'string' || !cmd.text || sayText(cmd.text) !== cmd.text) return no('보낼 말이 없습니다');
     if (sayLength(cmd.text) > SAY_MAX) return no('말은 ' + SAY_MAX + '자까지 보낼 수 있습니다');
@@ -98,9 +109,12 @@ export function apply(state, cmd) {
   const check = validate(state, cmd);
   if (!check.ok) throw new Error(check.reason);
   const next = { ...state, seq: state.seq + 1 };
-  if (cmd.type === 'walk') { next.from = point(cmd.from.x, cmd.from.z); next.to = point(cmd.to.x, cmd.to.z); }
+  if (cmd.type === 'walk') { next.from = point(cmd.from.x, cmd.from.z); next.to = point(cmd.to.x, cmd.to.z); next.sit = false; } // 걸으면 일어난 것이다
   else if (cmd.type === 'settle' || cmd.type === 'back') { next.from = point(cmd.at.x, cmd.at.z); next.to = { ...next.from }; next.here = true; }
   else if (cmd.type === 'wave') next.wave = state.wave + 1;
+  else if (cmd.type === 'clap') next.clap = state.clap + 1;
+  else if (cmd.type === 'sit') { next.from = point(cmd.at.x, cmd.at.z); next.to = { ...next.from }; next.sit = true; }
+  else if (cmd.type === 'stand') next.sit = false;
   else if (cmd.type === 'say') { next.say = cmd.text; next.said = state.said + 1; }
   else if (cmd.type === 'away') { next.here = false; next.from = { ...state.to }; next.say = ''; }
   else if (cmd.type === 'quiet' || cmd.type === 'beat') next.say = ''; // 지난 말을 서버에 남겨 두지 않는다. 말한 횟수는 그대로다
@@ -121,14 +135,15 @@ export const isFresh = (at, serverNow) => Number.isFinite(at) && Number.isFinite
 
 const samePoint = (a, b) => !!a && !!b && a.x === b.x && a.z === b.z;
 // 친구의 새 소식을 내 화면에서 어떻게 보일지 정한다.
-// seen: 지난번에 보인 것 { session, seq, wave, said, from, to } (보이지 않던 사람이면 null)
+// seen: 지난번에 보인 것 { session, seq, wave, said, clap, from, to } (보이지 않던 사람이면 null)
 // doc: 지금 유효한 자리 문서(없거나 낡았거나 자리를 비웠으면 null), pos: 내 화면에서 그 친구가 지금 선 자리
-// 돌려주는 것 { action: 'none' | 'appear' | 'leave' | 'update', at, moved, snap, to, wave, say, seen }
+// 돌려주는 것 { action: 'none' | 'appear' | 'leave' | 'update', at, moved, snap, to, wave, clap, sit, say, seen }
+// sit 은 지금 앉아 있는가이다(횟수가 아니라 상태라서 처음 보이는 사람에게도 준다)
 export function friendStep(seen, doc, pos) {
   if (!doc || !doc.here) return { action: seen ? 'leave' : 'none', seen: null };
-  const next = { session: doc.session, seq: doc.seq, wave: doc.wave, said: doc.said, from: { ...doc.from }, to: { ...doc.to } };
+  const next = { session: doc.session, seq: doc.seq, wave: doc.wave, said: doc.said, clap: doc.clap, from: { ...doc.from }, to: { ...doc.to } };
   // 처음 보이는 사람은 목적지에 세운다. 지난 손인사와 지난 말은 다시 보이지 않는다
-  if (!seen) return { action: 'appear', at: { ...doc.to }, seen: next };
+  if (!seen) return { action: 'appear', at: { ...doc.to }, sit: doc.sit, seen: next };
   if (seen.session === doc.session && doc.seq <= seen.seq) return { action: 'none', seen };
   const same = seen.session === doc.session;
   // 걸음이 바뀐 것은 출발 자리나 목적지가 달라졌을 때뿐이다. 생존 신호와 손인사는 순번만 늘리므로 걸음을 건드리지 않는다.
@@ -137,7 +152,8 @@ export function friendStep(seen, doc, pos) {
   const far = moved && (!pos || distance(pos, doc.from) > SNAP_DISTANCE);
   // 말은 같은 화면에서 말한 횟수가 늘었을 때만 보인다(손인사와 같다)
   const say = same && doc.said > (seen.said ?? 0) && doc.say ? doc.say : null;
-  return { action: 'update', moved, snap: far ? { ...doc.from } : null, to: { ...doc.to }, wave: same && doc.wave > seen.wave, say, seen: next };
+  return { action: 'update', moved, snap: far ? { ...doc.from } : null, to: { ...doc.to }, wave: same && doc.wave > seen.wave,
+    clap: same && doc.clap > (seen.clap ?? 0), sit: doc.sit, say, seen: next };
 }
 
 // 문서 이름이 표식이고, 그 표식의 지금 회원이 쓴 것만 받는다(나간 사람이 남긴 문서는 무시한다)

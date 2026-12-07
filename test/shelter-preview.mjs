@@ -28,10 +28,10 @@ export default async function shelterPreview(page,{out,logs}){
   const company=await g(()=>({friend:window.__shelterPreview.view.friends[0],sub:document.getElementById('sub').textContent,
     subFits:document.getElementById('sub').scrollWidth<=document.getElementById('sub').clientWidth,
     message:document.getElementById('message').textContent,
-    buttons:[...document.querySelectorAll('#actions button')].map(b=>[b.id,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44])}));
+    buttons:[...document.querySelectorAll('#actions button, #social button')].filter(b=>!b.hidden).map(b=>[b.id,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44])}));
   say('흉내 친구가 처음부터 와 있고 머리말에 적힌다',company.friend.mark==='wind'&&company.friend.tag&&company.sub==='조작 체험 · 흉내 친구 바람과 함께'&&company.subFits&&
     !company.message.includes('바람'),JSON.stringify(company));
-  say('걷기 화면에 손인사 버튼이 있고 글자가 잘리지 않는다',company.buttons.some(b=>b[0]==='wave')&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
+  say('걷기 화면에 손인사·박수·앉기 버튼이 있고 글자가 잘리지 않는다',['wave','clap','sit'].every(id=>company.buttons.some(b=>b[0]===id))&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
   // 걷기 시작은 소식을 받은 그 자리에서 읽는다(짧은 걸음은 다음 확인 전에 끝날 수 있다)
   const setOff=await g(()=>{
     window.__keptWave=document.getElementById('wave');
@@ -272,6 +272,78 @@ export default async function shelterPreview(page,{out,logs}){
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});
+  // 몸짓(2026-12-06): 박수와 앉기. 흉내 친구는 박수를 따라 치고, 내가 앉으면 따라 앉고, 일어나면 따라 일어난다
+  await g(()=>{try{window.__previewFriend.back();}catch{}});
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends.some(f=>f.mark==='wind'),null,{timeout:20000});
+  const row=await g(()=>{
+    const stage=document.getElementById('stage').getBoundingClientRect(),list=[...document.querySelectorAll('#social button')].filter(b=>!b.hidden);
+    const change=document.getElementById('friend-change'),was=change.hidden;change.hidden=false;
+    const c=change.getBoundingClientRect(),r=document.getElementById('social').getBoundingClientRect();change.hidden=was;
+    return {ids:list.map(b=>b.id).join(),fit:list.every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44),
+      inside:r.left>=stage.left&&r.right<=stage.right&&r.bottom<=stage.bottom,
+      clear:!(r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top)&&c.top>=stage.top};});
+  say('무대 아래 한 줄에 말하기·손인사·박수·앉기가 들어가고 친구 가구 보기 버튼과 겹치지 않는다',
+    row.ids==='talk-open,wave,clap,sit'&&row.fit&&row.inside&&row.clear,JSON.stringify(row));
+  const calmNow=await g(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const clap0=await g(()=>({own:window.__shelterPreview.together.own.clap,mine:window.__shelterPreview.view.character.claps}));
+  await page.tap('#clap');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.clapAmount>0);
+  say('박수를 누르면 내 캐릭터가 두 손을 올리고 친구에게 알린다',await page.evaluate(n=>window.__shelterPreview.together.own.clap===n+1,clap0.own));
+  await page.waitForFunction(()=>window.__shelterPreview.view.friends.find(f=>f.mark==='wind').clap>0,null,{timeout:20000});
+  say('내가 박수를 치면 친구가 따라 치고 알림이 뜬다',await g(()=>document.getElementById('message').textContent==='바람이 박수를 칩니다'));
+  await page.screenshot({path:out+'-3b-clap.png'});
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.clapAmount===0&&window.__shelterPreview.view.friends.find(f=>f.mark==='wind').clap===0,null,{timeout:20000});
+  const clapped=await g(()=>window.__shelterPreview.view.character.claps);
+  say('박수는 손을 마주치고 나서 내린다',clapped-clap0.mine>=(calmNow?1:2),JSON.stringify({claps:clapped-clap0.mine,calm:calmNow}));
+  await page.tap('#sit');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.sitAmount===1);
+  const sat=await g(()=>{const v=window.__shelterPreview.view;
+    return {own:window.__shelterPreview.together.own.sit,sitting:v.character.sitting,label:document.getElementById('sit').textContent,y:v.character.figure.position.y,
+      fit:document.getElementById('sit').scrollWidth<=document.getElementById('sit').clientWidth+1,
+      at:window.__shelterPreview.together.own.to,pos:{x:v.character.pos.x,z:v.character.pos.z}};});
+  say('앉기를 누르면 그 자리에 앉고 버튼이 일어서기로 바뀐다',sat.own&&sat.sitting&&sat.label==='일어서기'&&sat.fit&&sat.y<-0.1&&
+    Math.abs(sat.at.x-sat.pos.x)<0.02&&Math.abs(sat.at.z-sat.pos.z)<0.02,JSON.stringify(sat));
+  await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends.find(x=>x.mark==='wind');return f.sit&&f.sitAmount===1;},null,{timeout:20000});
+  say('내가 앉으면 친구가 따라 앉고 알림이 뜬다',await g(()=>document.getElementById('message').textContent==='바람이 앉았습니다'));
+  await page.screenshot({path:out+'-3c-sit.png'});
+  say('가구 판을 다시 그려도 나와 친구가 앉은 채로 있다',await g(()=>{const p=window.__shelterPreview;p.view.sync(p.state);
+    const f=p.view.friends.find(x=>x.mark==='wind');return p.view.character.sitting&&p.view.character.sitAmount===1&&f.sit&&f.sitAmount===1;}));
+  await tap('6_2');
+  const up=await g(()=>({own:window.__shelterPreview.together.own.sit,sitting:window.__shelterPreview.view.character.sitting,
+    label:document.getElementById('sit').textContent,to:window.__shelterPreview.together.own.to}));
+  say('앉은 채 다른 곳을 누르면 일어나 걷고 친구에게도 일어난 것으로 알린다',!up.own&&!up.sitting&&up.label==='앉기'&&up.to.x===6.5&&up.to.z===2.5,JSON.stringify(up));
+  await walk('6_2');
+  await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});
+  say('내가 일어나면 친구도 일어난다',true);
+  await page.tap('#sit');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.sitAmount===1);
+  await page.tap('#sit');
+  await page.waitForFunction(()=>!window.__shelterPreview.view.character.sitting&&window.__shelterPreview.view.character.sitAmount===0);
+  say('일어서기를 누르면 일어나고 버튼이 앉기로 돌아간다',await g(()=>!window.__shelterPreview.together.own.sit&&document.getElementById('sit').textContent==='앉기'));
+  await page.waitForTimeout(1300);
+  await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});
+  // 앉은 자세와 친구에게 알린 것이 어긋나지 않는다(2026-12-07 GPT 검토: 화면을 밀거나 꾸미기를 열면 내 화면에서만 일어났다)
+  const pose=()=>g(()=>({own:window.__shelterPreview.together.own.sit,sitting:window.__shelterPreview.view.character.sitting,
+    label:document.getElementById('sit')?.textContent,social:document.getElementById('social').hidden}));
+  await page.tap('#sit');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.sitAmount===1);
+  await drag(0.3,0.45,0.6);
+  const panned=await pose();
+  say('앉은 채 화면을 밀어도 앉아 있고 친구에게 알린 것과 같다',panned.own&&panned.sitting&&panned.label==='일어서기',JSON.stringify(panned));
+  const hide=hidden=>page.evaluate(h=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});
+    document.dispatchEvent(new Event('visibilitychange'));return window.__shelterPreview.together.own.here;},hidden);
+  const awayHere=await hide(true),backHere=await hide(false);
+  await page.evaluate(()=>{delete document.hidden;});
+  const kept=await pose();
+  say('화면을 숨겼다 돌아와도 앉은 자세와 알린 것이 같다',awayHere===false&&backHere===true&&kept.own&&kept.sitting&&kept.label==='일어서기',
+    JSON.stringify({awayHere,backHere,...kept}));
+  await page.tap('#build');
+  const stoodUp=await pose();
+  say('앉은 채 꾸미기를 열면 일어나고 친구에게도 일어난 것으로 알린다',!stoodUp.own&&!stoodUp.sitting,JSON.stringify(stoodUp));
+  await page.tap('#sheet-close');await page.tap('#done');
+  const doneNow=await pose();
+  say('꾸미기를 마치면 앉기 버튼이 앉기로 보인다',!doneNow.own&&!doneNow.sitting&&doneNow.label==='앉기'&&!doneNow.social,JSON.stringify(doneNow));
+  await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});
   // 낮은 무대(글자판이 올라온 때를 흉내)에서 40자 말풍선: 무대 밖으로 넘쳐 잘리지 않는다. 띄울 높이가 없으면 띄우지 않고 그렇다고 돌려준다
   // (2026-12-06 GPT 재검토: 발 아래에 둘 때 무대 아래로 넘칠 수 있었다)
   const LONG='가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타';

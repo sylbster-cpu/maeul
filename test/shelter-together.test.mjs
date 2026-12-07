@@ -213,11 +213,42 @@ test('지우는 글을 다시 보내는 것은 두 번까지이고, 그 뒤에�
 });
 test('친구의 말을 알리고, 같은 말이 다시 실려 와도 또 알리지 않는다', async () => {
   const t = setup(); t.together.start(); await tick();
-  t.friend({ seq: 1, version: 2, say: '', said: 0 });
+  t.friend({ seq: 1, say: '', said: 0 });
   t.friend({ seq: 2, say: '여기야', said: 1 });
   t.friend({ seq: 3, to: { x: 7.5, z: 4.5 } });
   t.friend({ seq: 4, say: '' });
   assert.deepEqual(t.steps.map((s) => s.say ?? null), [null, '여기야', null, null]);
+});
+
+test('박수와 앉기를 보내고, 앉은 채 걷기 시작하면 일어난 것으로 보낸다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  assert.equal(t.together.clap(), true);
+  await t.advance(SEND_GAP_MS);
+  t.pos.x = 5.5; t.pos.z = 2.5;
+  assert.equal(t.together.sit(), true);
+  assert.equal(t.together.sit(), false); // 이미 앉아 있다
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual(t.writes.map((w) => [w.clap, w.sit, w.to]), [[0, false, { x: 3.5, z: 0.5 }], [1, false, { x: 3.5, z: 0.5 }], [1, true, { x: 5.5, z: 2.5 }]]);
+  // 앉아 있으면 멈춘 자리 보정을 다시 보내지 않는다(앉을 때 자리를 함께 적었다)
+  assert.equal(t.together.settle(), false);
+  t.walking = true; t.dest = { x: 8.5, z: 2.5 };
+  t.together.walk({ x: 8.5, z: 2.5 });
+  await t.advance(SEND_GAP_MS);
+  assert.deepEqual([t.writes.at(-1).sit, t.writes.at(-1).to], [false, { x: 8.5, z: 2.5 }]);
+  assert.equal(t.together.stand(), false); // 이미 일어났다
+  t.walking = false; t.pos.x = 8.5;
+  t.together.sit(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.together.stand(), true); await t.advance(SEND_GAP_MS);
+  assert.deepEqual(t.writes.slice(-2).map((w) => w.sit), [true, false]);
+});
+test('친구의 박수와 앉기를 알린다', async () => {
+  const t = setup(); t.together.start(); await tick();
+  t.friend({ seq: 1 });
+  t.friend({ seq: 2, clap: 1 });
+  t.friend({ seq: 3, sit: true });
+  t.friend({ seq: 4 }); // 생존 신호
+  t.friend({ seq: 5, sit: false, to: { x: 7.5, z: 4.5 } });
+  assert.deepEqual(t.steps.map((s) => [s.action, s.clap ?? false, s.sit]), [['appear', false, false], ['update', true, false], ['update', false, true], ['update', false, true], ['update', false, false]]);
 });
 
 test('달라진 것이 없으면 20초마다 생존 신호만 보낸다', async () => {
