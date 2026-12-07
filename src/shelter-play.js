@@ -133,7 +133,9 @@ function pickTool(kind){
 }
 function openCatalog(){
   if(!canEdit())return;
-  if(mode==='walk'){view.character.stop();setMode('place');}
+  // 걷다가 꾸미기를 열면 멈춘다. 앉아 있었으면 일어나므로 친구에게도 일어난 것으로 알린다
+  // (2026-12-07 GPT 검토: 알리지 않아 친구 화면에는 계속 앉아 있었다)
+  if(mode==='walk'){view.character.stop();setMode('place');syncPose();}
   showSheet(true);
 }
 function remember(){
@@ -305,7 +307,8 @@ async function start(){
       if(!down.dragging){
         if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<=12)return;
         down.dragging=true;
-        view.character.stop();
+        // 화면을 밀면 걷던 것을 멈춘다. 앉아 있으면 앉은 채로 둔다(멈추면 일어나는데 친구에게는 앉은 것으로 남았다. 2026-12-07 GPT 검토)
+        if(!view.character.sitting)view.character.stop();
       }
       view.pan(down.x,down.y,e.clientX,e.clientY);
       down.x=e.clientX;down.y=e.clientY;

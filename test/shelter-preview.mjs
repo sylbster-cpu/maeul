@@ -322,6 +322,28 @@ export default async function shelterPreview(page,{out,logs}){
   say('일어서기를 누르면 일어나고 버튼이 앉기로 돌아간다',await g(()=>!window.__shelterPreview.together.own.sit&&document.getElementById('sit').textContent==='앉기'));
   await page.waitForTimeout(1300);
   await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});
+  // 앉은 자세와 친구에게 알린 것이 어긋나지 않는다(2026-12-07 GPT 검토: 화면을 밀거나 꾸미기를 열면 내 화면에서만 일어났다)
+  const pose=()=>g(()=>({own:window.__shelterPreview.together.own.sit,sitting:window.__shelterPreview.view.character.sitting,
+    label:document.getElementById('sit')?.textContent,social:document.getElementById('social').hidden}));
+  await page.tap('#sit');
+  await page.waitForFunction(()=>window.__shelterPreview.view.character.sitAmount===1);
+  await drag(0.3,0.45,0.6);
+  const panned=await pose();
+  say('앉은 채 화면을 밀어도 앉아 있고 친구에게 알린 것과 같다',panned.own&&panned.sitting&&panned.label==='일어서기',JSON.stringify(panned));
+  const hide=hidden=>page.evaluate(h=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});
+    document.dispatchEvent(new Event('visibilitychange'));return window.__shelterPreview.together.own.here;},hidden);
+  const awayHere=await hide(true),backHere=await hide(false);
+  await page.evaluate(()=>{delete document.hidden;});
+  const kept=await pose();
+  say('화면을 숨겼다 돌아와도 앉은 자세와 알린 것이 같다',awayHere===false&&backHere===true&&kept.own&&kept.sitting&&kept.label==='일어서기',
+    JSON.stringify({awayHere,backHere,...kept}));
+  await page.tap('#build');
+  const stoodUp=await pose();
+  say('앉은 채 꾸미기를 열면 일어나고 친구에게도 일어난 것으로 알린다',!stoodUp.own&&!stoodUp.sitting,JSON.stringify(stoodUp));
+  await page.tap('#sheet-close');await page.tap('#done');
+  const doneNow=await pose();
+  say('꾸미기를 마치면 앉기 버튼이 앉기로 보인다',!doneNow.own&&!doneNow.sitting&&doneNow.label==='앉기'&&!doneNow.social,JSON.stringify(doneNow));
+  await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});
   // 낮은 무대(글자판이 올라온 때를 흉내)에서 40자 말풍선: 무대 밖으로 넘쳐 잘리지 않는다. 띄울 높이가 없으면 띄우지 않고 그렇다고 돌려준다
   // (2026-12-06 GPT 재검토: 발 아래에 둘 때 무대 아래로 넘칠 수 있었다)
   const LONG='가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타';
