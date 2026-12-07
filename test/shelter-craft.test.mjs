@@ -45,7 +45,7 @@ test('쉼터 규칙은 만든 가구를 다른 가구처럼 놓고 읽는다(만
   assert.equal(p.state.spaces.main.objects['tree-0'].part, 'campfire');
   assert.equal(p.derived.occ.main.furniture.get('7,6'), 'tree-1');
 });
-test('만들면 이 기기의 채집 기록에 쓴 수와 만든 수를 적어 저장한다', () => {
+test('만들면 이 기기의 채집 기록에 쓴 수와 만든 수를 적어 저장한다', async () => {
   const storage = memory({ [GATHER_KEY]: record({ pinecone: 9, mushroom: 2 }) });
   const crafting = createCrafting({ storage });
   assert.equal(crafting.trial, false);
@@ -53,10 +53,10 @@ test('만들면 이 기기의 채집 기록에 쓴 수와 만든 수를 적어 �
   assert.ok(crafting.check('campfire').ok);
   assert.equal(crafting.check('mushroom_lamp').ok, false);
   assert.equal(crafting.costText('campfire'), '솔방울 4개');
-  assert.deepEqual(crafting.craft('campfire'), { ok: true, made: 1 });
-  assert.deepEqual(crafting.craft('campfire'), { ok: true, made: 2 });
-  assert.equal(crafting.craft('campfire').ok, false, '남은 솔방울은 하나다');
-  assert.equal(crafting.craft('mushroom_lamp').ok, false);
+  assert.deepEqual(await crafting.craft('campfire'), { ok: true, made: 1 });
+  assert.deepEqual(await crafting.craft('campfire'), { ok: true, made: 2 });
+  assert.equal((await crafting.craft('campfire')).ok, false, '남은 솔방울은 하나다');
+  assert.equal((await crafting.craft('mushroom_lamp')).ok, false);
   assert.equal(crafting.made('campfire'), 2);
   const saved = JSON.parse(storage.getItem(GATHER_KEY));
   assert.equal(saved.version, GATHER_VERSION);
@@ -69,7 +69,7 @@ test('만들면 이 기기의 채집 기록에 쓴 수와 만든 수를 적어 �
   storage.setItem(GATHER_KEY, JSON.stringify({ ...saved, log: { ...saved.log, pinecone: { ...saved.log.pinecone, count: 12 } } }));
   assert.ok(crafting.check('campfire').ok);
 });
-test('집에 놓아 둔 주운 것은 쓰지 못한다. 집 저장은 읽기만 한다', () => {
+test('집에 놓아 둔 주운 것은 쓰지 못한다. 집 저장은 읽기만 한다', async () => {
   const house = createStore(createState());
   for (const [id, x] of [['a', 1], ['b', 2]]) assert.ok(house.dispatch({ type: 'placeObject', id, space: 'yard', part: 'found_pinecone', x, y: 1, rot: 0 }).ok);
   const houseText = serialize(house.state);
@@ -78,19 +78,71 @@ test('집에 놓아 둔 주운 것은 쓰지 못한다. 집 저장은 읽기만 
   const can = crafting.check('campfire');
   assert.equal(can.ok, false);
   assert.match(can.reason, /집에 놓은 것을 치우면/);
-  assert.equal(crafting.craft('campfire').ok, false);
+  assert.equal((await crafting.craft('campfire')).ok, false);
   assert.equal(storage.getItem(SAVE_KEY), houseText);
   assert.equal(JSON.parse(storage.getItem(GATHER_KEY)).version, 3, '만들지 못하면 기록을 고쳐 쓰지 않는다');
-  // 집 저장을 읽지 못하면 놓인 것이 없는 것으로 본다
-  storage.setItem(SAVE_KEY, 'broken');
-  assert.ok(crafting.check('campfire').ok);
 });
-test('기록을 읽거나 쓰지 못하면 만들지 않고 까닭을 알린다', () => {
+test('집 저장이 있는데 읽지 못하면 만들지 않는다. 집 저장은 고치거나 지우지 않는다', async () => {
+  // 놓아 둔 것을 셀 수 없으면 그것까지 써 버릴 수 있다(2026-12-07 GPT 검토)
+  for (const [text, word] of [['broken', /집 저장을 읽지 못해/], [JSON.stringify({ format: 'house-lab', version: 9999, state: {} }), /새로 고쳐/]]) {
+    const storage = memory({ [GATHER_KEY]: record({ pinecone: 4 }), [SAVE_KEY]: text });
+    const crafting = createCrafting({ storage });
+    const can = crafting.check('campfire');
+    assert.equal(can.ok, false);
+    assert.match(can.reason, word);
+    const r = await crafting.craft('campfire');
+    assert.equal(r.ok, false);
+    assert.match(r.reason, word);
+    assert.equal(storage.getItem(SAVE_KEY), text);
+    assert.equal(JSON.parse(storage.getItem(GATHER_KEY)).version, 3, '만들지 못하면 기록을 고쳐 쓰지 않는다');
+    assert.deepEqual([...storage.map.keys()].sort(), [GATHER_KEY, SAVE_KEY].sort(), '다른 키를 만들지 않는다');
+  }
+  // 읽다가 예외가 나는 저장소
+  const text = record({ pinecone: 4 });
+  const throwing = { getItem: (k) => { if (k === SAVE_KEY) throw new Error('막힘'); return k === GATHER_KEY ? text : null; }, setItem() {} };
+  assert.equal(createCrafting({ storage: throwing }).check('campfire').ok, false);
+  // 집 저장이 없으면 놓인 것이 없다
+  assert.ok(createCrafting({ storage: memory({ [GATHER_KEY]: text }) }).check('campfire').ok);
+});
+test('만들기는 줍기와 같은 웹 잠금 안에서 읽고 저장한다', async () => {
+  // 잠금을 기다리는 사이 다른 탭이 주운 것을 저장해도, 잠금을 얻은 뒤에 읽으므로 덮어쓰지 않는다(2026-12-07 GPT 검토)
+  const storage = memory({ [GATHER_KEY]: record({ pinecone: 4 }) });
+  const asked = [];
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (name, fn) => { asked.push(name); await held; return fn(); } } } });
+  try {
+    const crafting = createCrafting({ storage });
+    const first = crafting.craft('campfire');
+    // 잠금을 기다리는 동안 다른 탭이 하나 더 주워 저장했다
+    storage.setItem(GATHER_KEY, record({ pinecone: 5 }));
+    release();
+    assert.deepEqual(await first, { ok: true, made: 1 });
+    const saved = JSON.parse(storage.getItem(GATHER_KEY));
+    assert.equal(saved.log.pinecone.count, 5, '그사이 주운 하나가 남는다');
+    assert.deepEqual(saved.spent, { pinecone: 4 });
+    assert.deepEqual(asked, [GATHER_KEY]);
+    // 두 번 눌러도 차례로 하므로 두 번째는 모자라다
+    const [a, b] = await Promise.all([crafting.craft('campfire'), crafting.craft('campfire')]);
+    assert.equal(a.ok, false);
+    assert.equal(b.ok, false);
+    assert.deepEqual(JSON.parse(storage.getItem(GATHER_KEY)).made, { campfire: 1 });
+    // 잠금을 얻지 못하면 잠금 없이 한 번만 한다
+    storage.setItem(GATHER_KEY, record({ pinecone: 8 }));
+    globalThis.navigator.locks.request = async () => { throw new Error('잠금 없음'); };
+    assert.deepEqual(await crafting.craft('campfire'), { ok: true, made: 1 });
+    assert.deepEqual(JSON.parse(storage.getItem(GATHER_KEY)).spent, { pinecone: 4 });
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator;
+  }
+});
+test('기록을 읽거나 쓰지 못하면 만들지 않고 까닭을 알린다', async () => {
   assert.equal(createCrafting({ storage: null }).check('campfire').ok, false);
-  assert.equal(createCrafting({ storage: null }).craft('campfire').ok, false);
+  assert.equal((await createCrafting({ storage: null }).craft('campfire')).ok, false);
   assert.equal(createCrafting({ storage: null }).made('campfire'), 0);
   const newer = memory({ [GATHER_KEY]: JSON.stringify({ format: 'gather-log', version: GATHER_VERSION + 1, log: {}, day: null, picked: [] }) });
-  const r = createCrafting({ storage: newer }).craft('campfire');
+  const r = await createCrafting({ storage: newer }).craft('campfire');
   assert.equal(r.ok, false);
   assert.match(r.reason, /새로 고쳐/);
   const broken = memory({ [GATHER_KEY]: 'not json' });
@@ -100,15 +152,15 @@ test('기록을 읽거나 쓰지 못하면 만들지 않고 까닭을 알린다'
   const text = record({ pinecone: 4 });
   const readOnly = { getItem: (k) => (k === GATHER_KEY ? text : null), setItem() { throw new Error('가득 참'); } };
   const blocked = createCrafting({ storage: readOnly });
-  assert.equal(blocked.craft('campfire').ok, false);
+  assert.equal((await blocked.craft('campfire')).ok, false);
   assert.equal(blocked.made('campfire'), 0);
 });
-test('체험용 재료로 만들면 저장소를 건드리지 않는다', () => {
+test('체험용 재료로 만들면 저장소를 건드리지 않는다', async () => {
   const crafting = createCrafting({ trial: { pinecone: 5, mushroom: 3 } });
   assert.equal(crafting.trial, true);
-  assert.ok(crafting.craft('campfire').ok);
-  assert.ok(crafting.craft('mushroom_lamp').ok);
-  assert.equal(crafting.craft('campfire').ok, false);
+  assert.ok((await crafting.craft('campfire')).ok);
+  assert.ok((await crafting.craft('mushroom_lamp')).ok);
+  assert.equal((await crafting.craft('campfire')).ok, false);
   assert.equal(crafting.made('campfire'), 1);
   assert.equal(crafting.made('mushroom_lamp'), 1);
 });

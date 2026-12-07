@@ -130,6 +130,17 @@ const knownCraft = (item) => typeof item === 'string' && Object.prototype.hasOwn
 const plainMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // 수를 적은 표: 아는 이름에 1 이상의 정수만 있다
 const countsFit = (map, known) => plainMap(map) && Object.entries(map).every(([k, n]) => known(k) && Number.isSafeInteger(n) && n >= 1);
+const sameCounts = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, n]) => b[k] === n);
+// 만든 수({ 만든 것: 수 })에 든 주운 것의 수. 4판 기록에서 쓴 수(spent)는 늘 이것과 같다.
+// 드는 수(CRAFT)를 바꾸려면 판을 올리고 옛 기록을 옮긴다. 이미 쓴 것을 새 값으로 다시 세지 않는다
+export function craftSpend(made) {
+  const out = {};
+  for (const [item, n] of Object.entries(plainMap(made) ? made : {})) {
+    if (!knownCraft(item)) continue;
+    for (const [kind, need] of Object.entries(CRAFT[item].cost)) out[kind] = (out[kind] || 0) + need * n;
+  }
+  return out;
+}
 const countOf = (state, kind) => state.log?.[kind]?.count || 0;
 const spentOf = (state, kind) => state.spent?.[kind] || 0;
 function pickedFits(day, picked) {
@@ -166,6 +177,8 @@ export function validate(state, cmd) {
     case 'setCrafted':
       if (!countsFit(cmd.spent, knownKind) || !countsFit(cmd.made, knownCraft)) return { ok: false, reason: '만들기 기록이 맞지 않습니다' };
       if (Object.entries(cmd.spent).some(([kind, n]) => n > countOf(state, kind))) return { ok: false, reason: '주운 수보다 많이 쓴 기록입니다' };
+      // 쓴 수는 만든 것에 든 수와 같아야 한다(2026-12-07 GPT 검토: 쓰지 않고 만든 기록이 받아들여졌다)
+      if (!sameCounts(cmd.spent, craftSpend(cmd.made))) return { ok: false, reason: '쓴 수와 만든 수가 맞지 않습니다' };
       return { ok: true };
     case 'setPicked':
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '주운 자리 기록이 맞지 않습니다' };
@@ -287,15 +300,24 @@ function readGather(text) {
     if (known.length && store.dispatch({ type: 'setPicked', day: data.day, picked: known }).ok) dropped += data.picked.length - known.length;
     else dropped++;
   }
-  // 만들기 기록이 맞지 않으면 아는 것만 남기고, 쓴 수는 주운 수를 넘지 않게 한다. 만든 것을 지우지는 않는다
+  // 만들기 기록이 맞지 않으면 만든 수를 믿고 쓴 수를 그에 맞춘다(쓴 수만 빠졌거나 틀린 기록에서 만든 것을 잃지 않게).
+  // 주운 수로 치를 수 없는 만큼은 만든 수에서 뺀다. 주운 적 없는 것으로 만든 기록은 있을 수 없기 때문이다.
+  // 쉼터에 이미 놓인 가구는 서버에 있어 지워지지 않는다. 고쳐 읽었으면 repaired 로 알리고, 저장기가 원문을 따로 남긴다
+  // (2026-12-07 GPT 검토: 쓴 수 없이 만든 수만 있는 기록이 그대로 읽혔다)
   const spent = data.spent ?? {}, made = data.made ?? {};
+  let repaired = false;
   if (!store.dispatch({ type: 'setCrafted', spent, made }).ok) {
-    const keep = (map, known, cap) => Object.fromEntries(Object.entries(plainMap(map) ? map : {})
-      .map(([k, n]) => [k, known(k) && Number.isSafeInteger(n) ? Math.min(n, cap(k)) : 0]).filter(([, n]) => n >= 1));
-    store.dispatch({ type: 'setCrafted', spent: keep(spent, knownKind, (k) => countOf(store.state, k)), made: keep(made, knownCraft, () => Number.MAX_SAFE_INTEGER) });
-    dropped++;
+    const kept = {};
+    for (const item of CRAFT_ORDER) {
+      let n = plainMap(made) && Number.isSafeInteger(made[item]) && made[item] >= 1 ? made[item] : 0;
+      const used = craftSpend(kept);
+      for (const [kind, need] of Object.entries(CRAFT[item].cost)) n = Math.min(n, Math.floor((countOf(store.state, kind) - (used[kind] || 0)) / need));
+      if (n >= 1) kept[item] = n;
+    }
+    store.dispatch({ type: 'setCrafted', spent: craftSpend(kept), made: kept });
+    dropped++; repaired = true;
   }
-  return { ok: true, state: store.state, dropped };
+  return repaired ? { ok: true, state: store.state, dropped, repaired } : { ok: true, state: store.state, dropped };
 }
 
 function isNewerRecord(text) {
@@ -315,6 +337,10 @@ export function createGatherSaver(storage, key = GATHER_KEY) {
       const result = parseGather(text);
       if (!result.ok && !result.newer) {
         try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ }
+      }
+      // 만들기 기록을 고쳐 읽었으면 원문을 따로 남긴다(처음 한 번). 고친 기록은 다음 저장 때 적힌다
+      if (result.ok && result.repaired) {
+        try { if (storage.getItem(`${key}:crafted`) === null) storage.setItem(`${key}:crafted`, text); } catch { /* 남기지 못해도 계속한다 */ }
       }
       return result;
     },

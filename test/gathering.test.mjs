@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   GATHER, GATHER_ORDER, DAILY_FINDS, DAILY_TRAIL_FINDS, SPECIAL_ID, findsForDay, findById, createGatherState, createGatherStore, pickedOn,
   validate, apply, inverseOf, serializeGather, parseGather, createGatherSaver, GATHER_KEY, GATHER_VERSION, validDay,
-  CRAFT, CRAFT_ORDER, ownedFound, spentFound, madeCount, craftCheck, craftCostText,
+  CRAFT, CRAFT_ORDER, ownedFound, spentFound, madeCount, craftCheck, craftCostText, craftSpend,
   kstSlot, nextSlotHour, specialForDay, SLOTS, SLOT_HOURS,
 } from '../src/gathering.js';
 import { createGathering } from '../src/gathering-play.js';
@@ -352,19 +352,62 @@ test('3판 기록은 쓴 것도 만든 것도 없는 4판이 되고, 4판은 쓴
   assert.deepEqual(again.state.made, { campfire: 1 });
   assert.deepEqual(again.state.log, store.state.log);
 });
-test('맞지 않는 만들기 기록은 아는 것만 남기고 쓴 수를 주운 수에 맞춘다. 만든 것은 지우지 않는다', () => {
-  const text = JSON.stringify({ format: 'gather-log', version: 4, log: { pinecone: { best: 9.5, first: DAY, count: 3 } }, day: null, picked: [],
-    spent: { pinecone: 8, rock: 2, mushroom: -1 }, made: { campfire: 2, throne: 1, mushroom_lamp: 0.5 } });
-  const r = parseGather(text);
-  assert.ok(r.ok);
+test('맞지 않는 만들기 기록은 만든 수를 믿고 쓴 수를 그에 맞춘다. 주운 수로 치를 수 없는 만큼은 만든 수에서 뺀다', () => {
+  const read = (log, spent, made) => parseGather(JSON.stringify({ format: 'gather-log', version: 4, day: null, picked: [], spent, made,
+    log: Object.fromEntries(Object.entries(log).map(([k, count]) => [k, { best: GATHER[k].min, first: DAY, count }])) }));
+  // 쓴 수가 빠진 기록: 만든 것을 잃지 않고 쓴 수를 채운다(2026-12-07 GPT 검토: 쓰지 않고 만든 기록이 그대로 읽혔다)
+  let r = read({ pinecone: 9 }, {}, { campfire: 2 });
+  assert.ok(r.ok && r.repaired);
   assert.equal(r.dropped, 1);
-  assert.deepEqual(r.state.spent, { pinecone: 3 });
   assert.deepEqual(r.state.made, { campfire: 2 });
+  assert.deepEqual(r.state.spent, { pinecone: 8 });
+  // 쓴 수가 더 많이 적힌 기록: 만든 것에 든 만큼만 쓴 것으로 한다
+  r = read({ pinecone: 9, mushroom: 3 }, { pinecone: 9, mushroom: 3 }, { campfire: 1 });
+  assert.deepEqual(r.state.spent, { pinecone: 4 });
+  assert.deepEqual(r.state.made, { campfire: 1 });
+  // 주운 수로 치를 수 없는 만든 수(있을 수 없는 기록)는 치를 수 있는 만큼만 남긴다. 모르는 것과 맞지 않는 수는 뺀다
+  r = read({ pinecone: 5 }, { pinecone: 8, rock: 2, mushroom: -1 }, { campfire: 7, throne: 1, mushroom_lamp: 0.5 });
+  assert.ok(r.ok && r.repaired);
+  assert.deepEqual(r.state.made, { campfire: 1 });
+  assert.deepEqual(r.state.spent, { pinecone: 4 });
   // 글자가 아닌 것이 와도 읽기가 예외로 끝나지 않는다
   const odd = parseGather(JSON.stringify({ format: 'gather-log', version: 4, log: {}, day: null, picked: [], spent: 'x', made: [1] }));
   assert.ok(odd.ok && odd.dropped === 1);
   assert.deepEqual(odd.state.spent, {});
   assert.deepEqual(odd.state.made, {});
+  // 고쳐 읽은 기록은 다시 적어 읽으면 맞는 기록이다
+  const again = parseGather(serializeGather(r.state));
+  assert.ok(again.ok && again.dropped === 0 && !again.repaired);
+});
+test('쓴 수는 만든 것에 든 수와 같아야 한다', () => {
+  const store = createGatherStore();
+  assert.ok(store.dispatch({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: GATHER.pinecone.min, first: DAY, count: 9 } }).ok);
+  assert.deepEqual(craftSpend({ campfire: 2, mushroom_lamp: 1 }), { pinecone: 8, mushroom: 3 });
+  assert.deepEqual(craftSpend({ throne: 3 }), {});
+  assert.deepEqual(craftSpend(null), {});
+  for (const cmd of [
+    { spent: {}, made: { campfire: 7 } },              // 쓰지 않고 만든 기록
+    { spent: { pinecone: 4 }, made: {} },              // 만들지 않고 쓴 기록
+    { spent: { pinecone: 5 }, made: { campfire: 1 } }, // 수가 다르다
+    { spent: { pinecone: 12 }, made: { campfire: 3 } }, // 주운 수(9)보다 많이 썼다
+  ]) assert.equal(store.dispatch({ type: 'setCrafted', ...cmd }).ok, false, JSON.stringify(cmd));
+  assert.ok(store.dispatch({ type: 'setCrafted', spent: { pinecone: 8 }, made: { campfire: 2 } }).ok);
+  assert.ok(store.dispatch({ type: 'setCrafted', spent: {}, made: {} }).ok);
+});
+test('만들기 기록을 고쳐 읽으면 저장기가 원문을 따로 남긴다', () => {
+  const text = JSON.stringify({ format: 'gather-log', version: 4, day: null, picked: [], spent: {}, made: { campfire: 1 },
+    log: { pinecone: { best: GATHER.pinecone.min, first: DAY, count: 4 } } });
+  const map = new Map([[GATHER_KEY, text]]);
+  const storage = { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)) };
+  const saver = createGatherSaver(storage);
+  const r = saver.load();
+  assert.ok(r.ok && r.repaired);
+  assert.equal(map.get(`${GATHER_KEY}:crafted`), text);
+  assert.equal(map.get(GATHER_KEY), text, '읽기만으로 기록을 고쳐 쓰지 않는다');
+  // 맞는 기록은 따로 남기지 않는다
+  const fine = new Map([[GATHER_KEY, serializeGather(r.state)]]);
+  createGatherSaver({ getItem: (k) => (fine.has(k) ? fine.get(k) : null), setItem: (k, v) => fine.set(k, String(v)) }).load();
+  assert.deepEqual([...fine.keys()], [GATHER_KEY]);
 });
 test('4판 기록은 3판까지만 아는 게임에서 더 새로운 판으로 읽힌다(판 번호가 올라 저장을 멈춘다)', () => {
   const text = JSON.stringify({ format: 'gather-log', version: GATHER_VERSION + 1, log: {}, day: null, picked: [] });

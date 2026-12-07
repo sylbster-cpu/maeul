@@ -153,12 +153,25 @@ export default async function onlineShelter(page,{out,logs}){
     document.getElementById('craft-text').textContent==='작은 버섯이 3개 필요합니다 (쓸 수 있는 것 0개) · 숲에서 주울 수 있습니다'&&
     !document.getElementById('craft-make')&&document.getElementById('choices').hidden));
   await page.tap('#craft-back');
+  // 집 저장이 있는데 읽지 못하면 놓아 둔 것을 셀 수 없으므로 만들지 않는다(2026-12-07 GPT 검토). 집 저장은 그대로 둔다
+  const SAVE_KEY='house-lab-web:save';
+  const houseWas=await page.evaluate(key=>{const was=localStorage.getItem(key);localStorage.setItem(key,'broken');return was;},SAVE_KEY);
+  await page.tap('#kind-campfire');
+  say('집 저장을 읽지 못하면 까닭을 알리고 만들기 버튼을 내지 않는다. 집 저장은 고치지 않는다',await page.evaluate(key=>
+    document.getElementById('craft-text').textContent==='집 저장을 읽지 못해 만들 수 없습니다 · 집에 놓아 둔 것을 셀 수 없습니다'&&
+    !document.getElementById('craft-make')&&localStorage.getItem(key)==='broken',SAVE_KEY));
+  await page.evaluate(([key,was])=>{if(was===null)localStorage.removeItem(key);else localStorage.setItem(key,was);},[SAVE_KEY,houseWas]);
+  await page.tap('#craft-back');
   await page.tap('#kind-campfire');
   say('만들기 전에 드는 것을 적고 한 번 더 묻는다',await page.evaluate(()=>
     document.getElementById('craft-text').textContent==='솔방울 4개를 써서 모닥불을 만듭니다'&&!!document.getElementById('craft-make')&&
     JSON.parse(localStorage.getItem('maeul:gathering')).version===3));
   await page.screenshot({path:out+'-craft-confirm.png'});
-  await page.tap('#craft-make');
+  // 저장이 끝날 때까지(줍기와 같은 웹 잠금을 기다린다) 버튼을 막아 두 번 만들지 않는다
+  const pressed=await page.evaluate(()=>{const make=document.getElementById('craft-make');make.click();make.click();
+    return make.disabled&&document.getElementById('craft-back').disabled;});
+  await page.waitForFunction(()=>window.__shelter.tool==='campfire');
+  say('만들기를 누르면 저장이 끝날 때까지 버튼이 막힌다',pressed);
   const crafted=await page.evaluate(()=>({record:JSON.parse(localStorage.getItem('maeul:gathering')),tool:window.__shelter.tool,sheet:window.__shelter.sheet,
     message:document.getElementById('message').textContent}));
   say('만들면 이 기기의 채집 기록에 쓴 수와 만든 수가 적히고 놓을 차례가 된다',crafted.record.version===4&&
@@ -185,6 +198,24 @@ export default async function onlineShelter(page,{out,logs}){
     document.getElementById('message').textContent==='내 가구를 치웠습니다 · 만든 모닥불은 다시 놓을 수 있습니다'&&window.__shelter.view.craftedCount===0));
   await page.tap('#catalog');
   say('치운 뒤 목록의 모닥불은 만든 것 1개다',await page.evaluate(()=>document.getElementById('kind-campfire').textContent==='모닥불만든 것 1개'));
+  // 다른 기기에서 만들어 놓은 것처럼, 다시 놓은 뒤 이 기기의 만든 수를 비운다. 고를 때 알리고, 돌려서 알림이 지워진 뒤에도
+  // 치우기 직전에 한 번 더 묻는다(2026-12-07 GPT 검토)
+  await page.tap('#kind-campfire');
+  await place('6_6');await page.waitForFunction(()=>Object.values(window.__shelter.state.items.tree).some(p=>p.kind==='campfire'));
+  const fireSlot=await page.evaluate(()=>Object.entries(window.__shelter.state.items.tree).find(([,p])=>p.kind==='campfire')[0]);
+  await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem('maeul:gathering'));
+    localStorage.setItem('maeul:gathering',JSON.stringify({...data,spent:{},made:{}}));});
+  {const p=await page.evaluate(slot=>window.__shelter.view.projectItem('tree',slot),fireSlot);await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>window.__shelter.mode==='edit');
+  say('이 기기에서 만들지 않은 내 모닥불을 고르면 치우면 다시 놓지 못한다고 알린다',await page.evaluate(()=>
+    document.getElementById('message').textContent==='내 모닥불 · 이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다'));
+  await page.tap('#rotate');await page.waitForFunction(()=>document.getElementById('message').textContent==='가구를 돌렸습니다');
+  await page.tap('#remove');
+  say('알림이 지워진 뒤에도 치우기를 누르면 바로 치우지 않고 한 번 더 묻는다',await page.evaluate(slot=>!!window.__shelter.state.items.tree[slot]&&
+    document.getElementById('message').textContent==='이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다 · 치우려면 한 번 더 누르세요',fireSlot));
+  await page.tap('#remove');await page.waitForFunction(slot=>!window.__shelter.state.items.tree[slot],fireSlot);
+  say('한 번 더 누르면 치우고, 다시 놓을 수 있다고 하지 않는다',await page.evaluate(()=>document.getElementById('message').textContent==='내 가구를 치웠습니다'));
+  await page.tap('#catalog');
   await page.tap('#sheet-close');await page.tap('#done');
   await page.evaluate(text=>{if(text===null)localStorage.removeItem('maeul:gathering');else localStorage.setItem('maeul:gathering',text);},gatherBefore);
   await go('/shelter.html?friend=1#room='+ID);

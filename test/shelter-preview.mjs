@@ -289,6 +289,7 @@ export default async function shelterPreview(page,{out,logs}){
   say('돌아가기를 누르면 만들지 않고 목록으로 돌아간다',await g(()=>!document.getElementById('choices').hidden&&document.getElementById('craft').hidden&&
     window.__shelterPreview.crafting.made('campfire')===0));
   await page.tap('#kind-campfire');await page.tap('#craft-make');
+  await page.waitForFunction(()=>window.__shelterPreview.tool==='campfire');
   say('만들면 목록이 닫히고 놓을 차례가 된다',await g(()=>!window.__shelterPreview.sheet&&window.__shelterPreview.tool==='campfire'&&
     window.__shelterPreview.crafting.made('campfire')===1&&document.getElementById('message').textContent==='모닥불을 만들었습니다 · 놓을 빈 칸을 누르세요'));
   await settle('8_2');await tap('8_2');
@@ -299,7 +300,8 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#catalog');
   say('남은 체험용 솔방울로는 모닥불을 더 만들지 못하고, 만든 것을 다 놓아 목록은 만들기로 돌아간다',await g(()=>
     document.getElementById('kind-campfire').textContent==='모닥불만들기 · 솔방울 4개'&&!window.__shelterPreview.crafting.check('campfire').ok));
-  await page.tap('#kind-mushroom_lamp');await page.tap('#craft-make');await tap('7_4');
+  await page.tap('#kind-mushroom_lamp');await page.tap('#craft-make');
+  await page.waitForFunction(()=>window.__shelterPreview.tool==='mushroom_lamp');await tap('7_4');
   await page.waitForFunction(n=>Object.keys(window.__shelterPreview.state.items.tree).length===n+2,slotsBefore);
   await page.tap('#done');
   const pulse0=await g(()=>window.__shelterPreview.view.craftedPulse);

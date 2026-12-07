@@ -45,6 +45,9 @@ const crafted=kind=>SHELTER_CRAFTED.includes(kind);
 const placedMine=kind=>Object.values(state.items[mark]||{}).filter(p=>p.kind===kind).length;
 // 만든 것 가운데 아직 이 쉼터에 놓지 않은 수
 const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
+// 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
+const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
+let removeAsked=null;
 const button=(id,text,fn,{primary=false,disabled=false}={})=>{
   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=text;b.disabled=disabled;
   if(primary)b.classList.add('primary');
@@ -71,10 +74,17 @@ function openCraft(kind){
   $('craft-text').textContent=can.ok?crafting.costText(kind)+'를 써서 '+label(kind)+'을 만듭니다'+(crafting.trial?' (체험용 재료)':''):can.reason;
   $('craft-actions').replaceChildren(
     button('craft-back','돌아가기',renderChoices),
-    ...(can.ok?[button('craft-make','만들기',()=>{
-      const made=crafting.craft(kind);
-      if(!made.ok){$('craft-text').textContent=made.reason;$('craft-make')?.remove();return;}
-      pickTool(kind);message(label(kind)+'을 만들었습니다 · 놓을 빈 칸을 누르세요');
+    ...(can.ok?[button('craft-make','만들기',async()=>{
+      // 저장이 끝날 때까지 버튼을 막아 두 번 만들지 않는다. 그사이 목록을 닫았거나 다른 것을 열었으면 화면은 바꾸지 않는다
+      const make=$('craft-make');
+      if(!make||make.disabled)return;
+      make.disabled=true;$('craft-back').disabled=true;
+      let made;
+      try{made=await crafting.craft(kind);}catch{made={ok:false,reason:'만든 것을 저장하지 못했습니다 · 다시 해 주세요'};}
+      const here=make.isConnected&&sheet;
+      if(!made.ok){if(here){$('craft-text').textContent=made.reason;make.remove();$('craft-back').disabled=false;}else message(made.reason);return;}
+      if(here)pickTool(kind);
+      message(label(kind)+'을 만들었습니다'+(here?' · 놓을 빈 칸을 누르세요':' · 가구 목록에서 골라 놓으세요'));
     },{primary:true})]:[]));
 }
 function showSheet(show){
@@ -157,7 +167,7 @@ function onSaid(result){
   if(!sayText(input.value))input.value=result.text;
   if(mode==='walk'&&!togetherOff)notice('말을 보내지 못했습니다 · 다시 보내 주세요');
 }
-function clearSelection(){selected=null;view.select(null);}
+function clearSelection(){selected=null;removeAsked=null;view.select(null);}
 function finish(){
   showSheet(false);clearSelection();tool=null;setMode('walk');message(walkHint);
 }
@@ -228,9 +238,9 @@ function choose(item){
     message(MARK_LABELS[item.mark]+'의 '+label(p.kind)+' · 친구 가구는 바꿀 수 없습니다');
     return;
   }
-  selected=item;view.select(selected);setMode('edit');
+  selected=item;removeAsked=null;view.select(selected);setMode('edit');
   // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없다. 치우면 다시 놓지 못하므로 먼저 알린다
-  const lost=crafted(p.kind)&&(crafting?.made(p.kind)??0)<placedMine(p.kind);
+  const lost=lostIfRemoved(p.kind);
   message('내 '+label(p.kind)+(lost?' · 이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다':' · 옮기거나 돌릴 수 있습니다'));
 }
 // 머리말만 고친다. 친구 소식이 올 때는 이것만 부른다(아래 버튼 줄을 새로 만들면 그 순간 누르던 버튼이 먹지 않는다)
@@ -265,6 +275,10 @@ function renderBar(){
     },{disabled:!canEdit()});
     add('remove','치우기',async()=>{
       const p=ownPiece();if(!p)return;
+      // 고를 때의 알림은 돌리거나 옮기면 지워진다. 다시 놓지 못할 것은 치우기 직전에 한 번 더 묻는다(2026-12-07 GPT 검토)
+      if(lostIfRemoved(p.kind)&&removeAsked!==selected.slot){
+        removeAsked=selected.slot;message('이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다 · 치우려면 한 번 더 누르세요');return;
+      }
       if(await command({type:'remove',mark,slot:selected.slot,expect:p})){
         clearSelection();setMode('place');
         message('내 가구를 치웠습니다'+(crafted(p.kind)&&spare(p.kind)>0?' · 만든 '+label(p.kind)+'은 다시 놓을 수 있습니다':''));
