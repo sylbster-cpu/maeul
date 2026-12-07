@@ -37,7 +37,8 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   now = () => performance.now(), calm = false }) {
   const friends = new Map(); // 표식 → { character, tag, shown, target, pop }
   let together = null, phase = 'off', reason = '', mark = null, members = {}, roomId = null;
-  let service = null, lastRefresh = -Infinity, startedAt = 0;
+  let service = null, lastRefresh = -Infinity, startedAt = 0, started = false;
+  const asked = new Set(); // 회원을 다시 읽게 한 '표식:계정'. 나간 사람이 남긴 문서로 1분마다 다시 읽지 않게 한 번씩만 묻는다
   let lastDest = null, idle = 0, visible = null, closed = false, leaving = false;
 
   function friendOf(m) {
@@ -97,6 +98,14 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   function syncVisible() {
     if (!together) return;
     const next = showing();
+    // 방 안에서 화면을 열었으면 마당으로 처음 나올 때 시작한다. 방 안의 좌표로 "와 있다"고 알리지 않고, 그동안은 듣지도 않는다
+    // (2026-12-07 자체 검토: 방에서 시작하면 친구 화면에 엉뚱한 자리로 잠깐 나타났다 사라지고 "왔습니다" 알림이 떴다)
+    if (!started) {
+      if (!next) return;
+      started = true; visible = true; startedAt = now(); lastDest = null; idle = 0;
+      together.start();
+      return;
+    }
     if (next === visible) return;
     visible = next; lastDest = null; idle = 0;
     together.setVisible(next);
@@ -106,7 +115,10 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   // 모르는 회원의 글이 보이면(내가 마을을 연 뒤에 쉼터에 들어온 친구) 회원을 다시 읽는다
   function noteStrangers(docs) {
     if (!service || now() - lastRefresh < MEMBER_REFRESH_MS) return;
-    if (!docs.some((d) => MARKS.includes(d.mark) && d.mark !== mark && typeof d.data?.uid === 'string' && members[d.mark] !== d.data.uid)) return;
+    const unknown = docs.filter((d) => MARKS.includes(d.mark) && d.mark !== mark && typeof d.data?.uid === 'string'
+      && members[d.mark] !== d.data.uid && !asked.has(d.mark + ':' + d.data.uid));
+    if (!unknown.length) return;
+    for (const d of unknown) asked.add(d.mark + ':' + d.data.uid);
     lastRefresh = now();
     Promise.resolve().then(() => service.get(roomId)).then((shelter) => {
       if (closed || memberMark(shelter, service.uid) !== mark) return;
@@ -131,7 +143,6 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
       if (!mark) { phase = 'none'; reason = '쉼터의 회원이 아닙니다'; return; }
       members = shelter.members; roomId = room.id; lastRefresh = now();
       const source = connection.presence().source(room.id, mark);
-      startedAt = now();
       together = createTogether({ uid: account.uid, mark, place: 'village', sparse: true,
         source: { watch: (onDocs, onError) => source.watch((docs) => { noteStrangers(docs); onDocs(docs); }, onError), write: (doc) => source.write(doc) },
         members: () => members, position, walking: () => character.walking,
@@ -151,9 +162,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
           else if (step.action === 'leave') hide(m);
         } });
       phase = 'on'; reason = '';
-      visible = showing();
-      together.start();
-      if (!visible) together.setVisible(false);
+      syncVisible();
     } catch (error) {
       phase = 'none'; reason = error?.message || '쉼터에 연결하지 못했습니다';
     }

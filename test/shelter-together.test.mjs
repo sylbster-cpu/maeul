@@ -534,3 +534,21 @@ test('쉼터 화면은 혼자여도 걸음을 보낸다(아끼기는 마을에�
   assert.equal(t.together.walk({ x: 5.5, z: 5.5 }), true); await t.advance(SEND_GAP_MS);
   assert.equal(t.writes.length, 2);
 });
+
+// 2026-12-07 자체 검토: 혼자인 채 물러나 있다가 걸으면, 보내지 않고 되찾기만 해 생존 신호가 다시 돌지 않았다
+test('마을에서 혼자여도 물러났다가 걸으면 되찾는 글을 보내고 생존 신호를 잇는다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await tick();
+  t.elsewhere(); // 같은 계정의 다른 화면(쉼터)이 자리를 쓴다 → 물러난다
+  assert.equal(t.together.yielded, true);
+  await t.advance(HEARTBEAT_MS * 2);
+  assert.equal(t.writes.length, 1);
+  t.walking = true; t.dest = { x: 15, z: 14 };
+  assert.equal(t.together.walk({ x: 15, z: 14 }), true);
+  await tick();
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].place, t.writes[1].to], [false, 2, 'village', { x: 15, z: 14 }]);
+  // 되찾은 뒤에는 다시 혼자인 것으로 걸음을 보내지 않고, 생존 신호는 돈다
+  t.walking = false; t.pos.x = 15;
+  assert.equal(t.together.walk({ x: 16, z: 14 }), false);
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 3);
+});

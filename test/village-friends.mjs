@@ -183,6 +183,25 @@ export default async function villageFriends(page, { out, logs }) {
   say('꺼진 뒤에도 마을에서 걸을 수 있다', Math.hypot(after.x - here.x, after.z - here.z) > 1);
   say('오류 알림을 띄우지 않는다', !(await g(() => { const t = document.getElementById('toast'); return !t.hidden && t.dataset.kind === 'error'; })));
 
+  // 13) 방 안에서 화면을 열면 마당으로 나올 때까지 알리지도 듣지도 않는다
+  await g(() => window.__game.travel.toggle());
+  await until(() => window.__game.character.place !== 'yard', null, 10000);
+  await page.waitForTimeout(700); // 있는 곳이 저장되기를 기다린다
+  await page.reload(); await page.waitForFunction(() => window.__ready === true);
+  await g(() => window.__game.villageFriends.ready);
+  say('방 안에서 열렸다', await g(() => window.__game.character.place) !== 'yard');
+  await put('wind', doc(WIND, 9, spot, spot));
+  await page.waitForTimeout(1500);
+  say('방 안에서 열면 자리를 알리지 않는다', await g(() => window.__game.villageFriends.phase === 'on' && window.__mock.writes.length === 0), `쓰기 ${await g(() => window.__mock.writes.length)}`);
+  say('방 안에서 열면 친구의 자리를 듣지 않는다', await g(() => window.__mock.listeners.length) === 0);
+  await g(() => window.__game.travel.toggle());
+  await until(() => window.__game.character.place === 'yard', null, 10000);
+  say('마당으로 나오면 그때 와 있다고 알린다', await until(() => window.__mock.writes.length >= 1, null, 6000));
+  const out1 = (await writes())[0], door = await g(() => ({ ...window.__game.character.pos }));
+  say('처음 알리는 자리는 문 앞이다', !!out1 && out1.here === true && out1.place === 'village' && Math.hypot(out1.to.x - door.x, out1.to.z - door.z) < 0.5, JSON.stringify(out1?.to));
+  say('나와 보니 와 있던 친구가 보인다', await until(() => window.__game.villageFriends.friends.some((f) => f.mark === 'wind' && f.shown), null, 6000));
+  say('이미 와 있던 친구는 알리지 않는다', !(await g(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.includes('마을에 왔습니다'); })));
+
   const passed = logs.filter((l) => l.startsWith('통과')).length, failed = logs.filter((l) => l.startsWith('실패')).length;
   logs.push(`마을 친구 보이기 확인: ${passed} 통과, ${failed} 실패`);
 }

@@ -211,7 +211,12 @@ export function createTogether({ uid, mark, source, members, position, walking, 
       sweepTimer = timers.set(sweep, SWEEP_MS);
     },
     // 걷기 시작. to 는 실제로 걸어갈 끝 자리
-    walk(to) { retake(); return alone() ? false : push({ type: 'walk', from: position(), to }); },
+    // 혼자인 동안(sparse)에는 보내지 않는다. 다만 물러나 있었거나 자리를 비운 채였으면 되찾는 글이므로 보낸다
+    // (보내지 않고 되찾기만 하면 생존 신호가 다시 돌지 않는다. 2026-12-07 자체 검토)
+    walk(to) {
+      if (alone() && !yielded && own?.here) return false;
+      retake(); return push({ type: 'walk', from: position(), to });
+    },
     wave() { retake(); return push({ type: 'wave' }); },
     clap() { retake(); return push({ type: 'clap' }); },
     // 지금 선 자리에 앉는다 / 일어선다. 앉은 채 걷기 시작하면 walk 가 일으킨다
