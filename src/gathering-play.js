@@ -64,6 +64,12 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
       const latest = saver.load();
       if (latest?.ok) store.replace(latest.state);
     });
+    // 쉼터에서 주운 것을 써서 만들고 뒤로 돌아오면(브라우저가 보관해 둔 화면이 되살아나면) 쓴 수가 적힌 기록을 다시 읽는다
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      const latest = saver.load();
+      if (latest?.ok) store.replace(latest.state);
+    });
   }
 
   function pick(f) {

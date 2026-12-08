@@ -113,6 +113,16 @@ export const PARTS = {
   found_feather: { label: '새 깃털', size: [1, 1], found: 'feather', bounds: { min: [-0.45, 0, -0.12], max: [0.45, 0.2, 0.12] } },
 };
 export const EXTRA_MODELS = [];
+// 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
+// 집 꾸미기 목록(PARTS)에는 넣지 않는다. 그래서 집 규칙(state.js)은 이것을 집에 놓게 두지 않는다.
+// 모델 파일 대신 코드로 그린다(craft-model.js). bounds 는 걷기 충돌 크기(모델 단위)
+export const SHELTER_PARTS = Object.freeze({
+  campfire: Object.freeze({ label: '모닥불', size: [1, 1], crafted: true, scale: 1.45, bounds: { min: [-0.33, 0, -0.33], max: [0.33, 0.6, 0.33] } }),
+  mushroom_lamp: Object.freeze({ label: '버섯 등불', size: [1, 1], crafted: true, scale: 1.4, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.9, 0.3] } }),
+});
+// 집의 부품이든 쉼터에서 만든 가구든 그 정보를 돌려준다(쉼터의 걷기 충돌과 그리기가 쓴다)
+export const partOf = (id) => (Object.prototype.hasOwnProperty.call(PARTS, id) ? PARTS[id]
+  : Object.prototype.hasOwnProperty.call(SHELTER_PARTS, id) ? SHELTER_PARTS[id] : undefined);
 // 주운 것의 종류 → 놓는 부품
 export const FOUND_PARTS = Object.freeze(Object.fromEntries(Object.entries(PARTS).filter(([, p]) => p.found).map(([id, p]) => [p.found, id])));
 

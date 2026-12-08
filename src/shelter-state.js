@@ -3,7 +3,10 @@ export const SHELTER_VERSION = 1;
 export const MARKS = Object.freeze(['tree', 'wind', 'star', 'moon']);
 export const MARK_LABELS = Object.freeze({ tree: '나무', wind: '바람', star: '별', moon: '달' });
 export const SLOTS = Object.freeze(['0', '1', '2', '3', '4', '5']);
-export const SHELTER_KINDS = Object.freeze(['stool', 'side_table', 'plant', 'lamp']);
+// 뒤의 둘은 주운 것으로 만들어야 놓는다(2026-12-06). 만든 수는 기기 안의 채집 기록에만 있어 여기서는 종류만 본다.
+// 종류를 늘리면 firestore.rules 의 목록도 함께 늘리고 운영 규칙을 게시한다
+export const SHELTER_KINDS = Object.freeze(['stool', 'side_table', 'plant', 'lamp', 'campfire', 'mushroom_lamp']);
+export const SHELTER_CRAFTED = Object.freeze(['campfire', 'mushroom_lamp']);
 export const SHELTER_SIZE = 12;
 // 기존 쉼터의 입구를 그대로 써서 이미 놓인 가구와 겹치지 않는다.
 export const ENTRANCE = Object.freeze(['3_0', '4_0', '3_1', '4_1']);

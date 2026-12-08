@@ -1,6 +1,6 @@
 // 캐릭터. 걷기, 가구와 집에 대한 충돌, 누른 곳까지 길 찾기, 의자에 앉기. 마당과 방을 오간다.
 import * as THREE from './three.js';
-import { PARTS, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
+import { partOf, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
@@ -121,7 +121,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     for (const obj of Object.values(store.state.spaces[place].objects)) {
       if (layerOf(obj.part) !== 'furniture') continue;
-      const part = PARTS[obj.part];
+      const part = partOf(obj.part);
       const model = part.model ? assets.models[part.model] : part.bounds; // 주운 것은 모델이 없어 bounds 를 쓴다
       const s = part.scale || 1, o = part.offset || [0, 0, 0];
       const { fw, fh } = footprint(obj);

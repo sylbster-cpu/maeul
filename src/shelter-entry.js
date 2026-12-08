@@ -1,6 +1,7 @@
 // 별도 주소에서 쉼터를 시작한다. 링크를 열었다는 이유만으로 회원 자리를 차지하지 않는다.
 import { mountShelter } from './shelter-play.js';
 import { startPreview } from './shelter-preview.js';
+import { createCrafting } from './shelter-craft.js';
 import { getShelterConnection } from './shelter-online.js';
 import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memory.js';
 import { memberMark } from './shelter-state.js';
@@ -43,7 +44,8 @@ async function enter(id,state){
   address(id);
   const kept=memory.complete(id);
   $('loading').textContent='쉼터 풍경을 불러오는 중입니다';$('loading').hidden=false;
-  const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id),presence:connection.presence()});
+  const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id),presence:connection.presence(),
+    crafting:createCrafting({storage:browserStorage()})});
   // 새 규칙이 게시되기 전이나 연결이 끊겨도 기존 브라우저의 재방문은 쓸 수 있다.
   void accountShelter.remember(id).catch(()=>{});
   if(!kept)$('message').textContent='이 브라우저에 주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';

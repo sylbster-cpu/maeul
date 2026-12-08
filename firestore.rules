@@ -116,7 +116,7 @@ service cloud.firestore {
     function pointer(mark, slot) { return {'mark': mark, 'slot': slot}; }
     function pieceFits(p, cell) {
       return shelterKeys(p, ['kind','cell','rot'])
-        && p.kind in ['stool','side_table','plant','lamp']
+        && p.kind in ['stool','side_table','plant','lamp','campfire','mushroom_lamp']
         && cellFits(cell) && p.cell == cell
         && p.rot is int && p.rot >= 0 && p.rot < 4;
     }

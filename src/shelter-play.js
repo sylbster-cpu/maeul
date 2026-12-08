@@ -1,9 +1,9 @@
 // 조작 체험과 실제 쉼터에서 공통으로 사용하는 터치 화면.
 import { loadAssets } from './assets.js';
 import { createShelterView } from './shelter-view.js';
-import { apply, validate, changedFriendPieces, memberMark, MARK_LABELS, SHELTER_KINDS, SLOTS, validCell } from './shelter-state.js';
+import { apply, validate, changedFriendPieces, memberMark, MARK_LABELS, SHELTER_KINDS, SHELTER_CRAFTED, SLOTS, validCell } from './shelter-state.js';
 import { createShelterSession } from './shelter-session.js';
-import { PARTS } from './parts.js';
+import { partOf } from './parts.js';
 import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 
@@ -14,7 +14,8 @@ const hasFinal=word=>(word.charCodeAt(word.length-1)-0xAC00)%28!==0;
 const subject=word=>word+(hasFinal(word)?'이':'가');
 const withWord=word=>word+(hasFinal(word)?'과':'와');
 // presence: 함께 걷기 통로를 주는 것 { source(id, mark) } (실제 서버는 shelter-presence-service.js, 체험은 흉내 친구). 없으면 혼자 걷는다
-export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null, presence = null }) {
+// crafting: 주운 것으로 가구를 만드는 것(shelter-craft.js). 없으면 만든 가구는 놓지 못한다
+export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null, presence = null, crafting = null }) {
 const place=(m,slot,kind,cell,rot=0)=>({type:'place',mark:m,slot,piece:{kind,cell,rot}});
 let state=initial,mark=memberMark(initial,uid);
 if(!mark)throw new Error('쉼터에 먼저 참여해 주세요');
@@ -38,13 +39,56 @@ const notice=text=>{
 };
 const used=()=>Object.keys(state.items[mark]||{}).length;
 const ownPiece=()=>selected&&state.items[mark]?.[selected.slot];
-const label=kind=>PARTS[kind].label;
+const label=kind=>partOf(kind).label;
+// 주운 것으로 만들어야 놓는 가구(모닥불, 버섯 등불). 만든 수는 기기 안의 채집 기록에 있다
+const crafted=kind=>SHELTER_CRAFTED.includes(kind);
+const placedMine=kind=>Object.values(state.items[mark]||{}).filter(p=>p.kind===kind).length;
+// 만든 것 가운데 아직 이 쉼터에 놓지 않은 수
+const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
+// 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
+const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
+let removeAsked=null;
 const button=(id,text,fn,{primary=false,disabled=false}={})=>{
   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=text;b.disabled=disabled;
   if(primary)b.classList.add('primary');
   b.addEventListener('click',()=>{if(!busy)fn();});return b;
 };
+// 가구 목록. 만드는 가구에는 이름 아래에 놓을 수 있는 수나 드는 것을 적는다. 열 때마다 새로 그린다(다른 화면에서 주워 왔을 수 있다)
+function renderChoices(){
+  $('craft').hidden=true;$('choices').hidden=false;
+  $('choices').replaceChildren(...SHELTER_KINDS.map(kind=>{
+    if(!crafted(kind))return button('kind-'+kind,label(kind),()=>pickTool(kind));
+    const left=spare(kind);
+    const b=button('kind-'+kind,'',()=>{if(spare(kind)>0)pickTool(kind);else openCraft(kind);});
+    const name=document.createElement('span'),more=document.createElement('small');
+    name.textContent=label(kind);
+    more.textContent=left>0?'만든 것 '+left+'개':crafting?'만들기 · '+crafting.costText(kind):'만들 수 없음';
+    b.append(name,more);b.classList.add('craftable');
+    return b;
+  }));
+}
+// 만들기 확인. 주운 것이 줄어드는 일이라 한 번 더 묻는다. 모자라면 무엇이 얼마나 모자란지 적는다
+function openCraft(kind){
+  const can=crafting?crafting.check(kind):{ok:false,reason:'이 화면에서는 만들 수 없습니다'};
+  $('choices').hidden=true;$('craft').hidden=false;
+  $('craft-text').textContent=can.ok?crafting.costText(kind)+'를 써서 '+label(kind)+'을 만듭니다'+(crafting.trial?' (체험용 재료)':''):can.reason;
+  $('craft-actions').replaceChildren(
+    button('craft-back','돌아가기',renderChoices),
+    ...(can.ok?[button('craft-make','만들기',async()=>{
+      // 저장이 끝날 때까지 버튼을 막아 두 번 만들지 않는다. 그사이 목록을 닫았거나 다른 것을 열었으면 화면은 바꾸지 않는다
+      const make=$('craft-make');
+      if(!make||make.disabled)return;
+      make.disabled=true;$('craft-back').disabled=true;
+      let made;
+      try{made=await crafting.craft(kind);}catch{made={ok:false,reason:'만든 것을 저장하지 못했습니다 · 다시 해 주세요'};}
+      const here=make.isConnected&&sheet;
+      if(!made.ok){if(here){$('craft-text').textContent=made.reason;make.remove();$('craft-back').disabled=false;}else message(made.reason);return;}
+      if(here)pickTool(kind);
+      message(label(kind)+'을 만들었습니다'+(here?' · 놓을 빈 칸을 누르세요':' · 가구 목록에서 골라 놓으세요'));
+    },{primary:true})]:[]));
+}
 function showSheet(show){
+  if(show)renderChoices();
   sheet=show;$('sheet').hidden=!show;$('sheet-backdrop').hidden=!show;
 }
 function setMode(next){
@@ -123,7 +167,7 @@ function onSaid(result){
   if(!sayText(input.value))input.value=result.text;
   if(mode==='walk'&&!togetherOff)notice('말을 보내지 못했습니다 · 다시 보내 주세요');
 }
-function clearSelection(){selected=null;view.select(null);}
+function clearSelection(){selected=null;removeAsked=null;view.select(null);}
 function finish(){
   showSheet(false);clearSelection();tool=null;setMode('walk');message(walkHint);
 }
@@ -194,7 +238,10 @@ function choose(item){
     message(MARK_LABELS[item.mark]+'의 '+label(p.kind)+' · 친구 가구는 바꿀 수 없습니다');
     return;
   }
-  selected=item;view.select(selected);setMode('edit');message('내 '+label(p.kind)+' · 옮기거나 돌릴 수 있습니다');
+  selected=item;removeAsked=null;view.select(selected);setMode('edit');
+  // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없다. 치우면 다시 놓지 못하므로 먼저 알린다
+  const lost=lostIfRemoved(p.kind);
+  message('내 '+label(p.kind)+(lost?' · 이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다':' · 옮기거나 돌릴 수 있습니다'));
 }
 // 머리말만 고친다. 친구 소식이 올 때는 이것만 부른다(아래 버튼 줄을 새로 만들면 그 순간 누르던 버튼이 먹지 않는다)
 function renderHead(){
@@ -228,8 +275,13 @@ function renderBar(){
     },{disabled:!canEdit()});
     add('remove','치우기',async()=>{
       const p=ownPiece();if(!p)return;
+      // 고를 때의 알림은 돌리거나 옮기면 지워진다. 다시 놓지 못할 것은 치우기 직전에 한 번 더 묻는다(2026-12-07 GPT 검토)
+      if(lostIfRemoved(p.kind)&&removeAsked!==selected.slot){
+        removeAsked=selected.slot;message('이 기기에서 만든 것이 아니라 치우면 다시 놓지 못합니다 · 치우려면 한 번 더 누르세요');return;
+      }
       if(await command({type:'remove',mark,slot:selected.slot,expect:p})){
-        clearSelection();setMode('place');message('내 가구를 치웠습니다');
+        clearSelection();setMode('place');
+        message('내 가구를 치웠습니다'+(crafted(p.kind)&&spare(p.kind)>0?' · 만든 '+label(p.kind)+'은 다시 놓을 수 있습니다':''));
       }
     },{disabled:!canEdit()});
     add('done','완료',finish,{primary:true});
@@ -276,7 +328,18 @@ async function handleHit(hit){
   if(Math.floor(view.character.pos.x)===x&&Math.floor(view.character.pos.z)===z){
     message('내가 서 있는 칸에는 놓을 수 없습니다');return;
   }
-  if(await command(place(mark,slot,tool,cell,rot)))message(label(tool)+'을 놓았습니다 · 이어 놓거나 완료하세요');
+  // 만든 가구는 만든 수만큼만 놓는다(이 기기의 채집 기록으로 센다)
+  if(crafted(tool)&&spare(tool)<=0){
+    const name=label(tool);tool=null;renderBar();
+    message('만든 '+name+'을 모두 놓았습니다 · 가구 목록에서 더 만들 수 있습니다');return;
+  }
+  const placedKind=tool;
+  if(await command(place(mark,slot,tool,cell,rot))){
+    if(crafted(placedKind)&&spare(placedKind)<=0){
+      if(tool===placedKind)tool=null;
+      renderBar();message(label(placedKind)+'을 놓았습니다 · 완료하거나 다른 가구를 고르세요');
+    }else message(label(placedKind)+'을 놓았습니다 · 이어 놓거나 완료하세요');
+  }
 }
 async function start(){
   try {
@@ -293,7 +356,7 @@ async function start(){
     },onWalkEnd(){together?.settle();}});
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
-    $('choices').replaceChildren(...SHELTER_KINDS.map(kind=>button('kind-'+kind,label(kind),()=>pickTool(kind))));
+    renderChoices();
     $('sheet-close').addEventListener('click',()=>showSheet(false));
     $('sheet-backdrop').addEventListener('click',()=>showSheet(false));
     const canvas=$('shelter-canvas');let down=null;
@@ -383,7 +446,7 @@ async function start(){
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
     renderBar();message(walkHint);$('loading').hidden=true;remember();
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,
-      get together(){return together;}};
+      get together(){return together;},get tool(){return tool;},crafting};
     if(!service)window.__shelterPreview=debug;
     else window.__shelter=debug;
     window.__ready=true;

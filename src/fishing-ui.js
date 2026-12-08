@@ -40,7 +40,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     $('fish-today').textContent = `오늘 잘 잡히는 물고기는 ${WATER_ORDER.map((w) => `${WATERS[w].label}에서 ${fishing.todayLabel(w)}`).join(', ')}입니다. 한국 날짜로 날마다 바뀝니다.`;
   }
   // 채집 칸. 주워 본 것(또는 집에 놓여 있는 것)마다 가진 수, 집에 놓은 수와 더 놓을 수 있는 수,
-  // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수다(gathering.js ownedFound).
+  // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수에서 만드는 데 쓴 수를 뺀 것이다(gathering.js ownedFound).
   // 내가 주운 기록만 보인다. 종류가 모두 몇 가지인지, 숲에 몇 개 남았는지, 언제 새로 놓이는지,
   // 금빛 고리가 무엇인지는 알려 주지 않는다. 찾아가며 알게 한다
   // (2026-11-26 사용자: "너무 다 가르쳐주면 재미 없어요". 전에는 이 넷을 모두 적었다)
@@ -52,14 +52,15 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     const shown = GATHER_ORDER.filter((id) => log[id] || (!guest && counts[id]?.placed > 0));
     for (const id of shown) {
       const entry = log[id];
-      const c = counts[id] || { owned: entry?.count || 0, placed: 0, available: entry?.count || 0 };
+      const c = counts[id] || { owned: entry?.count || 0, placed: 0, available: entry?.count || 0, spent: 0 };
       const unit = GATHER[id].unit;
       const row = document.createElement('li');
       row.dataset.kind = id;
       const name = document.createElement('strong');
       name.textContent = GATHER[id].label;
       const owned = document.createElement('span');
-      owned.textContent = `가진 것 ${c.owned}${unit}`;
+      // 만드는 데 쓴 것이 있으면 함께 적는다(2026-12-06 만들기). 가진 수는 주운 수에서 쓴 수를 뺀 것이다
+      owned.textContent = `가진 것 ${c.owned}${unit}` + (c.spent > 0 ? ` · 만드는 데 쓴 것 ${c.spent}${unit}` : '');
       const place = document.createElement('small');
       place.textContent = guest ? '친구 집을 구경하는 동안에는 내 집에 놓은 수를 세지 않습니다'
         : `집에 놓은 것 ${c.placed}${unit} · 더 놓을 수 있는 것 ${c.available}${unit}`;

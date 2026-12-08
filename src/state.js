@@ -6,7 +6,7 @@
 // 플레이어가 놓는 것은 물건이며, 놓을 곳(space)은 마당 'yard' 와 방 'main' 이다.
 // 물건은 놓이는 자리에 따라 네 가지다: 바닥의 가구, 그 아래의 러그, 가구 위의 소품, 벽에 거는 것.
 
-import { PARTS, LEVELS, MAX_LEVEL, YARD, HOUSE_CENTER_X, HOUSE_BACK_Z, MAT_X, WINDOW_X, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, WREATH_SLOTS, WREATH_FILLS, WREATH_RIBBONS } from './parts.js';
+import { PARTS, partOf, LEVELS, MAX_LEVEL, YARD, HOUSE_CENTER_X, HOUSE_BACK_Z, MAT_X, WINDOW_X, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, WREATH_SLOTS, WREATH_FILLS, WREATH_RIBBONS } from './parts.js';
 
 export const cellKey = (x, y) => `${x},${y}`;
 export const SPACES = ['yard', 'main'];
@@ -79,11 +79,12 @@ export function blockedWall(wall) {
   return [];
 }
 
-export const layerOf = (partId) => PARTS[partId].layer || 'furniture';
+// 쉼터에서 만든 가구(parts.js SHELTER_PARTS)도 읽는다. 쉼터의 걷기 충돌이 이 둘을 쓴다. 집에 놓기는 checkObjectFits 가 PARTS 만 받는다
+export const layerOf = (partId) => partOf(partId).layer || 'furniture';
 
 // 물건이 차지하는 칸. rot 은 90도 단위 (0~3). 벽에 거는 것에는 쓰지 않는다
 export function footprint(obj) {
-  const [sw, sh] = PARTS[obj.part].size;
+  const [sw, sh] = partOf(obj.part).size;
   const [fw, fh] = obj.rot % 2 === 0 ? [sw, sh] : [sh, sw];
   const cells = [];
   for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) cells.push([obj.x + i, obj.y + j]);
