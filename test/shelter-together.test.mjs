@@ -7,12 +7,12 @@ const SERVER = 1700000000000; // 서버 시계는 내 시계보다 이만큼 앞
 const tick = () => new Promise((r) => setImmediate(r));
 
 // 흉내 시계와 타이머, 흉내 서버
-function setup({ deny = false, hold = false } = {}) {
+function setup({ deny = false, hold = false, place = undefined, sparse = undefined, at = { x: 3.5, z: 0.5 } } = {}) {
   let time = 0, ids = 0;
   const queue = new Map(), writes = [], events = [], steps = [], statuses = [], docs = new Map();
   let receive = null, fail = null, stopped = 0, release = [], breakNext = false;
   const says = [];
-  const pos = { x: 3.5, z: 0.5 };
+  const pos = { ...at };
   let walking = false, dest = null;
   const friendAt = new Map();
   const emit = () => receive?.([...docs.entries()].map(([mark, value]) => ({ mark, data: value.data, at: value.at })));
@@ -32,6 +32,7 @@ function setup({ deny = false, hold = false } = {}) {
     position: () => ({ ...pos }), walking: () => walking, destination: () => dest, friendPosition: (m) => friendAt.get(m) ?? null,
     onFriend: (m, step) => { steps.push(step); events.push([m, step.action, step.wave || false]); if (step.at) friendAt.set(m, step.at); if (step.to) friendAt.set(m, step.to); },
     onStatus: (s) => statuses.push(s), onSay: (r) => says.push([r.ok, r.text]), now: () => time, random: () => 0.5,
+    ...(place ? { place } : {}), ...(sparse ? { sparse } : {}),
     timers: { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } } });
   // 시간을 넘기며 때가 된 타이머를 차례로 부른다
   async function advance(ms) {
@@ -461,4 +462,180 @@ test('닫으면 자리를 비웠다고 한 번 알리고 더 보내지 않는다
   assert.deepEqual([t.writes.length, t.writes[1].here, t.stopped], [2, false, 1]);
   t.together.walk({ x: 5.5, z: 5.5 }); await t.advance(HEARTBEAT_MS * 2);
   assert.equal(t.writes.length, 2);
+});
+
+// ---- 마을(2026-12-07 사용자 결정 "모든 곳에서") ----
+const townFriend = (at = { x: -20.5, z: 10.5 }) => createPresence(B, FS, at, 'village');
+test('쉼터 화면은 쉼터 자리(판 3 꼴)를, 마을 화면은 있는 곳이 실린 판 4 자리를 보낸다', async () => {
+  const s = setup(); s.together.start(); await tick();
+  assert.equal(s.writes[0].version, 3);
+  assert.equal('place' in s.writes[0], false);
+  const v = setup({ place: 'village', at: { x: 12, z: 14 } }); v.together.start(); await tick();
+  assert.deepEqual([v.writes[0].version, v.writes[0].place, v.writes[0].to], [4, 'village', { x: 12, z: 14 }]);
+});
+test('다른 곳에 있는 친구는 여기 없는 것으로 본다', async () => {
+  // 쉼터 화면: 친구가 마을에 있으면 보이지 않는다. 쉼터로 오면 나타나고, 마을로 가면 떠난다
+  const s = setup(); s.together.start(); await tick();
+  s.docs.set('wind', { data: townFriend(), at: SERVER }); s.emit();
+  assert.deepEqual(s.events, []);
+  assert.deepEqual(s.together.present, []);
+  s.docs.set('wind', { data: createPresence(B, 'friendSHELT1', { x: 6.5, z: 4.5 }), at: SERVER }); s.emit();
+  assert.deepEqual(s.events.map((e) => e[1]), ['appear']);
+  s.docs.set('wind', { data: townFriend(), at: SERVER }); s.emit();
+  assert.deepEqual(s.events.map((e) => e[1]), ['appear', 'leave']);
+  // 마을 화면: 쉼터에 있는 친구는 보이지 않고 마을에 있는 친구만 보인다
+  const v = setup({ place: 'village', at: { x: 12, z: 14 } }); v.together.start(); await tick();
+  v.docs.set('wind', { data: createPresence(B, FS, { x: 6.5, z: 4.5 }), at: SERVER }); v.emit();
+  assert.deepEqual(v.events, []);
+  v.docs.set('wind', { data: townFriend(), at: SERVER }); v.emit();
+  assert.deepEqual(v.events.map((e) => e[1]), ['appear']);
+  assert.deepEqual(v.steps[0].at, { x: -20.5, z: 10.5 });
+});
+test('마을에서 혼자인 동안은 걸음을 보내지 않고 생존 신호만 보낸다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await tick();
+  assert.equal(t.writes.length, 1);
+  for (let i = 0; i < 5; i++) { assert.equal(t.together.walk({ x: 13 + i, z: 14 }), false); await t.advance(SEND_GAP_MS); }
+  assert.equal(t.together.settle(), false);
+  assert.equal(t.writes.length, 1, '혼자 걸어도 쓰기가 늘지 않는다');
+  // 생존 신호는 간다. 멈춰 선 자리가 알린 자리와 다르면 그때 고쳐 보낸다
+  t.pos.x = 17; t.pos.z = 14;
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual(t.writes[1].to, { x: 17, z: 14 });
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 3);
+  assert.equal(t.writes[2].seq, 2);
+});
+test('마을에서 친구가 보이면 그때의 내 자리를 바로 보내고, 그 뒤로는 걸음을 보낸다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await t.advance(SEND_GAP_MS);
+  // 혼자 걷던 중(가는 곳은 알리지 않았다)에 친구가 나타난다
+  t.together.walk({ x: 20.5, z: 14.5 }); t.pos.x = 15; t.walking = true; t.dest = { x: 20.5, z: 14.5 };
+  await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 1);
+  t.docs.set('wind', { data: townFriend(), at: SERVER + t.time }); t.emit(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual([t.writes[1].from, t.writes[1].to], [{ x: 15, z: 14 }, { x: 20.5, z: 14.5 }]);
+  // 친구가 있는 동안은 걸음이 간다
+  assert.equal(t.together.walk({ x: 10.5, z: 10.5 }), true); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 3);
+  assert.deepEqual(t.writes[2].to, { x: 10.5, z: 10.5 });
+  // 친구가 쉼터로 가면 다시 혼자다
+  t.docs.set('wind', { data: createPresence(B, 'friendSHELT1', { x: 6.5, z: 4.5 }), at: SERVER + t.time }); t.emit();
+  assert.equal(t.together.walk({ x: 11.5, z: 10.5 }), false);
+  // 서 있을 때 친구가 나타나면 선 자리를 보낸다
+  t.walking = false; t.dest = null; t.pos.x = 11.5; t.pos.z = 10.5;
+  const before = t.writes.length;
+  t.docs.set('wind', { data: { ...townFriend(), session: 'friendTOWN22' }, at: SERVER + t.time }); t.emit(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, before + 1);
+  assert.deepEqual(t.writes[before].to, { x: 11.5, z: 10.5 });
+});
+test('쉼터 화면은 혼자여도 걸음을 보낸다(아끼기는 마을에서만 쓴다)', async () => {
+  const t = setup(); t.together.start(); await t.advance(SEND_GAP_MS);
+  assert.equal(t.together.walk({ x: 5.5, z: 5.5 }), true); await t.advance(SEND_GAP_MS);
+  assert.equal(t.writes.length, 2);
+});
+
+// 2026-12-07 자체 검토: 혼자인 채 물러나 있다가 걸으면, 보내지 않고 되찾기만 해 생존 신호가 다시 돌지 않았다
+test('마을에서 혼자여도 물러났다가 걸으면 되찾는 글을 보내고 생존 신호를 잇는다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await tick();
+  t.elsewhere(); // 같은 계정의 다른 화면(쉼터)이 자리를 쓴다 → 물러난다
+  assert.equal(t.together.yielded, true);
+  await t.advance(HEARTBEAT_MS * 2);
+  assert.equal(t.writes.length, 1);
+  t.walking = true; t.dest = { x: 15, z: 14 };
+  assert.equal(t.together.walk({ x: 15, z: 14 }), true);
+  await tick();
+  assert.deepEqual([t.together.yielded, t.writes.length, t.writes[1].place, t.writes[1].to], [false, 2, 'village', { x: 15, z: 14 }]);
+  // 되찾은 뒤에는 다시 혼자인 것으로 걸음을 보내지 않고, 생존 신호는 돈다
+  t.walking = false; t.pos.x = 15;
+  assert.equal(t.together.walk({ x: 16, z: 14 }), false);
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 3);
+});
+
+// ---- 2026-12-07 GPT 검토(PR #75) ----
+test('마을: 숨긴 사이 다른 화면(쉼터)이 자리를 쓴 뒤 돌아와 혼자 걸으면 자리를 되찾고 생존 신호를 잇는다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.setVisible(false); await tick();
+  assert.deepEqual([t.writes.length, t.writes[1].here], [2, false]);
+  t.elsewhere(); // 같은 계정의 쉼터 화면(판 3, 와 있음)
+  assert.equal(t.together.yielded, true);
+  t.together.setVisible(true); await tick();
+  assert.equal(t.writes.length, 2, '살아 있는 다른 화면의 자리를 건드리지 않는다');
+  t.walking = true; t.dest = { x: 16, z: 14 };
+  assert.equal(t.together.walk({ x: 16, z: 14 }), true);
+  await t.advance(SEND_GAP_MS);
+  const back = t.writes[2];
+  assert.deepEqual([t.together.yielded, back.here, back.place, back.version, back.to], [false, true, 'village', 4, { x: 16, z: 14 }]);
+  assert.equal(t.docs.get('tree').data.session, t.together.session, '서버의 자리는 다시 이 화면의 것이다');
+  t.walking = false; t.dest = null; t.pos.x = 16;
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 4, '생존 신호가 다시 돈다');
+});
+test('마을: 떠났다 되살아난 화면은 돌아왔다고 알리고, 쉼터 화면이 늦게 남긴 자리 비움을 덮어 쓴다', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 12, z: 14 } }); t.together.start(); await t.advance(SEND_GAP_MS);
+  t.together.setVisible(false); await t.advance(SEND_GAP_MS); // 쉼터로 떠남
+  t.together.setVisible(true); await t.advance(SEND_GAP_MS); // 뒤로 가기로 되살아남
+  assert.deepEqual([t.writes.length, t.writes[2].here, t.writes[2].place], [3, true, 'village']);
+  t.elsewhere({ here: false }); await t.advance(SEND_GAP_MS); // 쉼터 화면의 자리 비움이 늦게 적힌다
+  const last = t.docs.get('tree').data;
+  assert.deepEqual([last.session, last.here, last.place], [t.together.session, true, 'village']);
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.docs.get('tree').data.session, t.together.session);
+});
+test('마을: 혼자 걷는 중의 생존 신호는 지금 자리와 가는 곳을 싣는다(쓰기는 늘지 않는다)', async () => {
+  const t = setup({ place: 'village', sparse: true, at: { x: 10, z: 20 } }); t.together.start(); await tick();
+  t.walking = true; t.dest = { x: 25, z: 20 };
+  assert.equal(t.together.walk({ x: 25, z: 20 }), false);
+  t.pos.x = 20;
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 2);
+  assert.deepEqual([t.writes[1].from, t.writes[1].to], [{ x: 20, z: 20 }, { x: 25, z: 20 }]);
+  // 멈춘 뒤의 생존 신호는 멈춘 자리를 싣는다
+  t.walking = false; t.dest = null; t.pos.x = 25;
+  await t.advance(HEARTBEAT_MS);
+  assert.equal(t.writes.length, 3);
+  assert.deepEqual(t.writes[2].to, { x: 25, z: 20 });
+  await t.advance(HEARTBEAT_MS);
+  assert.deepEqual([t.writes.length, t.writes[3].seq, t.writes[3].to], [4, 3, { x: 25, z: 20 }]);
+});
+// 두 화면이 같은 서버를 본다. 둘 다 혼자였다가(걸음을 보내지 않던 상태) 서로를 다시 찾는다
+test('마을: 두 사람이 모두 자리를 비웠다 돌아와도 서로를 지금 자리에서 다시 본다', async () => {
+  let time = 0, ids = 0;
+  const queue = new Map(), docs = new Map(), subs = new Set();
+  const emit = () => { const list = [...docs].map(([mark, v]) => ({ mark, data: v.data, at: v.at })); for (const fn of [...subs]) fn(list); };
+  const timers = { set(fn, ms) { const id = ++ids; queue.set(id, { fn, at: time + ms }); return id; }, clear(id) { queue.delete(id); } };
+  async function advance(ms) {
+    const end = time + ms;
+    for (;;) {
+      const next = [...queue.entries()].filter(([, q]) => q.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      queue.delete(next[0]); time = Math.max(time, next[1].at); next[1].fn(); await tick();
+    }
+    time = end; await tick();
+  }
+  const make = (uid, mark, at, seed) => {
+    const me = { pos: { ...at }, writes: [], shown: new Map() };
+    me.together = createTogether({ uid, mark, place: 'village', sparse: true, members: () => ({ tree: A, wind: B }),
+      source: { watch(fn) { subs.add(fn); return () => subs.delete(fn); },
+        write(doc) { me.writes.push(doc); docs.set(mark, { data: doc, at: SERVER + time }); emit(); return Promise.resolve(); } },
+      position: () => ({ ...me.pos }), walking: () => false, friendPosition: (m) => me.shown.get(m) ?? null,
+      onFriend(m, step) { if (step.action === 'leave') me.shown.delete(m); else me.shown.set(m, step.snap && !step.to ? step.snap : (step.at ?? step.to)); },
+      now: () => time, random: () => seed, timers });
+    return me;
+  };
+  const a = make(A, 'tree', { x: 12, z: 14 }, 0.1), b = make(B, 'wind', { x: 20, z: 20 }, 0.7);
+  a.together.start(); b.together.start(); await advance(SEND_GAP_MS * 2);
+  assert.deepEqual([a.shown.get('wind'), b.shown.get('tree')], [{ x: 20, z: 20 }, { x: 12, z: 14 }]);
+  // 둘 다 방에 들어간다 → 서로 보이지 않는다
+  a.together.setVisible(false); b.together.setVisible(false); await advance(SEND_GAP_MS * 2);
+  assert.deepEqual([a.together.present, b.together.present], [[], []]);
+  // 방 안에서 자리가 바뀌지는 않지만, 나올 때의 자리는 다르다(문 앞). 한 사람이 먼저 나와 혼자 걷는다
+  a.pos.x = 30; a.pos.z = 5;
+  a.together.setVisible(true); await advance(SEND_GAP_MS * 2);
+  a.pos.x = 34; assert.equal(a.together.walk({ x: 34, z: 5 }), false);
+  b.pos.x = -20; b.pos.z = 10;
+  b.together.setVisible(true); await advance(SEND_GAP_MS * 3);
+  assert.deepEqual([a.together.present, b.together.present], [['wind'], ['tree']]);
+  assert.deepEqual([a.shown.get('wind'), b.shown.get('tree')], [{ x: -20, z: 10 }, { x: 34, z: 5 }]);
 });

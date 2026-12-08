@@ -92,6 +92,7 @@ jobs:
           run_tour shelter-preview 360 640 test/shelter-preview.mjs yes /shelter.html?preview=1
           run_tour shelter-preview-landscape 640 360 test/shelter-preview.mjs yes /shelter.html?preview=1
           run_tour shelter-online 360 640 test/shelter-online.mjs yes /shelter.html?preview=1
+          run_tour village-friends 390 844 test/village-friends.mjs yes
 
       - name: 브라우저 시험 로그·화면 보관
         if: always()

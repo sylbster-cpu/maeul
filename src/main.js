@@ -31,6 +31,7 @@ import { createFishingUI, createCatchCard } from './fishing-ui.js';
 import { createWreathUI } from './wreath-ui.js';
 import { createHintMemory } from './hint-memory.js';
 import { createFpsMeter } from './fps-meter.js';
+import { mountVillageFriends } from './village-friends.js';
 
 watchShareHash(window);
 
@@ -525,6 +526,14 @@ async function start(saved = {}) {
   else if (fishing.loadProblem) ui.toast(fishing.loadProblem, 'error');
   else if (gathering.loadProblem) ui.toast(gathering.loadProblem, 'error');
 
+  // 같은 쉼터의 친구가 마을 바깥에 있으면 걷는 모습과 이름표를 보인다(src/village-friends.js).
+  // 기억하는 쉼터가 없으면 Firebase 를 불러오지 않는다. 남의 집을 구경하거나 집을 바꾸는 중에는 켜지 않는다.
+  // 집 저장과 낚시·채집·음악 기록은 넘기지 않는다(저장소는 기억하는 쉼터를 읽는 데만 쓴다)
+  const villageFriends = guest || switchingHouse ? null : mountVillageFriends({
+    view, store, assets, character, storage, calm, tags: document.getElementById('friend-tags'),
+    canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
+  });
+
   let last = performance.now();
   let wasSeated = null;
   let forestCheckTime = 0;
@@ -589,13 +598,14 @@ async function start(saved = {}) {
     }
     trailFrame();
     view.update(dt, character.pos);
+    villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter };
+  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends };
   window.__ready = true;
 }
 

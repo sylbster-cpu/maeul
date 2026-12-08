@@ -12,11 +12,29 @@
 // 몸짓(2026-12-06): 박수는 손인사처럼 횟수(clap)만 적고, 앉기는 지금 앉아 있는가(sit)를 적는다. 이것이 실린 문서가 판 3 이다.
 // 앉은 채로 걷기 시작하면 일어난 것이다. 판 1·2 문서는 박수 0번, 서 있는 것으로 읽는다.
 //
+// 마을(2026-12-07 사용자 결정 "모든 곳에서"): 같은 쉼터의 회원이 마을 바깥(마당, 숲, 연못, 바닷가, 숲길)에 있을 때도 서로 보인다.
+// 자리 문서는 그대로 쉼터의 표식마다 하나이고, 어디에 있는지(place)를 더한다. 이것이 실린 문서가 판 4 이다.
+// 마을에서 쓰는 문서만 판 4 로 적고(place: 'village'), 쉼터에서 쓰는 문서는 판 3 그대로 적는다. 새로 고치지 않은 옛 쉼터 화면이
+// 쉼터의 친구를 계속 읽을 수 있고, 마을에 있는 친구(판 4)는 읽지 못해 쉼터에 그리지 않는다.
+// 화면은 자기와 같은 곳의 친구만 그린다. 마을의 자리는 바깥 지도의 좌표다. 마을에서는 걷는 모습만 주고받는다(말과 몸짓은 쉼터에서만).
+//
 // 내 자리는 validate → apply 로만 바꾼다. 반대 명령(inverseOf)은 두지 않는다. 순번이 늘기만 하는 일시 신호라
 // 되돌릴 기록이 없고, 걸음을 되돌리는 명령을 친구에게 보내는 것은 뜻이 없다.
 import { SHELTER_SIZE, MARKS } from './shelter-state.js';
+import { OUTDOOR } from './parts.js';
+import { TRAIL_WEST } from './forest.js';
 
-export const PRESENCE_VERSION = 3; // 2: 짧은 말(say, said). 3: 몸짓(clap, sit). 앞선 판의 문서는 없는 것을 빈 값으로 읽는다
+export const PRESENCE_VERSION = 4; // 2: 짧은 말(say, said). 3: 몸짓(clap, sit). 4: 있는 곳(place). 앞선 판의 문서는 없는 것을 빈 값으로 읽는다
+const SHELTER_DOC_VERSION = 3; // 쉼터에서 쓰는 문서의 판(위 설명)
+export const PLACES = Object.freeze(['shelter', 'village']);
+// 곳마다 자리가 놓일 수 있는 범위. 마을은 걸을 수 있는 바깥 전체(서쪽 숲길 끝에서 동쪽 끝, 북쪽 숲에서 남쪽 바닷가)를 덮는다.
+// 서버 규칙은 이보다 넉넉한 상자(-200~200)만 본다(firestore.rules)
+export const PLACE_BOUNDS = Object.freeze({
+  shelter: Object.freeze({ x0: 0, z0: 0, x1: SHELTER_SIZE, z1: SHELTER_SIZE }),
+  village: Object.freeze({ x0: TRAIL_WEST, z0: Math.floor(OUTDOOR.z0), x1: Math.ceil(OUTDOOR.x1), z1: Math.ceil(OUTDOOR.z1) }),
+});
+// 자리 문서가 가리키는 곳. 판 1~3 문서와 쉼터의 내 자리에는 place 가 없다
+export const placeOf = (state) => (state && PLACES.includes(state.place) ? state.place : 'shelter');
 // 한 번에 보내는 말의 길이. 자바스크립트의 글자 수(UTF-16 단위)로 센다. 한글은 한 자, 그림 글자는 대개 두 자다.
 // Firestore 규칙의 size() 가 에뮬레이터에서 그렇게 셌다(그림 글자 40개는 거절됨). 입력 칸의 maxlength 도 같은 방식이다
 export const SAY_MAX = 40;
@@ -29,11 +47,12 @@ export const SETTLE_DISTANCE = 0.2; // 멈춘 자리가 알린 목적지와 이�
 
 const KEYS_V1 = ['version', 'uid', 'session', 'seq', 'here', 'from', 'to', 'wave'];
 const KEYS_V2 = [...KEYS_V1, 'say', 'said'];
-const KEYS = [...KEYS_V2, 'clap', 'sit'];
+const KEYS_V3 = [...KEYS_V2, 'clap', 'sit'];
+const KEYS = [...KEYS_V3, 'place'];
 const SESSION = /^[A-Za-z0-9]{12}$/;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const round = (v) => Math.round(v * 100) / 100;
-const clamp = (v) => Math.max(0, Math.min(SHELTER_SIZE, v));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export const validSession = (value) => typeof value === 'string' && SESSION.test(value);
 // 화면을 열 때마다 새로 만든다. 같은 계정의 다른 화면과 내 화면을 가른다
@@ -42,10 +61,17 @@ export function newSession(random = Math.random) {
   for (let i = 0; i < 12; i++) text += LETTERS[Math.min(LETTERS.length - 1, Math.floor(random() * LETTERS.length))];
   return text;
 }
-// 바닥 위의 한 점. 소수 둘째 자리까지만 쓴다
-export const point = (x, z) => ({ x: round(clamp(x)), z: round(clamp(z)) });
-const validPoint = (p) => !!p && typeof p === 'object' && Object.keys(p).length === 2
-  && Number.isFinite(p.x) && Number.isFinite(p.z) && p.x >= 0 && p.x <= SHELTER_SIZE && p.z >= 0 && p.z <= SHELTER_SIZE;
+// 바닥 위의 한 점. 소수 둘째 자리까지만 쓴다. 그곳의 범위 밖이면 가장자리로 당긴다
+export const point = (x, z, place = 'shelter') => {
+  const b = PLACE_BOUNDS[place] ?? PLACE_BOUNDS.shelter;
+  return { x: round(clamp(x, b.x0, b.x1)), z: round(clamp(z, b.z0, b.z1)) };
+};
+const pointIn = point;
+const validPointIn = (p, place = 'shelter') => {
+  const b = PLACE_BOUNDS[place] ?? PLACE_BOUNDS.shelter;
+  return !!p && typeof p === 'object' && Object.keys(p).length === 2
+    && Number.isFinite(p.x) && Number.isFinite(p.z) && p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1;
+};
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // 보낼 말을 다듬는다: 줄바꿈과 제어 문자는 빈칸으로, 이어진 빈칸은 하나로, 앞뒤 빈칸은 뗀다. 글자가 아니면 ''
 export const sayText = (raw) => (typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim() : '');
@@ -54,30 +80,36 @@ const sayLength = (text) => text.length;
 // (2026-12-06 GPT 검토: 앞뒤 빈칸이 있는 말을 받으면 문서 전체를 버려 친구 캐릭터가 사라졌다). 다듬어도 길면 말만 버린다
 const readSay = (text) => { const clean = sayText(text); return sayLength(clean) <= SAY_MAX ? clean : ''; };
 
-export function createPresence(uid, session, at) {
+// place: 'shelter'(쉼터 화면) 또는 'village'(마을 화면). 쉼터의 자리는 판 3 꼴 그대로이고 마을의 자리에만 place 가 실린다
+export function createPresence(uid, session, at, place = 'shelter') {
   if (typeof uid !== 'string' || !uid) throw new Error('계정을 확인할 수 없습니다');
   if (!validSession(session)) throw new Error('화면 번호가 잘못되었습니다');
-  if (!validPoint(at)) throw new Error('자리가 쉼터 밖입니다');
-  const p = point(at.x, at.z);
-  return { version: PRESENCE_VERSION, uid, session, seq: 0, here: true, from: p, to: { ...p }, wave: 0, say: '', said: 0, clap: 0, sit: false };
+  if (!PLACES.includes(place)) throw new Error('있는 곳이 잘못되었습니다');
+  if (!validPointIn(at, place)) throw new Error(place === 'shelter' ? '자리가 쉼터 밖입니다' : '자리가 마을 밖입니다');
+  const p = point(at.x, at.z, place);
+  const state = { version: SHELTER_DOC_VERSION, uid, session, seq: 0, here: true, from: p, to: { ...p }, wave: 0, say: '', said: 0, clap: 0, sit: false };
+  return place === 'shelter' ? state : { ...state, version: PRESENCE_VERSION, place };
 }
 
 // 서버에서 읽은 자리 문서를 엄격히 확인한다. 형식이 다르면 null (그 사람만 보이지 않는다)
 export function readPresence(data) {
   if (!data || typeof data !== 'object') return null;
   const keys = Object.keys(data);
-  // 판 1(말이 없던 때)과 판 2(몸짓이 없던 때)의 화면이 쓴 것도 읽는다. 없는 것은 빈 값으로 본다
-  const old = data.version === 1, plain = old || data.version === 2;
-  const expected = old ? KEYS_V1 : plain ? KEYS_V2 : KEYS;
+  // 판 1(말이 없던 때)과 판 2(몸짓이 없던 때), 판 3(있는 곳이 없던 때)의 화면이 쓴 것도 읽는다. 없는 것은 빈 값으로 본다.
+  // 판 1~3 은 쉼터에서 쓴 것이다. 판 4 는 마을에서 쓴 것만 있다(쉼터의 문서는 판 3 으로 적는다)
+  const old = data.version === 1, plain = old || data.version === 2, placed = data.version === PRESENCE_VERSION;
+  const expected = old ? KEYS_V1 : plain ? KEYS_V2 : placed ? KEYS : KEYS_V3;
   if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) return null;
-  if ((!plain && data.version !== PRESENCE_VERSION) || typeof data.uid !== 'string' || !data.uid || !validSession(data.session)) return null;
+  if ((!plain && !placed && data.version !== SHELTER_DOC_VERSION) || typeof data.uid !== 'string' || !data.uid || !validSession(data.session)) return null;
+  if (placed && data.place !== 'village') return null;
+  const place = placed ? data.place : 'shelter';
   if (!Number.isInteger(data.seq) || data.seq < 0 || !Number.isInteger(data.wave) || data.wave < 0) return null;
-  if (typeof data.here !== 'boolean' || !validPoint(data.from) || !validPoint(data.to)) return null;
+  if (typeof data.here !== 'boolean' || !validPointIn(data.from, place) || !validPointIn(data.to, place)) return null;
   if (!old && (typeof data.say !== 'string' || !Number.isInteger(data.said) || data.said < 0)) return null;
   if (!plain && (!Number.isInteger(data.clap) || data.clap < 0 || typeof data.sit !== 'boolean')) return null;
   return { version: PRESENCE_VERSION, uid: data.uid, session: data.session, seq: data.seq, here: data.here,
     from: { x: data.from.x, z: data.from.z }, to: { x: data.to.x, z: data.to.z }, wave: data.wave,
-    say: old ? '' : readSay(data.say), said: old ? 0 : data.said, clap: plain ? 0 : data.clap, sit: plain ? false : data.sit };
+    say: old ? '' : readSay(data.say), said: old ? 0 : data.said, clap: plain ? 0 : data.clap, sit: plain ? false : data.sit, place };
 }
 
 const ok = { ok: true };
@@ -86,11 +118,15 @@ const no = (reason) => ({ ok: false, reason });
 // say: 짧은 말, quiet: 지난 말 지우기, away: 화면을 떠남, back: 돌아옴, beat: 생존 신호
 export function validate(state, cmd) {
   if (!state || !cmd) return no('명령이 없습니다');
-  if (cmd.type === 'walk') return validPoint(cmd.from) && validPoint(cmd.to) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no('자리가 쉼터 밖입니다');
-  if (cmd.type === 'settle') return validPoint(cmd.at) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no('자리가 쉼터 밖입니다');
+  const place = placeOf(state), outside = place === 'shelter' ? '자리가 쉼터 밖입니다' : '자리가 마을 밖입니다';
+  const validPoint = (p) => validPointIn(p, place);
+  // 마을에서는 걷는 모습만 주고받는다. 말과 몸짓은 쉼터에서만 한다(2026-12-07)
+  if (place === 'village' && ['wave', 'clap', 'sit', 'say'].includes(cmd.type)) return no('마을에서는 걷는 모습만 주고받습니다');
+  if (cmd.type === 'walk') return validPoint(cmd.from) && validPoint(cmd.to) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no(outside);
+  if (cmd.type === 'settle') return validPoint(cmd.at) ? (state.here ? ok : no('자리를 비운 동안은 걷지 않습니다')) : no(outside);
   if (cmd.type === 'wave' || cmd.type === 'clap' || cmd.type === 'beat') return state.here ? ok : no('자리를 비운 동안은 보내지 않습니다');
   if (cmd.type === 'sit') {
-    if (!validPoint(cmd.at)) return no('자리가 쉼터 밖입니다');
+    if (!validPoint(cmd.at)) return no(outside);
     if (!state.here) return no('자리를 비운 동안은 앉지 않습니다');
     return state.sit ? no('이미 앉아 있습니다') : ok;
   }
@@ -102,13 +138,14 @@ export function validate(state, cmd) {
   }
   if (cmd.type === 'quiet') return state.say ? ok : no('지울 말이 없습니다');
   if (cmd.type === 'away') return state.here ? ok : no('이미 자리를 비웠습니다');
-  if (cmd.type === 'back') return validPoint(cmd.at) ? (state.here ? no('이미 와 있습니다') : ok) : no('자리가 쉼터 밖입니다');
+  if (cmd.type === 'back') return validPoint(cmd.at) ? (state.here ? no('이미 와 있습니다') : ok) : no(outside);
   return no('알 수 없는 명령입니다');
 }
 export function apply(state, cmd) {
   const check = validate(state, cmd);
   if (!check.ok) throw new Error(check.reason);
   const next = { ...state, seq: state.seq + 1 };
+  const point = (x, z) => pointIn(x, z, placeOf(state));
   if (cmd.type === 'walk') { next.from = point(cmd.from.x, cmd.from.z); next.to = point(cmd.to.x, cmd.to.z); next.sit = false; } // 걸으면 일어난 것이다
   else if (cmd.type === 'settle' || cmd.type === 'back') { next.from = point(cmd.at.x, cmd.at.z); next.to = { ...next.from }; next.here = true; }
   else if (cmd.type === 'wave') next.wave = state.wave + 1;

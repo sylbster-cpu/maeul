@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createShelter, apply } from '../src/shelter-state.js';
-import { shelterRoomId, shelterLink, createShelterMemory } from '../src/shelter-memory.js';
+import { shelterRoomId, shelterLink, createShelterMemory, rememberedShelters } from '../src/shelter-memory.js';
 const ID='AbCdEf0123456789GhIj',A='ownerAa123456789',B='guestBb987654321';
 function storage(){
   const map=new Map([['house-lab-web:save','house']]);
@@ -30,4 +30,22 @@ test('재방문 기억은 UID와 방으로 분리하고 오래된 판으로 덮�
 test('저장소가 막혀도 개인 상태를 건드리거나 성공으로 표시하지 않음',()=>{
   const m=createShelterMemory(null,A);
   assert.equal(m.reserve(ID),false);assert.equal(m.complete(ID),false);assert.equal(m.seen(ID),null);
+});
+
+// 마을 화면이 친구를 보려고 쉼터 연결을 불러올지 정할 때 쓴다(src/village-friends.js)
+test('기억하는 쉼터 목록은 저장소를 읽기만 하고 형식이 맞는 것만 돌려준다',()=>{
+  const map=new Map([['house-lab-web:save','house'],['maeul:gathering','{}']]);
+  const s={get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)??null,
+    setItem(){throw new Error('쓰면 안 된다');},removeItem(){throw new Error('지우면 안 된다');}};
+  assert.deepEqual(rememberedShelters(s),[]);
+  map.set('maeul:shelter:'+A+':recent',ID);
+  map.set('maeul:shelter:'+B+':recent','짧음'); // 형식이 틀린 주소
+  map.set('maeul:shelter:'+A+':pending',ID); // 만들던 주소는 세지 않는다
+  map.set('maeul:shelter:bad uid:recent',ID);
+  assert.deepEqual(rememberedShelters(s),[{uid:A,id:ID}]);
+  map.set('maeul:shelter:'+B+':recent',ID);
+  assert.deepEqual(rememberedShelters(s).map(r=>r.uid).sort(),[A,B].sort());
+  // 저장소가 없거나 읽다 실패하면 빈 목록이다(마을은 예전 그대로 열린다)
+  assert.deepEqual(rememberedShelters(null),[]);
+  assert.deepEqual(rememberedShelters({length:1,key(){throw new Error('막힘');},getItem(){return null;}}),[]);
 });

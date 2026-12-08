@@ -113,7 +113,8 @@ try {
   await no(writeHere(owner,'tree',{...mine,session:'short'}),'잘못된 화면 번호');
   await no(writeHere(owner,'tree',{...mine,seq:-1}),'음수 순번');
   await no(writeHere(owner,'tree',{...mine,wave:0.5}),'정수가 아닌 손인사 횟수');
-  await no(writeHere(owner,'tree',{...mine,version:4}),'모르는 자리 판');
+  await no(writeHere(owner,'tree',{...mine,version:4}),'판 4 인데 있는 곳이 없는 자리');
+  await no(writeHere(owner,'tree',{...mine,version:5,place:'village'}),'모르는 자리 판');
   // 짧은 말(9단계). 판 2 는 say 와 said 를 싣고, 말이 없던 판 1 문서도 받는다
   const { say: _say, said: _said, clap: _clap, sit: _sit, ...bare } = mine;
   await no(writeHere(owner,'tree',{...bare,version:2}),'판 2 인데 말 필드가 없는 자리');
@@ -170,6 +171,32 @@ try {
   await yes(writeHere(owner,'tree',{...v2Screen,version:3,seq:2,said:1,clap:1,sit:true}),'같은 화면이 판 3 으로 넘어감');
   await no(writeHere(owner,'tree',{...v2Screen,seq:3,said:1}),'박수 횟수가 있던 화면이 판 2 로 되돌아가 횟수를 줄임');
   await yes(writeHere(owner,'tree',createPresence(OWNER,'otherSESSION',{x:5.5,z:5.5})),'같은 계정의 새 화면은 순번을 새로 센다');
+  // 마을의 자리(판 4, 2026-12-07). 마을 화면만 판 4 로 쓰고 있는 곳은 'village' 다. 바깥 지도의 좌표를 받는다
+  let town = createPresence(OWNER,'townSESSION0',{x:-40.5,z:25.5},'village');
+  assert.equal(town.version,4);
+  await no(writeHere(guest,'tree',{...town,uid:GUEST}),'남의 표식에 마을 자리 쓰기');
+  await no(writeHere(db5,'tree',{...town,uid:uid5}),'회원이 아닌 계정의 마을 자리 쓰기');
+  await no(writeHere(owner,'tree',{...town,place:'shelter'}),'판 4 인데 있는 곳이 쉼터인 자리');
+  await no(writeHere(owner,'tree',{...town,place:'sea'}),'모르는 곳의 자리');
+  await no(writeHere(owner,'tree',{...town,place:7}),'글자가 아닌 있는 곳');
+  await no(writeHere(owner,'tree',{...town,to:{x:201,z:0}}),'마을 범위 밖 목적지');
+  await no(writeHere(owner,'tree',{...town,from:{x:0,z:-200.5}}),'마을 범위 밖 출발 자리');
+  await no(writeHere(owner,'tree',{...town,to:{x:1,z:1,y:3}}),'마을 자리에 허용 밖 값');
+  await no(writeHere(owner,'tree',{...town,note:'안녕'}),'마을 자리 문서에 허용 밖 필드');
+  // 마을에서는 걷는 모습만 주고받는다. 판 4 에는 말과 몸짓이 실리지 않는다(2026-12-07 GPT 검토)
+  await no(writeHere(owner,'tree',{...town,say:'안녕',said:1}),'마을 자리에 말');
+  await no(writeHere(owner,'tree',{...town,said:1}),'마을 자리에 말한 횟수');
+  await no(writeHere(owner,'tree',{...town,wave:1}),'마을 자리에 손인사');
+  await no(writeHere(owner,'tree',{...town,clap:1}),'마을 자리에 박수');
+  await no(writeHere(owner,'tree',{...town,sit:true}),'마을 자리에 앉기');
+  await no(writeHere(owner,'tree',{...town,version:3}),'판 3 인데 있는 곳이 실린 자리');
+  await no(writeHere(owner,'tree',{...createPresence(OWNER,'townSESSION0',{x:5.5,z:5.5}),from:{x:-40.5,z:25.5}}),'쉼터 자리(판 3)에 마을 좌표');
+  await yes(writeHere(owner,'tree',town),'마을의 자리 쓰기');
+  town = act(town,{type:'walk',from:{x:-40.5,z:25.5},to:{x:30.25,z:-14.5}});
+  await yes(writeHere(owner,'tree',town),'마을에서 걷기');
+  await no(writeHere(owner,'tree',{...town,seq:0}),'마을 자리의 순번 되돌리기');
+  await yes(writeHere(owner,'tree',act(town,{type:'away'})),'마을에서 자리 비움');
+  await yes(writeHere(owner,'tree',createPresence(OWNER,'otherSESSION',{x:5.5,z:5.5})),'마을에 있다가 쉼터 화면(판 3)으로 다시 쓰기');
   await yes(writeHere(guest,'wind',createPresence(GUEST,'guestSESSION',{x:4.5,z:1.5})),'구글을 연결한 기존 회원의 자리 쓰기');
   await yes(getDocs(everyone(guest)),'회원은 모든 자리를 한 번에 읽기');
   await yes(getDoc(here(db4,'tree')),'회원은 친구의 자리 읽기');
@@ -189,7 +216,7 @@ try {
       if (wind?.at && wind.data.seq === friendHere.seq) { stop(); resolve(list); }
     }, reject);
   });
-  assert.deepEqual(readPresence(heard.find(item => item.mark === 'wind').data), friendHere);
+  assert.deepEqual(readPresence(heard.find(item => item.mark === 'wind').data), { ...friendHere, version: 4, place: 'shelter' });
   assert.ok(heard.every(item => Number.isFinite(item.at)));
   checks++; console.log('통과 서비스 코드로 친구의 자리와 서버 시각을 들음');
   await no(new Promise((resolve,reject) => { const stop = channel(db5,uid5,'tree').watch(list => { stop(); resolve(list); }, reject); }),
