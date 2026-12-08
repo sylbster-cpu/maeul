@@ -5,14 +5,15 @@ import { createMemberLookup, MEMBER_REFRESH_MS, MEMBER_TRIES } from '../src/vill
 
 const ME = 'ownerAa123456789', WIND = 'friendBb98765432', GHOST = 'goneCc1122334455';
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-const doc = (mark, uid) => ({ mark, data: { uid }, at: 1 });
+const doc = (mark, uid, more = {}) => ({ mark, data: { uid, here: true, session: 's1', seq: 0, ...more }, at: 1 });
 function setup({ since = -Infinity } = {}) {
   let time = 0; const results = [];
-  const state = { members: { tree: ME }, server: { tree: ME }, fail: 0, hold: null, calls: 0 };
+  const state = { members: { tree: ME }, server: { tree: ME }, fail: 0, empty: 0, hold: null, calls: 0 };
   const lookup = createMemberLookup({ now: () => time, since, read() {
     state.calls++;
     if (state.hold) return new Promise((resolve) => { state.hold = resolve; });
     if (state.fail > 0) { state.fail--; return Promise.reject(new Error('네트워크 오류')); }
+    if (state.empty > 0) { state.empty--; return Promise.resolve(null); }
     return Promise.resolve({ members: { ...state.server } });
   } });
   // 화면이 하는 것과 같다: 읽은 것이 있으면 회원을 바꾼다
@@ -92,4 +93,31 @@ test('내 표식, 아는 회원, 형식이 틀린 글은 읽기를 부르지 않
     assert.equal(t.lookup.note(docs, members, 'tree'), null);
   }
   assert.equal(t.state.calls, 0);
+});
+test('나갔던 회원이 같은 표식으로 다시 들어오면 알아본다', async () => {
+  const t = setup();
+  // 나간 회원이 남긴 문서(자리 비움은 읽기의 계기가 아니고, 와 있다고 남은 것은 몇 번만 읽는다)
+  for (let i = 0; i < MEMBER_TRIES + 2; i++) { await t.see([doc('wind', WIND, { here: false })]); t.pass(MEMBER_REFRESH_MS); }
+  assert.equal(t.state.calls, 0, '자리를 비운 글로는 읽지 않는다');
+  for (let i = 0; i < MEMBER_TRIES + 2; i++) { await t.see([doc('wind', WIND, { session: 'old', seq: 9 })]); t.pass(MEMBER_REFRESH_MS); }
+  assert.deepEqual([t.state.calls, t.state.members.wind], [MEMBER_TRIES, undefined]);
+  // 같은 계정이 같은 표식으로 다시 들어와 새 글을 썼다
+  t.state.server.wind = WIND;
+  assert.equal(await t.see([doc('wind', WIND, { session: 'new', seq: 0 })]), true);
+  assert.deepEqual([t.state.calls, t.state.members.wind], [MEMBER_TRIES + 1, WIND]);
+});
+test('같은 화면에서 다시 들어와 글의 순번만 달라져도 다시 읽는다', async () => {
+  const t = setup();
+  for (let i = 0; i < MEMBER_TRIES + 2; i++) { await t.see([doc('wind', WIND, { session: 'same', seq: 4 })]); t.pass(MEMBER_REFRESH_MS); }
+  assert.equal(t.state.calls, MEMBER_TRIES);
+  t.state.server.wind = WIND;
+  assert.equal(await t.see([doc('wind', WIND, { session: 'same', seq: 5 })]), true);
+  assert.deepEqual([t.state.calls, t.state.members.wind], [MEMBER_TRIES + 1, WIND]);
+});
+test('읽은 것이 비어 있으면 답으로 세지 않는다', async () => {
+  const t = setup(); t.state.empty = MEMBER_TRIES + 1;
+  for (let i = 0; i < MEMBER_TRIES + 1; i++) { assert.equal(await t.see([doc('wind', WIND)]), true); t.pass(MEMBER_REFRESH_MS); }
+  t.state.server.wind = WIND;
+  assert.equal(await t.see([doc('wind', WIND)]), true);
+  assert.deepEqual([t.state.calls, t.state.members.wind], [MEMBER_TRIES + 2, WIND]);
 });
