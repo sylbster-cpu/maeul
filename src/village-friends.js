@@ -19,12 +19,12 @@ import { createTogether } from './shelter-together.js';
 import { point } from './shelter-presence.js';
 import { MARKS, MARK_LABELS, memberMark } from './shelter-state.js';
 import { rememberedShelters } from './shelter-memory.js';
+import { createMemberLookup } from './village-members.js';
 
 // 표식마다 옷 색(쉼터 화면 shelter-view.js 의 것과 같다)
 const FRIEND_COATS = { tree: 0x6fae5c, wind: 0x5fb4dc, star: 0xf2cf4a, moon: 0x9a8fd8 };
 const POP_TIME = 0.35; // 나타나고 사라지는 데 걸리는 시간(초)
 const IDLE_CHECK = 3; // 길 찾기 없이 움직였을 때(방향 키) 멈춘 자리를 이 간격으로 살핀다(초)
-const MEMBER_REFRESH_MS = 60000; // 모르는 회원의 글이 보이면 쉼터 회원을 다시 읽는다(이보다 자주 읽지 않는다)
 const hasFinal = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code <= 11171 && code % 28 !== 0; };
 const subject = (word) => word + (hasFinal(word) ? '이' : '가');
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -37,8 +37,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   now = () => performance.now(), calm = false }) {
   const friends = new Map(); // 표식 → { character, tag, shown, target, pop }
   let together = null, phase = 'off', reason = '', mark = null, members = {}, roomId = null;
-  let service = null, lastRefresh = -Infinity, startedAt = 0, started = false;
-  const asked = new Set(); // 회원을 다시 읽게 한 '표식:계정'. 나간 사람이 남긴 문서로 1분마다 다시 읽지 않게 한 번씩만 묻는다
+  let service = null, lookup = null, startedAt = 0, started = false;
   let lastDest = null, idle = 0, visible = null, closed = false, leaving = false;
 
   function friendOf(m) {
@@ -112,18 +111,15 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   }
   const position = () => point(character.pos.x, character.pos.z, 'village');
 
-  // 모르는 회원의 글이 보이면(내가 마을을 연 뒤에 쉼터에 들어온 친구) 회원을 다시 읽는다
+  // 모르는 회원의 글이 보이면(내가 마을을 연 뒤에 쉼터에 들어온 친구) 회원을 다시 읽는다.
+  // 언제 얼마나 읽는지는 village-members.js 가 정한다(1분에 한 번까지, 실패하면 다음에 다시, 나간 회원의 문서로는 몇 번만)
   function noteStrangers(docs) {
-    if (!service || now() - lastRefresh < MEMBER_REFRESH_MS) return;
-    const unknown = docs.filter((d) => MARKS.includes(d.mark) && d.mark !== mark && typeof d.data?.uid === 'string'
-      && members[d.mark] !== d.data.uid && !asked.has(d.mark + ':' + d.data.uid));
-    if (!unknown.length) return;
-    for (const d of unknown) asked.add(d.mark + ':' + d.data.uid);
-    lastRefresh = now();
-    Promise.resolve().then(() => service.get(roomId)).then((shelter) => {
-      if (closed || memberMark(shelter, service.uid) !== mark) return;
+    const reading = lookup?.note(docs, members, mark);
+    if (!reading) return;
+    reading.then((shelter) => {
+      if (!shelter || closed || memberMark(shelter, service.uid) !== mark) return;
       members = shelter.members; together?.refresh();
-    }).catch(() => {});
+    });
   }
 
   async function start() {
@@ -141,7 +137,8 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
       if (closed) return;
       mark = memberMark(shelter, account.uid);
       if (!mark) { phase = 'none'; reason = '쉼터의 회원이 아닙니다'; return; }
-      members = shelter.members; roomId = room.id; lastRefresh = now();
+      members = shelter.members; roomId = room.id;
+      lookup = createMemberLookup({ read: () => service.get(roomId), now, since: now() });
       const source = connection.presence().source(room.id, mark);
       together = createTogether({ uid: account.uid, mark, place: 'village', sparse: true,
         source: { watch: (onDocs, onError) => source.watch((docs) => { noteStrangers(docs); onDocs(docs); }, onError), write: (doc) => source.write(doc) },

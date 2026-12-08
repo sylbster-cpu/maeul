@@ -16,6 +16,7 @@ export async function getShelterConnection() {
   return {
     account: () => ({ uid: '${ME}', google: true }),
     service: () => ({ uid: '${ME}', async get(id) { mock.gets++; mock.lastGet = id;
+      if (mock.failGets > 0) { mock.failGets--; throw new Error('네트워크 오류'); }
       return { version: 1, ownerUid: '${ME}', members: { ...mock.members }, items: {}, cells: {}, revision: 0 }; } }),
     presence: () => ({ uid: '${ME}', source(id, mark) { mock.room = id; mock.mark = mark; return {
       watch(onDocs) { mock.listeners.push(onDocs); setTimeout(mock.emit, 0); return () => { mock.listeners = mock.listeners.filter((fn) => fn !== onDocs); }; },
@@ -201,6 +202,31 @@ export default async function villageFriends(page, { out, logs }) {
   say('처음 알리는 자리는 문 앞이다', !!out1 && out1.here === true && out1.place === 'village' && Math.hypot(out1.to.x - door.x, out1.to.z - door.z) < 0.5, JSON.stringify(out1?.to));
   say('나와 보니 와 있던 친구가 보인다', await until(() => window.__game.villageFriends.friends.some((f) => f.mark === 'wind' && f.shown), null, 6000));
   say('이미 와 있던 친구는 알리지 않는다', !(await g(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.includes('마을에 왔습니다'); })));
+
+  // 14) 내가 마을을 연 뒤에 쉼터에 들어온 새 회원(달): 첫 읽기가 실패해도 1분 뒤 다시 읽어 알아본다(2026-12-08 GPT 재검토)
+  // 1분을 기다리지 않고 화면의 시계(performance.now, Date.now)를 함께 앞으로 돌린다
+  const skip = (ms) => g((d) => {
+    if (!window.__skew) { const p = performance.now.bind(performance), n = Date.now.bind(Date); window.__skew = { ms: 0 }; performance.now = () => p() + window.__skew.ms; Date.now = () => n() + window.__skew.ms; }
+    window.__skew.ms += d;
+  }, ms);
+  const NEW = 'friend0003', moonSpot = { x: spot.x + 2, z: spot.z + 1 };
+  await g((uid) => { const m = window.__mock; m.members.moon = uid; m.failGets = 1; }, NEW);
+  await put('moon', doc(NEW, 1, moonSpot, moonSpot));
+  await page.waitForTimeout(600);
+  say('새 회원의 글을 봐도 1분 안에는 쉼터를 다시 읽지 않는다', await g(() => window.__mock.gets) === 1 && !(await friend('moon'))?.shown);
+  await skip(61000);
+  await put('wind', doc(WIND, 10, spot, spot)); await put('moon', doc(NEW, 2, moonSpot, moonSpot));
+  say('1분 뒤 쉼터를 다시 읽는다(이번 읽기는 실패한다)', await until(() => window.__mock.gets === 2, null, 6000));
+  await page.waitForTimeout(400);
+  say('읽기에 실패하면 아직 알아보지 못한다', !(await friend('moon'))?.shown);
+  await skip(61000);
+  await put('wind', doc(WIND, 11, spot, spot)); await put('moon', doc(NEW, 3, moonSpot, moonSpot));
+  say('다음 차례에 다시 읽는다', await until(() => window.__mock.gets === 3, null, 6000));
+  say('다시 읽은 뒤 새 회원이 보인다', await until(() => window.__game.villageFriends.friends.some((f) => f.mark === 'moon' && f.shown && f.tag.text === '달'), null, 6000));
+  await skip(61000);
+  await put('wind', doc(WIND, 12, spot, spot)); await put('moon', doc(NEW, 4, moonSpot, moonSpot));
+  await page.waitForTimeout(600);
+  say('알아본 뒤에는 쉼터를 다시 읽지 않는다', await g(() => window.__mock.gets) === 3);
 
   const passed = logs.filter((l) => l.startsWith('통과')).length, failed = logs.filter((l) => l.startsWith('실패')).length;
   logs.push(`마을 친구 보이기 확인: ${passed} 통과, ${failed} 실패`);
