@@ -578,6 +578,7 @@ async function start(saved = {}) {
     // 광장과 초원(10단계)에 들어서면 곳 이름을 잠깐 알린다. 구경 중이거나 낚시·꾸미기 중에는 알리지 않는다.
     // 같은 곳은 한 번 알린 뒤 1분 안에는 다시 알리지 않는다
     commonsClock += dt;
+    ui.setArea(character.place === 'yard' ? AREA_LABELS[areaAt(character.pos.x, character.pos.z)] ?? null : null); // 있는 곳 버튼의 이름(꾸미기 중에도)
     if (character.place === 'yard' && !busy && !guest && input.state.mode === 'walk' && fishing.phase === 'idle') {
       const area = areaAt(character.pos.x, character.pos.z);
       if (area !== commonsArea) {

@@ -50,6 +50,7 @@ export default async function commons(page, { out, logs }) {
   await page.waitForTimeout(300);
   await tap(11.5, -17.5);
   say('집 북쪽에서 땅을 눌러 광장으로 걸어 들어간다', await until(() => window.__game.areaAt(window.__game.character.pos.x, window.__game.character.pos.z) === 'plaza' && !window.__game.character.walking), JSON.stringify(await pos()));
+  say('있는 곳 버튼이 광장이라고 적는다', await until(() => document.getElementById('place-name').textContent === '광장', null, 3000) && await g(() => document.getElementById('place-go').textContent.includes('집 안으로')), await g(() => document.getElementById('place-toggle').getAttribute('aria-label')));
   say('광장에 들어서면 곳 이름을 알린다', await until(() => document.getElementById('toast').textContent.includes('광장에 왔습니다'), null, 8000), await toast());
   const shadowPlaza = await g(() => window.__game.view.shadowCenter);
   say('광장에서는 그림자가 캐릭터 둘레로 옮겨 온다', shadowPlaza.z < -8 && Math.abs(shadowPlaza.z - (await pos()).z) <= 4, JSON.stringify(shadowPlaza));
@@ -99,6 +100,7 @@ export default async function commons(page, { out, logs }) {
   await g(() => window.__game.character.goTo(32.5, -12.5));
   say('초원 남쪽 길로 기존 바깥에 닿는다', await until(() => { const p = window.__game.character.pos; return !window.__game.character.walking && p.z > -13.2 && p.z < -11.8; }), JSON.stringify(await pos()));
   say('기존 바깥에서는 곳 이름이 없다', await g(() => window.__game.areaAt(window.__game.character.pos.x, window.__game.character.pos.z)) === null);
+  say('기존 바깥에서는 있는 곳 버튼이 마당이라고 적는다', await until(() => document.getElementById('place-name').textContent === '마당', null, 3000), await g(() => document.getElementById('place-name').textContent));
   await put(12, 14);
   say('마당으로 돌아오면 그림자가 마당 가운데로 돌아온다', await until(() => { const s = window.__game.view.shadowCenter; return s.x === 12 && s.z === 12; }, null, 8000), JSON.stringify(await g(() => window.__game.view.shadowCenter)));
 

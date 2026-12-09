@@ -169,6 +169,23 @@ export default async function villageFriends(page, { out, logs }) {
   say('떠난 친구의 캐릭터가 보이지 않게 된다', await until(() => !window.__game.villageFriends.friends.find((v) => v.mark === 'wind').visible, null, 6000));
   await page.screenshot({ path: `${out}-2-star.png` });
 
+  // 10-2) 넓힌 땅(광장, 10단계): 친구가 광장에 있다고 알리면 그 자리에 보이고, 내가 광장에서 걸어도 자리 글이 간다
+  const plaza = { x: 15, z: -22 };
+  await put('star', doc(STAR, 3, plaza, plaza));
+  say('광장에 있는 친구가 그 자리에 보인다', await until(([x, z]) => { const f = window.__game.villageFriends.friends.find((v) => v.mark === 'star'); return f.shown && !f.walking && Math.hypot(f.pos.x - x, f.pos.z - z) < 0.6; }, [plaza.x, plaza.z], 25000), JSON.stringify(await friend('star')));
+  const backTo = await g(() => ({ ...window.__game.character.pos }));
+  await g(() => { const G = window.__game; G.character.setPlace('yard', 11, -22, 0); G.view.snapFocus(11, -22); });
+  await page.waitForTimeout(900);
+  const nPlaza = (await writes()).length;
+  await tap(11, -24.5);
+  say('광장에서 걸으면 자리 글이 간다', await until((n) => window.__mock.writes.slice(n).some((w) => w.to.z < -16 && w.place === 'village'), nPlaza, 8000), JSON.stringify((await writes()).slice(nPlaza).map((w) => w.to)));
+  await until(() => !window.__game.character.walking, null, 20000);
+  await page.waitForTimeout(1200);
+  say('광장에서도 친구 보기가 꺼지지 않는다', await g(() => window.__game.villageFriends.phase) !== 'none' && (await friend('star'))?.shown === true, await g(() => window.__game.villageFriends.phase + ' ' + window.__game.villageFriends.reason));
+  await page.screenshot({ path: `${out}-3-plaza.png` });
+  await g((p) => { const G = window.__game; G.character.setPlace('yard', p.x, p.z, 0); G.view.snapFocus(p.x, p.z); }, backTo);
+  await page.waitForTimeout(900);
+
   // 11) 집과 기록은 그대로다
   say('집의 상태를 바꾸지 않는다', await houseState() === house0);
   say('낚시·채집·음악 기록을 바꾸지 않는다', await records() === records0);
