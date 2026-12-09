@@ -1,6 +1,7 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
+import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
@@ -47,6 +48,8 @@ function floorTexture(def) {
           g.fillRect(i * 256 + shift, row * 64, 256, 64);
           g.fillStyle = 'rgba(40, 22, 8, 0.3)';
           g.fillRect(i * 256 + shift, row * 64, 3, 64);
+          g.strokeStyle='rgba(62,37,15,.06)';g.lineWidth=1;
+          for(let k=1;k<5;k++){const y=row*64+k*11;g.beginPath();g.moveTo(i*256+shift+5,y);g.bezierCurveTo(i*256+shift+80,y+2,i*256+shift+170,y-2,i*256+shift+254,y);g.stroke();}
         }
         g.fillStyle = 'rgba(40, 22, 8, 0.35)';
         g.fillRect(0, row * 64, 256, 3);
@@ -168,6 +171,7 @@ export function createView({ canvas, assets, store }) {
     for (const child of [...group.children]) {
       group.remove(child);
       child.traverse((o) => {
+        if (o.userData.artDispose) o.dispose?.();
         if (o.geometry?.userData.temp) o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of mats) {
@@ -180,8 +184,8 @@ export function createView({ canvas, assets, store }) {
   }
 
   // ---- 마당의 고정 요소: 땅, 격자선, 나무 ----
-  const grassMat = flat(0x8fc46f, { roughness: 1 });
-  const lawnMat = flat(0xa9d684, { roughness: 1 });
+  const grassMat = flat(0x8fc46f, { roughness: 1, map: surfaceMap('grass',400,400) });
+  const lawnMat = flat(0xa9d684, { roughness: 1, map: surfaceMap('grass',YARD.w+1.2,YARD.h+1.2) });
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), grassMat);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(yardCenter.x, -0.07, yardCenter.z);
@@ -191,6 +195,8 @@ export function createView({ canvas, assets, store }) {
   lawn.position.set(yardCenter.x, -0.05, yardCenter.z);
   lawn.receiveShadow = true;
   outside.add(grass, lawn);
+  // 집터 밖의 낮은 들꽃. 배치·이동·채집 판정에는 참여하지 않는다.
+  addGroundBlooms(outside,[[-4.5,4,1.6,18],[-5,12,1.8,22],[26.7,3.2,1.4,14],[30,9,1.5,16],[5,-3.4,1.4,17],[20,-4,1.6,19],[3,25.1,.65,10],[18,25.1,.65,12]]);
 
   const gridMat = new THREE.LineBasicMaterial({ color: 0x1d4035, transparent: true, opacity: 0.2 });
   const roomGridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
@@ -210,9 +216,9 @@ export function createView({ canvas, assets, store }) {
   outside.add(yardGrid);
 
   const trunkMat = flat(0x8a5a3a, { roughness: 1 });
-  const leafMats = [0x4f9d5d, 0x62ad62, 0x3f8f58].map((color) => flat(color, { roughness: 1, flatShading: true }));
+  const leafMats = [0x659a4b,0x83b45a,0x508d54].map((color) => flat(color,{roughness:1}));
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
+  const leafGeo = canopyGeometry(1.5);
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
   // 나무는 저마다 다른 박자로 아주 조금 흔들리고(생동감), 캐릭터가 스쳐 지나가면 크게 흔들렸다 잦아들며
@@ -259,9 +265,9 @@ export function createView({ canvas, assets, store }) {
   const stoneMat = flat(0xb9b4a6);
   const trimMat = flat(0xfbf7ee);
   const glassMat = flat(0x9fd3e8, { roughness: 0.35 });
-  const pathMat = flat(0xd9cfb4, { roughness: 1 });
+  const pathMat = flat(0xe3d4b8, { roughness: 1, map: surfaceMap('stone',1.5,.74) });
   const woodTrimMat = flat(0x6b4a34);
-  const matMat = flat(0xc98a4b, { roughness: 1 });
+  const matMat = flat(0xc98a4b, { roughness: 1, map: surfaceMap('fabric',1.8,.8) });
   const knobMat = flat(0xe8c15a, { roughness: 0.4, metalness: 0.3 });
   const colorMats = new Map();
   const colorMat = (hex) => { if (!colorMats.has(hex)) colorMats.set(hex, flat(hex)); return colorMats.get(hex); };
@@ -280,6 +286,7 @@ export function createView({ canvas, assets, store }) {
     g.add(box(glassMat, width - 0.24, height - 0.24, 0.18, 0, 0, 0));
     g.add(box(trimMat, 0.08, height - 0.2, 0.2, 0, 0, 0));
     g.add(box(trimMat, width - 0.2, 0.08, 0.2, 0, 0, 0));
+    g.add(box(trimMat,width+.13,.10,.27,0,-height/2-.018,.025));
     return g;
   }
 
@@ -318,10 +325,17 @@ export function createView({ canvas, assets, store }) {
     const slope = (d / 2 + over) / Math.cos(angle);
     for (const side of [-1, 1]) {
       const slab = box(roofMat, w + over * 2, thick, slope, 0, base + h + rise - (slope / 2) * Math.sin(angle) + thick * 0.6, side * (slope / 2) * Math.cos(angle));
+      slab.material = roofFaces(roofMat,w+over*2,slope);
       slab.rotation.x = side * angle;
       houseGroup.add(slab);
     }
-    houseGroup.add(box(roofMat, w + over * 2 + 0.1, 0.22, 0.42, 0, base + h + rise + thick * 0.75, 0));
+    const ridge = new THREE.Mesh(temp(new THREE.CylinderGeometry(.19,.19,w+over*2+.12,12)),roofMat);
+    ridge.rotation.z=Math.PI/2;ridge.position.set(0,base+h+rise+thick*.76,0);ridge.castShadow=true;houseGroup.add(ridge);
+    // 박공의 목재 보와 처마 끝. 기존 집의 외곽·출입 위치는 그대로 둔다.
+    for(const sx of [-1,1]){
+      houseGroup.add(box(woodTrimMat,.10,.12,d-.12,sx*(w/2+.025),base+h+.075,0));
+      houseGroup.add(box(woodTrimMat,.11,rise*.74,.12,sx*(w/2+.028),base+h+rise*.39,0));
+    }
     if (level >= 2) {
       houseGroup.add(box(stoneMat, 0.8, 1.7, 0.8, w / 2 - 1.6, base + h + rise * 0.55 + 0.6, -d * 0.2));
       houseGroup.add(box(woodTrimMat, 0.95, 0.16, 0.95, w / 2 - 1.6, base + h + rise * 0.55 + 1.5, -d * 0.2));
@@ -336,6 +350,9 @@ export function createView({ canvas, assets, store }) {
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
+    const insetDoor=colorMat(new THREE.Color(DOORS[door].color).multiplyScalar(.78).getHex());
+    for(const x of [.29,.64,.99])doorHinge.add(box(insetDoor,.025,1.72,.015,x,1.10,.067));
+    for(const y of [.23,1.92])doorHinge.add(box(doorMat,1.19,.11,.035,.64,y,.075));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
     knob.position.set(1.08, 1.02, 0.1);
     doorHinge.add(knob);
@@ -350,6 +367,7 @@ export function createView({ canvas, assets, store }) {
       const win = makeWindow(winW, 1.25);
       win.position.set(sx * winX, base + h * 0.56, front);
       houseGroup.add(win);
+      const flowers=windowPlanter(winW+.03);flowers.position.set(sx*winX,base+h*.56-.78,front+.15);houseGroup.add(flowers);
       const sideWin = makeWindow(Math.min(1.6, d - 2.2), 1.25);
       sideWin.rotation.y = Math.PI / 2;
       sideWin.position.set(sx * (w / 2), base + h * 0.56, 0);
@@ -415,6 +433,7 @@ export function createView({ canvas, assets, store }) {
       } else {
         g.add(box(paper(full), full, WALL_HEIGHT, WALL_T, 0, WALL_HEIGHT / 2, 0));
         g.add(box(woodTrimMat, full, 0.2, WALL_T + 0.06, 0, 0.1, 0));
+        g.add(box(trimMat,full,.09,WALL_T+.055,0,WALL_HEIGHT-.045,0));
         if (side.name === 'N') {
           const win = makeWindow(1.8, 1.3);
           win.position.set(WINDOW_X + 1 - w / 2, 2, WALL_T / 2);
