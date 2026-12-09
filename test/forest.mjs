@@ -203,6 +203,8 @@ export default async function forestTour(page, { out, logs }) {
     say('숲길에서 10칸 앞의 주울 거리가 반짝인다', st.near.includes(tid), JSON.stringify({ id: tid, near: st.near }));
     await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
     await frames(10);
-    await page.screenshot({ path: `${out}-6-trail-item.png` });
+    // 기록용 화면이다. CI 의 숲길에서 page.screenshot 이 30초 안에 끝나지 않은 적이 두 번 있다(main 5539704, PR #79. 원인 미확인.
+    // test/trail.mjs 와 같은 일). 15초 안에 못 받으면 건너뛴다. 확인 항목은 위에서 이미 끝났다
+    await page.screenshot({ path: `${out}-6-trail-item.png`, timeout: 15000 }).catch((e) => console.log(`진행  화면 갈무리 6-trail-item 건너뜀 ${e.message.split('\n')[0]}`));
   } else say('숲길에서 10칸 앞의 주울 거리가 반짝인다', false, '남은 숲길 주울 거리가 없다');
 }
