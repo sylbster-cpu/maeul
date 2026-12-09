@@ -56,9 +56,9 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.5, 4, 12), coat);
   body.position.y = 0.62;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 18), skin);
   head.position.y = 1.45;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
   cap.position.y = 1.48;
   cap.rotation.x = -0.25;
   const eyeGeo = new THREE.SphereGeometry(0.05, 8, 6);
@@ -74,7 +74,26 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const hand2 = new THREE.Mesh(hand.geometry, skin), sleeve2 = new THREE.Mesh(sleeve.geometry, coat);
   hand.visible = sleeve.visible = hand2.visible = sleeve2.visible = false;
   for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve, hand2, sleeve2]) { m.castShadow = true; group.add(m); }
-  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR], hand, sleeve, hand2, sleeve2 };
+  // 얼굴 장식은 머리와 함께 숙인다. 발·몸통·손짓의 기준은 바꾸지 않는다.
+  const details=[];
+  const detail=(geo,material,x,y,z,sx=1,sy=1,sz=1)=>{
+    const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);group.add(m);details.push(m);return m;
+  };
+  const round=new THREE.SphereGeometry(1,10,8);
+  const blush=new THREE.MeshStandardMaterial({color:0xe7a18c,roughness:.95});
+  const shine=new THREE.MeshBasicMaterial({color:0xfff8e8});
+  for(const side of [-1,1]){
+    detail(round,skin,side*.35,1.42,0,.09,.115,.07);
+    detail(round,blush,side*.235,1.365,.287,.078,.033,.027);
+    detail(round,shine,side*.14-.012,1.467,.382,.014,.014,.009);
+  }
+  detail(round,dark,0,1.335,.362,.032,.014,.011);
+  detail(round,hair,-.16,1.67,.285,.17,.10,.11).rotation.z=.23;
+  detail(round,hair,.08,1.68,.303,.15,.09,.09).rotation.z=-.2;
+  // 옷의 단추는 몸통의 자식으로 두어 숨쉬기와 숙이기에 따라 움직인다.
+  const buttonMat=new THREE.MeshStandardMaterial({color:0xffe8b8,roughness:.8});
+  for(const y of [.08,-.10]){const b=new THREE.Mesh(round,buttonMat);b.scale.set(.037,.037,.025);b.position.set(0,y,.337);body.add(b);}
+  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR,...details], hand, sleeve, hand2, sleeve2 };
   group.rotation.order = 'YXZ'; // 바라보는 쪽으로 돌린 뒤 앞뒤로 기울인다
   return group;
 }
