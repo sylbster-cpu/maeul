@@ -29,6 +29,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
 
   let tab = 'furniture'; // 'furniture'(가구) 또는 'style'(방 꾸밈, 집 겉모습)
   let lastPlace = 'yard';
+  let areaName = null; // 마당 밖의 공용 땅에 있을 때 그 이름(광장, 초원). main.js 가 알려 준다
   // 아래 막대가 보일 버튼을 정하는 상태 (6단계 HUD B)
   let mode = 'walk', tool = 'select', carrying = false, carryWreath = false, carryPart = null, hintText = '', sheetOpen = false;
   // 걷기 [꾸미기][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
@@ -338,12 +339,21 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
       upgradeButton.querySelector('.tool-label').textContent = level >= MAX_LEVEL ? '다 키웠음' : '집 키우기';
       upgradeButton.title = level >= MAX_LEVEL ? '가장 큰 집입니다' : `${LEVELS[level + 1].label}으로 키웁니다`;
       // 있는 곳 버튼: 윗줄은 지금 있는 곳, 아랫줄은 누르면 갈 곳
-      const now = place === 'yard' ? '마당' : `${LEVELS[level].label}의 방`;
+      const now = place === 'yard' ? (areaName || '마당') : `${LEVELS[level].label}의 방`;
       const go = place === 'yard' ? '집 안으로' : '밖으로';
       $('place-name').textContent = now;
       $('place-go').textContent = `${go} ›`;
       $('place-toggle').setAttribute('aria-label', `${go} 가기. 지금 ${now}`);
       $('clear-all').textContent = place === 'yard' ? '마당 가구 치우기' : '방 가구 치우기';
+    },
+    // 광장이나 초원에 있으면 있는 곳 버튼의 윗줄을 그 이름으로 바꾼다(null 이면 마당). 누르면 가는 곳은 그대로 집 안이다
+    setArea(name) {
+      if (name === areaName) return;
+      areaName = name;
+      if (lastPlace !== 'yard') return;
+      const now = areaName || '마당';
+      $('place-name').textContent = now;
+      $('place-toggle').setAttribute('aria-label', `집 안으로 가기. 지금 ${now}`);
     },
     // 빈 글이면 안내를 감춘다(처음 몇 번만 보이는 걷기 안내, input.js). 안내는 막대 위에 겹쳐 떠서 감춰도 3D 화면이 움직이지 않는다.
     // 꾸미기 목록이 열려 있는 동안에는 감춘다(목록 위에 고른 도구의 안내가 뜨면 헷갈린다)

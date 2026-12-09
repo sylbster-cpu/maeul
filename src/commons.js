@@ -1,0 +1,77 @@
+// 광장과 초원: 모두가 같은 모양으로 보는 공용 땅 (10단계 "마을 넓히기", 2026-12-09 사용자 결정 "구체안대로").
+// 자리와 걷는 범위의 자료다. 화면(commons-view.js), 걷기(character.js), 시작 자리(main.js), 친구 자리(shelter-presence.js)가 함께 쓴다.
+// three.js 를 불러오지 않는다. 집 저장과 섞지 않는다(여기에는 가구를 놓지 못한다).
+//
+// 기존 바깥(parts.js OUTDOOR: 마당과 둘레, 연못, 바닷가)과 숲길은 그대로다. 걷는 범위는 상자 하나로 넓히지 않고
+// 기존 바깥 + 광장 + 초원 + 잇는 길의 합집합으로 둔다(GPT 2026-12-09: 상자만 넓히면 빈 땅까지 걸어 들어간다).
+// 좌표는 구체안의 초기값이다. 길찾기와 카메라를 보고 조금 고칠 수 있다.
+import { OUTDOOR } from './parts.js';
+
+const rect = (x0, z0, x1, z1) => Object.freeze({ x0, z0, x1, z1 });
+// 광장: 집터 바로 북쪽. 가운데 (12, -26)
+export const PLAZA = rect(0, -36, 24, -16);
+// 초원: 광장 동쪽. 가운데 (46, -28)
+export const MEADOW = rect(28, -40, 64, -16);
+// 잇는 길(걸을 수 있는 띠). 집 북쪽↔광장, 광장↔초원, 초원 남쪽↔기존 바깥의 북동쪽(한 바퀴 돌 수 있게)
+export const LINKS = Object.freeze([rect(10, -16, 14, -15), rect(24, -28, 28, -24), rect(30, -16, 34, -15)]);
+export const COMMON_AREAS = Object.freeze([PLAZA, MEADOW, ...LINKS]);
+const inside = (a, x, z) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1;
+// 광장·초원·잇는 길 안인지 (기존 바깥은 보지 않는다)
+export const inCommons = (x, z) => COMMON_AREAS.some((a) => inside(a, x, z));
+// 지금 선 곳의 이름. 기존 바깥과 숲길은 null
+export const AREA_LABELS = Object.freeze({ plaza: '광장', meadow: '초원' });
+export const areaAt = (x, z) => (inside(PLAZA, x, z) ? 'plaza' : inside(MEADOW, x, z) ? 'meadow' : null);
+// 기존 바깥과 새 땅을 모두 싸는 상자 [x0, z0, x1, z1]. 숲길(서쪽)은 들어 있지 않다. 길찾기와 친구 자리의 바깥 한계로만 쓴다
+export const COMMON_BOUNDS = Object.freeze({
+  x0: Math.min(OUTDOOR.x0, ...COMMON_AREAS.map((a) => a.x0)), z0: Math.min(OUTDOOR.z0, ...COMMON_AREAS.map((a) => a.z0)),
+  x1: Math.max(OUTDOOR.x1, ...COMMON_AREAS.map((a) => a.x1)), z1: Math.max(OUTDOOR.z1, ...COMMON_AREAS.map((a) => a.z1)),
+});
+
+// ---- 광장에 놓인 것 ----
+export const FOUNTAIN = Object.freeze({ x: 12, z: -26, r: 1.7 });
+// 벤치 [x, z, 보는 쪽(라디안, 0 이 +z)]. 첫 판에서는 앉지 못하는 장식이다(공용 자리의 앉기 동기화는 새 기능이라 넣지 않음)
+export const BENCHES = Object.freeze([[6.5, -26, Math.PI / 2], [17.5, -26, -Math.PI / 2], [12, -31.5, 0]].map(Object.freeze));
+// 둥근 화단 [x, z, 반지름]
+export const FLOWERBEDS = Object.freeze([[4, -20, 1.1], [20, -20, 1.1], [4, -32, 1.1], [20, -32, 1.1]].map(Object.freeze));
+
+// ---- 초원의 네 서식처(둥근 터) ----
+// 꽃밭, 키 큰 풀, 바위, 작은 나무 군락. 곤충 잡기(둘째 묶음)가 서식처별로 나타날 곳을 고를 때도 쓴다
+export const HABITATS = Object.freeze({
+  flowers: Object.freeze({ label: '꽃밭', x: 36, z: -22, r: 4.5 }),
+  grass: Object.freeze({ label: '키 큰 풀', x: 55, z: -22, r: 5 }),
+  rocks: Object.freeze({ label: '바위', x: 38, z: -34, r: 4 }),
+  grove: Object.freeze({ label: '작은 나무 군락', x: 55, z: -34, r: 5 }),
+});
+// 바위 [x, z, 반지름]. 지나가지 못한다
+export const ROCKS = Object.freeze([[36.5, -35.2, 0.9], [39.6, -33.4, 0.7], [37.8, -31.6, 0.55], [40.8, -36.3, 0.6], [35.2, -32.3, 0.5]].map(Object.freeze));
+// 군락의 작은 나무 [x, z]. 줄기는 지나가지 못한다. 키가 낮아 캐릭터를 가리지 않는다
+export const GROVE_TREES = Object.freeze([[52.5, -35.5], [55.5, -36.8], [57.8, -34.2], [54.2, -32.4], [57, -31.2], [51.8, -32.2]].map(Object.freeze));
+export const GROVE_TRUNK = 0.3;
+
+// ---- 길잡이 팻말 [x, z, 판이 보는 쪽(라디안, 0 이 +z 남쪽, π/2 가 +x 동쪽), 화살표('up' 앞, 'left', 'right'), 적힌 말] ----
+// 판은 처음 카메라(남동쪽에서 봄)에 보이도록 남쪽이나 동쪽을 본다. 화살표는 판을 마주 본 사람 기준이다
+export const SIGNPOSTS = Object.freeze([
+  [14.2, -1.2, 0, 'up', '광장'], [15.2, -17.2, Math.PI / 2, 'left', '집'], [22.6, -22.6, 0, 'right', '초원'],
+  [29.4, -22.6, 0, 'left', '광장'], [35.2, -13.6, 0, 'up', '초원'], [35.2, -17.4, Math.PI / 2, 'left', '연못'],
+].map(Object.freeze));
+
+// 지나가지 못하는 둥근 것 [x, z, 반지름]
+export const COMMON_SOLIDS = Object.freeze([
+  [FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r],
+  ...BENCHES.map(([x, z]) => [x, z, 0.75]),
+  ...FLOWERBEDS,
+  ...ROCKS,
+  ...GROVE_TREES.map(([x, z]) => [x, z, GROVE_TRUNK]),
+  ...SIGNPOSTS.map(([x, z]) => [x, z, 0.18]),
+].map(Object.freeze));
+// (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지
+export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => Math.hypot(x - sx, z - sz) < sr + r);
+
+// ---- 그리기만 하는 흙길(중심선의 꺾이는 점 [x, z]) ----
+// 집 북쪽 길은 (12, -12.5) 의 나무를 서쪽으로 돌아간다. 광장 안은 돌바닥이라 흙길을 그리지 않는다
+export const COMMON_PATHS = Object.freeze([
+  [[12, -0.4], [10.9, -5.5], [10.1, -10.5], [10.4, -13.6], [12, -15.4], [12, -16.5]],
+  [[23.5, -26], [26, -26], [32, -26.6], [39, -28.4], [46, -28]],
+  [[46, -28], [41, -23.2], [34.6, -19.4], [32, -16.2], [32, -13.4]],
+].map((line) => Object.freeze(line.map(Object.freeze))));
+export const COMMON_PATH_HALF = 0.85;
