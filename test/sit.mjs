@@ -163,8 +163,9 @@ export default async function sitTour(page, { out, logs }) {
   if (!cdp) {
     await tapSeat(14.5, 11.5);
     await waitSit(true);
+    // 누른 시간(250ms)이 아니라 일어난 것을 보고 뗀다. 걷기 키는 화면마다 읽으므로 한 화면이 그보다 길면 누름이 묻힐 수 있다(2026-12-09 CI 에서 한 번 실패. 그 때문인지는 확인하지 못했다)
     await page.keyboard.down('KeyS');
-    await page.waitForTimeout(250);
+    await page.waitForFunction(() => !window.__game.character.seated, null, { timeout: 7000 }).catch(() => {});
     await page.keyboard.up('KeyS');
     ok = await waitSit(false);
     say('키보드로 걸으면 일어난다', ok);
