@@ -2,6 +2,7 @@
 import { loadAssets } from './assets.js';
 import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE } from './parts.js';
 import { inWater } from './fishing.js';
+import { inCommons, areaAt, AREA_LABELS } from './commons.js';
 import { todaysDiscoverySite, koreaDay, forestCue, onTrail, trailNearest, trailPoint, TRAIL_CHASE_S, TRAIL_LENGTH } from './forest.js';
 import { SPECIAL_ID, checkFoundCommands, foundCounts } from './gathering.js';
 import { createGathering } from './gathering-play.js';
@@ -117,8 +118,8 @@ async function start(saved = {}) {
   const startPlace = guest ? 'main' : (handed?.place || (loaded?.ok && loaded.place) || 'yard');
   const keptPos = guest ? null : (handed?.pos || (loaded?.ok && loaded.pos));
   // 걸을 수 있는 범위(연못가와 바닷가 포함) 안이고 물 위가 아니면 서 있던 자리에서 시작한다
-  // 쉼터로 가는 숲길 위(2026-12-01)도 서 있던 자리로 받는다
-  const inYard = (p) => p && ((p.x > OUTDOOR.x0 - 0.5 && p.z > OUTDOOR.z0 - 0.5 && p.x < OUTDOOR.x1 + 0.5 && p.z < OUTDOOR.z1 + 0.5) || onTrail(p.x, p.z)) && !inWater(p.x, p.z);
+  // 쉼터로 가는 숲길 위(2026-12-01)와 광장·초원(10단계)도 서 있던 자리로 받는다
+  const inYard = (p) => p && ((p.x > OUTDOOR.x0 - 0.5 && p.z > OUTDOOR.z0 - 0.5 && p.x < OUTDOOR.x1 + 0.5 && p.z < OUTDOOR.z1 + 0.5) || onTrail(p.x, p.z) || inCommons(p.x, p.z)) && !inWater(p.x, p.z);
   const startAt = startPlace === 'yard' ? (inYard(keptPos) ? keptPos : { x: HOUSE_CENTER_X, z: doorFront().z + 2.4 }) : matSpot();
   const character = createCharacter({ view, store, assets, start: startAt, place: startPlace });
   view.setPlace(startPlace);
@@ -436,6 +437,11 @@ async function start(saved = {}) {
     if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:forest-hint-seen')) {
       ui.toast('집 왼편으로 걸어가면 작은 숲길이 있어요. 날마다 다른 발견이 기다립니다.');
       window.localStorage.setItem('maeul:forest-hint-seen', '1');
+    } else if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:commons-hint-seen')) {
+      // 광장과 초원(10단계)으로 가는 길도 집 뒤라 시작 화면에 보이지 않는다. 숲 안내를 본 다음 접속에 한 번 알린다
+      // (같은 접속에 두 안내를 겹치지 않는다. 걷는 도중에 띄우면 줍기·낚시 알림을 덮는다)
+      ui.toast('집 뒤 북쪽 길을 따라가면 광장과 초원이 나옵니다');
+      window.localStorage.setItem('maeul:commons-hint-seen', '1');
     }
   } catch { /* 저장소가 막힌 환경에서는 안내를 생략한다. */ }
 
@@ -534,6 +540,8 @@ async function start(saved = {}) {
     canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
   });
 
+  let commonsClock = 0, commonsArea = null;
+  const commonsTold = {};
   let last = performance.now();
   let wasSeated = null;
   let forestCheckTime = 0;
@@ -565,6 +573,16 @@ async function start(saved = {}) {
       if (character.place === 'yard' && !busy && !trail.on && !gathering.pickedToday(SPECIAL_ID) && fishing.phase === 'idle' &&
           input.state.mode === 'walk' && !character.seated) {
         view.forest.cue(forestCue(character.pos, forestSite, houseRect(store.state.house.level)));
+      }
+    }
+    // 광장과 초원(10단계)에 들어서면 곳 이름을 잠깐 알린다. 구경 중이거나 낚시·꾸미기 중에는 알리지 않는다.
+    // 같은 곳은 한 번 알린 뒤 1분 안에는 다시 알리지 않는다
+    commonsClock += dt;
+    if (character.place === 'yard' && !busy && !guest && input.state.mode === 'walk' && fishing.phase === 'idle') {
+      const area = areaAt(character.pos.x, character.pos.z);
+      if (area !== commonsArea) {
+        commonsArea = area;
+        if (area && commonsClock - (commonsTold[area] ?? -Infinity) > 60) { commonsTold[area] = commonsClock; ui.toast(AREA_LABELS[area] + '에 왔습니다'); }
       }
     }
     // 앉거나 일어나면 안내를 바꾼다
@@ -605,7 +623,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends };
   window.__ready = true;
 }
 

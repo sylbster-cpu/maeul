@@ -1,5 +1,6 @@
 // 기존 마을 캐릭터가 작은 악기를 쥐고 연주한다. 게임의 저장 상태와는 분리한다.
 import * as THREE from './three.js';
+import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
 import { buildFigure } from './character.js';
 export function createMusicView(canvas){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
@@ -15,15 +16,17 @@ export function createMusicView(canvas){
   const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.85,...extra});
   const grass=mat(0xb1cd91),wood=mat(0xb7834e),edge=mat(0x845b37),metal=mat(0xe6d6ac,{metalness:.55,roughness:.35});
   const skin=mat(0xf4cfa4),leaf=mat(0x64995e),stone=mat(0xc6c6a6);
+  grass.map=surfaceMap('grass',6.5,6.5);wood.map=surfaceMap('wood',.55,.46);
   function mesh(parent,geometry,material,x,y,z){
     const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
   }
   mesh(scene,new THREE.CylinderGeometry(3.25,3.4,.16,48),grass,0,-.08,0);
   for(const [x,z,s] of [[-1.65,-1.5,1],[1.8,-1.45,.85],[-2.4,-.45,.65]]){
     mesh(scene,new THREE.CylinderGeometry(.09,.14,1.05,8),edge,x,.52*s,z).scale.setScalar(s);
-    mesh(scene,new THREE.IcosahedronGeometry(.65,1),leaf,x,1.15*s,z).scale.setScalar(s);
+    mesh(scene,canopyGeometry(.65),leaf,x,1.15*s,z).scale.setScalar(s);
   }
   for(const [x,z] of [[1.4,.6],[-1.45,.65],[.9,-1.55]])mesh(scene,new THREE.DodecahedronGeometry(.18,0),stone,x,.08,z).scale.y=.6;
+  addGroundBlooms(scene,[[-1.25,1.4,.38,9],[1.2,1.45,.4,9],[-1.8,-.3,.35,8],[1.65,-.5,.35,8]],{y:.004});
   const figure=buildFigure();scene.add(figure);figure.rotation.y=.24;
   const instrument=new THREE.Group();instrument.position.set(0,.94,.46);instrument.rotation.x=-.18;figure.add(instrument);
   mesh(instrument,new THREE.BoxGeometry(.59,.5,.13),edge,0,0,0);

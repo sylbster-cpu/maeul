@@ -21,7 +21,7 @@
 // 내 자리는 validate → apply 로만 바꾼다. 반대 명령(inverseOf)은 두지 않는다. 순번이 늘기만 하는 일시 신호라
 // 되돌릴 기록이 없고, 걸음을 되돌리는 명령을 친구에게 보내는 것은 뜻이 없다.
 import { SHELTER_SIZE, MARKS } from './shelter-state.js';
-import { OUTDOOR } from './parts.js';
+import { COMMON_BOUNDS } from './commons.js';
 import { TRAIL_WEST } from './forest.js';
 
 export const PRESENCE_VERSION = 4; // 2: 짧은 말(say, said). 3: 몸짓(clap, sit). 4: 있는 곳(place). 앞선 판의 문서는 없는 것을 빈 값으로 읽는다
@@ -31,7 +31,8 @@ export const PLACES = Object.freeze(['shelter', 'village']);
 // 서버 규칙은 이보다 넉넉한 상자(-200~200)만 본다(firestore.rules)
 export const PLACE_BOUNDS = Object.freeze({
   shelter: Object.freeze({ x0: 0, z0: 0, x1: SHELTER_SIZE, z1: SHELTER_SIZE }),
-  village: Object.freeze({ x0: TRAIL_WEST, z0: Math.floor(OUTDOOR.z0), x1: Math.ceil(OUTDOOR.x1), z1: Math.ceil(OUTDOOR.z1) }),
+  // 마을: 서쪽 숲길 끝부터 광장과 초원까지(commons.js, 10단계에 넓힘). 규칙은 -200~200 상자만 보므로 다시 게시하지 않는다
+  village: Object.freeze({ x0: TRAIL_WEST, z0: Math.floor(COMMON_BOUNDS.z0), x1: Math.ceil(COMMON_BOUNDS.x1), z1: Math.ceil(COMMON_BOUNDS.z1) }),
 });
 // 자리 문서가 가리키는 곳. 판 1~3 문서와 쉼터의 내 자리에는 place 가 없다
 export const placeOf = (state) => (state && PLACES.includes(state.place) ? state.place : 'shelter');

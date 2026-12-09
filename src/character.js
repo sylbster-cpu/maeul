@@ -4,6 +4,7 @@ import { partOf, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } fr
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
+import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 
 const RADIUS = 0.34;
@@ -55,9 +56,9 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.5, 4, 12), coat);
   body.position.y = 0.62;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 18), skin);
   head.position.y = 1.45;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
   cap.position.y = 1.48;
   cap.rotation.x = -0.25;
   const eyeGeo = new THREE.SphereGeometry(0.05, 8, 6);
@@ -73,7 +74,26 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const hand2 = new THREE.Mesh(hand.geometry, skin), sleeve2 = new THREE.Mesh(sleeve.geometry, coat);
   hand.visible = sleeve.visible = hand2.visible = sleeve2.visible = false;
   for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve, hand2, sleeve2]) { m.castShadow = true; group.add(m); }
-  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR], hand, sleeve, hand2, sleeve2 };
+  // 얼굴 장식은 머리와 함께 숙인다. 발·몸통·손짓의 기준은 바꾸지 않는다.
+  const details=[];
+  const detail=(geo,material,x,y,z,sx=1,sy=1,sz=1)=>{
+    const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);group.add(m);details.push(m);return m;
+  };
+  const round=new THREE.SphereGeometry(1,10,8);
+  const blush=new THREE.MeshStandardMaterial({color:0xe7a18c,roughness:.95});
+  const shine=new THREE.MeshBasicMaterial({color:0xfff8e8});
+  for(const side of [-1,1]){
+    detail(round,skin,side*.35,1.42,0,.09,.115,.07);
+    detail(round,blush,side*.235,1.365,.287,.078,.033,.027);
+    detail(round,shine,side*.14-.012,1.467,.382,.014,.014,.009);
+  }
+  detail(round,dark,0,1.335,.362,.032,.014,.011);
+  detail(round,hair,-.16,1.67,.285,.17,.10,.11).rotation.z=.23;
+  detail(round,hair,.08,1.68,.303,.15,.09,.09).rotation.z=-.2;
+  // 옷의 단추는 몸통의 자식으로 두어 숨쉬기와 숙이기에 따라 움직인다.
+  const buttonMat=new THREE.MeshStandardMaterial({color:0xffe8b8,roughness:.8});
+  for(const y of [.08,-.10]){const b=new THREE.Mesh(round,buttonMat);b.scale.set(.037,.037,.025);b.position.set(0,y,.337);body.add(b);}
+  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR,...details], hand, sleeve, hand2, sleeve2 };
   group.rotation.order = 'YXZ'; // 바라보는 쪽으로 돌린 뒤 앞뒤로 기울인다
   return group;
 }
@@ -164,7 +184,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     if (place === 'yard') {
       // 마당과 그 둘레(나무 곁까지), 남쪽 바닷가까지 걸을 수 있다(parts.js OUTDOOR).
       // 그 밖에서는 쉼터로 가는 숲길의 띠 안만 걷고, 숲길 끝의 쉼터 집은 지나가지 못한다(forest.js, 2026-12-01)
-      if ((x < OUTDOOR.x0 || z < OUTDOOR.z0 || x > OUTDOOR.x1 || z > OUTDOOR.z1) && !onTrail(x, z, r)) return true;
+      // 북쪽과 동쪽의 광장·초원과 잇는 길도 걷는다(commons.js, 10단계). 상자를 넓힌 것이 아니라 그 땅들만 더했다
+      if ((x < OUTDOOR.x0 || z < OUTDOOR.z0 || x > OUTDOOR.x1 || z > OUTDOOR.z1) && !onTrail(x, z, r) && !inCommons(x, z)) return true;
+      if (nearCommonSolid(x, z, r)) return true; // 분수, 벤치, 화단, 바위, 작은 나무, 팻말
       if (inShelterHouse(x, z, r)) return true;
       if (inWater(x, z, r)) return true; // 연못과 바다에는 들어가지 않는다
       if (nearTrunk(x, z, r)) return true; // 나무줄기는 지나가지 못한다
@@ -191,14 +213,26 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     return true;
   }
 
+  // 마당의 바뀌지 않는 지형(숲길 밖의 서쪽, 쉼터 집, 물, 나무줄기, 광장·초원에 놓인 것)이 차지한 칸인지. 칸마다 한 번만 셈해 적어 둔다.
+  // 길찾기는 누를 때마다 닿는 칸을 모두 훑는데, 10단계에 광장과 초원을 더하며 칸이 늘어 한 번에 드는 시간이 두 배를 넘었다
+  // (이 컨테이너에서 7ms → 17ms). 가구와 집 크기는 바뀌므로 적어 두지 않는다
+  const terrain = new Map();
+  function terrainSolid(cx, cy) {
+    const key = cellKey(cx, cy);
+    let solid = terrain.get(key);
+    if (solid === undefined) {
+      const x = cx + 0.5, z = cy + 0.5;
+      solid = (cx < OUTDOOR.x0 && !onTrail(x, z, RADIUS)) // 걷는 범위 밖(서쪽)은 숲길 띠만
+        || inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
+      terrain.set(key, solid);
+    }
+    return solid;
+  }
   // 가구나 집, 물, 나무줄기가 차지해 걸을 수 없는 칸인지. 물과 줄기는 칸 가운데에 설 수 없으면 걸을 수 없는 칸이다
   function solidCell(cx, cy) {
     if (store.derived.occ[place].furniture.has(cellKey(cx, cy))) return true;
     if (place !== 'yard') return false;
-    if (cx < OUTDOOR.x0 && !onTrail(cx + 0.5, cy + 0.5, RADIUS)) return true; // 걷는 범위 밖은 숲길 띠만
-    if (inShelterHouse(cx + 0.5, cy + 0.5, RADIUS)) return true;
-    if (inWater(cx + 0.5, cy + 0.5, RADIUS)) return true;
-    if (nearTrunk(cx + 0.5, cy + 0.5, RADIUS)) return true;
+    if (terrainSolid(cx, cy)) return true;
     const house = houseRect(store.state.house.level);
     return cx >= house.x0 && cx < house.x0 + house.w && cy >= house.z0 && cy < house.z0 + house.d;
   }
@@ -208,10 +242,13 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     const [w, h] = roomSize();
     return [0, 0, w, h];
   }
-  // 걸을 수 있는 범위 안에서 가구나 집, 물이 차지하지 않은 칸인지
+  // 걸을 수 있는 범위 안에서 가구나 집, 물이 차지하지 않은 칸인지.
+  // 마당에서는 기존 바깥의 칸(위 상자)이거나, 칸 가운데가 광장·초원·잇는 길 안이어야 한다(commons.js)
   function openCell(cx, cy) {
     const [x0, z0, x1, z1] = cellBounds();
-    return cx >= x0 && cy >= z0 && cx < x1 && cy < z1 && !solidCell(cx, cy);
+    const within = cx >= x0 && cy >= z0 && cx < x1 && cy < z1;
+    if (!within && !(place === 'yard' && inCommons(cx + 0.5, cy + 0.5))) return false;
+    return !solidCell(cx, cy);
   }
   // 지금 선 칸에서 걸어서 닿는 칸들을 가까운 순서로 훑는다. 칸마다 바로 앞 칸을 적어 돌려준다
   function flood(visit) {

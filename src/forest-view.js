@@ -2,6 +2,7 @@
 // 2026-11-24 사용자 결정으로 연출 넷을 더했다(코드는 Claude): 바닥 무늬와 흩뿌림, 발견하는 순간, 숲 쪽으로 이끄는 잎.
 // 나무 가림은 view.setWatch 가 맡는다(main.js).
 import * as THREE from './three.js';
+import { surfaceMap, blossomGeometry } from './art-style.js';
 import { wobble, squash } from './fx.js';
 import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './forest.js';
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
@@ -88,7 +89,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   const group = new THREE.Group();
   parent.add(group);
   const earth = new THREE.MeshStandardMaterial({ color: 0xffffff, map: floorTexture(FOREST_SEED), roughness: 1 });
-  const trail = new THREE.MeshStandardMaterial({ color: 0xc5ab7e, roughness: 1 });
+  const trail = new THREE.MeshStandardMaterial({ color: 0xc5ab7e, map:surfaceMap('sand'),roughness: 1 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x735139, roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x477f49, roughness: 1, flatShading: true });
   // 모서리가 반듯한 판 대신 둥글고 약간 불규칙한 숲 바닥
@@ -144,7 +145,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
       [0x4f8a45, 0x5e9a4a, 0x6ea85a], (o, p) => { o.scale.set(p.size, p.size * (0.8 + 0.3 * (p.tone / 2)), p.size); o.rotation.z = (p.size - 1) * 0.5; }),
     // 꽃은 땅에 납작하게 핀 다섯 잎 모양이다. 동그란 알로 두었더니 주울 거리처럼 "땅 위의 작은 물건"으로 보여
     // 주울 거리를 장식으로 알고 지나쳤다(2026-12-02 사용자 관찰, flatBlossom)
-    flowers: scatter(layout.flowers, flatBlossom(0.085), new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }),
+    flowers: scatter(layout.flowers, blossomGeometry(.105), new THREE.MeshStandardMaterial({ vertexColors:true,roughness: 0.9, side: THREE.DoubleSide }),
       [0xfff7e0, 0xf6e27a, 0xf2c6d0], (o, p) => { o.position.y = 0.025; o.scale.setScalar(p.size); }),
   };
 

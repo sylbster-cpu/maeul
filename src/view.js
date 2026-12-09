@@ -1,10 +1,12 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
+import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
+import { createCommonsView } from './commons-view.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -46,6 +48,8 @@ function floorTexture(def) {
           g.fillRect(i * 256 + shift, row * 64, 256, 64);
           g.fillStyle = 'rgba(40, 22, 8, 0.3)';
           g.fillRect(i * 256 + shift, row * 64, 3, 64);
+          g.strokeStyle='rgba(62,37,15,.06)';g.lineWidth=1;
+          for(let k=1;k<5;k++){const y=row*64+k*11;g.beginPath();g.moveTo(i*256+shift+5,y);g.bezierCurveTo(i*256+shift+80,y+2,i*256+shift+170,y-2,i*256+shift+254,y);g.stroke();}
         }
         g.fillStyle = 'rgba(40, 22, 8, 0.35)';
         g.fillRect(0, row * 64, 256, 3);
@@ -167,6 +171,7 @@ export function createView({ canvas, assets, store }) {
     for (const child of [...group.children]) {
       group.remove(child);
       child.traverse((o) => {
+        if (o.userData.artDispose) o.dispose?.();
         if (o.geometry?.userData.temp) o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of mats) {
@@ -179,8 +184,8 @@ export function createView({ canvas, assets, store }) {
   }
 
   // ---- 마당의 고정 요소: 땅, 격자선, 나무 ----
-  const grassMat = flat(0x8fc46f, { roughness: 1 });
-  const lawnMat = flat(0xa9d684, { roughness: 1 });
+  const grassMat = flat(0x8fc46f, { roughness: 1, map: surfaceMap('grass',400,400) });
+  const lawnMat = flat(0xa9d684, { roughness: 1, map: surfaceMap('grass',YARD.w+1.2,YARD.h+1.2) });
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), grassMat);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(yardCenter.x, -0.07, yardCenter.z);
@@ -190,6 +195,8 @@ export function createView({ canvas, assets, store }) {
   lawn.position.set(yardCenter.x, -0.05, yardCenter.z);
   lawn.receiveShadow = true;
   outside.add(grass, lawn);
+  // 집터 밖의 낮은 들꽃. 배치·이동·채집 판정에는 참여하지 않는다.
+  addGroundBlooms(outside,[[-4.5,4,1.6,18],[-5,12,1.8,22],[26.7,3.2,1.4,14],[30,9,1.5,16],[5,-3.4,1.4,17],[20,-4,1.6,19],[3,25.1,.65,10],[18,25.1,.65,12]]);
 
   const gridMat = new THREE.LineBasicMaterial({ color: 0x1d4035, transparent: true, opacity: 0.2 });
   const roomGridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
@@ -209,9 +216,9 @@ export function createView({ canvas, assets, store }) {
   outside.add(yardGrid);
 
   const trunkMat = flat(0x8a5a3a, { roughness: 1 });
-  const leafMats = [0x4f9d5d, 0x62ad62, 0x3f8f58].map((color) => flat(color, { roughness: 1, flatShading: true }));
+  const leafMats = [0x659a4b,0x83b45a,0x508d54].map((color) => flat(color,{roughness:1}));
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
+  const leafGeo = canopyGeometry(1.5);
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
   // 나무는 저마다 다른 박자로 아주 조금 흔들리고(생동감), 캐릭터가 스쳐 지나가면 크게 흔들렸다 잦아들며
@@ -241,6 +248,7 @@ export function createView({ canvas, assets, store }) {
   const beach = createBeachView({ parent: outside, calm });
   const forest = createForestView(outside, { fx, calm }); // 숲 (src/forest-view.js)
   const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
+  const commons = createCommonsView(outside, { calm }); // 광장과 초원 (src/commons-view.js, 10단계)
   const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
@@ -257,9 +265,9 @@ export function createView({ canvas, assets, store }) {
   const stoneMat = flat(0xb9b4a6);
   const trimMat = flat(0xfbf7ee);
   const glassMat = flat(0x9fd3e8, { roughness: 0.35 });
-  const pathMat = flat(0xd9cfb4, { roughness: 1 });
+  const pathMat = flat(0xe3d4b8, { roughness: 1, map: surfaceMap('stone',1.5,.74) });
   const woodTrimMat = flat(0x6b4a34);
-  const matMat = flat(0xc98a4b, { roughness: 1 });
+  const matMat = flat(0xc98a4b, { roughness: 1, map: surfaceMap('fabric',1.8,.8) });
   const knobMat = flat(0xe8c15a, { roughness: 0.4, metalness: 0.3 });
   const colorMats = new Map();
   const colorMat = (hex) => { if (!colorMats.has(hex)) colorMats.set(hex, flat(hex)); return colorMats.get(hex); };
@@ -278,6 +286,7 @@ export function createView({ canvas, assets, store }) {
     g.add(box(glassMat, width - 0.24, height - 0.24, 0.18, 0, 0, 0));
     g.add(box(trimMat, 0.08, height - 0.2, 0.2, 0, 0, 0));
     g.add(box(trimMat, width - 0.2, 0.08, 0.2, 0, 0, 0));
+    g.add(box(trimMat,width+.13,.10,.27,0,-height/2-.018,.025));
     return g;
   }
 
@@ -316,10 +325,17 @@ export function createView({ canvas, assets, store }) {
     const slope = (d / 2 + over) / Math.cos(angle);
     for (const side of [-1, 1]) {
       const slab = box(roofMat, w + over * 2, thick, slope, 0, base + h + rise - (slope / 2) * Math.sin(angle) + thick * 0.6, side * (slope / 2) * Math.cos(angle));
+      slab.material = roofFaces(roofMat,w+over*2,slope);
       slab.rotation.x = side * angle;
       houseGroup.add(slab);
     }
-    houseGroup.add(box(roofMat, w + over * 2 + 0.1, 0.22, 0.42, 0, base + h + rise + thick * 0.75, 0));
+    const ridge = new THREE.Mesh(temp(new THREE.CylinderGeometry(.19,.19,w+over*2+.12,12)),roofMat);
+    ridge.rotation.z=Math.PI/2;ridge.position.set(0,base+h+rise+thick*.76,0);ridge.castShadow=true;houseGroup.add(ridge);
+    // 박공의 목재 보와 처마 끝. 기존 집의 외곽·출입 위치는 그대로 둔다.
+    for(const sx of [-1,1]){
+      houseGroup.add(box(woodTrimMat,.10,.12,d-.12,sx*(w/2+.025),base+h+.075,0));
+      houseGroup.add(box(woodTrimMat,.11,rise*.74,.12,sx*(w/2+.028),base+h+rise*.39,0));
+    }
     if (level >= 2) {
       houseGroup.add(box(stoneMat, 0.8, 1.7, 0.8, w / 2 - 1.6, base + h + rise * 0.55 + 0.6, -d * 0.2));
       houseGroup.add(box(woodTrimMat, 0.95, 0.16, 0.95, w / 2 - 1.6, base + h + rise * 0.55 + 1.5, -d * 0.2));
@@ -334,6 +350,9 @@ export function createView({ canvas, assets, store }) {
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
+    const insetDoor=colorMat(new THREE.Color(DOORS[door].color).multiplyScalar(.78).getHex());
+    for(const x of [.29,.64,.99])doorHinge.add(box(insetDoor,.025,1.72,.015,x,1.10,.067));
+    for(const y of [.23,1.92])doorHinge.add(box(doorMat,1.19,.11,.035,.64,y,.075));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
     knob.position.set(1.08, 1.02, 0.1);
     doorHinge.add(knob);
@@ -348,6 +367,7 @@ export function createView({ canvas, assets, store }) {
       const win = makeWindow(winW, 1.25);
       win.position.set(sx * winX, base + h * 0.56, front);
       houseGroup.add(win);
+      const flowers=windowPlanter(winW+.03);flowers.position.set(sx*winX,base+h*.56-.78,front+.15);houseGroup.add(flowers);
       const sideWin = makeWindow(Math.min(1.6, d - 2.2), 1.25);
       sideWin.rotation.y = Math.PI / 2;
       sideWin.position.set(sx * (w / 2), base + h * 0.56, 0);
@@ -413,6 +433,7 @@ export function createView({ canvas, assets, store }) {
       } else {
         g.add(box(paper(full), full, WALL_HEIGHT, WALL_T, 0, WALL_HEIGHT / 2, 0));
         g.add(box(woodTrimMat, full, 0.2, WALL_T + 0.06, 0, 0.1, 0));
+        g.add(box(trimMat,full,.09,WALL_T+.055,0,WALL_HEIGHT-.045,0));
         if (side.name === 'N') {
           const win = makeWindow(1.8, 1.3);
           win.position.set(WINDOW_X + 1 - w / 2, 2, WALL_T / 2);
@@ -534,6 +555,7 @@ export function createView({ canvas, assets, store }) {
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
   const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 60); // 안개(38칸) 너머는 보이지 않으므로 60칸 밖은 그리지 않는다
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
+  const roam = { x: yardCenter.x, z: yardCenter.z }; // 내려다보는 카메라에서 그림자가 놓인 가운데(광장·초원에서는 캐릭터를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   function resizeChase() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -972,6 +994,8 @@ export function createView({ canvas, assets, store }) {
     outside, // 마당 장면. 마을에 온 친구의 캐릭터를 여기에 넣는다(src/village-friends.js)
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
+    commons, // 광장과 초원 (src/commons-view.js)
+    get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다
     bump(id, amount = 0.06) { pop({ id }, { kind: 'bump', amount }); },
@@ -1034,7 +1058,7 @@ export function createView({ canvas, assets, store }) {
       scene.fog.near = on ? 11 : 1e4;
       scene.fog.far = on ? 38 : 2e4;
       chase.shadowAt = null;
-      if (!on) shadowAround(yardCenter.x, yardCenter.z, reach);
+      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); roam.x = yardCenter.x; roam.z = yardCenter.z; }
     },
     // 뒤따르는 카메라가 갈 자리와 바라볼 곳. snap 이면 서서히 가지 않고 바로 간다
     chaseTo(pos, look, snap = false) {
@@ -1146,11 +1170,20 @@ export function createView({ canvas, assets, store }) {
       beach.update(dt);
       forest.update(dt, who);
       trail.update(dt, place === 'yard' ? who : null);
+      commons.update(dt, place === 'yard' ? who : null,
+        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) });
       living(dt, who);
       // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
       if (chase.on && who) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
         if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
+      }
+      // 광장과 초원(10단계)은 마당 그림자가 닿는 범위(가운데에서 reach 칸) 밖이다. 멀리 나가면 그림자를 캐릭터 둘레로 옮기고
+      // (4칸 넘게 움직였을 때만), 돌아오면 마당 가운데로 되돌린다. 마당 둘레에서는 예전과 똑같다
+      if (!chase.on && place === 'yard' && who) {
+        const far = Math.abs(who.x - yardCenter.x) > 20 || Math.abs(who.z - yardCenter.z) > 20;
+        const cx = far ? Math.round(who.x / 4) * 4 : yardCenter.x, cz = far ? Math.round(who.z / 4) * 4 : yardCenter.z;
+        if (roam.x !== cx || roam.z !== cz) { roam.x = cx; roam.z = cz; shadowAround(cx, cz, reach); }
       }
       if (markerLife > 0) {
         markerLife = Math.max(0, markerLife - dt * 1.6);
