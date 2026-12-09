@@ -74,22 +74,35 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const hand2 = new THREE.Mesh(hand.geometry, skin), sleeve2 = new THREE.Mesh(sleeve.geometry, coat);
   hand.visible = sleeve.visible = hand2.visible = sleeve2.visible = false;
   for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve, hand2, sleeve2]) { m.castShadow = true; group.add(m); }
-  // 얼굴 장식은 머리와 함께 숙인다. 발·몸통·손짓의 기준은 바꾸지 않는다.
-  const details=[];
-  const detail=(geo,material,x,y,z,sx=1,sy=1,sz=1)=>{
-    const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);group.add(m);details.push(m);return m;
-  };
+  // 얼굴 장식(귀, 볼, 눈빛, 입, 앞머리)은 머리와 함께 숙인다. 발·몸통·손짓의 기준은 바꾸지 않는다.
+  // 열한 조각을 꼭짓점 색으로 한 덩이에 묶어 한 번에 그린다(조각마다 따로 그리면 캐릭터마다 그리기 호출이 11번 는다. 2026-12-09 Claude).
+  // 덩이의 자리는 원점이고 조각의 자리는 꼭짓점에 들어 있다. 숙이기는 허리를 축으로 자리와 기울기를 함께 바꾸므로 그대로 맞는다
   const round=new THREE.SphereGeometry(1,10,8);
-  const blush=new THREE.MeshStandardMaterial({color:0xe7a18c,roughness:.95});
-  const shine=new THREE.MeshBasicMaterial({color:0xfff8e8});
+  const facePos=[],faceNor=[],faceCol=[],faceIdx=[];
+  const detail=(color,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{
+    const geo=round.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,rz)),new THREE.Vector3(sx,sy,sz)));
+    const base=facePos.length/3,c=new THREE.Color(color);
+    facePos.push(...geo.attributes.position.array);faceNor.push(...geo.attributes.normal.array);
+    for(let i=0;i<geo.attributes.position.count;i++)faceCol.push(c.r,c.g,c.b);
+    for(const i of geo.index.array)faceIdx.push(base+i);
+    geo.dispose();
+  };
   for(const side of [-1,1]){
-    detail(round,skin,side*.35,1.42,0,.09,.115,.07);
-    detail(round,blush,side*.235,1.365,.287,.078,.033,.027);
-    detail(round,shine,side*.14-.012,1.467,.382,.014,.014,.009);
+    detail(skin.color,side*.35,1.42,0,.09,.115,.07);
+    detail(0xe7a18c,side*.235,1.365,.287,.078,.033,.027);
+    detail(0xfff8e8,side*.14-.012,1.467,.382,.014,.014,.009);
   }
-  detail(round,dark,0,1.335,.362,.032,.014,.011);
-  detail(round,hair,-.16,1.67,.285,.17,.10,.11).rotation.z=.23;
-  detail(round,hair,.08,1.68,.303,.15,.09,.09).rotation.z=-.2;
+  detail(dark.color,0,1.335,.362,.032,.014,.011);
+  detail(hair.color,-.16,1.67,.285,.17,.10,.11,.23);
+  detail(hair.color,.08,1.68,.303,.15,.09,.09,-.2);
+  const faceGeo=new THREE.BufferGeometry();
+  faceGeo.setAttribute('position',new THREE.Float32BufferAttribute(facePos,3));
+  faceGeo.setAttribute('normal',new THREE.Float32BufferAttribute(faceNor,3));
+  faceGeo.setAttribute('color',new THREE.Float32BufferAttribute(faceCol,3));
+  faceGeo.setIndex(faceIdx);
+  const face=new THREE.Mesh(faceGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9}));
+  group.add(face);
+  const details=[face];
   // 옷의 단추는 몸통의 자식으로 두어 숨쉬기와 숙이기에 따라 움직인다.
   const buttonMat=new THREE.MeshStandardMaterial({color:0xffe8b8,roughness:.8});
   for(const y of [.08,-.10]){const b=new THREE.Mesh(round,buttonMat);b.scale.set(.037,.037,.025);b.position.set(0,y,.337);body.add(b);}

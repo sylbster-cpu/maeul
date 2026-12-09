@@ -66,7 +66,7 @@ export function surfaceMap(kind,w=UNIT[kind],d=UNIT[kind]){
   if(!UNIT[kind])throw new Error('알 수 없는 미술 무늬: '+kind);
   const key=kind+':'+w+':'+d;if(maps.has(key))return maps.get(key);
   if(!bases.has(kind))bases.set(kind,baseCanvas(kind));
-  const tex=new THREE.CanvasTexture(bases.get(kind));tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);tex.anisotropy=2;
+  const tex=new THREE.CanvasTexture(bases.get(kind));tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
   maps.set(key,tex);return tex;
 }
 export function worldUV(geo,unit=6){
@@ -80,28 +80,34 @@ export function roofFaces(base,w,d){
   return [base,base,cache.get(key),base,base,base];
 }
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
+// dense: 수백 개를 묶어 그리는 것(숲길 나무 202그루, 초원 둘레 덤불, 쉼터 둘레 나무)은 두 덩이(삼각형 40)로 줄인다.
+// 한 그루씩 가까이 보는 마당·군락 나무는 네 덩이(삼각형 80)다. 네 덩이를 모두 쓰면 숲길 잎만 삼각형 1만 6천이었다(2026-12-09 Claude)
 export function canopyGeometry(radius,{dense=false}={}){
   const key=radius+':'+dense;if(canopies.has(key))return canopies.get(key);
   const unit=new THREE.IcosahedronGeometry(1,0),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[];
-  const lobes=[[-.31,-.04,.13,.66,.69,.64],[.30,-.07,.13,.65,.65,.65],[0,.29,-.14,.65,.66,.64],[0,-.14,-.30,.64,.62,.63]];
+  const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
+    :[[-.31,-.04,.13,.66,.69,.64],[.30,-.07,.13,.65,.65,.65],[0,.29,-.14,.65,.66,.64],[0,-.14,-.30,.64,.62,.63]];
   for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
   }
-  unit.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.computeBoundingSphere();canopies.set(key,geo);return geo;
+  unit.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.computeBoundingSphere();geo.name='canopy';canopies.set(key,geo);return geo;
 }
 export function blossomGeometry(radius){
   if(blossoms.has(radius))return blossoms.get(radius);
   const pos=[],nor=[],cols=[],white=new THREE.Color(0xfff8dc),gold=new THREE.Color(0xdba648);
+  // 꽃 한 송이는 화면에서 몇 점 크기다. 꽃잎은 오각, 가운데는 육각으로 그리고 첫 꼭짓점에서 부채꼴로 잘라
+  // 한 송이를 삼각형 45 → 19로 줄였다(초원·마당·숲에 수백 송이가 놓인다. 2026-12-09 Claude)
   function disc(cx,cz,rx,rz,angle,y,color,steps){
     const point=t=>[cx+Math.cos(t)*rx*Math.cos(angle)-Math.sin(t)*rz*Math.sin(angle),cz+Math.cos(t)*rx*Math.sin(angle)+Math.sin(t)*rz*Math.cos(angle)];
-    for(let i=0;i<steps;i++){
-      const p=point(2*Math.PI*i/steps),q=point(2*Math.PI*(i+1)/steps);pos.push(cx,y,cz,q[0],y,q[1],p[0],y,p[1]);
+    const o=point(0);
+    for(let i=1;i<steps-1;i++){
+      const p=point(2*Math.PI*i/steps),q=point(2*Math.PI*(i+1)/steps);pos.push(o[0],y,o[1],q[0],y,q[1],p[0],y,p[1]);
       for(let j=0;j<3;j++){nor.push(0,1,0);cols.push(color.r,color.g,color.b);}
     }
   }
-  for(let i=0;i<5;i++){const a=i*Math.PI*2/5;disc(Math.cos(a)*radius*.52,Math.sin(a)*radius*.52,radius*.48,radius*.30,a,0,white,7);}
-  disc(0,0,radius*.27,radius*.27,0,.006,gold,10);
+  for(let i=0;i<5;i++){const a=i*Math.PI*2/5;disc(Math.cos(a)*radius*.52,Math.sin(a)*radius*.52,radius*.48,radius*.30,a,0,white,5);}
+  disc(0,0,radius*.27,radius*.27,0,.006,gold,6);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeBoundingSphere();blossoms.set(radius,g);return g;
 }
 // 바닥에 납작하게 놓인 꽃은 누름·충돌·채집에 참여하지 않는다.

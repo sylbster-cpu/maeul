@@ -48,7 +48,7 @@ export default async function upkeepTour(page, { out, logs }) {
     const [p] = window.__game.pondWatch();
     const ray = new T.Raycaster(new T.Vector3(p.x, p.y, p.z), view.camera.getWorldDirection(new T.Vector3()).negate());
     ray.camera = view.camera; // 장면의 그림 조각(Sprite)도 훑으려면 카메라가 있어야 한다
-    const leaves = ray.intersectObjects(view.scene.children, true).filter((h) => h.object.geometry?.type === 'IcosahedronGeometry');
+    const leaves = ray.intersectObjects(view.scene.children, true).filter((h) => h.object.geometry?.name === 'canopy'); // 잎 덩어리(src/art-style.js 의 canopyGeometry)
     return { opacity: leaves.map((h) => +h.object.material.opacity.toFixed(2)), see: view.trees.find((t) => t.x === 31.5 && t.z === 23.5).see };
   });
   say('찌가 앞쪽 나무에 가리면 그 나무의 잎을 비친다', cover.opacity.length > 0 && cover.opacity.every((o) => o < 0.5) && cover.see < 0.5, JSON.stringify(cover));
