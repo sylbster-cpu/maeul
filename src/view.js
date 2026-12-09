@@ -5,6 +5,7 @@ import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
+import { createCommonsView } from './commons-view.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -241,6 +242,7 @@ export function createView({ canvas, assets, store }) {
   const beach = createBeachView({ parent: outside, calm });
   const forest = createForestView(outside, { fx, calm }); // 숲 (src/forest-view.js)
   const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
+  const commons = createCommonsView(outside, { calm }); // 광장과 초원 (src/commons-view.js, 10단계)
   const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
@@ -534,6 +536,7 @@ export function createView({ canvas, assets, store }) {
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
   const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 60); // 안개(38칸) 너머는 보이지 않으므로 60칸 밖은 그리지 않는다
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
+  const roam = { x: yardCenter.x, z: yardCenter.z }; // 내려다보는 카메라에서 그림자가 놓인 가운데(광장·초원에서는 캐릭터를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   function resizeChase() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -972,6 +975,8 @@ export function createView({ canvas, assets, store }) {
     outside, // 마당 장면. 마을에 온 친구의 캐릭터를 여기에 넣는다(src/village-friends.js)
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
+    commons, // 광장과 초원 (src/commons-view.js)
+    get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다
     bump(id, amount = 0.06) { pop({ id }, { kind: 'bump', amount }); },
@@ -1034,7 +1039,7 @@ export function createView({ canvas, assets, store }) {
       scene.fog.near = on ? 11 : 1e4;
       scene.fog.far = on ? 38 : 2e4;
       chase.shadowAt = null;
-      if (!on) shadowAround(yardCenter.x, yardCenter.z, reach);
+      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); roam.x = yardCenter.x; roam.z = yardCenter.z; }
     },
     // 뒤따르는 카메라가 갈 자리와 바라볼 곳. snap 이면 서서히 가지 않고 바로 간다
     chaseTo(pos, look, snap = false) {
@@ -1146,11 +1151,20 @@ export function createView({ canvas, assets, store }) {
       beach.update(dt);
       forest.update(dt, who);
       trail.update(dt, place === 'yard' ? who : null);
+      commons.update(dt, place === 'yard' ? who : null,
+        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) });
       living(dt, who);
       // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
       if (chase.on && who) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
         if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
+      }
+      // 광장과 초원(10단계)은 마당 그림자가 닿는 범위(가운데에서 reach 칸) 밖이다. 멀리 나가면 그림자를 캐릭터 둘레로 옮기고
+      // (4칸 넘게 움직였을 때만), 돌아오면 마당 가운데로 되돌린다. 마당 둘레에서는 예전과 똑같다
+      if (!chase.on && place === 'yard' && who) {
+        const far = Math.abs(who.x - yardCenter.x) > 20 || Math.abs(who.z - yardCenter.z) > 20;
+        const cx = far ? Math.round(who.x / 4) * 4 : yardCenter.x, cz = far ? Math.round(who.z / 4) * 4 : yardCenter.z;
+        if (roam.x !== cx || roam.z !== cz) { roam.x = cx; roam.z = cz; shadowAround(cx, cz, reach); }
       }
       if (markerLife > 0) {
         markerLife = Math.max(0, markerLife - dt * 1.6);
