@@ -2,6 +2,7 @@
 // 숲을 길게 내어서 길 끝에 공동 쉼터 집이 있으면 좋겠어요"). 자리와 모양은 parts.js TRAIL·SHELTER_HOUSE 와
 // forest.js 의 숲길 규칙을 따른다. 걷기와 카메라는 이 파일이 아니라 character.js 와 main.js 가 맡는다.
 import * as THREE from './three.js';
+import { surfaceMap, roofFaces, canopyGeometry, worldUV } from './art-style.js';
 import { TRAIL, SHELTER_HOUSE } from './parts.js';
 import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
 import { flatBlossom } from './forest-view.js';
@@ -50,6 +51,7 @@ function buildShelterHouse() {
   const span = h.d / 2 + EAVE, slope = Math.hypot(span, RISE * (span / (h.d / 2))), tilt = Math.atan2(RISE, h.d / 2);
   for (const side of [-1, 1]) {
     const slab = add(new THREE.BoxGeometry(h.w + 0.9, 0.2, slope), roofMat, 0, WALL + RISE - (span / 2) * Math.tan(tilt) + 0.1, side * span / 2);
+    slab.material=roofFaces(roofMat,h.w+.9,slope);
     slab.rotation.x = side * tilt;
   }
   add(new THREE.BoxGeometry(0.55, 1.3, 0.55), stoneMat, -0.9, WALL + RISE * 0.75, -1.1); // 굴뚝
@@ -80,9 +82,9 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   parent.add(group);
 
   // 숲 바닥(나무 사이의 그늘진 땅)과 흙길. 색 하나로 칠해 굽은 곳에서 띠가 겹쳐도 티가 나지 않게 한다
-  const floor = new THREE.Mesh(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9), new THREE.MeshStandardMaterial({ color: 0x5c8250, roughness: 1 }));
+  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9),8), new THREE.MeshStandardMaterial({ color: 0x5c8250,map:surfaceMap('grass'),roughness: 1 }));
   floor.position.y = -0.05; floor.receiveShadow = true; group.add(floor);
-  const path = new THREE.Mesh(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4), new THREE.MeshStandardMaterial({ color: 0xc5ab7e, roughness: 1 }));
+  const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1 }));
   path.position.y = 0.006; path.receiveShadow = true; group.add(path);
 
   // 같은 모양을 많이 그리는 것(나무·덤불·꽃)은 숲길을 따라 몇 토막으로 나눠 한 번에 그린다(InstancedMesh).
@@ -119,7 +121,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
 
   // 빽빽한 나무 (forest.js trailTrees). 마당의 나무와 같은 모양이고, 숲 깊이 들어갈수록 조금 크다
   const spots = trailTrees();
-  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
+  const leafGeo = canopyGeometry(1.5,{dense:true});
   const leafMat = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), { from: 1, amount: 0.03, key: 'trail-tree' });
   const greens = [0x3f8f58, 0x4f9d5d, 0x2f7a4a, 0x62ad62, 0x356f45];
   // 숲길 어귀(걷는 범위 바로 바깥)의 나무는 작고, 안으로 12칸쯤 들어가며 제 크기가 된다(숲 가장자리의 어린 나무).
