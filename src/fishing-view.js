@@ -4,6 +4,7 @@
 // 낚아챈 순간 신호 몰아 주기, 물기 직전 잠잠함, 몸과 물고기의 찌그러짐, 줄어드는 퍼덕임,
 // 무게감에 따른 연출 차이, 빛과 움직임으로 연못 안내.
 import * as THREE from './three.js';
+import { surfaceMap, blossomGeometry } from './art-style.js';
 import { POND } from './parts.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
@@ -36,9 +37,9 @@ export function createPondView({ view, figure }) {
     group.add(m);
     return m;
   }
-  ellipse(flat(0xcdb98a, { roughness: 1 }), POND.rx + 0.5, POND.rz + 0.5, -0.045);
-  ellipse(flat(0x5fb0cf, { roughness: 0.3, metalness: 0.05 }), POND.rx, POND.rz, WATER_Y);
-  ellipse(flat(0x4a94b6, { roughness: 0.3, metalness: 0.05 }), POND.rx * 0.6, POND.rz * 0.6, WATER_Y + 0.002);
+  ellipse(flat(0xcdb98a, { map:surfaceMap('sand',POND.rx*2+1,POND.rz*2+1),roughness: 1 }), POND.rx + 0.5, POND.rz + 0.5, -0.045);
+  ellipse(flat(0x68b8c1, { map:surfaceMap('water',POND.rx*2,POND.rz*2),roughness: 0.3, metalness: 0.05 }), POND.rx, POND.rz, WATER_Y);
+  ellipse(flat(0x509caf, { map:surfaceMap('water',POND.rx*1.2,POND.rz*1.2),roughness: 0.3, metalness: 0.05 }), POND.rx * 0.6, POND.rz * 0.6, WATER_Y + 0.002);
 
   // 먼 쪽 물가의 돌과 갈대, 물 위의 연잎. 걸을 수 있는 쪽(서쪽)에는 두지 않는다
   const rim = (deg, out = 0.45) => {
@@ -86,6 +87,7 @@ export function createPondView({ view, figure }) {
     pad.rotation.z = x * 3;
     pad.position.set(x, WATER_Y + 0.006, z);
     group.add(pad);
+    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.13),flat(0xffd0dc,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.017,z);group.add(flower);}
   }
 
   // ---- 낚싯대: 캐릭터의 오른손에 든다 ----

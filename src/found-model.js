@@ -13,7 +13,11 @@ export function buildFound(kind) {
     m.position.y = y; m.castShadow = true; g.add(m);
     return m;
   };
-  if (kind === 'pinecone') part(new THREE.ConeGeometry(0.16, 0.34, 7), FOUND_COLORS.pinecone, 0.17);
+  if (kind === 'pinecone') {
+    const core=part(new THREE.SphereGeometry(.13,12,10),FOUND_COLORS.pinecone,.17);core.scale.set(1,1.32,1);
+    // 비늘을 몸체 안에 겹쳐 솔방울의 윤곽을 읽기 쉽게 한다.
+    for(let i=0;i<10;i++){const a=i*2.39996,y=.07+i*.023,r=.105*Math.sin(Math.PI*(i+2)/14);const scale=part(new THREE.SphereGeometry(.052,7,5),i%2?0xb17b4c:0x86502d,y);scale.position.x=Math.cos(a)*r;scale.position.z=Math.sin(a)*r;scale.scale.set(1,.68,1);}
+  }
   else if (kind === 'mushroom') {
     part(new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7), 0xf3e6cc, 0.08);
     part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd98c5f, 0.14);

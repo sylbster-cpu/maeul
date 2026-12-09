@@ -1,5 +1,6 @@
 // 독립 쉼터 장면. 집을 읽거나 쓰지 않고 기존 캐릭터와 가구 모델을 재사용한다.
 import * as THREE from './three.js';
+import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
 import { partOf } from './parts.js';
 import { buildCrafted } from './craft-model.js';
 import { createCharacter } from './character.js';
@@ -56,6 +57,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const cube=new THREE.BoxGeometry(1,1,1);
   const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:0.9});
   const grass=mat(0x9fbd80), earth=mat(0x917e57), path=mat(0xdcc79e);
+  grass.map=surfaceMap('grass',40,40);path.map=surfaceMap('stone',1,1);
   const tiles=[0xa9cb86,0xaccd88,0xb0d08b,0xa5c781].map(mat);
   function box(parent,material,sx,sy,sz,x,y,z) {
     const node=new THREE.Mesh(cube,material);
@@ -81,7 +83,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const [entryX, entryZ] = ENTRANCE[0].split('_').map(Number);
   box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
   const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat);
-  const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=new THREE.IcosahedronGeometry(1,1);
+  const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=canopyGeometry(1,{dense:true});
   function tree(x,z,scale) {
     const group=new THREE.Group();
     const stem=new THREE.Mesh(trunkGeo,trunk); stem.position.y=0.8;
@@ -100,6 +102,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   for(const [x,z,s] of [[-0.6,3.1,1],[SHELTER_SIZE+0.65,2.5,0.8],[SHELTER_SIZE+0.8,3.2,1.2],[0.4,-0.45,0.7],[SHELTER_SIZE-0.5,-0.55,0.75]]) {
     const n=new THREE.Mesh(stoneGeo,rock);n.position.set(x,0.09,z);n.scale.set(s,s*0.65,s);n.castShadow=true;scene.add(n);
   }
+  addGroundBlooms(scene,[[-1,2,.6,11],[-1,9,.65,13],[SHELTER_SIZE+1,5,.6,11],[3,SHELTER_SIZE+1,.8,12],[9,SHELTER_SIZE+1,.8,12]],{y:-.322});
   const gridPoints=[];
   for(let i=0;i<=SHELTER_SIZE;i++)gridPoints.push(i,0.012,0,i,0.012,SHELTER_SIZE,0,0.012,i,SHELTER_SIZE,0.012,i);
   const gridGeo=new THREE.BufferGeometry();gridGeo.setAttribute('position',new THREE.Float32BufferAttribute(gridPoints,3));

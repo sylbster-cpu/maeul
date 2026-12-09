@@ -82,7 +82,7 @@ export function roofFaces(base,w,d){
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
 export function canopyGeometry(radius,{dense=false}={}){
   const key=radius+':'+dense;if(canopies.has(key))return canopies.get(key);
-  const unit=new THREE.IcosahedronGeometry(1,dense?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[];
+  const unit=new THREE.IcosahedronGeometry(1,0),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[];
   const lobes=[[-.31,-.04,.13,.66,.69,.64],[.30,-.07,.13,.65,.65,.65],[0,.29,-.14,.65,.66,.64],[0,-.14,-.30,.64,.62,.63]];
   for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
