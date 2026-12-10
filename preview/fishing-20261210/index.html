@@ -692,7 +692,7 @@ img { max-width: 100%; }
 <div class="preview-notice" aria-label="운영판과 분리된 시험판">체험판 · 이 탭에서만 저장</div>
 <script type="module">
 const fail=()=>{const panel=document.createElement('div');panel.className='preview-error';panel.textContent='체험판을 실행하지 못했습니다. 기존 마을의 저장 기록은 변경하지 않았습니다.';document.body.append(panel);};
-if(window.__maeulPreviewReady===true){import('./src/main.js').catch(error=>{console.error(error);fail();});}else fail();
+if(window.__maeulPreviewReady===true){import('./src/main.js?v=5').catch(error=>{console.error(error);fail();});}else fail();
 </script>
 
 </body>

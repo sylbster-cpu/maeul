@@ -103,6 +103,7 @@ export function createPondView({ view, figure }) {
   group.add(line);
 
   // ---- 물고기 그림자, 물결, 물방울, 느낌표, 뛰어오르는 물고기 ----
+  const disc = new THREE.CircleGeometry(1,56); // 물고기 그림자 전용. 연못 수면의 기하와 분리한다.
   const shadow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x12262d, transparent: true, opacity: 0, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = WATER_Y + 0.004;

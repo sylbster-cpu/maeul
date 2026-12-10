@@ -636,5 +636,17 @@ async function start(saved = {}) {
   window.__ready = true;
 }
 
-if (window.claude?.hot?.ready) window.claude.hot.ready(start);
-else start(window.claude?.hot?.data ?? {});
+// 비동기 초기화 실패는 import()의 catch로 전달되지 않을 수 있다. 무한 로딩 대신 재시도 가능한 화면을 보인다.
+function reportStartupError(error) {
+  console.error('마을 초기화 실패',error);
+  const panel=document.getElementById('loading');
+  if(!panel)return;
+  panel.hidden=false;
+  panel.textContent='마을을 불러오지 못했습니다. 아래 버튼으로 다시 시도해 주세요.';
+  const retry=document.createElement('button');retry.type='button';retry.textContent='다시 시작';
+  retry.style.cssText='display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;';
+  retry.addEventListener('click',()=>window.location.reload());panel.append(retry);
+}
+function startSafely(saved){return start(saved).catch(reportStartupError);}
+if (window.claude?.hot?.ready) window.claude.hot.ready(startSafely);
+else startSafely(window.claude?.hot?.data ?? {});

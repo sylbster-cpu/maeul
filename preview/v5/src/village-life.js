@@ -1,0 +1,148 @@
+import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,bugSpecies,nextAlert,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { areaAt, nearCommonSolid } from './commons.js';
+import { CRAFT } from './gathering.js';
+import { createCrafting } from './shelter-craft.js';
+import { createLifeView } from './village-life-view.js';
+
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic}){
+  const art=createLifeView(view.outside,calm);
+  const bugs=BUG_SITES.map((s,i)=>({...s,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0}));
+  let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true;
+  try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
+  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
+  view.setLifeTargets(art.targets);
+  const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
+  const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};
+  const css=el('style');css.textContent=`
+  .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
+  .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
+  .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
+  `;document.head.append(css);
+  const menu=document.getElementById('menu'),menuToggle=document.getElementById('menu-toggle');
+  const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
+  const actions=el('div');actions.className='life-actions';actions.hidden=true;
+  const dock=document.querySelector('.bottom .dock');dock.before(actions);
+  let actionSignature='',panelType='',craftBusy=false,openOrigin=null;
+  function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
+  dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
+  dialog.addEventListener('close',()=>{panelType='';if(openOrigin?.isConnected)openOrigin.focus();openOrigin=null;});
+  function panel(title,description,type){
+    if(!canUse())return null;
+    if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
+    panelType=type;dialog.replaceChildren();dialog.scrollTop=0;
+    const heading=el('h2',title);heading.id='life-heading';dialog.append(heading,el('p',description));
+    const body=el('div');dialog.append(body);
+    const end=btn('닫기',close);end.className='life-close';dialog.append(end);return body;
+  }
+  function walk(p){
+    if(!canUse()||character.place!=='yard'){ui.toast('집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
+    travel.cancel();fishing.cancel();input.setMode('walk');character.stop();
+    const moved=character.goTo(p.x,p.z);
+    if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
+    if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
+  }
+  function guide(){
+    const body=panel('마을 안내','가고 싶은 곳을 고르면 순간이동하지 않고 실제 길을 따라 걸어갑니다.','guide');if(!body)return;
+    for(const d of DESTINATIONS){const b=btn(d.label,()=>{
+      if(character.place!=='yard'){ui.toast('집 밖에서 길을 안내할 수 있습니다');close();return;}
+      close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
+    });b.append(el('small',d.about));body.append(b);}
+  }
+  function outfit(){
+    const body=panel('주민 꾸미기','내 상의와 머리 색을 고릅니다. 친구 표식 색은 바뀌지 않습니다.','outfit');if(!body)return;
+    const current=character.look;
+    const apply=(field,value)=>{const next={...character.look,[field]:value};if(!character.setLook(next))return;
+      try{storage?.setItem(LOOK_KEY,JSON.stringify({version:1,...next}));}catch{ui.toast('이번 접속에서만 외형이 유지됩니다');}
+      outfit();};
+    body.append(el('p','상의 색'));const coats=el('div');coats.className='life-grid';
+    for(const [id,c] of Object.entries(COATS)){const b=btn(c.label,()=>apply('coat',id));b.setAttribute('aria-pressed',String(current.coat===id));const sw=el('span','● ');sw.style.color='#'+c.color.toString(16).padStart(6,'0');b.prepend(sw);coats.append(b);}body.append(coats);
+    body.append(el('p',character.figure.userData.villager?'머리 색':'머리 색은 새 주민 미리보기에서 적용됩니다'));const hairs=el('div');hairs.className='life-grid';
+    for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
+    body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:preview-villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
+  }
+  function notebook(){
+    const body=panel('초원 곤충 수첩','시험용 기록입니다. 잡은 곤충은 관찰한 뒤 놓아줍니다. 정식 채집 기록과 섞이지 않습니다.','book');if(!body)return;
+    if(!bookWritable)body.append(el('p','저장된 시험 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.'));
+    for(const sp of INSECTS){const e=book.entries[sp.id];const p=el('p',e?sp.label+' · '+e.count+'회 · 최대 '+e.best+'cm':'아직 만나지 못한 곤충');p.append(el('small',sp.habitat==='flowers'?'꽃밭':sp.habitat==='grass'?'키 큰 풀':sp.habitat==='rocks'?'바위 주변':'작은 나무 군락'));body.append(p);}
+  }
+  function craftPanel(){
+    const body=panel('광장 작업대','주운 재료로 공동 쉼터에 놓을 가구를 만듭니다. 지금 집에 놓은 재료는 사용할 수 없습니다.','craft');if(!body)return;
+    if(!saveNow()){body.append(el('p','현재 집을 안전하게 저장하지 못했습니다. 제작을 시작할 수 없습니다.'));return;}
+    const crafting=createCrafting({storage});
+    for(const id of crafting.items){const check=crafting.check(id);const b=btn(CRAFT[id].label+' · '+crafting.costText(id),async()=>{
+      if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+      if(!saveNow()){ui.toast('집을 저장하지 못했습니다','error');return;}
+      craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
+      let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
+      craftBusy=false;
+      if(result.ok){gathering.refreshFromStorage();ui.toast(CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다');}
+      else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
+      if(dialog.open)craftPanel();
+    });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
+  }
+  function stage(){if(!canUse())return;goMusic();}
+  function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}
+  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 수첩 (시험)',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
+  for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
+  const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
+  function resetBug(b){const site=BUG_SITES.find(s=>s.habitat===b.habitat);Object.assign(b,site,{species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0});}
+  function flee(b){b.cooldown=20+Math.random()*25;b.alert=0;if(selected===b)selected=null;ui.toast('곤충이 풀숲으로 달아났어요. 다음에는 살금살금 다가가 보세요');}
+  function catchBug(){
+    if(!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
+    const b=selected,sp=b.species,size=+(sp.size*(.85+Math.random()*.30)).toFixed(1),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    let saved=false;
+    try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(!latest.ok)bookWritable=false;else book=latest.state;}}catch{bookWritable=false;}
+    const next=applyInsect(book,{type:'catch',id:sp.id,size,day});if(!next)return;
+    book=next;
+    try{if(bookWritable&&storage){storage.setItem(BOOK_KEY,JSON.stringify(book));saved=true;}}catch{bookWritable=false;}
+    character.bow();b.cooldown=20+Math.random()*25;selected=null;
+    ui.toast(sp.label+' '+size+'cm · 관찰하고 놓아주었습니다'+(saved?'':' (이번 접속 기록)'));
+  }
+  function action(key){
+    if(!canUse()||character.place!=='yard')return;
+    if(key==='life:stage'||key==='life:work'){
+      selected=null;const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else craftPanel();}
+      else if(walk(FACILITIES[id].stand))ui.toast(FACILITIES[id].label+' 앞까지 걸어갑니다');return;
+    }
+    if(key.startsWith('life:bug:')){
+      const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
+      selected=b;ui.toast(b.species.label+' 발견! 살금살금 다가가 멈춘 뒤 잡아 보세요');
+    }
+  }
+  function drawActions(area,active){
+    const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow';
+    const valid=meadow&&selected&&!selected.cooldown;
+    const can=!!valid&&canCatch(selected,character.pos)&&!character.walking;
+    const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
+    const sig=[stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
+    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!stageNear&&!workNear&&!meadow;
+    if(stageNear)actions.append(btn('연주하기',stage));
+    if(workNear)actions.append(btn('만들기',craftPanel));
+    if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
+      const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
+  }
+  function update(dt){
+    time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
+    const active=canUse()&&character.place==='yard'&&input.state.mode==='walk'&&fishing.phase==='idle'&&!dialog.open;
+    if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
+    const speed=dt>0?distance(p,last)/dt:0;last={...p};
+    for(let i=0;i<bugs.length;i++){
+      const b=bugs[i],site=BUG_SITES[i];
+      if(b.cooldown>0){b.cooldown=Math.max(0,b.cooldown-dt);if(!b.cooldown)resetBug(b);continue;}
+      // 작고 느린 움직임: 서식처의 고정 안전 자리에서 멀리 벗어나지 않는다.
+      if(distance(b,p)>1.55){
+        const kind=b.species.kind,age=time+i*1.3;
+        // 나비는 작은 원을, 뛰는 곤충은 간헐적인 짧은 이동을, 기는 곤충은 느린 지그재그를 보인다.
+        // 움직임 줄이기에서도 위치 규칙은 동일하며 날갯짓과 뛰는 높이만 줄인다.
+        const step=kind==='hop'?Math.floor(age/1.6)*1.6:age;
+        const speed=kind==='fly'?.85:kind==='hop'?.7:.30;
+        const nx=site.x+(kind==='fly'?.62:.42)*Math.sin(step*speed+i),nz=site.z+.38*Math.cos(step*speed*.84+i);
+        if(!nearCommonSolid(nx,nz,.28)){const dx=nx-b.x,dz=nz-b.z;if(Math.hypot(dx,dz)>.002)b.face=Math.atan2(dx,dz);b.x=nx;b.z=nz;}}
+      if(active&&area==='meadow'){const d=distance(b,p),front=d>.01&&((p.x-b.x)*Math.sin(b.face)+(p.z-b.z)*Math.cos(b.face))/d>.55;
+        b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b);}
+    }
+    art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
+    drawActions(area,active);
+  }
+  return {update,action,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};
+}

@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root { color-scheme: light; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); box-sizing: border-box; }
+body { margin: 0; font: 14px system-ui, sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<script src="./preview-storage.js"></script>
+<style>.preview-notice{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 70px);left:50%;transform:translateX(-50%);z-index:99;pointer-events:none;padding:3px 8px;background:#fff9e6e8;border:1px solid #b6a682;border-radius:8px;font:11px system-ui;color:#514c39;white-space:nowrap}.preview-error{position:fixed;inset:0;z-index:99999;display:grid;place-content:center;background:#fff9e6;padding:24px;text-align:center;font:16px system-ui;color:#49392c}</style>
+</head>
+<body>
+<title>집짓기 시제품 웹판</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+  /* 한 화면 앱: 3D 집터가 바탕이고, 그 위에 도구 쟁반과 작은 팻말이 뜬다 */
+  :root {
+    --sky-top: #bfe3ee;
+    --sky-bottom: #e6f3dc;
+    --panel: #fbf8ee;
+    --panel-edge: #1d4035;
+    --tile: #ffffff;
+    --tile-edge: #d9d3bd;
+    --ink: #1d4035;
+    --ink-soft: #55695f;
+    --accent: #f3a833;
+    --accent-ink: #33230a;
+    --moss: #23916f;
+    --on-moss: #ffffff;
+    --danger: #c9472f;
+    --on-danger: #ffffff;
+    /* 낚은 카드의 등급 색(드묾, 아주 드묾). 글자를 얹어도 읽히는 짙기로 고른다 */
+    --tier1: #2f6fa3;
+    --on-tier1: #ffffff;
+    --tier2: #c9932b;
+    --on-tier2: #33230a;
+    --void-top: #33443f;
+    --void-bottom: #222e2a;
+    --scene-grass: #8fc46f;
+    --scene-lawn: #a9d684;
+    --scene-grid: #1d4035;
+    --scene-sun: #fff1d6;
+    --scene-sun-power: 2.4;
+    --scene-sky-power: 1.25;
+    --font-display: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    --font-text: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --sky-top: #16233a; --sky-bottom: #2c3b4c;
+      --panel: #1c2b27; --panel-edge: #0d1714; --tile: #273934; --tile-edge: #3a4f48;
+      --ink: #e9f2e5; --ink-soft: #a3b7ab; --accent: #f3b24d; --accent-ink: #2b1c00; --moss: #55c3a0; --on-moss: #0d231c; --danger: #f08a73; --on-danger: #2b0d06; --void-top: #141d1a; --void-bottom: #0c1211;
+      --tier1: #7dbbe3; --on-tier1: #0d2233; --tier2: #e0aa3e; --on-tier2: #2b1c00;
+      --scene-grass: #35604a; --scene-lawn: #437255; --scene-grid: #e9f2e5;
+      --scene-sun: #cdd9ff; --scene-sun-power: 1.5; --scene-sky-power: 0.85;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --sky-top: #16233a; --sky-bottom: #2c3b4c;
+    --panel: #1c2b27; --panel-edge: #0d1714; --tile: #273934; --tile-edge: #3a4f48;
+    --ink: #e9f2e5; --ink-soft: #a3b7ab; --accent: #f3b24d; --accent-ink: #2b1c00; --moss: #55c3a0; --on-moss: #0d231c; --danger: #f08a73; --on-danger: #2b0d06; --void-top: #141d1a; --void-bottom: #0c1211;
+      --tier1: #7dbbe3; --on-tier1: #0d2233; --tier2: #e0aa3e; --on-tier2: #2b1c00;
+    --scene-grass: #35604a; --scene-lawn: #437255; --scene-grid: #e9f2e5;
+    --scene-sun: #cdd9ff; --scene-sun-power: 1.5; --scene-sky-power: 0.85;
+    color-scheme: dark;
+  }
+
+  html, body { height: 100%; }
+  body {
+    background: linear-gradient(var(--sky-top-now, var(--sky-top)), var(--sky-bottom-now, var(--sky-bottom)));
+    color: var(--ink);
+    font-family: var(--font-text);
+    font-size: 15px;
+    line-height: 1.45;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+  }
+  /* clip: 안쪽이 넘쳐도 스크롤되지 않게 한다(초점이 옮겨 갈 때 화면 전체가 밀려 3D 화면이 움직이지 않게) */
+  .app { position: relative; height: 100%; overflow: hidden; overflow: clip; }
+  /* 방 안에서는 바탕을 어둡게 해 방만 떠 보이게 한다 */
+  body[data-place="main"] { background: linear-gradient(var(--void-top), var(--void-bottom)); }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; transition: opacity 0.16s ease; }
+  #scene.fading { opacity: 0; }
+  body[data-mode="build"] #scene { cursor: crosshair; }
+
+  /* 마을에 온 친구의 이름표. 표식 색 테두리(쉼터 화면과 같다) */
+  #friend-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .friend-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: #fffdf0e6; color: #2f3a2c; border: 1px solid #d8dfbf; font-size: 12px; font-weight: 700; white-space: nowrap; will-change: transform; }
+  .friend-tag[hidden] { display: none; }
+  .friend-tag[data-mark="tree"] { border-color: #6fae5c; } .friend-tag[data-mark="wind"] { border-color: #5fb4dc; } .friend-tag[data-mark="star"] { border-color: #e0b92e; } .friend-tag[data-mark="moon"] { border-color: #9a8fd8; }
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    padding-block: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    pointer-events: none;
+  }
+  .overlay button, .overlay .help, .overlay .dock, .overlay .sheet { pointer-events: auto; }
+  .overlay { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  .overlay button { -webkit-user-select: none; user-select: none; }
+
+  button {
+    font: inherit; color: inherit;
+    background: var(--tile); border: 2px solid var(--tile-edge); border-radius: 10px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
+  kbd {
+    font: 12px/1 var(--font-text); padding: 2px 5px; border-radius: 5px;
+    border: 1px solid currentColor; opacity: 0.75;
+  }
+
+  /* 위쪽 한 줄 (6단계 HUD A): 있는 곳 버튼과 저장 상태, 카메라 돌리기와 메뉴 */
+  /* 줄바꿈(flex-wrap)으로 두면 저장 상태 글이 길어질 때 카메라 버튼이 둘째 줄로 밀린다. 두 칸 격자로 한 줄을 지킨다 */
+  .top { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
+  .place-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  /* 있는 곳 버튼: 윗줄은 지금 있는 곳, 아랫줄은 누르면 갈 곳. 누르는 버튼임을 화살표와 테두리로 보인다 */
+  .place-btn {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    min-width: 0; max-width: 100%; min-height: 44px; padding: 2px 12px 3px; flex: 0 1 auto;
+    background: var(--moss); border-color: var(--panel-edge); color: var(--on-moss);
+    box-shadow: 0 2px 0 var(--panel-edge); text-align: left;
+  }
+  .place-btn > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .place-now { font-size: 11.5px; line-height: 1.2; opacity: 0.9; }
+  .place-go { font: 400 16px/1.2 var(--font-display); }
+  /* 화면 속도 표시: 위쪽 줄 바로 아래 왼쪽에 작게. 누르는 것을 막지 않는다 */
+  .fps-chip {
+    position: absolute; top: 66px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 3; margin: 0;
+    padding: 2px 8px; border-radius: 999px; font: 12px/1.35 ui-monospace, monospace;
+    background: rgba(17, 35, 29, 0.72); color: #fff; pointer-events: none; white-space: nowrap;
+  }
+  .fps-chip[hidden] { display: none; }
+  .save-chip {
+    flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 2px 9px; border-radius: 999px; font-size: 12px;
+    background: var(--panel); border: 1.5px solid var(--tile-edge); color: var(--ink-soft);
+  }
+  .save-chip:empty { display: none; }
+  .save-chip[data-kind="warn"] { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+  /* 저장 상태 전체 문구. 평소에는 읽어 주는 기능에만 들리고, 저장이 멈추면 둘째 줄에 숨김 없이 보인다 */
+  .save-status { margin: 0; grid-column: 1 / -1; }
+  .save-status:not([data-kind="warn"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .save-status[data-kind="warn"] {
+    padding: 5px 12px; border-radius: 10px; font-size: 13px;
+    background: var(--danger); color: var(--on-danger); border: 2px solid var(--panel-edge);
+  }
+  .cam { position: relative; display: flex; flex-wrap: nowrap; gap: 6px; flex: none; }
+  .cam > button { width: 44px; height: 44px; padding: 0; font-size: 14px; box-shadow: 0 2px 0 var(--tile-edge); }
+  .glyph { font-size: 20px; line-height: 1; }
+  /* 메뉴: 화면 위에 겹쳐 띄운다(3D 화면의 위치를 바꾸지 않는다). 바깥을 누르면 닫히기만 하고 걷지 않는다 */
+  .menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 5;
+    width: min(240px, calc(100vw - 32px)); box-sizing: border-box;
+    max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    background: var(--panel); border: 2px solid var(--panel-edge); border-radius: var(--radius);
+    box-shadow: 0 4px 0 var(--panel-edge); pointer-events: auto;
+  }
+  .menu[hidden] { display: none; }
+  .menu > button { flex-shrink: 0; min-height: 44px; padding: 6px 12px; text-align: left; }
+  .menu-row { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
+  .menu-row span { flex: 1; font-size: 14px; padding-left: 4px; }
+  .menu-row button { width: 48px; height: 44px; padding: 0; }
+  .menu-backdrop { position: fixed; inset: 0; z-index: 4; pointer-events: auto; }
+  .menu-backdrop[hidden] { display: none; }
+  /* 메뉴가 열려 있을 때도 ☰ 는 덮개 위에 있어 다시 누르면 닫힌다 */
+  #menu-toggle { position: relative; z-index: 5; }
+  #menu-toggle[aria-expanded="true"] { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
+  .help-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .help-actions button { flex: 1 1 auto; min-height: 44px; padding: 4px 10px; }
+
+  /* 조작법 판은 위쪽과 아래 막대 사이의 남는 높이 안에서만 커지고, 넘치면 판 안에서 스크롤한다.
+     전에는 판이 아래 막대를 화면 밖으로 밀었다(데스크톱 1280×800에서 4px, 1280×640에서는 막대 전체) */
+  .help {
+    align-self: flex-start;
+    flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+    width: min(270px, 100%);
+    background: var(--panel); border: 2px solid var(--panel-edge); border-radius: var(--radius);
+    box-shadow: 0 3px 0 var(--panel-edge);
+    padding: 10px 14px 12px;
+  }
+  .help h2 { margin: 0 0 6px; font: 400 16px/1.2 var(--font-display); }
+  .help dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13.5px; }
+  .help dt { color: var(--ink-soft); white-space: nowrap; }
+  .help dd { margin: 0; min-width: 0; }
+
+  /* 아래쪽: 막대 하나(늘 같은 높이). 알림·안내·꾸미기 목록은 그 위에 겹쳐 띄운다 */
+  .bottom { position: relative; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+  /* 막대 위에 겹쳐 뜨는 것들. 자리를 차지하면 뜨고 질 때마다 아래쪽 묶음의 높이가 바뀌어 3D 화면이 움직인다.
+     알림과 안내는 누르는 것을 막지 않는다(안내 뒤의 땅을 눌러도 걷는다). 목록은 누를 수 있다 */
+  .above {
+    position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 8px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  }
+  .float { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; }
+  /* 꾸미기 목록(시트): 막대 바로 위. 열고 닫아도 3D 화면은 움직이지 않는다(가리기만 한다) */
+  .sheet {
+    align-self: stretch; box-sizing: border-box; min-width: 0; max-width: 720px; width: 100%; margin-inline: auto;
+    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 18px;
+    box-shadow: 0 4px 0 var(--panel-edge); pointer-events: auto;
+  }
+  .sheet[hidden] { display: none; }
+  .sheet-backdrop { position: fixed; inset: 0; pointer-events: auto; }
+  .sheet-backdrop[hidden] { display: none; }
+  .hint, .toast {
+    margin: 0; max-width: 100%; box-sizing: border-box;
+    padding: 5px 14px; border-radius: 999px;
+    background: var(--panel); border: 2px solid var(--panel-edge);
+    font-size: 14px; text-align: center; text-wrap: balance;
+  }
+  .hint[hidden], .toast[hidden] { display: none; }
+  .toast { background: var(--accent); color: var(--accent-ink); }
+  .toast[data-kind="error"] { background: var(--danger); color: var(--on-danger); }
+  /* 아래 막대: 한 줄, 늘 같은 높이(버튼 54px). 버튼은 그림과 짧은 이름 */
+  .dock {
+    display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 6px;
+    max-width: 100%; min-width: 0; box-sizing: border-box;
+    background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 18px;
+    box-shadow: 0 4px 0 var(--panel-edge);
+    padding: 6px;
+  }
+  body[data-mode="build"] .dock { width: min(100%, 440px); }
+  .bar-btn {
+    flex: none; width: 76px; height: 54px; padding: 3px 2px; box-sizing: border-box; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 12px; line-height: 1.1;
+  }
+  body[data-mode="build"] .bar-btn { flex: 1 1 0; width: auto; max-width: 84px; }
+  .bar-btn[hidden] { display: none; }
+  .bar-btn > svg { width: 24px; height: 24px; flex: none; }
+  .bar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-btn[aria-disabled="true"] { opacity: 0.45; } /* 낚시하는 동안의 수첩: 흐리게 두고, 누르면 왜 안 되는지 알린다 */
+  #mode-build { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
+  .done-btn { background: var(--moss); border-color: var(--panel-edge); color: var(--on-moss); }
+  /* 고른 것 버튼: 고른 도구나 가구의 그림과 이름. 누르면 목록이 열린다(▴) */
+  .catalog-btn { position: relative; }
+  .catalog-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
+  .bar-art { width: 26px; height: 26px; display: grid; place-items: center; color: var(--moss); flex: none; }
+  .bar-art img, .bar-art svg { width: 26px; height: 26px; display: block; }
+  .catalog-caret { position: absolute; top: 1px; right: 4px; font-size: 10px; line-height: 1; }
+  .menu-build { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1.5px solid var(--tile-edge); }
+  .menu-build[hidden] { display: none; }
+  .menu-build button { min-height: 44px; padding: 6px 12px; text-align: left; }
+  .tools {
+    display: flex; gap: 12px; min-width: 0; max-width: 100%;
+    overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px;
+  }
+  .tabs { display: flex; gap: 6px; justify-content: center; min-width: 0; }
+  .tabs button { padding: 3px 14px; min-height: 34px; font-size: 14px; border-radius: 999px; flex: none; white-space: nowrap; }
+  .tool-group { display: flex; flex-direction: column; gap: 3px; }
+  .tool-group-name { font-size: 11.5px; color: var(--ink-soft); letter-spacing: 0.08em; padding-left: 2px; }
+  .tool-row { display: flex; gap: 5px; }
+  .tool {
+    width: 62px; padding: 3px 2px 4px; flex: none;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .tool-art { width: 44px; height: 44px; display: grid; place-items: center; color: var(--moss); }
+  .tool[aria-pressed="true"] .tool-art { color: var(--accent-ink); }
+  .tool.empty .tool-art { opacity: 0.4; } /* 더 놓을 수 없는 주운 것 */
+  .tool-art img, .tool-art svg { width: 44px; height: 44px; display: block; }
+  .chip { width: 36px; height: 36px; border-radius: 8px; border: 2px solid var(--panel-edge); display: block; }
+  .tool-label { font-size: 12px; line-height: 1.15; white-space: nowrap; }
+  /* 주운 것의 남은 수(이름 아래 한 줄) */
+  .tool-count { font-size: 11px; line-height: 1.1; white-space: nowrap; color: var(--ink-soft); }
+  .tool[aria-pressed="true"] .tool-count { color: var(--accent-ink); }
+
+  /* 공유 링크는 현재 화면 위에서 보여 주어 3D 화면의 위치와 도구 높이를 바꾸지 않는다 */
+  .share-layer {
+    position: absolute; inset: 0; z-index: 6;
+    display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box; padding: 12px;
+    background: rgba(17, 35, 29, 0.68);
+  }
+  .share-layer[hidden] { display: none; }
+  .share-panel {
+    width: min(460px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box;
+    background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 16px;
+    padding: 16px; color: var(--ink);
+  }
+  .share-panel h2 { font: 400 21px var(--font-display); margin: 0 0 8px; }
+  .share-panel p { margin: 0 0 10px; font-size: 13px; }
+  .share-panel textarea {
+    box-sizing: border-box; width: 100%; min-height: 56px; max-height: 100px; resize: none;
+    font: 13px/1.45 monospace; word-break: break-all;
+    padding: 8px; border: 1px solid var(--tile-edge); background: var(--tile); color: var(--ink);
+    border-radius: 9px;
+  }
+  .share-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .share-actions button { min-height: 44px; padding: 7px 12px; flex: 1 1 auto; }
+  #share-copy { background: var(--moss); color: var(--on-moss); border-color: var(--panel-edge); }
+  #share-restore-previous { width: 100%; min-height: 44px; margin-top: 8px; }
+
+  /* 온라인 대화창도 게임 화면 위에 나타나므로 3D 화면이 움직이지 않는다 */
+  .online-layer {
+    position: absolute; inset: 0; z-index: 7;
+    display: flex; align-items: center; justify-content: center; padding: 12px;
+    box-sizing: border-box; background: rgba(17, 35, 29, 0.72);
+  }
+  .online-layer[hidden] { display: none; }
+  .online-panel {
+    /* dvh 를 모르는 오래된 브라우저는 앞의 100%(여백을 뺀 창 높이)를 쓴다 */
+    box-sizing: border-box; width: min(440px, 100%); max-height: 100%; max-height: calc(100dvh - 24px);
+    overflow: auto; background: var(--panel); color: var(--ink);
+    border: 2px solid var(--panel-edge); border-radius: 16px; padding: 16px;
+  }
+  .online-panel h2 { font: 400 21px var(--font-display); margin: 0 0 8px; }
+  .online-panel p { font-size: 13px; margin: 0 0 10px; }
+  .online-panel textarea {
+    box-sizing: border-box; width: 100%; min-height: 72px; max-height: 130px;
+    border: 1px solid var(--tile-edge); border-radius: 9px;
+    padding: 8px; background: var(--tile); color: var(--ink); resize: vertical;
+  }
+  .online-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .online-panel button { min-height: 44px; padding: 7px 12px; }
+  .online-actions button { flex: 1 1 90px; }
+  #online-status { min-height: 1.4em; font-size: 13px; white-space: pre-wrap; }
+  /* 이 브라우저로 게시한 집이 지금 공개 중인지 알려 주는 줄. 글이 바뀌어도 창이 덜 움직이게 두 줄 자리를 잡아 둔다 */
+  #online-state {
+    box-sizing: border-box; min-height: calc(2 * 1.45em + 14px); margin: 0 0 10px; padding: 6px 10px;
+    border: 2px solid var(--tile-edge); border-radius: 9px; background: var(--tile);
+  }
+  #online-state[data-state="public"] { border-color: var(--moss); }
+  #online-state[data-state="private"], #online-state[data-state="error"], #online-state[data-state="blocked"] { border-color: var(--accent); }
+  .online-note-row { padding: 8px 0; border-bottom: 1px solid var(--tile-edge); }
+  .online-note-row p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
+  .online-note-row small { font-size: 12px; color: var(--ink-soft); padding-right: 10px; }
+  #online-notes-list { max-height: 180px; overflow: auto; }
+  .online-more { width: 100%; margin-top: 8px; }
+  #online-close { width: 100%; margin-top: 10px; }
+  #account-home-copies { display: grid; gap: 6px; margin: 8px 0; }
+  #account-home-copies button { text-align: left; }
+  #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
+  /* 수첩(채집·낚시 두 칸). 공유 창의 틀을 같이 쓴다 */
+  .log-tabs { display: flex; gap: 8px; margin: 0 0 6px; }
+  .log-tabs button { flex: 1; min-height: 44px; }
+  #fish-list, #gather-list { list-style: none; margin: 0 0 10px; padding: 0; }
+  #fish-list li, #gather-list li { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--tile-edge); }
+  #fish-list strong, #gather-list strong { font: 400 18px/1.2 var(--font-display); }
+  #fish-list span, #gather-list span { text-align: right; }
+  #fish-list small, #gather-list small { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12.5px; }
+  #gather-summary { color: var(--ink-soft); font-size: 13.5px; }
+  #fish-today, #gather-today { color: var(--ink-soft); font-size: 13.5px; }
+  #fish-close { width: 100%; min-height: 44px; margin-top: 4px; }
+  /* 화환 만들기 창(5단계). 고리는 SVG, 칸은 손가락으로 누르는 버튼(44px 넘게) */
+  .wreath-panel { text-align: center; }
+  #wreath-hint { color: var(--ink-soft); }
+  .wreath-ring { position: relative; width: min(232px, 66vw); aspect-ratio: 1; margin: 4px auto 10px; }
+  .wreath-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #wreath-bow { fill: var(--wreath-ribbon, transparent); stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
+  .wreath-slot {
+    position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; padding: 0;
+    display: grid; place-items: center; border-radius: 50%;
+    background: var(--tile); border: 2px dashed var(--tile-edge);
+  }
+  .wreath-slot.filled { border-style: solid; border-color: var(--panel-edge); }
+  .wreath-slot img { width: 40px; height: 40px; display: block; }
+  .wreath-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 8px; }
+  .wreath-row button { min-height: 48px; padding: 3px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 12.5px; }
+  .wreath-row img { width: 30px; height: 30px; display: block; }
+  .wreath-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--panel-edge); display: block; }
+  .wreath-swatch.none { background: repeating-linear-gradient(45deg, var(--tile) 0 4px, var(--tile-edge) 4px 6px); }
+  #wreath-done { background: var(--moss); color: var(--on-moss); border-color: var(--panel-edge); }
+  /* 낚은 순간의 카드. 안내 문구 자리에 겹쳐 뜬다(낚은 동안 안내는 쓸모가 없다). 작은 화면에서도
+     물고기를 든 캐릭터를 가리지 않게 작게 둔다. 아래쪽 높이는 띄울 때 쟁반 높이에 맞춘다. 누르는 것은 막지 않는다 */
+  .catch-card {
+    position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 4;
+    min-width: 200px; padding: 8px 20px 10px; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: var(--panel); color: var(--ink);
+    border: 3px solid var(--panel-edge); border-radius: 18px; box-shadow: 0 5px 0 var(--panel-edge);
+    pointer-events: none; text-align: center;
+  }
+  .catch-card[hidden] { display: none; }
+  .catch-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .fish-portrait { display:inline-block; object-fit:contain; flex-shrink:0; vertical-align:middle; }
+  .fish-result-art { width:clamp(58px,19vw,94px); height:46px; }
+  .fish-book-art { width:64px; height:32px; margin-right:5px; }
+  #fish-list strong { display:flex; align-items:center; }
+  .catch-card { max-width:calc(100vw - 20px); padding-inline:12px; }
+  .catch-tags { flex-wrap:wrap; }
+  @media(max-width:360px){ .catch-head{gap:5px} .catch-card #catch-name{font-size:24px} .catch-card.rare #catch-name{font-size:27px} .catch-card #catch-size{font-size:18px} }
+  #catch-name { font: 400 30px/1.1 var(--font-display); }
+  #catch-size { font: 400 21px/1.1 var(--font-display); color: var(--moss); }
+  #catch-note { padding: 1px 10px; white-space: nowrap; border-radius: 999px; background: var(--tile); border: 1px solid var(--tile-edge); font-size: 13px; }
+  #catch-note[data-kind="record"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .catch-card.pop { animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @keyframes catch-pop { from { transform: translateX(-50%) scale(0.55); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  /* 크기 숫자는 카드가 뜬 뒤 한 번 튀어나왔다 들어간다 (1.45배 → 1배, 약 0.15초) */
+  #catch-size { display: inline-block; transform-origin: left bottom; }
+  .catch-card.pop #catch-size { animation: size-pop 0.16s 0.12s ease-out both; }
+  @keyframes size-pop { from { transform: scale(1.45); } to { transform: scale(1); } }
+  /* 가장 드문 물고기를 처음 낚았을 때(2026-11-23 사용자 결정): 화면 가장자리를 약하게 어둡게 하고, 이름을 금빛으로 키운다.
+     흔들림은 넣지 않는다. 누르는 것은 막지 않는다 */
+  #rare-dim {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at 50% 45%, rgba(20, 16, 10, 0) 35%, rgba(20, 16, 10, 0.5) 100%);
+    transition: opacity 0.4s ease-out;
+  }
+  #rare-dim.on { opacity: 1; transition: opacity 0.15s ease-in; }
+  .catch-card.rare #catch-name { color: #b5761a; font-size: 36px; }
+  /* 등급별 색·흔들림(2026-12-04 정돈 셋째 묶음, 사용자 결정). 드문 정도(src/fishing.js fishTier)를 낚을 때마다 카드에 보인다.
+     흔한 것은 전과 같은 카드로 둔다(흔한 것이 밋밋해야 드문 것이 산다). 드묾은 푸른 테두리, 아주 드묾은 금빛 테두리다.
+     색만으로 알리지 않게 등급을 글자로도 적는다(GPT 의견). 가장 드문 것을 처음 낚은 때의 어둡게 하기와 큰 이름은 위의 .rare 가 따로 맡는다 */
+  .catch-tags { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  #catch-tier { padding: 1px 9px; white-space: nowrap; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  #catch-tier[hidden] { display: none; }
+  .catch-card[data-tier="1"] { border-color: var(--tier1); box-shadow: 0 5px 0 var(--tier1); }
+  .catch-card[data-tier="1"] #catch-tier { background: var(--tier1); color: var(--on-tier1); }
+  .catch-card[data-tier="2"] { border-color: var(--tier2); box-shadow: 0 5px 0 var(--tier2); }
+  .catch-card[data-tier="2"] #catch-tier { background: var(--tier2); color: var(--on-tier2); }
+  /* 물고기가 손에 떨어지는 순간(종소리·철썩과 같은 때) 카드가 좌우로 짧게 흔들리다 멎는다. 드묾은 3px, 아주 드묾은 6px.
+     약하게만 흔든다(GPT 의견). 흔한 것과 움직임 줄이기에서는 흔들리지 않는다. 뜨는 움직임(transform)과 겹치지 않게 translate·rotate 로 흔든다 */
+  .catch-card.landed[data-tier="1"] { --shake: 3px; --tilt: 0.6deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.32s ease-out; }
+  .catch-card.landed[data-tier="2"] { --shake: 6px; --tilt: 1.2deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.45s ease-out; }
+  @keyframes card-shake {
+    0% { translate: 0 0; rotate: 0deg; }
+    18% { translate: calc(var(--shake) * -1) 0; rotate: calc(var(--tilt) * -1); }
+    40% { translate: calc(var(--shake) * 0.7) 0; rotate: calc(var(--tilt) * 0.7); }
+    62% { translate: calc(var(--shake) * -0.4) 0; rotate: calc(var(--tilt) * -0.4); }
+    82% { translate: calc(var(--shake) * 0.2) 0; rotate: calc(var(--tilt) * 0.2); }
+    100% { translate: 0 0; rotate: 0deg; }
+  }
+  @media (prefers-reduced-motion: reduce) { .catch-card.pop, .catch-card.landed[data-tier], .catch-card.pop #catch-size { animation: none; } #rare-dim, #rare-dim.on { transition: none; } }
+  /* 가로 화면에서는 가운데의 주민과 물고기를 비워 둔다. 작은 카드의 튀는 연출도 가로에 맞춘다. */
+  @media (orientation:landscape) and (max-height:520px){
+    .catch-card {position:fixed;left:auto;right:calc(env(safe-area-inset-right,0px) + 9px);bottom:calc(env(safe-area-inset-bottom,0px) + 9px);transform:none;min-width:0;width:min(30vw,186px);padding:5px 8px;gap:2px;border-width:2px;border-radius:12px;}
+    .catch-head {gap:4px;flex-wrap:wrap;justify-content:center;white-space:normal;}
+    .fish-result-art {width:52px;height:27px;}
+    .catch-card #catch-name,.catch-card.rare #catch-name {font-size:22px;}
+    .catch-card #catch-size {font-size:17px;}
+    .catch-card #catch-note,.catch-card #catch-tier {font-size:11px;padding:1px 5px;}
+    .catch-card.pop,.catch-card.landed[data-tier]{animation:none;}
+    .catch-card.pop #catch-size {animation:none;}
+  }
+
+
+  .loading {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: linear-gradient(var(--sky-top-now, var(--sky-top)), var(--sky-bottom-now, var(--sky-bottom)));
+    font: 400 20px var(--font-display); color: var(--ink);
+  }
+
+  /* 아주 좁은 화면(320px 즈음)에서는 짧은 저장 표시를 감춰 있는 곳 버튼의 글이 잘리지 않게 한다.
+     저장이 멈춘 경고는 둘째 줄의 전체 문구로 그대로 보인다 */
+  @media (max-width: 350px) { .save-chip { display: none; } .place-btn { padding-inline: 9px; } }
+  @media (max-width: 720px) {
+    .tabs { justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; }
+    .hint { font-size: 13px; }
+  }
+  /* 아주 좁은 화면(320px 즈음): 꾸미기 막대의 다섯 버튼이 한 줄에 들도록 글을 줄인다 */
+  @media (max-width: 350px) { body[data-mode="build"] .dock { gap: 4px; } body[data-mode="build"] .bar-btn { font-size: 11px; padding-inline: 0; letter-spacing: -0.03em; } }
+</style>
+<link rel="stylesheet" href="assets/village-style.css">
+
+<div class="app">
+  <canvas id="scene" tabindex="0" aria-label="마당과 방. 걷기 모드에서는 땅을 눌러 걷고, 꾸미기 모드에서는 가구를 놓습니다."></canvas>
+
+  <!-- 마을에 온 같은 쉼터 친구의 이름표(src/village-friends.js). 누르는 것을 막지 않는다 -->
+  <div id="friend-tags" aria-hidden="true"></div>
+
+  <div class="overlay">
+    <!-- 위쪽은 한 줄: [지금 있는 곳(누르면 드나들기) · 저장 상태] [카메라 돌리기 둘, ☰]. 320px 에서도 줄을 바꾸지 않는다(6단계 HUD A).
+         공유·온라인·확대·조작법·소리는 ☰ 안에 둔다. 저장이 멈춘 경고는 숨기지 않고 둘째 줄에 띄운다 -->
+    <!-- 화면 속도 표시(☰ 메뉴에서 켬). 누르는 것을 막지 않는다 (src/fps-meter.js) -->
+    <p class="fps-chip" id="fps-chip" aria-live="off" hidden></p>
+    <header class="top">
+      <div class="place-group">
+        <button type="button" id="place-toggle" class="place-btn"><span class="place-now" id="place-name">마당</span><span class="place-go" id="place-go">집 안으로 ›</span></button>
+        <span class="save-chip" id="save-chip" aria-hidden="true"></span>
+      </div>
+      <div class="cam" role="group" aria-label="카메라와 메뉴">
+        <button type="button" id="cam-left" aria-label="카메라를 왼쪽으로 돌리기" title="카메라 돌리기 (Q)"><span class="glyph">↶</span></button>
+        <button type="button" id="cam-right" aria-label="카메라를 오른쪽으로 돌리기" title="카메라 돌리기 (E)"><span class="glyph">↷</span></button>
+        <button type="button" id="menu-toggle" aria-label="메뉴" aria-expanded="false" aria-controls="menu"><span class="glyph">☰</span></button>
+        <div class="menu" id="menu" role="group" aria-label="메뉴" hidden>
+          <button type="button" id="share-house">집 공유</button>
+          <button type="button" id="online-action" hidden>온라인</button>
+          <button type="button" id="account-home-action" hidden>계정 집 저장</button>
+          <button type="button" id="shelter-action" hidden>공동 쉼터</button>
+          <div class="menu-row" role="group" aria-label="화면 크기">
+            <span>화면 크기</span>
+            <button type="button" id="zoom-out" aria-label="축소"><span class="glyph">－</span></button>
+            <button type="button" id="zoom-in" aria-label="확대"><span class="glyph">＋</span></button>
+          </div>
+          <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
+          <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
+          <button type="button" id="fps-toggle" aria-pressed="false">화면 속도 표시 꺼짐</button>
+          <button type="button" id="music-action" hidden>작은 연주</button>
+          <!-- 꾸미기 중에만: 자주 쓰지 않거나 한꺼번에 바꾸는 것(6단계 HUD B) -->
+          <div class="menu-build" id="menu-build" hidden>
+            <button type="button" id="redo" disabled title="다시 하기 (Ctrl+Shift+Z)">다시 하기</button>
+            <button type="button" id="clear-all">방 가구 치우기</button>
+            <button type="button" id="sample">처음 배치로</button>
+          </div>
+        </div>
+      </div>
+      <p class="save-status" id="save-status" role="status"></p>
+    </header>
+    <div class="menu-backdrop" id="menu-backdrop" hidden></div>
+
+    <aside class="help" id="help" aria-label="조작법">
+      <h2>조작법</h2>
+      <dl>
+        <dt>걷기</dt><dd>WASD, 방향키, 또는 땅 누르기</dd>
+        <dt>드나들기</dt><dd>집이나 현관 깔개, 또는 왼쪽 위의 있는 곳 버튼 누르기</dd>
+        <dt>앉기</dt><dd>의자 누르기. 다른 곳을 누르면 일어남</dd>
+        <dt>낚시</dt><dd>마당 옆 연못이나 남쪽 바닷가의 물 누르기. 찌가 완전히 잠기면 화면 누르기. 날마다 잘 잡히는 물고기가 바뀜</dd>
+        <dt>수첩</dt><dd>주운 것과 채집 기록, 낚시 기록 보기</dd>
+        <dt>메뉴 ☰</dt><dd>집 공유, 온라인, 화면 크기, 소리와 진동</dd>
+        <dt>꾸미기</dt><dd>목록에서 골라 이어서 놓고 완료. <kbd>B</kbd> 로도 바꾸기</dd>
+        <dt>가구 돌리기</dt><dd><kbd>R</kbd></dd>
+        <dt>카메라</dt><dd>↶ ↷ 버튼이나 <kbd>Q</kbd> <kbd>E</kbd> 로 돌리고, 두 손가락이나 휠로 확대</dd>
+        <dt>그만두기</dt><dd><kbd>Esc</kbd> 또는 오른쪽 버튼</dd>
+        <dt>되돌리기</dt><dd><kbd>Ctrl</kbd>+<kbd>Z</kbd> (맥은 <kbd>Cmd</kbd>)</dd>
+        <dt>다시 하기</dt><dd>꾸미는 중 메뉴 ☰, 또는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dd>
+      </dl>
+      <div class="help-actions">
+        <button type="button" id="hints-again">처음 안내 다시 보기</button>
+        <button type="button" id="help-close">닫기</button>
+      </div>
+    </aside>
+
+    <!-- 꾸미기 목록이 열려 있을 때 바깥(3D 화면)을 누르면 목록이 접히기만 한다. 걷거나 놓지 않는다 -->
+    <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+    <div class="bottom">
+      <div id="rare-dim" aria-hidden="true"></div>
+      <div class="catch-card" id="catch-card" role="status" aria-live="polite" hidden>
+        <div class="catch-head"><strong id="catch-name"></strong><span id="catch-size"></span></div>
+        <div class="catch-tags"><span id="catch-tier" hidden></span><span id="catch-note"></span></div>
+      </div>
+      <!-- 알림·안내와 꾸미기 목록(시트)은 아래 막대 위에 겹쳐 띄운다. 자리를 차지하면 뜨고 질 때마다
+           아래쪽이 높아져 3D 화면이 움직인다(6단계 HUD B: 막대를 바꿔도 같은 지점이 화면에서 2px 넘게 움직이지 않는다) -->
+      <div class="above">
+        <div class="float">
+          <p class="toast" id="toast" role="status" hidden></p>
+          <p class="hint" id="hint" hidden></p>
+        </div>
+        <section class="sheet" id="sheet" aria-label="꾸미기 목록" hidden>
+          <div class="tabs" id="tabs" role="group" aria-label="보기 고르기">
+            <button type="button" id="tab-furniture" aria-pressed="true">가구</button>
+            <button type="button" id="tab-props" aria-pressed="false">소품</button>
+            <button type="button" id="tab-wall" aria-pressed="false">벽걸이</button>
+            <button type="button" id="tab-style" aria-pressed="false">집 겉모습</button>
+          </div>
+          <div class="tools" id="tools"></div>
+        </section>
+      </div>
+      <!-- 아래 막대: 걷기 [꾸미기][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
+           어느 때나 같은 높이의 한 줄이다 -->
+      <div class="dock" role="toolbar" aria-label="조작">
+        <button type="button" id="mode-build" class="bar-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v5h16v-5"/><path d="M6.5 12V9a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3"/><path d="M3 12h3.5v3H3zM17.5 12H21v3h-3.5z"/><path d="M6 17v2M18 17v2"/></svg><span class="bar-label">꾸미기</span></button>
+        <button type="button" id="open-catalog" class="bar-btn catalog-btn" aria-expanded="false" aria-controls="sheet" hidden><span class="bar-art" id="catalog-art"></span><span class="bar-label" id="catalog-label">옮기기</span><span class="catalog-caret" aria-hidden="true">▴</span></button>
+        <button type="button" id="cancel-carry" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="bar-label">그만두기</span></button>
+        <button type="button" id="rotate-part" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4.5H15"/></svg><span class="bar-label">돌리기</span></button>
+        <button type="button" id="wreath-edit" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="5.5" r="1.6"/><circle cx="17.6" cy="15.3" r="1.6"/><circle cx="6.4" cy="15.3" r="1.6"/></svg><span class="bar-label">모양 고치기</span></button>
+        <button type="button" id="undo" class="bar-btn" disabled hidden title="되돌리기 (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13L4.5 8.5 9 4"/><path d="M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg><span class="bar-label">되돌리기</span></button>
+        <button type="button" id="fish-log" class="bar-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12.5 8h3.5M12.5 12h3.5"/></svg><span class="bar-label">수첩</span></button>
+        <button type="button" id="my-home" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/></svg><span class="bar-label">내 집으로</span></button>
+        <button type="button" id="mode-walk" class="bar-btn done-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="bar-label">완료</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="share-layer" id="share-layer" hidden>
+    <section class="share-panel" role="dialog" aria-modal="true" aria-labelledby="share-title">
+      <h2 id="share-title">내 집 보여 주기</h2>
+      <p id="share-description">지금 꾸민 집을 친구가 그대로 구경할 수 있습니다. 구경하는 사람은 수정할 수 없고, 원래 자기 집도 그대로 남습니다.</p>
+      <textarea id="share-link" rows="3" readonly aria-label="집 공유 주소"></textarea>
+      <div class="share-actions">
+        <button type="button" id="share-native">친구에게 보내기</button>
+        <button type="button" id="share-copy">주소 복사</button>
+        <button type="button" id="share-close">닫기</button>
+      </div>
+      <button type="button" id="share-restore-previous" hidden>보관된 다른 집과 맞바꾸기</button>
+      <p id="share-footnote" style="margin-top: 10px; margin-bottom: 0">이 링크는 공유한 순간의 집 모습입니다. 이후 바꾼 모습은 새 링크를 보내야 보입니다.</p>
+    </section>
+  </div>
+
+  <div class="online-layer" id="online-layer" hidden>
+    <section class="online-panel" role="dialog" aria-modal="true" aria-labelledby="online-title">
+      <h2 id="online-title">온라인 집</h2>
+      <p id="online-description"></p>
+      <p id="online-state" role="status" hidden></p>
+      <div class="online-actions" id="online-owner-controls" hidden>
+        <button type="button" id="online-publish">내 집 온라인 게시</button>
+        <button type="button" id="online-list">방명록 보기</button>
+        <button type="button" id="online-unpublish">공개 중지</button>
+      </div>
+      <div id="online-visitor-controls" hidden>
+        <label for="online-note-text">친구에게 인사 남기기 (140자까지)</label>
+        <textarea id="online-note-text" rows="3" maxlength="140" placeholder="집을 구경한 소감을 적어 주세요"></textarea>
+        <button type="button" id="online-submit">인사 남기기</button>
+      </div>
+      <div id="online-notes-list" hidden></div>
+      <p id="online-status" role="status" aria-live="polite"></p>
+      <p>이 실험은 익명 계정을 사용합니다. 브라우저 정보를 지우면 온라인 집 수정 권한을 잃을 수 있습니다. 중요한 집은 기존 집 공유 링크로도 보관해 주세요.</p>
+      <button type="button" id="online-close">닫기</button>
+    </section>
+  </div>
+
+  <div class="online-layer" id="account-home-layer" hidden>
+    <section class="online-panel" role="dialog" aria-modal="true" aria-labelledby="account-home-title">
+      <h2 id="account-home-title">계정 집 저장</h2>
+      <p>구글 계정으로 집을 저장하고 다른 브라우저에서 이어서 꾸밀 수 있어요. 낚시, 채집, 음악 기록은 각 브라우저에 남습니다.</p>
+      <div class="online-actions">
+        <button type="button" id="account-home-login" hidden>구글로 로그인</button>
+        <button type="button" id="account-home-switch" hidden>이미 연결한 계정으로 전환</button>
+      </div>
+      <div id="account-home-controls" hidden>
+        <p id="account-home-local"></p>
+        <p id="account-home-cloud"></p>
+        <div class="online-actions">
+          <button type="button" id="account-home-save">이 집을 계정에 저장</button>
+          <button type="button" id="account-home-load">계정 집 불러오기</button>
+          <button type="button" id="account-home-refresh">다시 확인</button>
+        </div>
+      </div>
+      <button type="button" id="account-home-archive" hidden>보관함 열기</button>
+      <div id="account-home-copies"></div>
+      <button type="button" id="account-home-more" hidden>이전 저장본 더 보기</button>
+      <div id="account-home-confirmation" hidden>
+        <p id="account-home-question"></p>
+        <div class="online-actions">
+          <button type="button" id="account-home-confirm">확인</button>
+          <button type="button" id="account-home-cancel">취소</button>
+        </div>
+      </div>
+      <p id="account-home-status" role="status" aria-live="polite"></p>
+      <button type="button" id="account-home-close">닫기</button>
+    </section>
+  </div>
+
+  <div class="share-layer" id="wreath-layer" hidden>
+    <section class="share-panel wreath-panel" role="dialog" aria-modal="true" aria-labelledby="wreath-title">
+      <h2 id="wreath-title">화환 만들기</h2>
+      <p id="wreath-hint">재료를 고르고 고리의 칸을 누르세요.</p>
+      <div class="wreath-ring" id="wreath-ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <circle cx="100" cy="100" r="64" fill="none" stroke="#6b5a3a" stroke-width="16"/>
+          <circle cx="100" cy="100" r="64" fill="none" stroke="#5f8a44" stroke-width="10" stroke-dasharray="7 6"/>
+          <g id="wreath-bow" transform="translate(100 168)">
+            <ellipse cx="-13" cy="0" rx="13" ry="8"/><ellipse cx="13" cy="0" rx="13" ry="8"/>
+            <path d="M-4 4 L-12 24 L-4 21 Z M4 4 L12 24 L4 21 Z"/><circle r="6"/>
+          </g>
+        </svg>
+      </div>
+      <div class="wreath-row" id="wreath-fills" role="group" aria-label="꽂을 재료"></div>
+      <div class="wreath-row" id="wreath-ribbons" role="group" aria-label="리본"></div>
+      <div class="share-actions">
+        <button type="button" id="wreath-cancel">그만두기</button>
+        <button type="button" id="wreath-done">다 됐어요</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="share-layer" id="fish-layer" hidden>
+    <section class="share-panel" role="dialog" aria-modal="true" aria-labelledby="fish-title">
+      <h2 id="fish-title">수첩</h2>
+      <div class="log-tabs" role="group" aria-label="수첩 칸">
+        <button type="button" id="log-tab-gather" aria-pressed="true">채집</button>
+        <button type="button" id="log-tab-fish" aria-pressed="false">낚시</button>
+      </div>
+      <div id="log-gather">
+        <ul id="gather-list"></ul>
+        <p id="gather-summary"></p>
+        <p id="gather-today" hidden></p>
+      </div>
+      <div id="log-fish" hidden>
+        <ul id="fish-list"></ul>
+        <p id="fish-summary"></p>
+        <p id="fish-today"></p>
+      </div>
+      <p>수첩은 이 브라우저에만 저장됩니다. 다른 기기나 브라우저와 이어지지 않고, 집 공유 링크에도 들어가지 않습니다.</p>
+      <button type="button" id="fish-close">닫기</button>
+    </section>
+  </div>
+  <div class="loading" id="loading">집터를 준비하고 있습니다</div>
+</div>
+
+<div class="preview-notice" aria-label="운영판과 분리된 시험판">체험판 · 이 탭에서만 저장</div>
+<script type="module">
+const fail=()=>{const panel=document.createElement('div');panel.className='preview-error';panel.textContent='체험판을 실행하지 못했습니다. 기존 마을의 저장 기록은 변경하지 않았습니다.';document.body.append(panel);};
+if(window.__maeulPreviewReady===true){import('./src/main.js?v=5').catch(error=>{console.error(error);fail();});}else fail();
+</script>
+
+</body>
+</html>
