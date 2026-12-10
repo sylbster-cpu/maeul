@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마을 · 공동 쉼터</title>
+<style>
+:root{color-scheme:light;--ink:#354638;--muted:#65745b;--paper:#fffdf4;--edge:#d0d7be;--green:#527a55;font:15px system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#d9e8bd;color:var(--ink);overflow:hidden}
+[hidden]{display:none!important}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button,a{font:inherit;color:inherit}
+button,.back{min-height:44px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);font-weight:650;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true],button.primary{background:var(--green);color:white;border-color:var(--green)}
+header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#f6f7e8;border-bottom:1px solid var(--edge);flex:none;min-height:56px}
+.back{display:flex;align-items:center;justify-content:center;min-width:54px;padding:0 8px;text-decoration:none;font-size:13px}
+.heading{flex:1;min-width:0;line-height:1.25}
+h1{font-size:17px;margin:0 0 2px;font-weight:730}
+.sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#owned{font-size:13px;font-weight:700;white-space:nowrap}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#notice{position:absolute;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
+#notice span{display:inline-block;padding:7px 11px;background:#fffdf0eb;border:1px solid #d8dfbf;border-radius:12px;max-width:100%;font-size:13px}
+#friend-change{position:absolute;bottom:8px;right:8px;z-index:1;padding:0 10px;font-size:13px}
+#friend-tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.friend-tag{position:absolute;left:0;top:0;padding:1px 7px;border-radius:9px;background:#fffdf0e6;border:1px solid #d8dfbf;font-size:12px;font-weight:700;white-space:nowrap;will-change:transform}
+.say-bubble{position:absolute;left:0;top:0;z-index:1;max-width:min(190px,72%);padding:5px 9px;border-radius:12px;background:#fffdf4;border:1px solid #c5ceae;box-shadow:0 2px 8px #324d3622;font-size:13px;line-height:1.3;text-align:center;overflow-wrap:anywhere;will-change:transform}
+.say-bubble::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:8px;height:8px;margin-left:-4px;background:inherit;border-right:1px solid #c5ceae;border-bottom:1px solid #c5ceae;transform:rotate(45deg)}
+.say-bubble.below::after{bottom:auto;top:-5px;transform:rotate(225deg)}
+.say-bubble.side::after{display:none}
+#social{position:absolute;bottom:8px;left:8px;z-index:1;display:flex;gap:5px}
+#social button{padding:0 12px;font-size:13px;white-space:nowrap}
+#stage.social #friend-change{bottom:58px}
+#talk{position:absolute;top:8px;left:8px;right:8px;z-index:2;display:flex;gap:5px}
+#talk input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px}
+#talk button{padding:0 10px;font-size:14px;white-space:nowrap}
+#stage.talking #notice{top:60px}
+#stage.talking #notice.idle{display:none}
+.friend-tag[data-mark=tree]{border-color:#6fae5c}.friend-tag[data-mark=wind]{border-color:#5fb4dc}.friend-tag[data-mark=star]{border-color:#e0b92e}.friend-tag[data-mark=moon]{border-color:#9a8fd8}
+#sheet-backdrop{position:absolute;inset:0;background:transparent;z-index:2}
+#sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:var(--paper);border:1px solid var(--edge);border-radius:17px;box-shadow:0 7px 28px #324d3626;padding:10px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.sheet-head strong{font-size:15px}
+#sheet-close{padding:0 12px;min-width:50px}
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#choices button{height:54px;text-align:left;padding:0 10px}
+#choices button.craftable{display:flex;flex-direction:column;justify-content:center;gap:1px}
+#choices button.craftable small{font-size:11px;font-weight:500;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#craft p{margin:6px 2px 10px;font-size:14px;line-height:1.45}
+#craft-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#craft-actions button{height:48px}
+#actions{display:flex;gap:5px;padding:6px 8px;background:#f6f7e8;border-top:1px solid var(--edge);flex:none;height:68px;align-items:stretch}
+#actions button{flex:1;min-width:44px;padding:0 4px;white-space:nowrap;font-size:14px}
+ .lobby{position:absolute;inset:0;z-index:3;overflow:auto;background:#d9e8bd;display:flex;align-items:safe center;justify-content:center;padding:16px}
+.lobby-panel{background:var(--paper);border:1px solid var(--edge);border-radius:18px;padding:16px;width:min(420px,100%);margin:auto 0}
+.lobby-panel h2{font-size:20px;margin:0 0 10px}.lobby-panel p{font-size:13px;line-height:1.55;margin:8px 0;color:var(--muted)}
+.lobby-panel button,.lobby-panel a{width:100%;min-height:44px;margin-top:8px;padding:8px;display:flex;align-items:center;justify-content:center}
+.lobby-panel a{text-decoration:none;border:1px solid var(--edge);border-radius:13px;font-weight:650}
+.invite-layer{position:fixed;inset:0;z-index:10;display:flex;align-items:safe center;justify-content:center;background:#35463899;padding:14px;overflow:auto}
+.invite-layer input{display:block;width:100%;min-height:44px;padding:8px;border:1px solid var(--edge);border-radius:8px;font:inherit}
+#loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;background:#d9e8bd;z-index:4}
+@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#talk{top:3px}#stage.talking #notice{top:50px}#social{bottom:3px}#stage.social #friend-change{bottom:50px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
+</style>
+<link rel="stylesheet" href="assets/village-style.css">
+<script src="./preview-storage.js"></script>
+<style>.preview-notice{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 70px);left:50%;transform:translateX(-50%);z-index:99;pointer-events:none;padding:3px 8px;background:#fff9e6e8;border:1px solid #b6a682;border-radius:8px;font:11px system-ui;color:#514c39;white-space:nowrap}.preview-error{position:fixed;inset:0;z-index:99999;display:grid;place-content:center;background:#fff9e6;padding:24px;text-align:center;font:16px system-ui;color:#49392c}</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="back" href="./">마을로</a>
+    <div class="heading"><h1>숲의 작은 쉼터</h1><div class="sub" id="sub">공동 쉼터</div></div>
+    <div id="owned" hidden>나무 0/6</div>
+  </header>
+  <main id="stage">
+    <canvas id="shelter-canvas" aria-label="12×12 공동 쉼터"></canvas>
+    <div id="friend-tags" aria-hidden="true"></div>
+    <div id="notice" aria-live="polite"><span id="message"></span></div>
+    <button id="friend-change" type="button" hidden>친구가 바꾼 가구 보기</button>
+    <div id="social" hidden>
+      <button id="talk-open" type="button" hidden>말하기</button>
+      <button id="wave" type="button">손인사</button>
+      <button id="clap" type="button">박수</button>
+      <button id="sit" type="button">앉기</button>
+    </div>
+    <form id="talk" autocomplete="off" hidden>
+      <input id="talk-text" type="text" maxlength="40" enterkeyhint="send" placeholder="친구에게 한마디 (40자)" aria-label="친구에게 보낼 말">
+      <button id="talk-send" class="primary" type="submit">보내기</button>
+      <button id="talk-close" type="button">닫기</button>
+    </form>
+    <div id="sheet-backdrop" hidden></div>
+    <section id="sheet" aria-label="가구 고르기" hidden>
+      <div class="sheet-head"><strong>쉼터 가구</strong><button id="sheet-close" type="button">닫기</button></div>
+      <div id="choices"></div>
+      <div id="craft" hidden><p id="craft-text" aria-live="polite"></p><div id="craft-actions"></div></div>
+    </section>
+    <section class="lobby" id="lobby" hidden>
+      <div class="lobby-panel">
+        <h2>함께 쉬어 가는 곳</h2>
+        <p>친구들과 같은 쉼터를 꾸며 보세요. 각자 가구 6개까지 자유롭게 놓을 수 있습니다.</p>
+        <p id="lobby-status" role="status" aria-live="polite">온라인 연결을 확인합니다</p>
+        <button id="google-sign-in" class="primary" type="button" hidden>구글로 로그인</button>
+        <button id="create-room" class="primary" hidden>새 쉼터 만들기</button>
+        <button id="resume-room" hidden>지난 쉼터로</button>
+        <button id="resume-local-room" type="button" hidden>이 브라우저의 지난 쉼터로</button>
+        <button id="join-room" class="primary" hidden>이 쉼터에 참여</button>
+        <button id="retry-room" hidden>다시 연결</button>
+        <button id="switch-account" type="button" hidden>다른 구글 계정으로 로그인</button>
+        <a href="?preview=1">혼자 조작 체험</a>
+        <p>다른 브라우저에서도 같은 구글 계정으로 로그인하면 내 자리를 이어 쓸 수 있습니다. 카카오톡에서 로그인이 안 되면 메뉴에서 다른 브라우저로 열어 주세요.</p>
+      </div>
+    </section>
+    <div class="invite-layer" id="invite-layer" hidden>
+      <div class="lobby-panel" role="dialog" aria-modal="true" aria-label="친구 초대">
+        <h2>친구 초대</h2>
+        <p>이 주소를 아는 사람이 참여할 수 있습니다. 네 자리까지이며, 공개 게시하지 마세요.</p>
+        <input id="invite-url" readonly aria-label="쉼터 초대 주소">
+        <button id="copy-invite" class="primary">주소 복사</button>
+        <p id="invite-status" role="status"></p>
+        <button id="close-invite">닫기</button>
+      </div>
+    </div>
+    <div id="loading" role="status">쉼터를 불러오는 중입니다</div>
+  </main>
+  <footer id="actions" aria-label="조작" hidden></footer>
+</div>
+<div class="preview-notice" aria-label="운영판과 분리된 시험판">체험판 · 이 탭에서만 저장</div>
+<script type="module">
+const fail=()=>{const panel=document.createElement('div');panel.className='preview-error';panel.textContent='체험판을 실행하지 못했습니다. 기존 마을의 저장 기록은 변경하지 않았습니다.';document.body.append(panel);};
+if(window.__maeulPreviewReady===true){import('./src/shelter-entry.js').catch(error=>{console.error(error);fail();});}else fail();
+</script>
+</body>
+</html>
