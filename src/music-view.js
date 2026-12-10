@@ -9,7 +9,7 @@ export function createMusicView(canvas){
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xdce8c9);
-  scene.add(new THREE.HemisphereLight(0xfff5dc,0x91b284,2));
+  scene.add(new THREE.HemisphereLight(0xfff8e7,0x91b284,1.45));
   const sun=new THREE.DirectionalLight(0xffefd5,2.2);sun.position.set(-3,6,5);sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:0.1,far:20});sun.shadow.mapSize.set(512,512);sun.shadow.normalBias=0.025;
   scene.add(sun);

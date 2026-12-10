@@ -1,5 +1,6 @@
 // 묶어 둔 모델(assets/models.json)과 텍스처를 불러와 three.js 기하와 재질로 만든다.
 import * as THREE from './three.js';
+import { buildFurnitureGeometry } from './furniture-art.js';
 
 function decode(base64, Type) {
   const bin = atob(base64);
@@ -25,7 +26,11 @@ export async function loadAssets(base = 'assets/') {
   }));
 
   const models = {};
-  for (const [name, m] of Object.entries(raw)) {
+  const villageMaterial=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.9,metalness:0});
+  for(const [name,m] of Object.entries(raw)){
+    // 원본 묶음은 그대로 보관하고 미술만 교체한다. 오류가 있으면 해당 가구의 원래 모델을 쓴다.
+    try{const art=buildFurnitureGeometry(THREE,name,m.min,m.max);if(art){models[name]={geometry:art,material:villageMaterial,min:m.min,max:m.max};continue;}}
+    catch(error){console.warn('가구 미술 대체 실패: '+name,error);}
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(decode(m.pos, Float32Array), 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(decode(m.nrm, Float32Array), 3));
