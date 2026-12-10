@@ -38,6 +38,7 @@ export function createLifeView(parent,calm=false){
   }
   const insects=[];
   const bodyMat=material(0x534439),hitMat=new THREE.MeshBasicMaterial({visible:false});
+  const ringGeo=new THREE.RingGeometry(.37,.44,20);ringGeo.rotateX(-Math.PI/2);
   function buildBug(slot){
     const g=new THREE.Group();g.userData.special='life:bug:'+slot;root.add(g);
     const body=part(g,sphere,bodyMat,0,0,0,.10,.10,.22,false);
@@ -45,22 +46,24 @@ export function createLifeView(parent,calm=false){
     for(const side of [-1,1]){const p=new THREE.Group();p.position.set(side*.055,0,0);g.add(p);
       const w=part(p,sphere,wingMat,side*.16,0,0,.22,.035,.23,false);wings.push({p,w,side});}
     const hit=part(g,sphere,hitMat,0,0,0,.60,.5,.60,false);
-    insects.push({g,body,wings,wingMat,hit});
+    const ring=part(g,ringGeo,new THREE.MeshBasicMaterial({color:0xf5da89,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}),0,-.01,0,1,1,1,false);
+    ring.visible=false;insects.push({g,body,wings,wingMat,hit,ring});
   }
   for(let i=0;i<4;i++)buildBug(i);
   return {
     facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g)],
-    update(bugs,t,show){
+    update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
-        const {g,body,wings,wingMat}=insects[i],b=bugs[i];
+        const {g,body,wings,wingMat,ring}=insects[i],b=bugs[i];
         g.visible=!!show&&!!b&&!b.cooldown;
         if(!g.visible)continue;
         const fly=b.species.kind==='fly',hop=b.species.kind==='hop';
-        g.position.set(b.x,fly?.57+Math.sin(t*2+i)*.10:hop?.18+Math.max(0,Math.sin(t*3+i))*.13:.13,b.z);
+        g.position.set(b.x,fly?.70+(calm?0:Math.sin(t*2+i)*.10):hop?.32+(calm?0:Math.max(0,Math.sin(t*3+i))*.20):.22,b.z);
         g.rotation.y=b.face;wingMat.color.setHex(b.species.color);
         body.scale.set(.09,.09,fly?.20:.16);
         for(const {p,w,side} of wings){p.rotation.z=fly?(calm?.22:Math.sin(t*16+i)*.78)*side:0;w.scale.set(fly?.23:.12,fly?.025:.10,fly?.22:.16);}
-        g.scale.setScalar(b.alert>.7?1.10:1);
+        g.scale.setScalar(fly?1.30:1.45);
+        ring.visible=b===selected||b.alert>.35;ring.position.y=-g.position.y/g.scale.y+.015;ring.material.color.setHex(b.alert>.65?0xd87052:b.alert>.35?0xf1bf56:0xf5e6a2);
       }
     }
   };

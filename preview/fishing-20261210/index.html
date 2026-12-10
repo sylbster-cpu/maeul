@@ -433,6 +433,17 @@ img { max-width: 100%; }
     100% { translate: 0 0; rotate: 0deg; }
   }
   @media (prefers-reduced-motion: reduce) { .catch-card.pop, .catch-card.landed[data-tier], .catch-card.pop #catch-size { animation: none; } #rare-dim, #rare-dim.on { transition: none; } }
+  /* 가로 화면에서는 가운데의 주민과 물고기를 비워 둔다. 작은 카드의 튀는 연출도 가로에 맞춘다. */
+  @media (orientation:landscape) and (max-height:520px){
+    .catch-card {position:fixed;left:auto;right:calc(env(safe-area-inset-right,0px) + 9px);bottom:calc(env(safe-area-inset-bottom,0px) + 9px);transform:none;min-width:0;width:min(30vw,186px);padding:5px 8px;gap:2px;border-width:2px;border-radius:12px;}
+    .catch-head {gap:4px;flex-wrap:wrap;justify-content:center;white-space:normal;}
+    .fish-result-art {width:52px;height:27px;}
+    .catch-card #catch-name,.catch-card.rare #catch-name {font-size:22px;}
+    .catch-card #catch-size {font-size:17px;}
+    .catch-card #catch-note,.catch-card #catch-tier {font-size:11px;padding:1px 5px;}
+    .catch-card.pop,.catch-card.landed[data-tier]{animation:none;}
+    .catch-card.pop #catch-size {animation:none;}
+  }
 
 
   .loading {

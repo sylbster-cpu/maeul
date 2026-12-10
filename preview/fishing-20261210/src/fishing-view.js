@@ -11,6 +11,7 @@ import { wobble } from './fx.js';
 import { PRESETS } from './particles.js';
 import { buildFishGeometry } from './fish-art.js';
 import { fishHoldLayout, fishGripTargets } from './fish-hold.js';
+import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
 import { applyVillagerMotion } from './villager-motion.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
@@ -608,7 +609,7 @@ export function createPondView({ view, figure }) {
       const right = view.basis().right;
       const off = (from.x - figure.position.x) * right.x + (from.z - figure.position.z) * right.z;
       const cameFrom = Math.abs(off) < 0.05 ? -1 : Math.sign(off); // 화면에서 어느 쪽으로 돌아 오는지(오른쪽 +1). 정면이면 왼쪽으로
-      const swing = cameFrom * Math.max(0, 0.55 + 0.35 * fishScale - Math.abs(off) * 0.7);
+      const swing = cameFrom * (slim?Math.max(.65,1.15+.30*fishScale-Math.abs(off)*.30):Math.max(0,.55+.35*fishScale-Math.abs(off)*.7));
       // 날아온 쪽으로 머리를 두고 든다(왼쪽에서 왔으면 머리가 오른쪽). 전에는 늘 머리가 오른쪽이라 오른쪽에서 오면 손에서 홱 뒤집혔다
       // 불꽃은 솟기 시작하는 화면에 쏜다(아래 update). 여기서 바로 쏘면 불씨만 이번 화면의 시간을 먼저 먹어, 물고기가 떨어지기 한 화면 전에 터진다
       leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom, firework, layout:slim?fishHoldLayout(fishId,size):null, yaw:figure.rotation.y };
@@ -744,9 +745,9 @@ export function createPondView({ view, figure }) {
           leap.t = Math.min(1, leap.t + dt / leap.time);
           const k = leap.t;
           leaper.position.lerpVectors(leap.from, holdAt, k);
-          leaper.position.y += Math.sin(Math.PI * k) * leap.height;
+          leaper.position.y += slim?catchArc(k,leap.height):Math.sin(Math.PI*k)*leap.height;
           // 곧바로 옆으로 벌어졌다가(얼굴 앞을 비켜) 머리 위로 돌아온다
-          const side = leap.swing * Math.sin(Math.PI * Math.sqrt(k));
+          const side = leap.swing * (slim?catchSide(k):Math.sin(Math.PI*Math.sqrt(k)));
           leaper.position.x += basis.right.x * side;
           leaper.position.z += basis.right.z * side;
           leaper.rotation.set(0, 0, 0);
@@ -762,6 +763,15 @@ export function createPondView({ view, figure }) {
           const stretch = calm ? 1 : 1 + 0.3 * Math.abs(Math.cos(Math.PI * k));
           const display=slim?fishScale+(leap.layout.scale-fishScale)*ease(k):fishScale;
           leaper.scale.set(display / Math.sqrt(stretch), display / Math.sqrt(stretch), display * stretch);
+          if(slim&&k<1&&view.screenRight&&view.screenPoint){
+            // 화면에 투영한 실제 등줄기와 얼굴 사이에 여유를 둔다. 카메라를 돌려도 현재 보이는 방향을 기준으로 한다.
+            const right=view.screenRight(),head=view.screenPoint(figure.position.x,figure.position.z,1.45);
+            const rim=view.screenPoint(figure.position.x+right.x*.38,figure.position.z+right.z*.38,1.45);
+            const r=Math.hypot(rim.x-head.x,rim.y-head.y),nose=leaper.getWorldDirection(new THREE.Vector3());
+            const end=t=>{const p=leaper.position.clone().addScaledVector(nose,t*leaper.scale.z);return view.screenPoint(p.x,p.z,p.y);};
+            const shift=faceClearanceShift(head,end(.55),end(-.84),r*1.40,leap.swing);
+            if(r>.001){const dx=shift*.38/r;leaper.position.x+=right.x*dx;leaper.position.z+=right.z*dx;}
+          }
           if(slim&&k>=.80){rod.visible=false;lift=null;}
           leaperTail.rotation.y = calm ? 0 : Math.sin(floatT * 34) * 0.45;
           if (leap.t >= 1) {
