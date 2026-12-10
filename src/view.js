@@ -7,6 +7,7 @@ import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
 import { createCommonsView } from './commons-view.js';
+import { pixelRatio, browserQuality } from './village-life-rules.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -81,7 +82,7 @@ function wallTexture(def) {
 
 export function createView({ canvas, assets, store }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // 그림자 지도는 매 화면 다시 그리지 않는다(2026-12-02 사용자 결정 "그림자 비용 줄이기"). 이 컨테이너에서 그림자가
@@ -293,7 +294,7 @@ export function createView({ canvas, assets, store }) {
   // ---- 집의 겉모습 (단계와 고른 색에 따라 코드로 만든다) ----
   let doorHinge = null;
   let doorAngle = 0, doorSpeed = 0; // 문은 집을 다시 만들어도 열린 정도를 잇는다
-  let specials = [];
+  let specials = [], lifeTargets = [];
   function buildHouse() {
     emptyGroup(houseGroup);
     const { level, roof, siding, door } = store.state.house;
@@ -843,7 +844,7 @@ export function createView({ canvas, assets, store }) {
   function pickFront(clientX, clientY) {
     if (dirty) rebuild();
     setRay(clientX, clientY);
-    const special = raycaster.intersectObjects(specials, true)[0];
+    const special = raycaster.intersectObjects(place==='yard'?[...specials,...lifeTargets.filter(o=>o.visible)]:specials, true)[0];
     let object = null;
     for (const hit of raycaster.intersectObjects(pickables, true)) {
       let o = hit.object;
@@ -995,6 +996,8 @@ export function createView({ canvas, assets, store }) {
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     commons, // 광장과 초원 (src/commons-view.js)
+    setLifeTargets(targets){lifeTargets=targets;},
+    setQuality(quality){renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));},
     get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다

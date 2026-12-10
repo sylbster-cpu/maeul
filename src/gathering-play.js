@@ -105,6 +105,8 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
   return {
     store,
     loadProblem,
+    // 같은 화면의 작업대가 기존 제작 규칙으로 저장한 직후 새 채집 기록을 읽는다.
+    refreshFromStorage(){const latest=saver.load();if(latest?.ok){store.replace(latest.state);return true;}return false;},
     get day() { return day; },
     get slot() { return slot; },
     // 기록이 바뀌거나 시간대가 바뀔 때 부른다

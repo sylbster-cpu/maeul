@@ -6,6 +6,7 @@
 // 기존 바깥 + 광장 + 초원 + 잇는 길의 합집합으로 둔다(GPT 2026-12-09: 상자만 넓히면 빈 땅까지 걸어 들어간다).
 // 좌표는 구체안의 초기값이다. 길찾기와 카메라를 보고 조금 고칠 수 있다.
 import { OUTDOOR } from './parts.js';
+import { FACILITIES } from './village-life-rules.js';
 
 const rect = (x0, z0, x1, z1) => Object.freeze({ x0, z0, x1, z1 });
 // 광장: 집터 바로 북쪽. 가운데 (12, -26)
@@ -58,6 +59,7 @@ export const SIGNPOSTS = Object.freeze([
 // 지나가지 못하는 둥근 것 [x, z, 반지름]
 export const COMMON_SOLIDS = Object.freeze([
   [FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r],
+  ...Object.values(FACILITIES).map(p=>[p.x,p.z,p.r]),
   ...BENCHES.map(([x, z]) => [x, z, 0.75]),
   ...FLOWERBEDS,
   ...ROCKS,
@@ -71,6 +73,8 @@ export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]
 // 집 북쪽 길은 (12, -12.5) 의 나무를 서쪽으로 돌아간다. 광장 안은 돌바닥이라 흙길을 그리지 않는다
 export const COMMON_PATHS = Object.freeze([
   [[12, -0.4], [10.9, -5.5], [10.1, -10.5], [10.4, -13.6], [12, -15.4], [12, -16.5]],
+  // 숲 입구와 광장 가는 길을 만나게 해 쉼터 숲길이 고립된 장식처럼 보이지 않게 한다.
+  [[-1.5,-3],[1.2,-3.2],[4.3,-4.4],[7.5,-5.4],[10.9,-5.5]],
   [[23.5, -26], [26, -26], [32, -26.6], [39, -28.4], [46, -28]],
   [[46, -28], [41, -23.2], [34.6, -19.4], [32, -16.2], [32, -13.4]],
 ].map((line) => Object.freeze(line.map(Object.freeze))));

@@ -8,6 +8,7 @@ import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 import { buildVillager } from './villager-art.js';
 import { applyVillagerMotion } from './villager-motion.js';
+import { readLook, LOOK_KEY, COATS, HAIRS, changeLook } from './village-life-rules.js';
 
 const RADIUS = 0.34;
 const SPEED = 5.2;
@@ -139,7 +140,10 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {
 }
 
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
-  const figure = buildFigure({ ...(coat === undefined ? {} : { coat }), villager: villagerPreview() });
+  let ownLook=readLook(null);
+  if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
+  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview() });
+  if(coat===undefined)figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
   view.scene.add(figure);
   view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
   const pos = { x: start.x, z: start.z };
@@ -488,6 +492,14 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
 
   return {
     pos, figure, update, goTo, sit,
+    get look(){return {...ownLook};},
+    setLook(next){
+      if(coat!==undefined)return false; // 친구 표식 색은 내 외형 선택의 영향을 받지 않는다.
+      const changed=changeLook(ownLook,{type:'look',...next});if(!changed)return false;
+      ownLook=changed.look;figure.userData.body.material.color.setHex(COATS[ownLook.coat].color);
+      figure.userData.villager?.setCoat(COATS[ownLook.coat].color);figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
+      return true;
+    },
     get place() { return place; },
     get walking() { return path.length > 0; },
     get routeBlocked() { return routeBlocked; },

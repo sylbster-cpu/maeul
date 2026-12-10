@@ -60,8 +60,13 @@ export function createCommonsView(parent, { calm = false } = {}) {
   const dummy = new THREE.Object3D(), color = new THREE.Color();
   // 같은 모양을 한 번에 그린다. items: [{ x, y, z, sx, sy, sz, ry, color }]
   function scatter(geo, material, items, { cast = false } = {}) {
-    const mesh = new THREE.InstancedMesh(geo, material, items.length);
-    items.forEach((it, i) => {
+    // 멀리 있는 초원 장식까지 늘 그리지 않도록 14칸 단위의 묶음으로 나눈다.
+    const chunks=new Map();
+    for(const it of items){const key=items.length>80?Math.floor(it.x/14)+':'+Math.floor(it.z/14):'all';if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(it);}
+    const batch=new THREE.Group();group.add(batch);
+    for(const chunk of chunks.values()){
+    const mesh = new THREE.InstancedMesh(geo, material, chunk.length);
+    chunk.forEach((it, i) => {
       dummy.position.set(it.x, it.y ?? 0, it.z);
       dummy.rotation.set(0, it.ry ?? 0, 0);
       dummy.scale.set(it.sx ?? 1, it.sy ?? it.sx ?? 1, it.sz ?? it.sx ?? 1);
@@ -72,15 +77,17 @@ export function createCommonsView(parent, { calm = false } = {}) {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = cast; mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // 넓게 흩어져 있어 한 덩이의 둘레로는 가리지 못한다
-    group.add(mesh);
-    return mesh;
+    mesh.computeBoundingSphere();
+    if(mesh.boundingSphere)mesh.boundingSphere.radius+=0.6; // 바람에 흔들리는 잎 여유
+    mesh.frustumCulled=true;batch.add(mesh);
+    }
+    return batch;
   }
   const inLink = (x, z, pad = 0.9) => LINKS.some((l) => x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad);
 
   // ---- 흙길 ----
   const pathMat = mat(0xc5ab7e,{map:surfaceMap('sand')});
-  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(worldUV(ribbon(line, COMMON_PATH_HALF)), pathMat); m.position.y = -0.035; m.receiveShadow = true; group.add(m); }
+  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(worldUV(ribbon(line, COMMON_PATH_HALF)), pathMat); m.position.y = -0.033; m.receiveShadow = true; group.add(m); }
 
   // ---- 광장: 돌바닥, 낮은 울타리 나무, 분수, 벤치, 화단 ----
   const pw = PLAZA.x1 - PLAZA.x0, pd = PLAZA.z1 - PLAZA.z0, pcx = (PLAZA.x0 + PLAZA.x1) / 2, pcz = (PLAZA.z0 + PLAZA.z1) / 2;
@@ -218,6 +225,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
     add(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), woodDark, 0, 0.95, 0, { to: sign });
     add(boardGeo, wood, 0, 1.62, 0.07, { to: sign });
     add(faceGeo, new THREE.MeshStandardMaterial({ map: signTexture(text, arrow), roughness: 1 }), 0, 1.62, 0.115, { to: sign, cast: false });
+    const backArrow=arrow==='left'?'right':arrow==='right'?'left':'up';
+    const back=add(faceGeo,new THREE.MeshStandardMaterial({map:signTexture(text,backArrow),roughness:1}),0,1.62,0.025,{to:sign,cast:false});back.rotation.y=Math.PI;
     group.add(sign);
     return { x, z, text, arrow };
   });

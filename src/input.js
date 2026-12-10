@@ -317,6 +317,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲길 끝의 쉼터 집을 누르면 문 앞으로 걸어가 쉼터로 간다.
       // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
       const hit = view.pickFront(e.clientX, e.clientY);
+      if (hit?.special?.startsWith('life:')) {
+        fishing?.cancel();travel.cancel();learned();travel.lifeAction?.(hit.special);return;
+      }
       if (hit?.special) {
         fishing?.cancel();
         learned();
@@ -396,7 +399,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     refresh();
   }
   window.addEventListener('keydown', (e) => {
-    if (!document.getElementById('share-layer').hidden ||
+    if (document.querySelector('dialog[open]') || !document.getElementById('share-layer').hidden ||
         !document.getElementById('online-layer').hidden ||
         !document.getElementById('account-home-layer').hidden ||
         !document.getElementById('fish-layer').hidden) return; // 대화창 뒤에서는 게임 키 조작을 막는다

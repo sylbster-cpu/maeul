@@ -116,7 +116,9 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   for(let j=0;j<rows;j++)for(let i=0;i<seg;i++){const a=j*(seg+1)+i,b=a+1,c=a+seg+1,d=c+1;hi.push(a,c,b,b,c,d);}
   for(let i=1;i<seg-1;i++)hi.push(0,i,i+1);
   const hg=new T.BufferGeometry();hg.setAttribute('position',new T.Float32BufferAttribute(hp,3));hg.setIndex(hi);hg.computeVertexNormals();
+  const hairStart=pos.length/3;
   let hci=0;add(hg,head,PA.hair,0,null,()=>new T.Color().setRGB(hc[hci++],hc[hci++],hc[hci++]));
+  const hairEnd=pos.length/3;
   // 스킨 메시 하나와 두 재질. 재질 0은 고정 색, 재질 1은 표식별 상의.
   const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geom.setAttribute('color',new T.Float32BufferAttribute(col,3));geom.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));geom.setAttribute('skinWeight',new T.Float32BufferAttribute(jw,4));geom.setIndex(idx.flat());geom.addGroup(0,idx[0].length,0);geom.addGroup(idx[0].length,idx[1].length,1);geom.computeBoundingSphere();
   const mats=[new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.88}),new T.MeshStandardMaterial({color:coat,vertexColors:true,roughness:.93})];mats[0].name='villager-fixed';mats[1].name='villager-coat';
@@ -148,6 +150,10 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     root.updateMatrixWorld(true);
   }
   function setCoat(c){mats[1].color.set(c);}
+  const hairBase=geom.attributes.color.array.slice(hairStart*3,hairEnd*3);
+  function setHair(tint){if(!Array.isArray(tint)||tint.length!==3||!tint.every(v=>Number.isFinite(v)&&v>0&&v<=2))return;
+    const a=geom.attributes.color;for(let i=hairStart*3;i<hairEnd*3;i++)a.array[i]=Math.min(1,hairBase[i-hairStart*3]*tint[i%3]);a.needsUpdate=true;
+  }
   function dispose(){geom.dispose();for(const m of mats)m.dispose();mesh.skeleton.dispose();root.removeFromParent();}
-  return {root,mesh,bones,ids,pose,resetPose,setCoat,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
+  return {root,mesh,bones,ids,pose,resetPose,setCoat,setHair,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
 }

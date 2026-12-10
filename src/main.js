@@ -33,6 +33,7 @@ import { createWreathUI } from './wreath-ui.js';
 import { createHintMemory } from './hint-memory.js';
 import { createFpsMeter } from './fps-meter.js';
 import { mountVillageFriends } from './village-friends.js';
+import { createVillageLife } from './village-life.js';
 
 watchShareHash(window);
 
@@ -128,6 +129,7 @@ async function start(saved = {}) {
   // ---- 마당과 방 사이를 오가기 ----
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let input;
+  let life = null;
   let fishingUI = null;
   // 걷기 안내를 처음 몇 번의 접속에만 보이기 위한 기억. 집 저장과 따로 둔다(src/hint-memory.js)
   const hintMemory = createHintMemory(openStorage());
@@ -156,10 +158,16 @@ async function start(saved = {}) {
     canvas.classList.add('fading');
     setTimeout(arrive, 170);
   }
+  function toMusic(){
+    if(guest||switchingHouse)return;
+    if(!saveNow()){ui.toast('내 집을 저장하지 못했습니다. 저장을 확인한 뒤 이동해 주세요','error');return;}
+    window.location.assign('./music.html');
+  }
   const travel = {
     toggle: () => go(character.place === 'yard' ? 'main' : 'yard'),
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
-    cancel() { pending = null; },
+    cancel() { pending = null; life?.cancel(); },
+    lifeAction(key){life?.action(key);},
     // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
     get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
@@ -382,11 +390,7 @@ async function start(saved = {}) {
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),
       mute: () => { audio.setMuted(!audio.muted); haptics.setEnabled(!audio.muted); return audio.muted; },
-      music: () => {
-        if (guest || switchingHouse) return;
-        if (!saveNow()) { ui.toast('내 집을 저장하지 못했습니다. 저장을 확인한 뒤 이동해 주세요', 'error'); return; }
-        window.location.assign('./music.html');
-      },
+      music: () => toMusic(),
       inset: (px) => view.setBottomInset(px),
       topInset: (px) => view.setTopInset(px),
       clear: () => input.clearAll(),
@@ -540,6 +544,8 @@ async function start(saved = {}) {
     canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
   });
 
+  life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
   let last = performance.now();
@@ -615,6 +621,7 @@ async function start(saved = {}) {
       } else if (character.atRoomExit() || (pending === 'door' && !character.walking)) go('yard');
       if (pending && !character.walking) pending = null;
     }
+    life?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
@@ -624,7 +631,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life };
   window.__ready = true;
 }
 
