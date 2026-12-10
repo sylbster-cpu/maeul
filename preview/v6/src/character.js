@@ -7,7 +7,7 @@ import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 import { buildVillager } from './villager-art.js';
-import { applyVillagerMotion } from './villager-motion.js';
+import { applyVillagerMotion, gaitPose } from './villager-motion.js';
 import { readLook, LOOK_KEY, COATS, HAIRS, changeLook } from './village-life-rules.js';
 
 const RADIUS = 0.34;
@@ -154,6 +154,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let routeBlocked = false; // 누른 바닥 칸까지 이어진 길이 없는지
   let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
+  let walkPhase=0,walkBlend=0,motionTime=(figure.id%17)*.29;
   let boxes = [];
   // 앉기. 서 있는 자리(pos)는 의자 옆 칸에 그대로 두고, 그리는 자리만 의자 위로 옮긴다.
   // 그래서 저장되는 자리와 길 찾기의 출발점은 늘 걸을 수 있는 칸이다
@@ -424,6 +425,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   }
 
   function update(dt, inputDir) {
+    const beforeX=pos.x,beforeZ=pos.z;
+    motionTime+=dt;
     let dir = null;
     if (inputDir) { path = []; goal = null; seat = null; dir = inputDir; }
     else if (path.length) {
@@ -467,7 +470,14 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     stride = moved ? stride + dt * 13 : 0;
     const { footL, footR } = figure.userData;
     const swing = Math.sin(stride);
-    const bob = moved ? Math.abs(swing) * 0.07 : 0;
+    // 새 주민은 실제 걸은 거리로 발걸음의 주기를 정하고 멈춰도 진폭을 바로 0으로 자르지 않는다.
+    if(art){
+      const distance=Math.hypot(pos.x-beforeX,pos.z-beforeZ);
+      walkPhase=(walkPhase+distance*4.2)%(Math.PI*2);
+      walkBlend+=(Number(moved)-walkBlend)*(1-Math.exp(-dt*(moved?14:19)));
+      if(walkBlend<.001)walkBlend=0;
+    }
+    const bob = art ? gaitPose(walkPhase,walkBlend*(1-k),1,calm).bob : moved ? Math.abs(swing) * 0.07 : 0;
     if (a) {
       // 선 자리에서 의자 위로 살짝 뛰어 옮겨 앉는다. 발은 앉는 면 높이에서 앞으로 뻗는다
       const hop = Math.sin(Math.PI * k) * (a.ground ? 0.06 : 0.16);
@@ -479,10 +489,10 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     footL.position.set(-0.16, 0.08 + (SIT_SINK + 0.02) * k, 0.05 + swing * 0.16 + 0.37 * k);
     footR.position.set(0.16, 0.08 + (SIT_SINK + 0.02) * k, 0.05 - swing * 0.16 + 0.37 * k);
-    figure.rotation.z = moved ? swing * 0.04 : 0;
+    figure.rotation.z = art ? (calm?0:Math.sin(walkPhase)*walkBlend*(1-k)*.022) : moved ? swing * 0.04 : 0;
     gesture(dt, moved);
     if (art) applyVillagerMotion(THREE, art, {
-      moving: moved, swing, seat: k, ground: !!a?.ground, seatLift: SIT_SINK * k,
+      moving: moved, swing, phase:walkPhase, walkBlend, time:motionTime, calm, seat: k, ground: !!a?.ground, seatLift: SIT_SINK * k,
       bow: bowK, breath: (figure.userData.body.scale.y - 1) / .035,
       wave: waveK, waveSway: calm ? 0 : Math.sin(waveT * WAVE_RATE),
       clap: clapK, clapOpen, rod: figure.userData.rod,
@@ -515,6 +525,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     setPlace(next, x, z, face = facing) {
       place = next;
       pos.x = x; pos.z = z;
+      walkPhase=0;walkBlend=0;
       facing = face;
       path = [];
       standNow();
@@ -522,7 +533,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       figure.position.set(x, 0, z);
       figure.rotation.y = facing;
     },
-    teleport(x, z) { pos.x = x; pos.z = z; path = []; standNow(); },
+    teleport(x, z) { pos.x = x; pos.z = z; walkPhase=0;walkBlend=0;path = []; standNow(); },
     setPace(k) { pace = k; },
     get pace() { return pace; },
     // 주울 때 몸을 숙였다 일어난다(그리는 모습만). 움직임 줄이기에서는 숙이지 않는다

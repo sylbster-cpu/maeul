@@ -18,6 +18,18 @@ try{
    await page.waitForFunction(()=>window.__ready===true&&document.getElementById('loading')?.hidden,null,{timeout:60000});
    const a=await page.evaluate(()=>({villager:!!window.__game.character.figure.userData.villager,place:window.__game.character.place,scene:document.getElementById('scene').width,isolated:localStorage.getItem('house-lab-web:preview-smoke')===null,production:window.__originalStore.getItem('house-lab-web:preview-smoke'),three:!!window.__game.view.renderer}));
    assert.equal(a.villager,!!c.villager);assert.equal(a.place,'yard');assert.ok(a.scene>0&&a.three&&a.isolated);assert.equal(a.production,'production');
+   if(c.villager){
+    const face=await page.evaluate(async()=>{
+      const {applyVillagerMotion}=await import('./src/villager-motion.js');
+      const THREE=await import('./src/three.js');
+      const art=window.__game.character.figure.userData.villager,b=n=>art.bones[art.ids[n]];
+      applyVillagerMotion(THREE,art,{mood:'happy',time:4.62,calm:false});
+      const blink=b('eyeL').scale.y,smile=b('mouth').scale.y;
+      applyVillagerMotion(THREE,art,{mood:'idle',time:4.62,calm:true});
+      return {blink,smile,calm:b('eyeL').scale.y,groups:art.mesh.geometry.groups.length};
+    });
+    assert.ok(face.blink<.1&&face.smile>1&&face.calm===1&&face.groups===2);
+   }
    await page.screenshot({path:out+'/'+c.label+'-yard.png'});
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='main',null,{timeout:20000});
    await page.screenshot({path:out+'/'+c.label+'-room.png'});

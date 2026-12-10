@@ -594,7 +594,7 @@ export function createPondView({ view, figure }) {
     update(dt) {
       // 흰 번쩍은 멈춘 동안에도 센다. 멈춘 동안에는 아무것도 움직이지 않는다 (줄만 맞춘다)
       if (flashT > 0) { flashT -= dt; if (flashT <= 0) fishMat.emissive.setHex(0x000000); }
-      if (freeze > 0) { freeze -= dt; if(art&&rod.visible)applyVillagerMotion(THREE,art,{rod}); updateLine(); return; }
+      if (freeze > 0) { freeze -= dt; if(art&&rod.visible)applyVillagerMotion(THREE,art,{rod,mood:'surprise'}); updateLine(); return; }
       floatT += dt;
       updateGuide(dt);
       hushK = Math.max(0, Math.min(1, hushK + (hushed ? dt / 0.15 : -dt / 0.08)));
@@ -803,8 +803,8 @@ export function createPondView({ view, figure }) {
       }
       // 캐릭터 갱신 뒤 낚싯대와 물고기 위치가 바뀌므로 같은 화면에 손을 맞춘다.
       if(art){
-        if(leap&&leap.t>=.80)applyVillagerMotion(THREE,art,{carry:fishGripTargets(THREE,art,leaper,leap.layout,ease(Math.min(1,(leap.t-.80)/.20)))});
-        else if(rod.visible)applyVillagerMotion(THREE,art,{rod});
+        if(leap&&leap.t>=.80)applyVillagerMotion(THREE,art,{carry:fishGripTargets(THREE,art,leaper,leap.layout,ease(Math.min(1,(leap.t-.80)/.20))),mood:'happy'});
+        else if(rod.visible)applyVillagerMotion(THREE,art,{rod,mood:twitch?'tired':leap||mark.visible?'surprise':'focus'});
       }
       updateLine();
     },

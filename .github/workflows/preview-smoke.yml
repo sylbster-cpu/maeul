@@ -5,6 +5,10 @@ on:
     paths:
       - 'preview/**'
       - '.github/workflows/preview-smoke.yml'
+  pull_request:
+    paths:
+      - 'preview/v6/**'
+      - '.github/workflows/preview-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
+      - name: 주민 모션과 표정 단위 검사
+        run: node --test preview/v6/motion.test.mjs
       - name: 체험판 시작과 터치 검사
         shell: bash
         run: |
