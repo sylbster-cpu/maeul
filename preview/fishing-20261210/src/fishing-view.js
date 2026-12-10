@@ -5,6 +5,7 @@
 // 무게감에 따른 연출 차이, 빛과 움직임으로 연못 안내.
 import * as THREE from './three.js';
 import { surfaceMap, blossomGeometry } from './art-style.js';
+import { pondWaterGeometry,pondBankGeometry,roundedRockGeometry,reedClumpGeometry,natureBatches,seeded } from './nature-art.js';
 import { POND } from './parts.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
@@ -30,68 +31,36 @@ export function createPondView({ view, figure }) {
   const group = new THREE.Group();
   view.outside.add(group);
 
-  // ---- 연못: 물가 흙, 물, 깊은 물 ----
-  const disc = new THREE.CircleGeometry(1, 56);
-  function ellipse(material, rx, rz, y) {
-    const m = new THREE.Mesh(disc, material);
-    m.rotation.x = -Math.PI / 2;
-    m.scale.set(rx, rz, 1);
-    m.position.set(POND.x, y, POND.z);
-    m.receiveShadow = true;
-    group.add(m);
-    return m;
+  // ---- 연못: 흙과 물의 연속적인 깊이 변화, 돌과 갈대, 수련 ----
+  const bank=new THREE.Mesh(pondBankGeometry(THREE,POND),flat(0xffffff,{vertexColors:true,map:surfaceMap('sand'),transparent:true,depthWrite:false,roughness:1}));
+  bank.position.y=-.043;bank.receiveShadow=true;bank.raycast=()=>{};group.add(bank);
+  const pond=new THREE.Mesh(pondWaterGeometry(THREE,POND),flat(0xffffff,{vertexColors:true,map:surfaceMap('water'),roughness:.40,metalness:.02}));
+  pond.position.y=WATER_Y;pond.receiveShadow=true;group.add(pond);
+  const rng=seeded(1210),stones=[],reeds=[],underwater=[];
+  function rim(a,out){return {x:POND.x+(POND.rx+out)*Math.cos(a),z:POND.z+(POND.rz+out)*Math.sin(a)};}
+  // 서쪽은 접근·낚시 자리라 작은 잔돌만 둔다. 동쪽은 갈대와 바위가 군락을 이룬다.
+  for(let i=0;i<56;i++){
+    const a=i*Math.PI*2/56,far=Math.cos(a)>.15;
+    const s=far?.14+rng()*.17:.045+rng()*.05;
+    stones.push({...rim(a,.19+rng()*.28),y:far?.035:-.014,sx:s,sy:s*(far?.57:.27),sz:s*(.85+rng()*.25),a:rng()*6.28,color:[0xbeb6a2,0x9eaa9b,0xd0c6ac][i%3]});
   }
-  ellipse(flat(0xcdb98a, { map:surfaceMap('sand',POND.rx*2+1,POND.rz*2+1),roughness: 1 }), POND.rx + 0.5, POND.rz + 0.5, -0.045);
-  ellipse(flat(0x68b8c1, { map:surfaceMap('water',POND.rx*2,POND.rz*2),roughness: 0.3, metalness: 0.05 }), POND.rx, POND.rz, WATER_Y);
-  ellipse(flat(0x509caf, { map:surfaceMap('water',POND.rx*1.2,POND.rz*1.2),roughness: 0.3, metalness: 0.05 }), POND.rx * 0.6, POND.rz * 0.6, WATER_Y + 0.002);
-
-  // 먼 쪽 물가의 돌과 갈대, 물 위의 연잎. 걸을 수 있는 쪽(서쪽)에는 두지 않는다
-  const rim = (deg, out = 0.45) => {
-    const a = THREE.MathUtils.degToRad(deg);
-    return [POND.x + (POND.rx + out) * Math.cos(a), POND.z + (POND.rz + out) * Math.sin(a)];
-  };
-  const rockGeo = new THREE.IcosahedronGeometry(0.32, 0);
-  const rockMat = flat(0x9c9a90, { flatShading: true });
-  [-80, -45, -10, 25, 60, 88].forEach((deg, i) => {
-    const [x, z] = rim(deg, 0.55 + (i % 2) * 0.15);
-    const rock = new THREE.Mesh(rockGeo, rockMat);
-    rock.position.set(x, 0.05, z);
-    rock.scale.set(1 + (i % 3) * 0.25, 0.6 + (i % 2) * 0.2, 1);
-    rock.rotation.set(i, i * 1.7, 0);
-    rock.castShadow = true;
-    group.add(rock);
-  });
-  const reedGeo = new THREE.ConeGeometry(0.045, 1, 4);
-  reedGeo.translate(0, 0.5, 0);
-  const reedMat = flat(0x5f9440, { roughness: 1 });
-  const tailGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.22, 6);
-  const tailMat = flat(0x7a5232, { roughness: 1 });
-  for (const deg of [-62, 8, 42, 75]) {
-    const [cx, cz] = rim(deg, 0.15);
-    for (let k = 0; k < 5; k++) {
-      const reed = new THREE.Group();
-      const blade = new THREE.Mesh(reedGeo, reedMat);
-      blade.scale.y = 0.7 + ((deg + k * 13) % 5) * 0.12;
-      reed.add(blade);
-      if (k % 2 === 0) {
-        const tail = new THREE.Mesh(tailGeo, tailMat);
-        tail.position.y = blade.scale.y * 0.88;
-        reed.add(tail);
-      }
-      reed.position.set(cx + Math.cos(k * 2.3) * 0.25, 0, cz + Math.sin(k * 2.3) * 0.25);
-      reed.rotation.set(Math.sin(k * 1.9) * 0.18, 0, Math.cos(k * 1.3) * 0.18);
-      reed.traverse((o) => { o.castShadow = true; });
-      group.add(reed);
-    }
+  for(let i=0;i<11;i++){
+    const a=-1.35+i*.245;reeds.push({...rim(a,.22+rng()*.24),y:-.035,s:.63+rng()*.35,a:rng()*6.28,color:0xffffff});
   }
-  const padMat = flat(0x6aa84f, { roughness: 0.8 });
-  for (const [x, z, r] of [[29.2, 16.6, 0.3], [29.6, 19.3, 0.26], [28.6, 20.4, 0.22], [28.2, 15.4, 0.2]]) {
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0.4, Math.PI * 2 - 0.8), padMat);
-    pad.rotation.x = -Math.PI / 2;
-    pad.rotation.z = x * 3;
-    pad.position.set(x, WATER_Y + 0.006, z);
-    group.add(pad);
-    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.13),flat(0xffd0dc,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.017,z);group.add(flower);}
+  natureBatches(THREE,group,roundedRockGeometry(THREE),stones,flat(0xffffff,{vertexColors:true,roughness:.98}));
+  natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),{cast:true});
+  // 물 아래의 잔돌을 낮은 대비의 평면으로 그려 깊이를 느끼게 한다. 움직이는 입질 신호는 만들지 않는다.
+  for(let i=0;i<22;i++){const a=rng()*Math.PI*2,r=.79+rng()*.13,x=POND.x+Math.cos(a)*POND.rx*r,z=POND.z+Math.sin(a)*POND.rz*r;
+    underwater.push({x,z,y:WATER_Y+.0008,sx:.055+rng()*.09,sy:.008,sz:.04+rng()*.07,a:rng()*6.28,color:[0x6daea4,0x83b9ad,0x97c1b3][i%3]});}
+  natureBatches(THREE,group,roundedRockGeometry(THREE),underwater,flat(0xffffff,{vertexColors:true,roughness:1}),{receive:false});
+  // 수련은 먼 쪽에만 모아 찌를 가리지 않는다. 꽃과 잎의 가운데에 얕은 음영을 준다.
+  const padMat=flat(0x79a952,{roughness:.84,vertexColors:true});
+  const padGeo=new THREE.CircleGeometry(1,20,.35,Math.PI*2-.7),pc=[];
+  for(let i=0;i<padGeo.attributes.position.count;i++){const x=padGeo.attributes.position.getX(i),y=padGeo.attributes.position.getY(i),k=.84+.14*Math.max(0,Math.min(1,(x+y+1.4)/2.8));pc.push(k,k,k*.97);}
+  padGeo.setAttribute('color',new THREE.Float32BufferAttribute(pc,3));
+  for(const [x,z,r] of [[29.1,16.6,.30],[29.5,19.25,.27],[28.55,20.35,.22],[28.2,15.45,.20],[29.04,18.0,.18],[28.96,19.55,.17]]){
+    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};group.add(pad);
+    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};group.add(flower);}
   }
 
   // ---- 낚싯대: 캐릭터의 오른손에 든다 ----

@@ -84,14 +84,16 @@ export function roofFaces(base,w,d){
 // 한 그루씩 가까이 보는 마당·군락 나무는 네 덩이(삼각형 80)다. 네 덩이를 모두 쓰면 숲길 잎만 삼각형 1만 6천이었다(2026-12-09 Claude)
 export function canopyGeometry(radius,{dense=false}={}){
   const key=radius+':'+dense;if(canopies.has(key))return canopies.get(key);
-  const unit=new THREE.IcosahedronGeometry(1,0),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[];
+  // 가까운 나무만 더 둥글게 한다. 수백 그루가 있는 숲길/덤불은 40삼각형을 그대로 유지한다.
+  const unit=new THREE.IcosahedronGeometry(1,dense?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
   const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
-    :[[-.31,-.04,.13,.66,.69,.64],[.30,-.07,.13,.65,.65,.65],[0,.29,-.14,.65,.66,.64],[0,-.14,-.30,.64,.62,.63]];
+    :[[-.27,-.05,.14,.73,.71,.70],[.29,-.04,.04,.71,.68,.72],[0,.25,-.18,.74,.73,.69]];
   for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
+    const k=dense?1:.82+.17*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8));colors.push(k,k,k*.975);
   }
-  unit.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.computeBoundingSphere();geo.name='canopy';canopies.set(key,geo);return geo;
+  unit.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeBoundingSphere();geo.name='canopy';canopies.set(key,geo);return geo;
 }
 export function blossomGeometry(radius){
   if(blossoms.has(radius))return blossoms.get(radius);

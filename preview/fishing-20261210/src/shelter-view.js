@@ -1,6 +1,7 @@
 // 독립 쉼터 장면. 집을 읽거나 쓰지 않고 기존 캐릭터와 가구 모델을 재사용한다.
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
+import { roundedRockGeometry } from './nature-art.js';
 import { partOf } from './parts.js';
 import { buildCrafted } from './craft-model.js';
 import { createCharacter } from './character.js';
@@ -99,7 +100,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   // 숲 풍경은 배치 칸 밖에만 놓는다. 입구와 화면 앞쪽을 가리지 않는다.
   for(const [x,z,s] of [[-1.05,6.8,1.05],[-0.5,SHELTER_SIZE+1.15,1.25],[2.1,SHELTER_SIZE+1.5,0.8],
     [6.5,SHELTER_SIZE+1.5,1],[10.1,SHELTER_SIZE+1.7,0.85],[SHELTER_SIZE+1.1,SHELTER_SIZE+0.5,1.1]])tree(x,z,s);
-  const rock=mat(0xb6b5a0), stoneGeo=new THREE.DodecahedronGeometry(0.26,0);
+  const rock=mat(0xb6b5a0,{vertexColors:true}),stoneGeo=roundedRockGeometry(THREE,.26);
   for(const [x,z,s] of [[-0.6,3.1,1],[SHELTER_SIZE+0.65,2.5,0.8],[SHELTER_SIZE+0.8,3.2,1.2],[0.4,-0.45,0.7],[SHELTER_SIZE-0.5,-0.55,0.75]]) {
     const n=new THREE.Mesh(stoneGeo,rock);n.position.set(x,0.09,z);n.scale.set(s,s*0.65,s);n.castShadow=true;scene.add(n);
   }

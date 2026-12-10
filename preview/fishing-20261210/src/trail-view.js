@@ -35,7 +35,7 @@ function buildShelterHouse() {
   const g = new THREE.Group();
   g.position.set(h.x, 0, h.z);
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra });
-  const wallMat = mat(0xd3ab74), trimMat = mat(0x8a5f3a), roofMat = mat(0x9b5038, { flatShading: true }), stoneMat = mat(0xa8a293);
+  const wallMat=mat(0xd3ab74,{map:surfaceMap('wood',h.w,2.5)}),trimMat=mat(0x8a5f3a,{map:surfaceMap('wood')}),roofMat=mat(0x9b5038),stoneMat=mat(0xa8a293,{map:surfaceMap('stone')});
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
   const WALL = 2.5, RISE = 1.9, EAVE = 0.45;
   add(new THREE.BoxGeometry(h.w, WALL, h.d), wallMat, 0, WALL / 2, 0);
@@ -63,7 +63,10 @@ function buildShelterHouse() {
   const glow = mat(0xffe2a0, { emissive: 0xffc66a, emissiveIntensity: 0.85 });
   for (const z of [-1.6, 1.6]) {
     add(new THREE.BoxGeometry(0.08, 0.82, 0.92), trimMat, front + 0.02, 1.45, z);
-    add(new THREE.BoxGeometry(0.1, 0.66, 0.76), glow, front + 0.04, 1.45, z);
+    add(new THREE.BoxGeometry(.1,.66,.76),glow,front+.04,1.45,z);
+    add(new THREE.BoxGeometry(.13,.68,.055),trimMat,front+.09,1.45,z);
+    add(new THREE.BoxGeometry(.13,.055,.78),trimMat,front+.09,1.45,z);
+    add(new THREE.BoxGeometry(.20,.09,1.06),trimMat,front+.12,1.0,z);
   }
   // 박공 가운데의 둥근 창
   add(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 16).rotateZ(Math.PI / 2), glow, front + 0.03, WALL + 0.62, 0);

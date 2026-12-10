@@ -2,6 +2,7 @@
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
+import { treeTrunkGeometry } from './nature-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
@@ -216,9 +217,9 @@ export function createView({ canvas, assets, store }) {
   yardGrid.visible = false;
   outside.add(yardGrid);
 
-  const trunkMat = flat(0x8a5a3a, { roughness: 1 });
-  const leafMats = [0x659a4b,0x83b45a,0x508d54].map((color) => flat(color,{roughness:1}));
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6);
+  const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
+  const leafMats = [0x6b9a59,0x88b66c,0x548b60].map(color=>flat(color,{roughness:1,vertexColors:true}));
+  const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
   const leafGeo = canopyGeometry(1.5);
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
@@ -232,11 +233,11 @@ export function createView({ canvas, assets, store }) {
     // 잎은 나무마다 따로 칠한다. 캐릭터가 나무 뒤에 서면 그 나무의 잎만 비쳐 보이게 하려고
     const crown = new THREE.Mesh(leafGeo, Object.assign(leafMats[i % 3].clone(), { transparent: true }));
     crown.position.y = 2.6;
-    crown.rotation.set(i, i * 2.1, 0);
+    crown.rotation.set(Math.sin(i*1.7)*.13, i*2.1,Math.cos(i*.9)*.10);
     const top = new THREE.Mesh(leafGeo, Object.assign(leafMats[(i + 1) % 3].clone(), { transparent: true }));
     top.position.set(0.3, 3.9, -0.2);
     top.scale.setScalar(0.62);
-    top.rotation.set(i * 1.3, i, 0);
+    top.rotation.set(Math.cos(i*1.3)*.13,i,Math.sin(i)*.12);
     for (const m of [trunk, crown, top]) { m.castShadow = true; tree.add(m); }
     tree.position.set(x, 0, z);
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);
@@ -263,11 +264,11 @@ export function createView({ canvas, assets, store }) {
   inside.add(roomShell, roomObjects);
 
   // ---- 재질 ----
-  const stoneMat = flat(0xb9b4a6);
+  const stoneMat = flat(0xb9b4a6,{map:surfaceMap('stone',2.5,2.5),roughness:1});
   const trimMat = flat(0xfbf7ee);
   const glassMat = flat(0x9fd3e8, { roughness: 0.35 });
   const pathMat = flat(0xe3d4b8, { roughness: 1, map: surfaceMap('stone',1.5,.74) });
-  const woodTrimMat = flat(0x6b4a34);
+  const woodTrimMat = flat(0x6b4a34,{map:surfaceMap('wood'),roughness:.96});
   const matMat = flat(0xc98a4b, { roughness: 1, map: surfaceMap('fabric',1.8,.8) });
   const knobMat = flat(0xe8c15a, { roughness: 0.4, metalness: 0.3 });
   const colorMats = new Map();
@@ -300,14 +301,18 @@ export function createView({ canvas, assets, store }) {
     const { level, roof, siding, door } = store.state.house;
     const { w, d, h } = LEVELS[level].house;
     const rect = houseRect(level);
-    const sidingMat = colorMat(SIDINGS[siding].color);
+    const sidingMat = temp(colorMat(SIDINGS[siding].color).clone());
+    sidingMat.map=surfaceMap('wood',Math.max(w,d),h);sidingMat.roughness=.96;
     const roofMat = colorMat(ROOFS[roof].color);
     const doorMat = colorMat(DOORS[door].color);
     const base = 0.3;
     houseGroup.position.set(HOUSE_CENTER_X, 0, rect.z0 + d / 2);
 
     houseGroup.add(box(stoneMat, w + 0.3, base, d + 0.3, 0, base / 2, 0));
-    houseGroup.add(box(sidingMat, w, h, d, 0, base + h / 2, 0));
+    houseGroup.add(box(sidingMat,w,h,d,0,base+h/2,0));
+    // 벽의 색 선택은 그대로, 얇은 처마 받침과 기단 띠로 평평한 상자 느낌을 줄인다.
+    houseGroup.add(box(woodTrimMat,w+.12,.075,d+.12,0,base+.055,0));
+    houseGroup.add(box(trimMat,w+.18,.13,d+.18,0,base+h-.08,0));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) houseGroup.add(box(trimMat, 0.22, h, 0.22, sx * (w / 2 - 0.05), base + h / 2, sz * (d / 2 - 0.05)));
 
     // 박공(옆면의 세모 벽)과 지붕
@@ -360,6 +365,9 @@ export function createView({ canvas, assets, store }) {
     doorGroup.add(doorHinge);
     doorGroup.add(box(stoneMat, 2, 0.16, 0.7, 0, 0.08, front + 0.45));
     houseGroup.add(doorGroup);
+    // 문 위의 따뜻한 등. 실제 광원은 늘리지 않고 기존 낮/밤 창문 발광 재질을 함께 쓴다.
+    const lantern=new THREE.Group();lantern.position.set(.96,base+1.95,front+.13);
+    lantern.add(box(woodTrimMat,.23,.07,.25,0,.18,.08),box(glassMat,.15,.22,.16,0,.04,.08),box(woodTrimMat,.20,.055,.22,0,-.10,.08));houseGroup.add(lantern);
 
     // 창문: 앞면 양쪽, 옆면 하나씩
     const winW = level === 1 ? 1.2 : level === 2 ? 1.6 : 1.9;
@@ -368,6 +376,8 @@ export function createView({ canvas, assets, store }) {
       const win = makeWindow(winW, 1.25);
       win.position.set(sx * winX, base + h * 0.56, front);
       houseGroup.add(win);
+      // 창 가장자리와 작은 상인방. 화분과 문 입구의 충돌·선택 범위는 그대로 둔다.
+      houseGroup.add(box(woodTrimMat,winW+.24,.10,.22,sx*winX,base+h*.56+.71,front+.06));
       const flowers=windowPlanter(winW+.03);flowers.position.set(sx*winX,base+h*.56-.78,front+.15);houseGroup.add(flowers);
       const sideWin = makeWindow(Math.min(1.6, d - 2.2), 1.25);
       sideWin.rotation.y = Math.PI / 2;
