@@ -2,6 +2,7 @@
 // 부를 때마다 새 기하와 재질을 만든다. 버리는 쪽이 dispose 한다.
 // 돌려주는 묶음의 userData.tick(초) 를 화면마다 부르면 불꽃이 흔들리고 버섯 갓이 숨 쉬듯 밝아진다(움직임 줄이기에서는 부르지 않는다)
 import * as THREE from './three.js';
+import { glowPool } from './lighting-art.js';
 
 const solid = (geo, color, opts = {}) => {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts }));
@@ -10,13 +11,7 @@ const solid = (geo, color, opts = {}) => {
 };
 const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 // 바닥에 깔리는 빛 번짐. 풀빛을 탁하게 덮지 않고 밝히도록 더하는 섞기를 쓴다. 그림자와 겹쳐도 깜빡이지 않게 깊이를 쓰지 않는다
-const glowDisc = (radius, color, opacity) => {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(radius, 20),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.022; m.renderOrder = 1;
-  m.raycast = () => {}; // 옆 칸까지 번진 빛이 그 칸의 누름을 가로채지 않게 한다
-  return m;
-};
+const glowDisc=(radius,color,opacity)=>glowPool(THREE,radius,color,opacity);
 
 function campfire() {
   const g = new THREE.Group();

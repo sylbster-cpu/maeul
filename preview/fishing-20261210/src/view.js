@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry } from './nature-art.js';
+import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
@@ -260,8 +261,8 @@ export function createView({ canvas, assets, store }) {
   const yardObjects = new THREE.Group();
   outside.add(houseGroup, yardObjects);
   const roomShell = new THREE.Group();
-  const roomObjects = new THREE.Group();
-  inside.add(roomShell, roomObjects);
+  const roomObjects = new THREE.Group(),roomLightArt=new THREE.Group();
+  inside.add(roomShell,roomObjects,roomLightArt);
 
   // ---- 재질 ----
   const stoneMat = flat(0xb9b4a6,{map:surfaceMap('stone',2.5,2.5),roughness:1});
@@ -643,7 +644,7 @@ export function createView({ canvas, assets, store }) {
     dirty = false;
     forceShadow();
     const group = place === 'yard' ? yardObjects : roomObjects;
-    emptyGroup(yardObjects); emptyGroup(roomObjects);
+    emptyGroup(yardObjects); emptyGroup(roomObjects);emptyGroup(roomLightArt);
     nodes.clear();
     pickables = [];
     specials = [];
@@ -655,8 +656,13 @@ export function createView({ canvas, assets, store }) {
       if (layerOf(obj.part) === 'wall' && front.has(obj.wall)) continue; // 낮춘 벽에 건 것은 그리지 않는다
       const node = makeObject(obj.part, obj.look);
       node.userData.ref = { type: 'object', id: obj.id };
-      placeObjectNode(node, obj);
+      placeObjectNode(node,obj);
       group.add(node);
+      if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp')&&roomLightArt.children.length<8){
+        const [w,h]=LEVELS[store.state.house.level].room,x=node.position.x,z=node.position.z;
+        const radius=Math.min(obj.part==='lamp'?.93:.39,x,w-x,z,h-z);
+        if(radius>.08){const pool=glowPool(THREE,radius,0xffc77d,lampPoolOpacity(light.glow));pool.position.set(x,node.position.y+.018,z);temp(pool.geometry);temp(pool.material);roomLightArt.add(pool);}
+      }
       nodes.set(obj.id, node);
       pickables.push(node);
     }
@@ -949,7 +955,8 @@ export function createView({ canvas, assets, store }) {
     scene.fog.color.set(skyBottomNow);
     // 저녁과 밤에는 내 집 창에 불이 켜진다
     glassMat.emissive.copy(glowColor);
-    glassMat.emissiveIntensity = 0.9 * light.glow;
+    glassMat.emissiveIntensity=0.9*light.glow;
+    for(const pool of roomLightArt.children)pool.material.opacity=lampPoolOpacity(light.glow);
   }
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
