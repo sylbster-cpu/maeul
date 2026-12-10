@@ -6,6 +6,8 @@ import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach }
 import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
+import { buildVillager } from './villager-art.js';
+import { applyVillagerMotion } from './villager-motion.js';
 
 const RADIUS = 0.34;
 const SPEED = 5.2;
@@ -47,8 +49,19 @@ const waveCurve = (t) => (t <= 0 || t >= WAVE_TIME ? 0 : t < WAVE_UP ? smooth(t 
 // 숙인 정도(0~1). 빨리 숙이고, 잠깐 머물다, 천천히 일어난다
 const bowCurve = (t) => (t <= 0 || t >= BOW_TIME ? 0 : t < BOW_DOWN ? smooth(t / BOW_DOWN) : t < BOW_HOLD ? 1 : 1 - smooth((t - BOW_HOLD) / (BOW_TIME - BOW_HOLD)));
 
+// 새 외형은 실제 게임 안에서만 선택적으로 켠다. 페이지를 오가도 같은 탭에서는 유지한다.
+// 기존 집 저장과는 별개이며 ?villager=0 으로 기존 외형으로 돌아간다.
+function villagerPreview() {
+  const choice = new URLSearchParams(window.location.search).get('villager');
+  try {
+    if (choice === '1') window.sessionStorage.setItem('maeul:preview-villager', '1');
+    if (choice === '0') window.sessionStorage.removeItem('maeul:preview-villager');
+    return choice === '1' || (choice !== '0' && window.sessionStorage.getItem('maeul:preview-villager') === '1');
+  } catch { return choice === '1'; }
+}
+
 // coat: 옷 색. 쉼터에서 친구를 표식 색으로 가려 보이게 할 때만 넘긴다
-export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
+export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {}) {
   const group = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf4cfa4, roughness: 0.9 });
@@ -108,11 +121,25 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   for(const y of [.08,-.10]){const b=new THREE.Mesh(round,buttonMat);b.scale.set(.037,.037,.025);b.position.set(0,y,.337);body.add(b);}
   group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR,...details], hand, sleeve, hand2, sleeve2 };
   group.rotation.order = 'YXZ'; // 바라보는 쪽으로 돌린 뒤 앞뒤로 기울인다
+  if (villager) {
+    // 기존 조각은 몸짓 계산용으로 남기고 그리지 않는다. 새 모델 생성에 실패하면 그대로 보인다.
+    try {
+      const art = buildVillager(THREE, { coat: coatColor });
+      const legacy = new THREE.Group();
+      legacy.name = 'LegacyFigureMotion';
+      for (const child of [...group.children]) legacy.add(child);
+      legacy.visible = false;
+      group.add(legacy, art.root);
+      group.userData.villager = art;
+    } catch (error) {
+      console.warn('새 주민 외형을 만들지 못해 기존 외형을 사용합니다.', error);
+    }
+  }
   return group;
 }
 
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
-  const figure = buildFigure(coat === undefined ? {} : { coat });
+  const figure = buildFigure({ ...(coat === undefined ? {} : { coat }), villager: villagerPreview() });
   view.scene.add(figure);
   view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
   const pos = { x: start.x, z: start.z };
@@ -142,6 +169,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
   // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
   view.trackShadow?.(figure.userData.upper[0]);
+  const art = figure.userData.villager;
+  if (art) for (const name of ['head','handL','handR','footL','footR']) view.trackShadow?.(art.bones[art.ids[name]]);
 
   const roomSize = () => roomDimensions ?? LEVELS[store.state.house.level].room;
 
@@ -448,6 +477,12 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     footR.position.set(0.16, 0.08 + (SIT_SINK + 0.02) * k, 0.05 - swing * 0.16 + 0.37 * k);
     figure.rotation.z = moved ? swing * 0.04 : 0;
     gesture(dt, moved);
+    if (art) applyVillagerMotion(THREE, art, {
+      moving: moved, swing, seat: k, ground: !!a?.ground, seatLift: SIT_SINK * k,
+      bow: bowK, breath: (figure.userData.body.scale.y - 1) / .035,
+      wave: waveK, waveSway: calm ? 0 : Math.sin(waveT * WAVE_RATE),
+      clap: clapK, clapOpen, rod: figure.userData.rod,
+    });
     return moved;
   }
 
