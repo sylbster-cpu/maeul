@@ -1,0 +1,87 @@
+// 마을 생활 미리보기: 실제 좌표, 시험용 곤충 기록, 주민 외형. three.js를 불러오지 않는다.
+export const FACILITIES=Object.freeze({
+  stage:Object.freeze({x:8.5,z:-33.5,r:1.5,stand:Object.freeze({x:8.5,z:-30.5}),label:'광장 연주대'}),
+  work:Object.freeze({x:16.5,z:-33.5,r:1.45,stand:Object.freeze({x:16.5,z:-30.5}),label:'광장 작업대'}),
+});
+export const DESTINATIONS=Object.freeze([
+  {id:'plaza',label:'마을 광장',about:'분수, 음악 연주, 주운 것으로 제작',x:12.5,z:-21.5},
+  {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
+  {id:'work',label:'작업대',about:'솔방울과 버섯으로 쉼터 가구 만들기',...FACILITIES.work.stand},
+  {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
+  {id:'forest',label:'숲 공터',about:'솔방울, 버섯, 깃털과 오늘의 발견',x:-8.5,z:-3.5},
+  {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},
+  {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
+  {id:'beach',label:'바닷가',about:'파도를 보고 바다낚시하기',x:12.5,z:28.5},
+].map(Object.freeze));
+export const INSECTS=Object.freeze([
+  {id:'cabbage',label:'흰나비',habitat:'flowers',color:0xf9e5ac,kind:'fly',size:3.4},
+  {id:'swallow',label:'호랑나비',habitat:'flowers',color:0xf2b746,kind:'fly',size:7.8,rare:true},
+  {id:'hopper',label:'메뚜기',habitat:'grass',color:0x88b84d,kind:'hop',size:3.2},
+  {id:'cricket',label:'귀뚜라미',habitat:'grass',color:0x9c7050,kind:'hop',size:2.1},
+  {id:'ladybird',label:'무당벌레',habitat:'rocks',color:0xc94e41,kind:'crawl',size:0.7},
+  {id:'beetle',label:'비단벌레',habitat:'rocks',color:0x39b994,kind:'crawl',size:3.0,rare:true},
+  {id:'dragonfly',label:'잠자리',habitat:'grove',color:0x79c7d8,kind:'fly',size:5.3},
+  {id:'stag',label:'사슴벌레',habitat:'grove',color:0x785541,kind:'crawl',size:4.8},
+].map(Object.freeze));
+export const BUG_SITES=Object.freeze([
+  {habitat:'flowers',x:34.9,z:-23.7},
+  {habitat:'grass',x:51.6,z:-23.9},
+  {habitat:'rocks',x:35.2,z:-34.4},
+  {habitat:'grove',x:53.6,z:-30.0},
+].map(Object.freeze));
+export const CATCH_RADIUS=1.3;
+export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
+// 나비·잠자리는 움직임, 뛰는 곤충은 정면, 기는 곤충은 가까운 진동에 민감하다.
+export const BUG_BEHAVIOR=Object.freeze({
+  fly:Object.freeze({radius:2.8,fast:1.75,slow:.16,front:.85,recover:1.25,limit:.68}),
+  hop:Object.freeze({radius:2.5,fast:1.10,slow:.08,front:1.55,recover:1.55,limit:.72}),
+  crawl:Object.freeze({radius:1.9,fast:.85,slow:.02,front:.18,recover:1.90,limit:.80}),
+});
+export function nextAlert(alert,dt,{distance:d,speed=0,sneak=false,front=false,kind='fly'}){
+  const p=BUG_BEHAVIOR[kind]||BUG_BEHAVIOR.fly;
+  const near=Math.max(0,Math.min(1,(p.radius-d)/.85));
+  let rate=-p.recover;
+  if(speed>.25&&near>0){
+    const fast=Math.max(0,Math.min(1,(speed-2.75)/2.1));
+    rate=(p.fast*fast+p.slow*(sneak?.65:1))*near;
+    if(front)rate+=p.front*near;
+    if(kind==='crawl'&&d<1.1&&fast>.1)rate+=.85*fast;
+  }
+  return Math.max(0,Math.min(1,alert+dt*rate));
+}
+export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
+export const emptyBook=()=>({version:1,entries:{}});
+export function readBook(raw){
+  if(raw==null)return {ok:true,state:emptyBook()};
+  try{
+    const d=JSON.parse(raw);if(d?.version!==1||!d.entries||typeof d.entries!=='object'||Array.isArray(d.entries))return {ok:false};
+    const entries={};for(const [id,e] of Object.entries(d.entries)){
+      const sp=INSECTS.find(s=>s.id===id);
+      if(!sp||!e||!Number.isSafeInteger(e.count)||e.count<1||!Number.isFinite(e.best)||e.best<=0||e.best>sp.size*1.3||typeof e.first!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.first))return {ok:false};
+      entries[id]={count:e.count,best:e.best,first:e.first};
+    }return {ok:true,state:{version:1,entries}};
+  }catch{return {ok:false};}
+}
+export function validateInsectCommand(state,cmd){
+  const sp=INSECTS.find(i=>i.id===cmd?.id);
+  if(!sp||state?.version!==1)return false;
+  if(cmd.type==='restore')return cmd.entry===null||readBook(JSON.stringify({version:1,entries:{[cmd.id]:cmd.entry}})).ok;
+  return cmd.type==='catch'&&Number.isFinite(cmd.size)&&cmd.size>0&&cmd.size<=sp.size*1.3&&typeof cmd.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(cmd.day)&&(state.entries[cmd.id]?.count??0)<Number.MAX_SAFE_INTEGER;
+}
+export function inverseInsect(state,cmd){return validateInsectCommand(state,cmd)?{type:'restore',id:cmd.id,entry:state.entries[cmd.id]??null}:null;}
+export function applyInsect(state,cmd){
+  if(!validateInsectCommand(state,cmd))return null;
+  const entries={...state.entries};if(cmd.type==='restore'){if(cmd.entry===null)delete entries[cmd.id];else entries[cmd.id]={...cmd.entry};}
+  else{const old=entries[cmd.id];entries[cmd.id]={count:(old?.count??0)+1,best:Math.max(old?.best??0,cmd.size),first:old?.first??cmd.day};}
+  return {version:1,entries};
+}
+export const COATS=Object.freeze({amber:{label:'따뜻한 겨자',color:0xf0a030},sage:{label:'숲빛 초록',color:0x76996b},blue:{label:'바닷빛 파랑',color:0x638db4},rose:{label:'말린 장미',color:0xc97576},cream:{label:'오트밀',color:0xe2d0a4},plum:{label:'자두빛',color:0x9b82b7}});
+export const HAIRS=Object.freeze({chestnut:{label:'밤색',tint:[1,1,1]},dark:{label:'짙은 갈색',tint:[.57,.63,.70]},honey:{label:'꿀빛 갈색',tint:[1.38,1.38,1.05]}});
+export const DEFAULT_LOOK=Object.freeze({coat:'amber',hair:'chestnut'});
+export const LOOK_KEY='maeul:resident-look-preview-v1',BOOK_KEY='maeul:insect-preview-v1',QUALITY_KEY='maeul:quality-preview';
+const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&hasOwn(COATS,v.coat)&&hasOwn(HAIRS,v.hair))return {coat:v.coat,hair:v.hair};}catch{}return {...DEFAULT_LOOK};}
+export function changeLook(old,cmd){if(cmd?.type!=='look'||!hasOwn(COATS,cmd.coat)||!hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
+export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,quality==='light'?1:2);}
+export function browserQuality(){try{return window.localStorage.getItem(QUALITY_KEY)==='light'?'light':'standard';}catch{return 'standard';}}

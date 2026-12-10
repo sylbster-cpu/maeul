@@ -1,0 +1,40 @@
+name: 체험판 실제 브라우저 검증
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'preview/**'
+      - '.github/workflows/preview-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: 체험판 시작과 터치 검사
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/serve.mjs > /tmp/preview-server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/preview/v6/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node preview/v6/startup-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-v6-screenshots
+          path: shots/preview-v6/
+          if-no-files-found: ignore
+          retention-days: 7

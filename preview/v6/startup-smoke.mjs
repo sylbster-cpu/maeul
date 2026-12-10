@@ -1,0 +1,32 @@
+// 공개 체험판과 같은 파일을 Chromium에서 로딩한다. CDN을 시험 응답으로 바꾸지 않는다.
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const base=process.env.PREVIEW_URL||'http://localhost:5173/preview/v6/';
+const out='shots/preview-v6';fs.mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+let failures=0;
+try{
+ for(const c of [{label:'portrait-new',width:390,height:844,villager:1},{label:'landscape-new',width:844,height:390,villager:1},{label:'portrait-old',width:360,height:640,villager:0},{label:'reduced-new',width:360,height:640,villager:1,calm:true}]){
+  const context=await browser.newContext({viewport:{width:c.width,height:c.height},deviceScaleFactor:1,hasTouch:true,isMobile:true,reducedMotion:c.calm?'reduce':'no-preference'});
+  await context.addInitScript(()=>{window.__originalStore=window.localStorage;window.__originalStore.setItem('house-lab-web:preview-smoke','production');});
+  const page=await context.newPage(),errors=[],failed=[];
+  page.on('pageerror',e=>errors.push(String(e)));page.on('response',r=>{if(r.status()>=400&&r.url().startsWith(base))failed.push(r.status()+' '+r.url());});
+  await context.route('**/*',r=>r.request().url().startsWith(new URL(base).origin+'/')?r.continue():r.abort());
+  try{
+   await page.goto(base+'?villager='+c.villager+'&hour=12',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>window.__ready===true&&document.getElementById('loading')?.hidden,null,{timeout:60000});
+   const a=await page.evaluate(()=>({villager:!!window.__game.character.figure.userData.villager,place:window.__game.character.place,scene:document.getElementById('scene').width,isolated:localStorage.getItem('house-lab-web:preview-smoke')===null,production:window.__originalStore.getItem('house-lab-web:preview-smoke'),three:!!window.__game.view.renderer}));
+   assert.equal(a.villager,!!c.villager);assert.equal(a.place,'yard');assert.ok(a.scene>0&&a.three&&a.isolated);assert.equal(a.production,'production');
+   await page.screenshot({path:out+'/'+c.label+'-yard.png'});
+   await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='main',null,{timeout:20000});
+   await page.screenshot({path:out+'/'+c.label+'-room.png'});
+   await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='yard',null,{timeout:20000});
+   await page.evaluate(()=>window.__game.saveNow());assert.equal(await page.evaluate(()=>window.__originalStore.getItem('house-lab-web:preview-smoke')),'production');
+   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__ready===true&&document.getElementById('loading')?.hidden,null,{timeout:60000});
+   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log('통과  '+c.label+' 시작·집 왕복·재시작·저장 격리');
+  }catch(e){failures++;console.error('실패  '+c.label+' '+String(e)+' '+JSON.stringify({errors,failed}));await page.screenshot({path:out+'/'+c.label+'-failed.png'}).catch(()=>{});}
+  finally{await context.close();}
+ }
+}finally{await browser.close();}
+if(failures)process.exitCode=1;
