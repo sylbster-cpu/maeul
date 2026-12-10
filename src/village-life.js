@@ -101,7 +101,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function action(key){
     if(!canUse()||character.place!=='yard')return;
     if(key==='life:stage'||key==='life:work'){
-      const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else craftPanel();}
+      selected=null;const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else craftPanel();}
       else if(walk(FACILITIES[id].stand))ui.toast(FACILITIES[id].label+' 앞까지 걸어갑니다');return;
     }
     if(key.startsWith('life:bug:')){

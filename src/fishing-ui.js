@@ -5,6 +5,8 @@
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
 import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS } from './fishing.js';
 import { GATHER, GATHER_ORDER, foundCounts } from './gathering.js';
+import { drawFishPortrait } from './fish-art.js';
+function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
 
@@ -25,6 +27,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       const row = document.createElement('li');
       const name = document.createElement('strong');
       name.textContent = FISH[id].label;
+      name.prepend(portrait(id,'fish-book-art'));
       const best = document.createElement('span');
       best.textContent = `가장 큰 것 ${entry.best}cm`;
       const more = document.createElement('small');
@@ -119,11 +122,14 @@ export function createCatchCard() {
   const dock = document.querySelector('.dock');
   const hint = $('hint');
   const dim = $('rare-dim');
+  // 구형 게시 페이지와도 호환되도록 카드 그림은 코드로 붙인다.
+  const art=portrait('medaka','fish-result-art');card.querySelector('.catch-head')?.prepend(art);
   return {
     // rare: 가장 드문 물고기를 처음 낚았을 때. 주변을 약하게 어둡게 하고 이름을 강조한다(2026-11-23 사용자 결정, 큰 흔들림은 없음)
     // tier: 드문 정도(fishing.js fishTier. 0 흔함, 1 드묾, 2 아주 드묾). 낚을 때마다 카드 테두리의 색과 등급 글자로 알린다
     // (2026-12-04 정돈 셋째 묶음). 흔한 것은 전과 같은 카드다. 색과 흔들림의 크기는 page.html 의 data-tier 가 정한다
-    show({ label, size, note, rare = false, tier = 0 }) {
+    show({ fish, label, size, note, rare = false, tier = 0 }) {
+      drawFishPortrait(art,fish||FISH_ORDER.find(id=>FISH[id].label===label)||'medaka');
       card.classList.toggle('rare', rare);
       card.classList.remove('landed');
       card.dataset.tier = String(tier);

@@ -9,7 +9,7 @@ import { POND, shoreZ } from './parts.js';
 
 const CAST_TIME = 0.7; // 뒤로 젖히는 예비동작(0.26초)과 날아가는 시간. fishing-view.js 와 같다
 const RESULT_TIME = 0.8; // 놓쳤을 때 결과를 보이는 시간
-const CATCH_TIME = 2.0; // 낚은 물고기를 들어 보이는 시간. 무거운 물고기는 조금 더 길게 본다
+const CATCH_TIME = 2.7; // 낚은 물고기 외형과 카드를 조금 더 살펴볼 수 있다. 누르면 전처럼 바로 넘어간다.
 const SKIP_AFTER = 0.5; // 결과를 보이는 중 이만큼 지나 누르면 바로 넘어간다
 // 누르고 버티기(2026-11-22 사용자 결정, GPT 제안): 낚아챈 뒤 화면을 누르고 있으면 REEL_TIME 만에 끌어올리고,
 // 손을 떼면 REEL_SLOW 배로 느려진다. 놓쳐도 실패하지 않는다. 큰 물고기일수록 오래 걸린다(무게는 시간)
@@ -206,7 +206,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
   function landFish() {
     const r = reel;
     reel = null;
-    if (catchCard) catchCard.show({ label: r.label, size: r.size, note: r.note, rare: r.rareFirst, tier: r.tier });
+    if (catchCard) catchCard.show({ fish: r.fish, label: r.label, size: r.size, note: r.note, rare: r.rareFirst, tier: r.tier });
     else ui.toast(`${r.label}${objectParticle(r.label)} 낚았습니다! ${r.size}cm. ${r.note}`);
     // 손에 떨어질 때 두 소리: 크기는 낮고 묵직한 철썩(클수록 낮고 크게), 드문 정도는 높은 종소리(드물수록 높게)
     const feel = sizeFeel(r.size);

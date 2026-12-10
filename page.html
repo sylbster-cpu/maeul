@@ -368,7 +368,14 @@
     pointer-events: none; text-align: center;
   }
   .catch-card[hidden] { display: none; }
-  .catch-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .catch-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .fish-portrait { display:inline-block; object-fit:contain; flex-shrink:0; vertical-align:middle; }
+  .fish-result-art { width:clamp(58px,19vw,94px); height:46px; }
+  .fish-book-art { width:64px; height:32px; margin-right:5px; }
+  #fish-list strong { display:flex; align-items:center; }
+  .catch-card { max-width:calc(100vw - 20px); padding-inline:12px; }
+  .catch-tags { flex-wrap:wrap; }
+  @media(max-width:360px){ .catch-head{gap:5px} .catch-card #catch-name{font-size:24px} .catch-card.rare #catch-name{font-size:27px} .catch-card #catch-size{font-size:18px} }
   #catch-name { font: 400 30px/1.1 var(--font-display); }
   #catch-size { font: 400 21px/1.1 var(--font-display); color: var(--moss); }
   #catch-note { padding: 1px 10px; white-space: nowrap; border-radius: 999px; background: var(--tile); border: 1px solid var(--tile-edge); font-size: 13px; }

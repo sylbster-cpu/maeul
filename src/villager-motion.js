@@ -45,7 +45,7 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,seat=0,ground=fa
   B('head').rotation.y=-w*.035;
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const q=s*w;
-    B('leg'+n).rotation.x=q*.42+(ground?-1.55:-1.45)*k;
+    B('leg'+n).rotation.x=(q*.42+(ground?-1.55:-1.45)*k)||0;
     B('knee'+n).rotation.x=Math.max(0,-q)*.31+(ground?.08:1.35)*k;
     B('foot'+n).rotation.x=-q*.11+(ground?1.47:.10)*k;
     B('arm'+n).rotation.x=-q*.35-.26*k;

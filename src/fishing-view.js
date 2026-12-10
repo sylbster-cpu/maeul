@@ -9,6 +9,7 @@ import { POND } from './parts.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
 import { PRESETS } from './particles.js';
+import { buildFishGeometry } from './fish-art.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -212,8 +213,15 @@ export function createPondView({ view, figure }) {
     group.add(g);
     return g;
   }
-  const fishMat = flat(0xffffff, { roughness: 0.4, emissive: 0x000000 });
-  const leaper = makeFish(fishMat);
+  // 낚은 일곱 종은 몸·지느러미·눈·무늬가 서로 다른 미술 모델을 쓴다. 작은 장식 물고기는 기존의 저비용 모델이다.
+  const fishMat = flat(0xffffff, { roughness: 0.54, vertexColors: true, side: THREE.DoubleSide, emissive: 0x000000 });
+  const caughtGeometry=new Map();
+  function catchGeometry(id){if(!caughtGeometry.has(id))caughtGeometry.set(id,buildFishGeometry(THREE,id));return caughtGeometry.get(id);}
+  const firstFish=catchGeometry('medaka'),leaper=new THREE.Group();
+  const caughtBody=new THREE.Mesh(firstFish.body,fishMat),caughtTail=new THREE.Group(),caughtFin=new THREE.Mesh(firstFish.tail,fishMat);
+  caughtTail.position.z=firstFish.tailZ;caughtTail.add(caughtFin);leaper.add(caughtBody,caughtTail);leaper.userData.tail=caughtTail;
+  caughtBody.castShadow=caughtFin.castShadow=true;leaper.visible=false;group.add(leaper);
+  function chooseCatchArt(id){const model=catchGeometry(id);caughtBody.geometry=model.body;caughtFin.geometry=model.tail;caughtTail.position.z=model.tailZ;leaper.userData.fishId=id;}
   view.trackShadow?.(leaper); // 낚아 올린 물고기가 뛰어오를 때 그림자도 매 화면 따라간다.
   // 가끔 뛰는 장식 물고기(jumper)와 잠자리는 일부러 추적하지 않는다(작은 장식이 그림자를 매 화면 다시 그리게 하지 않게, view.js)
   const leaperTail = leaper.userData.tail;
@@ -538,8 +546,9 @@ export function createPondView({ view, figure }) {
       mark.visible = false; hushed = false;
       weight = w;
       const k = scaleBy(w);
-      fishScale = THREE.MathUtils.clamp(size / 45, 0.38, 1.4);
-      fishMat.color.setHex(FISH[fishId].color);
+      // 작은 송사리도 휴대폰에서 형태가 읽히도록 최소 표시 크기만 보완한다. 기록의 cm 값은 그대로다.
+      fishScale = THREE.MathUtils.clamp(size / 45, 0.54, 1.4);
+      chooseCatchArt(fishId);
       const from = new THREE.Vector3(bobber.position.x, WATER_Y, bobber.position.z);
       // 끌어올 끝자리: 캐릭터 쪽으로 가다가 물가에 닿기 직전
       const dx = figure.position.x - from.x, dz = figure.position.z - from.z, len = Math.hypot(dx, dz) || 1;
