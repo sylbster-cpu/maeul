@@ -30,8 +30,17 @@ function reachArm(T,art,side,target,weight){
   e.quaternion.slerp(eq,weight);
 }
 
+// 손목이 아닌 실제 손바닥 받침점이 물고기/악기의 표면에 닿도록 맞춘다.
+function holdGrip(T,art,side,target,weight){
+ if(!target||weight<=0)return;
+ const B=n=>art.bones[art.ids[n]],h=B('hand'+side),g=B('grip'+side);
+ const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
+ reachArm(T,art,side,target.clone().sub(g.position.clone().applyQuaternion(q)),weight);
+ const parent=h.parent.getWorldQuaternion(new T.Quaternion()),desired=art.root.getWorldQuaternion(new T.Quaternion()).multiply(q);
+ h.quaternion.slerp(parent.invert().multiply(desired),weight);
+}
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),w=moving?clamp(swing,-1,1)*(1-k):0;
   art.resetPose();
@@ -63,9 +72,17 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,seat=0,ground=fa
       reachArm(T,art,n,new T.Vector3(s*gap,.96,.27),t);
     }
   }
-  // 낚싯대의 원점/찌 계산을 바꾸지 않고 손을 손잡이 쪽에 가져간다.
-  if(rod?.visible){
-    const target=rod.position.clone().add(new T.Vector3(0,.09,0).applyQuaternion(rod.quaternion));
+  if(carry){
+    const t=clamp(carry.weight??1);
+    B('head').rotation.x+=.08*t;
+    holdGrip(T,art,'L',carry.left,t);holdGrip(T,art,'R',carry.right,t);
+  }else if(rod?.visible){
+    // Claude의 휴대폰 자세 보정: 몸과 시선은 물을 따라가고 반대팔도 움직인다.
+    const down=clamp((rod.rotation.x-.1)/.9);
+    B('chest').rotation.x+=.10*down-.05*(1-down);
+    B('head').rotation.x+=.12*down-.20*(1-down);
+    B('armL').rotation.x-=.40;B('elbowL').rotation.x-=.55;
+    const target=rod.position.clone().add(new T.Vector3(0,.12,0).applyQuaternion(rod.quaternion));
     target.y-=art.root.position.y;
     reachArm(T,art,'R',target,1);
   }

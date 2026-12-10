@@ -58,7 +58,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     for(const [id,c] of Object.entries(COATS)){const b=btn(c.label,()=>apply('coat',id));b.setAttribute('aria-pressed',String(current.coat===id));const sw=el('span','● ');sw.style.color='#'+c.color.toString(16).padStart(6,'0');b.prepend(sw);coats.append(b);}body.append(coats);
     body.append(el('p',character.figure.userData.villager?'머리 색':'머리 색은 새 주민 미리보기에서 적용됩니다'));const hairs=el('div');hairs.className='life-grid';
     for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
-    body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}window.location.assign(u.href);}));
+    body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:preview-villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
   }
   function notebook(){
     const body=panel('초원 곤충 수첩','시험용 기록입니다. 잡은 곤충은 관찰한 뒤 놓아줍니다. 정식 채집 기록과 섞이지 않습니다.','book');if(!body)return;

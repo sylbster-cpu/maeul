@@ -52,11 +52,11 @@ const bowCurve = (t) => (t <= 0 || t >= BOW_TIME ? 0 : t < BOW_DOWN ? smooth(t /
 
 // 새 외형은 실제 게임 안에서만 선택적으로 켠다. 페이지를 오가도 같은 탭에서는 유지한다.
 // 기존 집 저장과는 별개이며 ?villager=0 으로 기존 외형으로 돌아간다.
-function villagerPreview() {
+export function villagerPreview() {
   const choice = new URLSearchParams(window.location.search).get('villager');
   try {
     if (choice === '1') window.sessionStorage.setItem('maeul:preview-villager', '1');
-    if (choice === '0') window.sessionStorage.removeItem('maeul:preview-villager');
+    if (choice === '0') window.sessionStorage.setItem('maeul:preview-villager','0');
     return choice === '1' || (choice !== '0' && window.sessionStorage.getItem('maeul:preview-villager') === '1');
   } catch { return choice === '1'; }
 }

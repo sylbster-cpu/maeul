@@ -1043,7 +1043,7 @@ export function createView({ canvas, assets, store }) {
     // 땅이 아니라 1.5 높이를 겨눈다. 찌부터 캐릭터 머리 위의 느낌표까지가 화면 가운데에 오게 한다
     // 가려지면 안 되는 점들 ({x, y, z} 배열). 빈 배열이면 캐릭터만 본다
     setWatch(points) { watch = points || []; },
-    setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, 1.5, point.z); },
+    setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, point.y??1.5, point.z); },
     get closeAmount() { return close; },
     // 화면을 살짝 흔든다 (움직임 줄이기를 켠 사람에게는 흔들지 않는다)
     shake(amount) { if (!calm) shake = Math.max(shake, amount); },

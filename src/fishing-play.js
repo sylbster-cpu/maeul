@@ -278,6 +278,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     focus() {
       if (!stand || !aim || phase === 'walk') return null;
       if (Math.hypot(character.pos.x - stand.x, character.pos.z - stand.z) > 0.4) { stand = null; return null; }
+      if(phase==='result'&&pondView.presenting)return {x:stand.x,z:stand.z,y:1.25};
       return { x: (stand.x + aim.x) / 2, z: (stand.z + aim.z) / 2 };
     },
     hint() {

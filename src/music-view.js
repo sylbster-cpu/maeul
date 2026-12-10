@@ -1,10 +1,12 @@
 // 기존 마을 캐릭터가 작은 악기를 쥐고 연주한다. 게임의 저장 상태와는 분리한다.
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
-import { buildFigure } from './character.js';
+import { buildFigure, villagerPreview } from './character.js';
+import { applyVillagerMotion } from './villager-motion.js';
+import { readLook,LOOK_KEY,COATS,HAIRS,pixelRatio,browserQuality } from './village-life-rules.js';
 export function createMusicView(canvas){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xdce8c9);
   scene.add(new THREE.HemisphereLight(0xfff5dc,0x91b284,2));
@@ -27,8 +29,10 @@ export function createMusicView(canvas){
   }
   for(const [x,z] of [[1.4,.6],[-1.45,.65],[.9,-1.55]])mesh(scene,new THREE.DodecahedronGeometry(.18,0),stone,x,.08,z).scale.y=.6;
   addGroundBlooms(scene,[[-1.25,1.4,.38,9],[1.2,1.45,.4,9],[-1.8,-.3,.35,8],[1.65,-.5,.35,8]],{y:.004});
-  const figure=buildFigure();scene.add(figure);figure.rotation.y=.24;
-  const instrument=new THREE.Group();instrument.position.set(0,.94,.46);instrument.rotation.x=-.18;figure.add(instrument);
+  let look=readLook(null);try{look=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
+  const figure=buildFigure({villager:villagerPreview(),coat:COATS[look.coat].color});scene.add(figure);figure.rotation.y=.24;
+  const art=figure.userData.villager;art?.setHair(HAIRS[look.hair].tint);
+  const instrument=new THREE.Group();instrument.position.set(0,.94,art?.34:.46);instrument.rotation.x=-.18;if(art)instrument.scale.setScalar(.85);figure.add(instrument);
   mesh(instrument,new THREE.BoxGeometry(.59,.5,.13),edge,0,0,0);
   mesh(instrument,new THREE.BoxGeometry(.55,.46,.15),wood,0,0,.035);
   mesh(instrument,new THREE.CylinderGeometry(.08,.08,.015,24),edge,0,-.12,.12).rotation.x=Math.PI/2;
@@ -40,6 +44,7 @@ export function createMusicView(canvas){
   }
   const hands=[];
   for(const side of [-1,1]){
+    if(art)continue;
     const arm=mesh(figure,new THREE.CapsuleGeometry(.10,.29,3,8),figure.userData.body.material,side*.34,.79,.28);
     arm.rotation.set(-.85,0,side*.5);
     const hand=mesh(instrument,new THREE.SphereGeometry(.105,12,8),skin,side*.28,-.06,.16);hands.push(hand);
@@ -67,8 +72,13 @@ export function createMusicView(canvas){
     figure.rotation.z=reduced?0:(note<4?1:-1)*k*.025;
     instrument.rotation.x=-.18+(reduced?0:k*.04);
     for(let i=0;i<8;i++)tines[i].position.z=.14+(i===note&&!reduced?Math.sin(age*65)*k*.026:0);
-    hands[0].position.z=.16+(note>=0&&note<4&&!reduced?k*.095:0);
-    hands[1].position.z=.16+(note>=4&&!reduced?k*.095:0);
+    if(art){
+      const goal=(s,hit)=>art.root.worldToLocal(instrument.localToWorld(new THREE.Vector3(s*.275,-.10,hit&&!reduced?.06+k*.07:.06)));
+      applyVillagerMotion(THREE,art,{carry:{left:goal(-1,note>=0&&note<4),right:goal(1,note>=4)}});
+    }else{
+      hands[0].position.z=.16+(note>=0&&note<4&&!reduced?k*.095:0);
+      hands[1].position.z=.16+(note>=4&&!reduced?k*.095:0);
+    }
     for(const p of glints){
       if(p.age>=1){p.m.visible=false;continue;}
       p.age+=dt;p.m.position.y=1.7+p.age*.55;p.m.position.x=p.x+Math.sin(p.age*2)*.08;
