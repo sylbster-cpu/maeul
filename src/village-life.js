@@ -6,7 +6,7 @@ import { createLifeView } from './village-life-view.js';
 
 export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic}){
   const art=createLifeView(view.outside,calm);
-  const bugs=BUG_SITES.map((s,i)=>({...s,species:bugSpecies(s.habitat,.7),face:i*1.7,alert:0,cooldown:0}));
+  const bugs=BUG_SITES.map((s,i)=>({...s,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0}));
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
   if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
@@ -29,7 +29,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function panel(title,description,type){
     if(!canUse())return null;
     if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
-    panelType=type;dialog.replaceChildren();
+    panelType=type;dialog.replaceChildren();dialog.scrollTop=0;
     const heading=el('h2',title);heading.id='life-heading';dialog.append(heading,el('p',description));
     const body=el('div');dialog.append(body);
     const end=btn('닫기',close);end.className='life-close';dialog.append(end);return body;
@@ -113,13 +113,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow';
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&canCatch(selected,character.pos)&&!character.walking;
-    const label=valid?(can?'잡기':selected.alert>.45?'조심!':'더 가까이'):'가까운 곤충 찾기';
+    const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
     const sig=[stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
     if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!stageNear&&!workNear&&!meadow;
     if(stageNear)actions.append(btn('연주하기',stage));
     if(workNear)actions.append(btn('만들기',craftPanel));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
-      const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견!');}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
+      const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
   }
   function update(dt){
     time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
@@ -130,12 +130,18 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       const b=bugs[i],site=BUG_SITES[i];
       if(b.cooldown>0){b.cooldown=Math.max(0,b.cooldown-dt);if(!b.cooldown)resetBug(b);continue;}
       // 작고 느린 움직임: 서식처의 고정 안전 자리에서 멀리 벗어나지 않는다.
-      if(!calm&&distance(b,p)>1.55){const nx=site.x+.45*Math.sin(time*.7+i),nz=site.z+.35*Math.cos(time*.6+i);
+      if(distance(b,p)>1.55){
+        const kind=b.species.kind,age=time+i*1.3;
+        // 나비는 작은 원을, 뛰는 곤충은 간헐적인 짧은 이동을, 기는 곤충은 느린 지그재그를 보인다.
+        // 움직임 줄이기에서도 위치 규칙은 동일하며 날갯짓과 뛰는 높이만 줄인다.
+        const step=kind==='hop'?Math.floor(age/1.6)*1.6:age;
+        const speed=kind==='fly'?.85:kind==='hop'?.7:.30;
+        const nx=site.x+(kind==='fly'?.62:.42)*Math.sin(step*speed+i),nz=site.z+.38*Math.cos(step*speed*.84+i);
         if(!nearCommonSolid(nx,nz,.28)){const dx=nx-b.x,dz=nz-b.z;if(Math.hypot(dx,dz)>.002)b.face=Math.atan2(dx,dz);b.x=nx;b.z=nz;}}
       if(active&&area==='meadow'){const d=distance(b,p),front=d>.01&&((p.x-b.x)*Math.sin(b.face)+(p.z-b.z)*Math.cos(b.face))/d>.55;
-        b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front});if(b.alert>=1)flee(b);}
+        b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b);}
     }
-    art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36);
+    art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active);
   }
   return {update,action,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};

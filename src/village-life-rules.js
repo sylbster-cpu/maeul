@@ -7,7 +7,7 @@ export const DESTINATIONS=Object.freeze([
   {id:'plaza',label:'마을 광장',about:'분수, 음악 연주, 주운 것으로 제작',x:12.5,z:-21.5},
   {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
   {id:'work',label:'작업대',about:'솔방울과 버섯으로 쉼터 가구 만들기',...FACILITIES.work.stand},
-  {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:34.5,z:-24.5},
+  {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
   {id:'forest',label:'숲 공터',about:'솔방울, 버섯, 깃털과 오늘의 발견',x:-8.5,z:-3.5},
   {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},
   {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
@@ -31,14 +31,26 @@ export const BUG_SITES=Object.freeze([
 ].map(Object.freeze));
 export const CATCH_RADIUS=1.3;
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.12?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
-// 捕獲条件: 접근 속도와 방향에 따라 경계한다. 멈추고 느리게 접근하면 경계가 낮아진다.
-export function nextAlert(alert,dt,{distance:d,speed=0,sneak=false,front=false}){
-  if(d>2.8)return Math.max(0,alert-dt*1.8);
-  const risky=speed>.25&&(!sneak||front&&d<1.8);
-  return Math.max(0,Math.min(1,alert+dt*(risky?(sneak?1.1:3.0):-1.7)));
+export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
+// 나비·잠자리는 움직임, 뛰는 곤충은 정면, 기는 곤충은 가까운 진동에 민감하다.
+export const BUG_BEHAVIOR=Object.freeze({
+  fly:Object.freeze({radius:2.8,fast:1.75,slow:.16,front:.85,recover:1.25,limit:.68}),
+  hop:Object.freeze({radius:2.5,fast:1.10,slow:.08,front:1.55,recover:1.55,limit:.72}),
+  crawl:Object.freeze({radius:1.9,fast:.85,slow:.02,front:.18,recover:1.90,limit:.80}),
+});
+export function nextAlert(alert,dt,{distance:d,speed=0,sneak=false,front=false,kind='fly'}){
+  const p=BUG_BEHAVIOR[kind]||BUG_BEHAVIOR.fly;
+  const near=Math.max(0,Math.min(1,(p.radius-d)/.85));
+  let rate=-p.recover;
+  if(speed>.25&&near>0){
+    const fast=Math.max(0,Math.min(1,(speed-2.75)/2.1));
+    rate=(p.fast*fast+p.slow*(sneak?.65:1))*near;
+    if(front)rate+=p.front*near;
+    if(kind==='crawl'&&d<1.1&&fast>.1)rate+=.85*fast;
+  }
+  return Math.max(0,Math.min(1,alert+dt*rate));
 }
-export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<.72&&distance(bug,player)<=CATCH_RADIUS;}
+export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
 export const emptyBook=()=>({version:1,entries:{}});
 export function readBook(raw){
   if(raw==null)return {ok:true,state:emptyBook()};
@@ -68,7 +80,8 @@ export const COATS=Object.freeze({amber:{label:'따뜻한 겨자',color:0xf0a030
 export const HAIRS=Object.freeze({chestnut:{label:'밤색',tint:[1,1,1]},dark:{label:'짙은 갈색',tint:[.57,.63,.70]},honey:{label:'꿀빛 갈색',tint:[1.38,1.38,1.05]}});
 export const DEFAULT_LOOK=Object.freeze({coat:'amber',hair:'chestnut'});
 export const LOOK_KEY='maeul:resident-look-preview-v1',BOOK_KEY='maeul:insect-preview-v1',QUALITY_KEY='maeul:quality-preview';
-export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&Object.hasOwn(COATS,v.coat)&&Object.hasOwn(HAIRS,v.hair))return {coat:v.coat,hair:v.hair};}catch{}return {...DEFAULT_LOOK};}
-export function changeLook(old,cmd){if(cmd?.type!=='look'||!Object.hasOwn(COATS,cmd.coat)||!Object.hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
+const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&hasOwn(COATS,v.coat)&&hasOwn(HAIRS,v.hair))return {coat:v.coat,hair:v.hair};}catch{}return {...DEFAULT_LOOK};}
+export function changeLook(old,cmd){if(cmd?.type!=='look'||!hasOwn(COATS,cmd.coat)||!hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
 export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,quality==='light'?1:2);}
 export function browserQuality(){try{return window.localStorage.getItem(QUALITY_KEY)==='light'?'light':'standard';}catch{return 'standard';}}

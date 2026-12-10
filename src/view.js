@@ -1018,6 +1018,7 @@ export function createView({ canvas, assets, store }) {
     trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
     clearGhosts: () => emptyGroup(ghostGroup),
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
+    screenRight(){const d=new THREE.Vector3().setFromMatrixColumn(active().matrixWorld,0);return {x:d.x,z:d.z};},
     screenPoint(x, z, y = 0) {
       const v = new THREE.Vector3(x, y, z).project(active());
       const rect = canvas.getBoundingClientRect();
