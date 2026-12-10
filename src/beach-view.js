@@ -3,6 +3,7 @@
 // 2026-11-22 사용자 결정: 따로 된 장면이 아니라 바깥을 넓혀 걸어서 가는 바닷가.
 // 움직임 줄이기를 켠 기기에서는 파도를 움직이지 않는다.
 import * as THREE from './three.js';
+import { surfaceMap, worldUV } from './art-style.js';
 import { BEACH, shoreZ } from './parts.js';
 
 const WATER_Y = -0.035; // 연못과 같은 물 높이 (찌와 물보라가 같은 높이에 뜬다)
@@ -44,19 +45,19 @@ export function createBeachView({ parent, calm }) {
   // 모래사장: 풀밭 끝(조금 굽이침)에서 물가선 너머까지. 바다가 그 위를 덮는다
   const sandEdge = (x) => BEACH.sand + 0.35 * Math.sin(x * 0.5) + 0.2 * Math.sin(x * 1.3 + 1);
   const sand = new THREE.Mesh(
-    ribbon(sandEdge, [0, BEACH.shore + BEACH.wave + 3 - BEACH.sand]),
-    new THREE.MeshStandardMaterial({ color: 0xeedcaa, roughness: 1 }),
+    worldUV(ribbon(sandEdge, [0, BEACH.shore + BEACH.wave + 3 - BEACH.sand])),
+    new THREE.MeshStandardMaterial({ color: 0xeedcaa,map:surfaceMap('sand'), roughness: 1 }),
   );
   sand.position.y = -0.06;
   sand.receiveShadow = true;
   // 젖은 모래: 물가선 바로 앞의 짙은 띠. 파도가 빠진 자리다
-  const wet = new THREE.Mesh(ribbon(shoreZ, [-1.1, 0.2]), new THREE.MeshStandardMaterial({ color: 0xcdb985, roughness: 0.7 }));
+  const wet = new THREE.Mesh(worldUV(ribbon(shoreZ, [-1.1, 0.2])), new THREE.MeshStandardMaterial({ color: 0xcdb985,map:surfaceMap('sand'), roughness: 0.7 }));
   wet.position.y = -0.052;
   wet.receiveShadow = true;
   // 바다: 물가에서 멀어질수록 짙어진다
   const sea = new THREE.Mesh(
-    ribbon(shoreZ, [0, 1.6, 5, 14, FAR], [rgb(0x8fd6d2), rgb(0x5fbfcc), rgb(0x3f9fc0), rgb(0x2f7fae), rgb(0x2a6c9c)]),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }),
+    worldUV(ribbon(shoreZ, [0, 1.6, 5, 14, FAR], [rgb(0x9bddce), rgb(0x61bdc1), rgb(0x419eb3), rgb(0x3285ac), rgb(0x2a6c9c)])),
+    new THREE.MeshStandardMaterial({ vertexColors: true,map:surfaceMap('water'), roughness: 0.32, metalness: 0.05 }),
   );
   sea.position.y = WATER_Y;
   sea.receiveShadow = true;

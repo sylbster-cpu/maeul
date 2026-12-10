@@ -20,6 +20,7 @@ export async function loadAssets(base = 'assets/') {
     const tex = await loader.loadAsync(`${base}tex_${pack}.png`);
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy=2;
     materials[pack] = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0 });
   }));
 

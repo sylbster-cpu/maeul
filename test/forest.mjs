@@ -62,18 +62,20 @@ export default async function forestTour(page, { out, logs }) {
     const T = await import('./src/three.js');
     const { view, character } = window.__game;
     const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+    // 머리를 볼 때 캐릭터 자신의 것(앞머리처럼 머리 가운데에서 0.45 넘게 나온 조각)은 가리는 물체로 세지 않는다
+    const own = (o) => { for (let p = o; p; p = p.parent) if (p === character.figure) return true; return false; };
     const ray = new T.Raycaster();
-    const blocker = (x, y, z) => {
+    const blocker = (x, y, z, skipOwn = false) => {
       const target = new T.Vector3(x, y, z);
       const ndc = target.clone().project(view.camera);
       ray.setFromCamera(new T.Vector2(ndc.x, ndc.y), view.camera);
       const far = ray.ray.origin.distanceTo(target) - 0.45;
       const hit = ray.intersectObjects(view.scene.children, true)
-        .find((h) => h.object.isMesh && shown(h.object) && (h.object.material.opacity ?? 1) > 0.9 && h.distance < far);
+        .find((h) => h.object.isMesh && shown(h.object) && !(skipOwn && own(h.object)) && (h.object.material.opacity ?? 1) > 0.9 && h.distance < far);
       return hit ? { name: hit.object.geometry.type, at: hit.point.toArray().map((v) => +v.toFixed(2)) } : null;
     };
     const p = character.pos;
-    return { head: blocker(p.x, 1.45, p.z), item: blocker(st.x, 0.85, st.z), dist: +Math.hypot(p.x - st.x, p.z - st.z).toFixed(2), special: view.forest.state.special };
+    return { head: blocker(p.x, 1.45, p.z, true), item: blocker(st.x, 0.85, st.z), dist: +Math.hypot(p.x - st.x, p.z - st.z).toFixed(2), special: view.forest.state.special };
   }, st);
   // 3a. 카메라 네 방향: 오늘의 발견 바로 바깥(1.6칸, 줍는 거리 1.3 밖)의 카메라 반대쪽에 서서 잰다.
   //     발견 자리는 날마다 세 곳을 돈다. 잇달은 사흘로 날짜를 붙잡아 세 자리를 모두 본다
@@ -201,6 +203,8 @@ export default async function forestTour(page, { out, logs }) {
     say('숲길에서 10칸 앞의 주울 거리가 반짝인다', st.near.includes(tid), JSON.stringify({ id: tid, near: st.near }));
     await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
     await frames(10);
-    await page.screenshot({ path: `${out}-6-trail-item.png` });
+    // 기록용 화면이다. CI 의 숲길에서 page.screenshot 이 30초 안에 끝나지 않은 적이 두 번 있다(main 5539704, PR #79. 원인 미확인.
+    // test/trail.mjs 와 같은 일). 15초 안에 못 받으면 건너뛴다. 확인 항목은 위에서 이미 끝났다
+    await page.screenshot({ path: `${out}-6-trail-item.png`, timeout: 15000 }).catch((e) => console.log(`진행  화면 갈무리 6-trail-item 건너뜀 ${e.message.split('\n')[0]}`));
   } else say('숲길에서 10칸 앞의 주울 거리가 반짝인다', false, '남은 숲길 주울 거리가 없다');
 }
