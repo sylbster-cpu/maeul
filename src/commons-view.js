@@ -2,6 +2,7 @@
 // 걷기와 카메라는 이 파일이 아니라 character.js 와 view.js 가 맡는다. 여기 있는 것은 누르는 대상이 아니다.
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
+import { roundedRockGeometry,treeTrunkGeometry } from './nature-art.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
@@ -190,7 +191,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   }
   // 바위
   const rockMat = mat(0x9a968c, { flatShading: true });
-  const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+  const rockGeo = roundedRockGeometry(THREE);
   ROCKS.forEach(([x, z, r], i) => {
     const rock = add(rockGeo, rockMat, x, r * 0.5, z);
     rock.scale.set(r * 1.05, r * 0.8, r * 0.95); rock.rotation.set(i * 0.7, i * 1.9, 0);
@@ -202,13 +203,13 @@ export function createCommonsView(parent, { calm = false } = {}) {
     const pebble = add(rockGeo, rockMat, x, s * 0.4, z, { cast: false }); pebble.scale.set(s, s * 0.6, s); pebble.rotation.y = rand() * 6;
   }
   // 작은 나무 군락. 잎은 그루마다 따로 칠해, 캐릭터를 가리면 그 그루만 비치게 한다(view.js 의 마당 나무와 같은 뜻)
-  const trunkMat = mat(0x8a5a3a), trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 1.0, 6), crownGeo = canopyGeometry(.85);
+  const trunkMat=mat(0x98724f,{vertexColors:true,map:surfaceMap('wood')}),trunkGeo=treeTrunkGeometry(THREE,.22,.16,1),crownGeo=canopyGeometry(.85);
   const LEAF = [0x62ad62, 0x4f9d5d, 0x7bbd5e];
   const grove = GROVE_TREES.map(([x, z], i) => {
     const s = 0.9 + ((i * 37) % 10) / 30;
     add(trunkGeo, trunkMat, x, 0.5 * s, z).scale.setScalar(s);
-    const crown = add(crownGeo, mat(LEAF[i % 3], { transparent: true }), x, 1.55 * s, z);
-    crown.scale.setScalar(s); crown.rotation.set(i, i * 2.1, 0);
+    const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true }), x, 1.55 * s, z);
+    crown.scale.setScalar(s); crown.rotation.set(Math.sin(i)*.12,i*2.1,Math.cos(i)*.09);
     return { x, z, crown, see: 1, size: s };
   });
 
