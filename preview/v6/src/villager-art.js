@@ -17,6 +17,12 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   }
   const grip=joint('gripR',.382,.567,.076,limb.R.h),gripL=joint('gripL',-.382,.567,.076,limb.L.h);
   const tag=joint('nameAnchor',0,2.00,0,head);
+  // 얼굴도 같은 스킨 메시 안에서 움직인다. 눈과 반짝임은 하나의 관절에 묶는다.
+  for(const [s,n] of [[-1,'L'],[1,'R']]){
+    joint('eye'+n,s*.141,1.478,.337,head);
+    joint('brow'+n,s*.139,1.559,.336,head);
+  }
+  const mouth=joint('mouth',0,1.337,.333,head);
   const pos=[],nor=[],col=[],ji=[],jw=[],idx=[[],[]];
   const rgb=h=>new T.Color(h);
   const PA={skin:0xf4c8a0,hair:0x67402b,pants:0x565844,shoe:0x795138,sole:0x44392e,cream:0xf7ebcf,eye:0x392a22,blush:0xe99a88,button:0xaf7433};
@@ -93,13 +99,14 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   for(const s of [-1,1]){
     ell(head,PA.skin,s*.372,1.411,.017,.088,.112,.066,0,0,s*.15,0,12,8);
     ell(head,0xd89578,s*.406,1.416,.061,.035,.057,.015,0,0,s*.12,0,10,6);
-    ell(head,PA.eye,s*.141,1.478,.337,.040,.054,.023,0,0,s*-.075,0,12,8);
-    ell(head,0xfff7df,s*.141-.010,1.494,.356,.010,.012,.006,0,0,0,0,8,5);
-    tube(head,PA.hair,[[s*.098,1.559,.339],[s*.139,1.57,.342],[s*.185,1.555,.322]],.011,5);
+    const n=s<0?'L':'R',eye=ids['eye'+n],brow=ids['brow'+n];
+    ell(eye,PA.eye,s*.141,1.478,.337,.040,.054,.023,0,0,s*-.075,0,12,8);
+    ell(eye,0xfff7df,s*.141-.010,1.494,.356,.010,.012,.006,0,0,0,0,8,5);
+    tube(brow,PA.hair,[[s*.098,1.559,.339],[s*.139,1.57,.342],[s*.185,1.555,.322]],.011,5);
     ell(head,PA.blush,s*.237,1.401,.276,.060,.026,.010,0,s*.47,0,0,12,6);
   }
   ell(head,0xf2b893,0,1.406,.341,.042,.035,.042,0,0,0,0,12,8);
-  tube(head,0x8c5040,[[-.063,1.348,.311],[-.033,1.326,.326],[0,1.319,.333],[.033,1.326,.326],[.063,1.348,.311]],.010,6);
+  tube(mouth,0x8c5040,[[-.063,1.348,.311],[-.033,1.326,.326],[0,1.319,.333],[.033,1.326,.326],[.063,1.348,.311]],.010,6);
   // 머리카락: 뒷머리, 귀 주변까지 덮는 곡면. 끝선에 가르마와 비대칭 앞머리.
   const hp=[],hc=[],hi=[],seg=32,rows=9;
   const hairA=rgb(0x4c2e20),hairB=rgb(0xac7546);
@@ -126,7 +133,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   const bind=bones.map(b=>b.position.clone());
   // 게임이 위치/방향을 관리하고 이 함수는 주민의 관절만 움직인다. 초 단위 t.
   function resetPose(){
-    for(let i=0;i<bones.length;i++){bones[i].position.copy(bind[i]);bones[i].rotation.set(0,0,0);}
+    for(let i=0;i<bones.length;i++){bones[i].position.copy(bind[i]);bones[i].rotation.set(0,0,0);bones[i].scale.set(1,1,1);}
   }
   function pose(name='idle',t=0){
     resetPose();

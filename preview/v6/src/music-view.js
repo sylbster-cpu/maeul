@@ -55,7 +55,7 @@ export function createMusicView(canvas){
     m.visible=false;glints.push({m,age:2});
   }
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let note=-1,age=9,frame=0,last=performance.now();
+  let note=-1,age=9,frame=0,last=performance.now(),motionTime=0;
   function resize(){
     const r=canvas.getBoundingClientRect(),w=Math.max(1,r.width),h=Math.max(1,r.height),a=w/h;
     renderer.setSize(w,h,false);const hh=Math.max(1.44,1.85/a);
@@ -67,14 +67,14 @@ export function createMusicView(canvas){
     if(!reduced){const p=glints.find(g=>g.age>=1)||glints[0];p.age=0;p.x=(n-3.5)*.1;p.m.position.set(p.x,1.7,.35);p.m.visible=true;p.m.material.opacity=.85;}
   }
   function draw(now){
-    const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;age+=dt;
+    const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;age+=dt;motionTime+=dt;
     const k=Math.max(0,1-age/.19);
     figure.rotation.z=reduced?0:(note<4?1:-1)*k*.025;
     instrument.rotation.x=-.18+(reduced?0:k*.04);
     for(let i=0;i<8;i++)tines[i].position.z=.14+(i===note&&!reduced?Math.sin(age*65)*k*.026:0);
     if(art){
       const goal=(s,hit)=>art.root.worldToLocal(instrument.localToWorld(new THREE.Vector3(s*.275,-.10,hit&&!reduced?.06+k*.07:.06)));
-      applyVillagerMotion(THREE,art,{carry:{left:goal(-1,note>=0&&note<4),right:goal(1,note>=4)}});
+      applyVillagerMotion(THREE,art,{carry:{left:goal(-1,note>=0&&note<4),right:goal(1,note>=4)},mood:'music',moodStrength:.65+.35*k,time:motionTime,calm:reduced,notePulse:k});
     }else{
       hands[0].position.z=.16+(note>=0&&note<4&&!reduced?k*.095:0);
       hands[1].position.z=.16+(note>=4&&!reduced?k*.095:0);
