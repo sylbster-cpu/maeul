@@ -11,7 +11,8 @@ import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
 import { PRESETS } from './particles.js';
 import { buildFishGeometry } from './fish-art.js';
-import { fishHoldLayout, fishGripTargets } from './fish-hold.js';
+import { fishHoldLayout, fishGripTargets, fishReceiveTargets } from './fish-hold.js';
+import { reelPose, rodPose, receiveBlend, catchDisplayOffset } from './fishing-motion.js';
 import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
 import { applyVillagerMotion } from './villager-motion.js';
 
@@ -303,6 +304,16 @@ export function createPondView({ view, figure }) {
   let flashT = 0; // 물고기가 하얗게 번쩍이는 시간
   let fishScale = 1;
   let weight = 0.5; // 낚은 물고기의 무게감 (0~1)
+  let brace=0,effort=0;
+  function updateBrace(dt){
+    if(!slim)return;
+    const desired=reeling?reelPose(weight,reeling.holding):lift?{brace,effort:effort*.8}:{brace:0,effort:0};
+    const a=1-Math.exp(-Math.max(0,dt)*16);
+    brace+=(desired.brace-brace)*a;effort+=(desired.effort-effort)*a;
+    const p=rodPose(brace);rod.position.set(p.x,p.y,p.z);
+  }
+  function poseRod(mood){applyVillagerMotion(THREE,art,{rod,mood,rodBrace:rodPose(brace).left,rodEffort:effort});}
+  function holdPoint(){const [x,y,z]=leap.layout.center,o=catchDisplayOffset(leap.hold,weight,calm);return figure.localToWorld(new THREE.Vector3(x,y+o.y,z+o.z));}
   let body = null; // 캐릭터 몸의 찌그러짐·늘어남 { t, amount }. amount 가 +면 늘어나고 -면 납작해진다
   let fishSquash = null; // 손에 떨어진 물고기의 찌그러짐 { t, amount }
   let flapAmp = 0; // 지금 퍼덕임의 크기 (자동 시험이 읽는다)
@@ -326,6 +337,7 @@ export function createPondView({ view, figure }) {
     throwTo = null; retract = null; twitch = null; bobber.scale.set(1, 1, 1);
     hushed = false; hushK = 0; freeze = 0; flashT = 0; body = null; fishSquash = null; flapAmp = 0;
     reeling = null; figure.rotation.x = 0;
+    brace=0;effort=0;if(slim){const p=rodPose(0);rod.position.set(p.x,p.y,p.z);}
     fishMat.emissive.setHex(0x000000);
     figure.scale.set(1, 1, 1);
     leaperTail.rotation.set(0, 0, 0);
@@ -592,9 +604,10 @@ export function createPondView({ view, figure }) {
     get reeling() { return reeling ? { p: reeling.p, holding: reeling.holding } : null; },
     reset: hideAll,
     update(dt) {
+      updateBrace(dt);
       // 흰 번쩍은 멈춘 동안에도 센다. 멈춘 동안에는 아무것도 움직이지 않는다 (줄만 맞춘다)
       if (flashT > 0) { flashT -= dt; if (flashT <= 0) fishMat.emissive.setHex(0x000000); }
-      if (freeze > 0) { freeze -= dt; if(art&&rod.visible)applyVillagerMotion(THREE,art,{rod,mood:'surprise'}); updateLine(); return; }
+      if (freeze > 0) { freeze -= dt; if(art&&rod.visible)poseRod('surprise'); updateLine(); return; }
       floatT += dt;
       updateGuide(dt);
       hushK = Math.max(0, Math.min(1, hushK + (hushed ? dt / 0.15 : -dt / 0.08)));
@@ -629,7 +642,7 @@ export function createPondView({ view, figure }) {
           rod.rotation.x += (ROD_REST + bend + tremble - rod.rotation.x) * Math.min(1, dt * 18);
           rod.rotation.z = calm ? 0 : Math.sin(floatT * 17) * (reeling.holding ? 0.07 : 0.035);
         }
-        if (!calm) figure.rotation.x = reeling.holding ? -0.1 : -0.03;
+        if (!calm) figure.rotation.x = slim?-.025-.075*effort:reeling.holding ? -0.1 : -0.03;
       } else if (lift) {
         lift.t += dt;
         rod.rotation.x = ROD_REST - ease(Math.min(1, lift.t / 0.25)) * 1.1; // 휙 들어 올린다
@@ -700,7 +713,7 @@ export function createPondView({ view, figure }) {
           const yaw=Math.atan2(-basis.forward.x,-basis.forward.z),turn=ease(Math.max(0,Math.min(1,(leap.t-.40)/.60)));
           figure.rotation.y=leap.yaw+Math.atan2(Math.sin(yaw-leap.yaw),Math.cos(yaw-leap.yaw))*turn;
           figure.rotation.x=0;figure.rotation.z=0;
-          holdAt.copy(figure.localToWorld(new THREE.Vector3(...leap.layout.center)));
+          holdAt.copy(holdPoint());
           holdQ.copy(figure.getWorldQuaternion(new THREE.Quaternion())).multiply(sideQ);
         }else holdAt.set(figure.position.x,2.35*figure.scale.y,figure.position.z);
         if (leap.firework) {
@@ -749,7 +762,7 @@ export function createPondView({ view, figure }) {
             leap.hold=0;
             if(slim){
               figure.rotation.y=Math.atan2(-basis.forward.x,-basis.forward.z);
-              holdAt.copy(figure.localToWorld(new THREE.Vector3(...leap.layout.center)));
+              holdAt.copy(holdPoint());
               holdQ.copy(figure.getWorldQuaternion(new THREE.Quaternion())).multiply(sideQ);
               leaper.position.copy(holdAt);leaper.quaternion.copy(holdQ);leaper.scale.setScalar(leap.layout.scale);
               rod.visible=false;lift=null;
@@ -803,8 +816,11 @@ export function createPondView({ view, figure }) {
       }
       // 캐릭터 갱신 뒤 낚싯대와 물고기 위치가 바뀌므로 같은 화면에 손을 맞춘다.
       if(art){
-        if(leap&&leap.t>=.80)applyVillagerMotion(THREE,art,{carry:fishGripTargets(THREE,art,leaper,leap.layout,ease(Math.min(1,(leap.t-.80)/.20))),mood:'happy'});
-        else if(rod.visible)applyVillagerMotion(THREE,art,{rod,mood:twitch?'tired':leap||mark.visible?'surprise':'focus'});
+        if(leap&&leap.t>=.80){
+          const k=receiveBlend(leap.t),carry=leap.t>=1?fishGripTargets(THREE,art,leaper,leap.layout,1):fishReceiveTargets(THREE,art,holdAt,holdQ,leap.layout,k);
+          carry.load=leap.layout.two?weight:weight*.25;
+          applyVillagerMotion(THREE,art,{carry,mood:leap.t>=1?'happy':'focus'});
+        }else if(rod.visible)poseRod(twitch?'tired':leap||mark.visible?'surprise':'focus');
       }
       updateLine();
     },

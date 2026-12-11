@@ -63,16 +63,16 @@ function reachArm(T,art,side,target,weight){
 }
 
 // 손목이 아닌 실제 손바닥 받침점이 물고기/악기의 표면에 닿도록 맞춘다.
-function holdGrip(T,art,side,target,weight){
+function holdGrip(T,art,side,target,weight,orientation=null){
  if(!target||weight<=0)return;
  const B=n=>art.bones[art.ids[n]],h=B('hand'+side),g=B('grip'+side);
- const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
+ const q=orientation??new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
  reachArm(T,art,side,target.clone().sub(g.position.clone().applyQuaternion(q)),weight);
  const parent=h.parent.getWorldQuaternion(new T.Quaternion()),desired=art.root.getWorldQuaternion(new T.Quaternion()).multiply(q);
  h.quaternion.slerp(parent.invert().multiply(desired),weight);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),blend=clamp(walkBlend)*(1-k),angle=phase??Math.asin(clamp(swing,-1,1));
   const w=Math.sin(angle)*blend*(calm?.55:1);
@@ -111,17 +111,25 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
     }
   }
   if(carry){
-    const t=clamp(carry.weight??1);
-    B('head').rotation.x+=.08*t;
+    const t=clamp(carry.weight??1),load=clamp(carry.load??0)*t;
+    B('head').rotation.x+=.055*t+.045*load;
+    B('chest').rotation.x+=.045*load;
     holdGrip(T,art,'L',carry.left,t);holdGrip(T,art,'R',carry.right,t);
   }else if(rod?.visible){
-    // Claude의 휴대폰 자세 보정: 몸과 시선은 물을 따라가고 반대팔도 움직인다.
-    const down=clamp((rod.rotation.x-.1)/.9);
-    B('chest').rotation.x+=.10*down-.05*(1-down);
-    B('head').rotation.x+=.12*down-.20*(1-down);
-    B('armL').rotation.x-=.40;B('elbowL').rotation.x-=.55;
-    const target=rod.position.clone().add(new T.Vector3(0,.12,0).applyQuaternion(rod.quaternion));
-    target.y-=art.root.position.y;
-    reachArm(T,art,'R',target,1);
+    // 낚싯대가 움직여도 양손의 실제 손바닥 받침점이 손잡이를 따라간다.
+    const down=clamp((rod.rotation.x-.1)/.9),effort=clamp(rodEffort),brace=clamp(rodBrace);
+    B('chest').rotation.x+=.10*down-.05*(1-down)-.105*effort;
+    B('head').rotation.x+=.12*down-.20*(1-down)+.055*effort;
+    B('hips').position.y-=.014*effort;
+    for(const n of ['L','R']){
+      B('leg'+n).rotation.x-=.12*effort;
+      B('knee'+n).rotation.x+=.24*effort;
+      B('foot'+n).rotation.x-=.12*effort;
+    }
+    B('armL').rotation.x-=.32;B('elbowL').rotation.x-=.40;
+    const q=rod.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2));
+    const point=(x,y)=>rod.position.clone().add(new T.Vector3(x,y,0).applyQuaternion(rod.quaternion)).sub(art.root.position);
+    holdGrip(T,art,'R',point(.034,.085),1,q);
+    holdGrip(T,art,'L',point(-.034,.205),brace,q);
   }
 }

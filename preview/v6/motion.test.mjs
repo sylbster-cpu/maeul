@@ -37,3 +37,42 @@ test('실제 주민 스킨 메시: 얼굴 관절과 초기화, 두 재질 유지
  for(const bone of art.bones)assert.ok(bone.matrixWorld.elements.every(Number.isFinite));
  art.dispose();
 });
+
+import {reelPose,rodPose,receiveBlend,catchDisplayOffset} from './src/fishing-motion.js';
+import {fishHoldLayout,fishReceiveTargets,fishGripTargets} from './src/fish-hold.js';
+test('낚시 무게와 누름에 따른 버티기, 준비 및 움직임 줄이기',()=>{
+ for(const w of [0,.25,.5,1]){
+  const a=reelPose(w,true),b=reelPose(w,false),p=rodPose(a.brace);
+  assert.ok(a.effort>b.effort&&a.brace>b.brace&&p.left>0&&p.left<=1);
+ }
+ assert.ok(reelPose(1,true).effort>reelPose(0,true).effort);
+ near(rodPose(0).left,0);near(rodPose(1).left,1);
+ near(receiveBlend(.79),0);near(receiveBlend(1),1);
+ assert.ok(receiveBlend(.86)<receiveBlend(.95));
+ assert.ok(catchDisplayOffset(1,0).y>catchDisplayOffset(1,1).y);
+ near(catchDisplayOffset(1,1,true).y,0);
+ near(catchDisplayOffset(0,0).z,0);
+});
+test('낚싯대 양손 자세, 물고기 받침점, 초기 자세 복원',()=>{
+ const art=buildVillager(T),rod=new T.Group(),b=n=>art.bones[art.ids[n]],p=rodPose(1);
+ rod.position.set(p.x,p.y,p.z);
+ for(const a of [-.15,.4,1,1.5]){
+  rod.rotation.x=a;
+  applyVillagerMotion(T,art,{rod,rodBrace:p.left,rodEffort:1});
+  art.root.updateMatrixWorld(true);
+  for(const bone of art.bones)assert.ok(bone.matrixWorld.elements.every(Number.isFinite));
+ }
+ assert.ok(b('kneeL').rotation.x>.1);
+ for(const size of [10,40,65]){
+  const layout=fishHoldLayout('carp',size),center=new T.Vector3(...layout.center),q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2),fish=new T.Group();
+  fish.position.copy(center);fish.quaternion.copy(q);fish.scale.setScalar(layout.scale);
+  const prepared=fishReceiveTargets(T,art,center,q,layout,1),held=fishGripTargets(T,art,fish,layout,1);
+  near(prepared.right.distanceTo(held.right),0);
+  if(layout.two)near(prepared.left.distanceTo(held.left),0);
+  else assert.equal(prepared.left,null);
+  applyVillagerMotion(T,art,{carry:{...held,load:1}});
+  art.root.updateMatrixWorld(true);
+  for(const bone of art.bones)assert.ok(bone.matrixWorld.elements.every(Number.isFinite));
+ }
+ applyVillagerMotion(T,art);near(b('kneeL').rotation.x,0);near(b('hips').position.y,.52);art.dispose();
+});

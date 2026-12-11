@@ -15,3 +15,9 @@ export function fishGripTargets(T,art,fish,layout,weight=1){
  const point=p=>art.root.worldToLocal(fish.localToWorld(new T.Vector3(...p)));
  return {weight,left:layout.left?point(layout.left):null,right:point(layout.right)};
 }
+
+// 날아오는 물고기를 쫓지 않고 마지막 받침 자리로 팔을 먼저 뻗는다.
+export function fishReceiveTargets(T,art,center,orientation,layout,weight=1){
+ const point=p=>art.root.worldToLocal(new T.Vector3(...p).multiplyScalar(layout.scale).applyQuaternion(orientation).add(center));
+ return {weight,left:layout.left?point(layout.left):null,right:point(layout.right)};
+}
