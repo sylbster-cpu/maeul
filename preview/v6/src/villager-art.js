@@ -13,7 +13,9 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const a=joint('arm'+n,s*.268,1.035,0,chest),e=joint('elbow'+n,s*.355,.79,.008,a),h=joint('hand'+n,s*.382,.625,.018,e);
     const l=joint('leg'+n,s*.123,.53,0,hip),k=joint('knee'+n,s*.128,.315,0,l),f=joint('foot'+n,s*.13,.14,.025,k);
-    limb[n]={a,e,h,l,k,f};
+    // 일반 손과 낚싯대 전용 손을 같은 스킨 메시 안에 보관한다.
+    const open=joint('openHand'+n,s*.382,.625,.018,h),closed=joint('rodHand'+n,s*.382,.625,.018,h);
+    limb[n]={a,e,h,l,k,f,open,closed};
   }
   const grip=joint('gripR',.382,.567,.076,limb.R.h),gripL=joint('gripL',-.382,.567,.076,limb.L.h);
   const tag=joint('nameAnchor',0,2.00,0,head);
@@ -69,7 +71,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   }
   // 두 다리와 갈색 가죽 신발. 관절이 서로 포개져 움직일 때 틈이 생기지 않는다.
   for(const [s,n] of [[-1,'L'],[1,'R']]){
-    const {l,k,f,a,e,h}=limb[n];
+    const {l,k,f,a,e,h,open,closed}=limb[n];
     roundedLimb(l,PA.pants,[s*.123,.54,0],[s*.128,.31,0],.118,.100);
     roundedLimb(k,PA.pants,[s*.128,.313,0],[s*.13,.135,.025],.100,.085);
     add(rings([[.002,.10,.144,.055],[.026,.12,.166,.062],[.062,.122,.17,.063],[.088,.115,.155,.058]],12,s*.13),f,PA.sole);
@@ -78,8 +80,25 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     roundedLimb(a,0xf2f2f2,[s*.269,1.041,0],[s*.355,.79,.008],.110,.087,1);
     roundedLimb(e,0xf2f2f2,[s*.355,.79,.008],[s*.382,.65,.018],.087,.070,1);
     between(e,0xe5e5e5,[s*.377,.679,.015],[s*.382,.635,.018],.079,.075,1);
-    ell(h,PA.skin,s*.382,.591,.025,.071,.101,.065,0,0,s*.05,0,12,8);
-    ell(h,PA.skin,s*.344,.607,.061,.036,.052,.037,0,0,0,0,10,6);
+    ell(open,PA.skin,s*.382,.591,.025,.071,.101,.065,0,0,s*.05,0,12,8);
+    ell(open,PA.skin,s*.344,.607,.061,.036,.052,.037,0,0,0,0,10,6);
+    // 손잡이 축은 손의 로컬 +z. grip 관절을 중심으로 굽힌 손가락과 엄지를 둘러 놓는다.
+    // 바깥 반지름 약 .080, 안쪽 약 .043: 지름 .09~.10인 손잡이를 감싼다.
+    const gx=s*.382,gy=.567,gz=.076;
+    ell(closed,PA.skin,gx,gy+.067,gz,.054,.026,.059);
+    ell(closed,PA.skin,gx,.615,.035,.043,.033,.039);
+    for(let i=0;i<3;i++){
+      const points=[],z=gz+(i-1)*.036,radius=.062-(i===2?.003:0);
+      for(let j=0;j<=7;j++){
+        const angle=-.48+j*5.05/7;
+        points.push([gx+s*radius*Math.sin(angle),gy+radius*Math.cos(angle),z]);
+      }
+      const color=i===1?PA.skin:0xefc19a;
+      tube(closed,color,points,.019,5);
+      const tip=points[points.length-1];ell(closed,color,...tip,.019,.019,.019);
+    }
+    // 엄지가 손가락 위를 덮어 C자 손이 벌어진 채로 보이지 않게 한다.
+    ell(closed,0xf1c39e,gx-s*.053,gy+.035,gz+.036,.024,.028,.033,0,s*.35,0);
   }
   add(rings([[.49,.228,.147],[.53,.264,.18],[.64,.265,.189],[.79,.251,.175],[.94,.264,.169],[1.035,.282,.159],[1.09,.224,.142],[1.135,.112,.105]],20),chest,0xffffff,1,null,(x,y,z,c)=>c.multiplyScalar(.81+.19*(y-.49)/.645+.045*z/.19));
   add(rings([[.49,.231,.150],[.525,.266,.182],[.548,.266,.183]],18),chest,0xdcdcdc,1);
@@ -132,9 +151,16 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   const mesh=new T.SkinnedMesh(geom,mats);mesh.name='VillagerMesh';mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.add(bones[hip]);root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
   const bind=bones.map(b=>b.position.clone());
   // 게임이 위치/방향을 관리하고 이 함수는 주민의 관절만 움직인다. 초 단위 t.
+  function setRodGrip(side,on){
+    // 0 스케일은 법선과 역행렬을 불안정하게 하므로 보이지 않을 만큼만 줄인다.
+    bones[ids['openHand'+side]].scale.setScalar(on?.0001:1);
+    bones[ids['rodHand'+side]].scale.setScalar(on?1:.0001);
+  }
   function resetPose(){
     for(let i=0;i<bones.length;i++){bones[i].position.copy(bind[i]);bones[i].rotation.set(0,0,0);bones[i].scale.set(1,1,1);}
+    setRodGrip('L',false);setRodGrip('R',false);
   }
+  resetPose();
   function pose(name='idle',t=0){
     resetPose();
     const B=n=>bones[ids[n]],sw=Math.sin(t*Math.PI*2/0.64);
@@ -162,5 +188,5 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     const a=geom.attributes.color;for(let i=hairStart*3;i<hairEnd*3;i++)a.array[i]=Math.min(1,hairBase[i-hairStart*3]*tint[i%3]);a.needsUpdate=true;
   }
   function dispose(){geom.dispose();for(const m of mats)m.dispose();mesh.skeleton.dispose();root.removeFromParent();}
-  return {root,mesh,bones,ids,pose,resetPose,setCoat,setHair,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
+  return {root,mesh,bones,ids,pose,resetPose,setRodGrip,setCoat,setHair,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
 }
