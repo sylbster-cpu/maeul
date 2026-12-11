@@ -9,7 +9,11 @@ let failures=0;
 try{
  for(const c of [{label:'portrait-new',width:390,height:844,villager:1},{label:'landscape-new',width:844,height:390,villager:1},{label:'portrait-old',width:360,height:640,villager:0},{label:'reduced-new',width:360,height:640,villager:1,calm:true}]){
   const context=await browser.newContext({viewport:{width:c.width,height:c.height},deviceScaleFactor:1,hasTouch:true,isMobile:true,reducedMotion:c.calm?'reduce':'no-preference'});
-  await context.addInitScript(()=>{window.__originalStore=window.localStorage;window.__originalStore.setItem('house-lab-web:preview-smoke','production');});
+  await context.addInitScript(()=>{
+    window.__originalStore=window.localStorage;
+    window.__originalStore.setItem('house-lab-web:preview-smoke','production');
+    window.sessionStorage.setItem('maeul-preview:20261210:local:preview-smoke-legacy','old-tab');
+  });
   const page=await context.newPage(),errors=[],failed=[];
   page.on('pageerror',e=>errors.push(String(e)));page.on('response',r=>{if(r.status()>=400&&r.url().startsWith(base))failed.push(r.status()+' '+r.url());});
   await context.route('**/*',r=>r.request().url().startsWith(new URL(base).origin+'/')?r.continue():r.abort());
@@ -56,8 +60,34 @@ try{
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='main',null,{timeout:20000});
    await page.screenshot({path:out+'/'+c.label+'-room.png'});
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='yard',null,{timeout:20000});
-   await page.evaluate(()=>window.__game.saveNow());assert.equal(await page.evaluate(()=>window.__originalStore.getItem('house-lab-web:preview-smoke')),'production');
+   const stored=await page.evaluate(()=>{
+     const saved=window.__game.saveNow();
+     localStorage.setItem('preview-smoke-durable','kept');
+     sessionStorage.setItem('preview-smoke-transient','tab-only');
+     return {saved,house:JSON.parse(localStorage.getItem('house-lab-web:save')).state,legacy:localStorage.getItem('preview-smoke-legacy'),native:window.__originalStore.getItem('maeul-preview:v6:local:preview-smoke-durable'),production:window.__originalStore.getItem('house-lab-web:preview-smoke')};
+   });
+   assert.ok(stored.saved&&stored.house);assert.equal(stored.legacy,'old-tab');assert.equal(stored.native,'kept');assert.equal(stored.production,'production');
    await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__ready===true&&document.getElementById('loading')?.hidden,null,{timeout:60000});
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('preview-smoke-transient')),'tab-only');
+   if(c.label==='portrait-new'){
+    // 같은 브라우저에서 탭을 닫고 새 탭을 열어 실제 집과 장기 기록을 읽는다.
+    await page.close();
+    const reopened=await context.newPage();
+    reopened.on('pageerror',e=>errors.push(String(e)));reopened.on('response',r=>{if(r.status()>=400&&r.url().startsWith(base))failed.push(r.status()+' '+r.url());});
+    await reopened.goto(base+'?villager=1&hour=12',{waitUntil:'domcontentloaded'});
+    await reopened.waitForFunction(()=>window.__ready===true&&document.getElementById('loading')?.hidden,null,{timeout:60000});
+    const loaded=await reopened.evaluate(()=>({house:window.__game.store.state,durable:localStorage.getItem('preview-smoke-durable'),transient:sessionStorage.getItem('preview-smoke-transient'),legacy:localStorage.getItem('preview-smoke-legacy'),production:window.__originalStore.getItem('house-lab-web:preview-smoke')}));
+    assert.deepEqual(loaded.house,stored.house);assert.equal(loaded.durable,'kept');assert.equal(loaded.transient,null);assert.equal(loaded.legacy,'old-tab');assert.equal(loaded.production,'production');
+    // 다른 탭의 실제 저장 이벤트가 체험판 집 키만 알아보는지 확인한다.
+    await reopened.evaluate(()=>{window.__previewEvents=[];window.addEventListener('storage',e=>{const k=window.__maeulPreviewStorageKey(e);if(k!==undefined)window.__previewEvents.push(k);});});
+    const other=await context.newPage();await other.goto(base+'?villager=1&hour=12',{waitUntil:'domcontentloaded'});
+    await other.waitForFunction(()=>window.__ready===true,null,{timeout:60000});
+    await other.evaluate(()=>{localStorage.setItem('preview-smoke-cross-tab','yes');window.__originalStore.setItem('house-lab-web:preview-smoke-other','production-only');});
+    await reopened.waitForFunction(()=>window.__previewEvents.includes('preview-smoke-cross-tab'));
+    assert.ok(!(await reopened.evaluate(()=>window.__previewEvents.includes('house-lab-web:preview-smoke-other'))));
+    await other.close();await reopened.close();
+    console.log('통과  새 탭 장기 저장·이전 탭 옮김·저장 알림 격리');
+   }
    assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log('통과  '+c.label+' 시작·집 왕복·재시작·저장 격리');
   }catch(e){failures++;console.error('실패  '+c.label+' '+String(e)+' '+JSON.stringify({errors,failed}));await page.screenshot({path:out+'/'+c.label+'-failed.png'}).catch(()=>{});}
   finally{await context.close();}

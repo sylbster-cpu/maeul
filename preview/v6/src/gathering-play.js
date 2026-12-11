@@ -55,12 +55,12 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
       return saved;
     };
     const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    if (locks?.request) return locks.request(GATHER_KEY, run).catch(() => run());
+    if (locks?.request) return locks.request(globalThis.window?.__maeulPreviewLockName?.(GATHER_KEY)??GATHER_KEY, run).catch(() => run());
     return Promise.resolve(run());
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
-      if (event.key !== GATHER_KEY) return;
+      if (window.__maeulPreviewStorageKey?.(event) !== GATHER_KEY) return;
       const latest = saver.load();
       if (latest?.ok) store.replace(latest.state);
     });

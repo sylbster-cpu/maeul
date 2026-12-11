@@ -7,7 +7,7 @@ import { createLifeView } from './village-life-view.js';
 export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic}){
   const art=createLifeView(view.outside,calm);
   const bugs=BUG_SITES.map((s,i)=>({...s,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0}));
-  let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true;
+  let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
   if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
   view.setLifeTargets(art.targets);
@@ -90,9 +90,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const FLEE_HINT={fast:'다음에는 살금살금 다가가거나, 조금 가고 멈추기를 되풀이해 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
   function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+Math.random()*25;b.alert=0;if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
-  function catchBug(){
-    if(!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
-    const b=selected,sp=b.species,size=+(sp.size*(.85+Math.random()*.30)).toFixed(1),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  async function catchBug(){
+    if(bookBusy||!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
+    const b=selected;bookBusy=true;
+    const record=()=>{
+    // 잠금을 기다리는 동안 곤충이 달아났거나 다른 곳으로 이동했으면 잡지 않는다.
+    if(selected!==b||!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!canCatch(b,character.pos)||character.walking)return;
+    const sp=b.species,size=+(sp.size*(.85+Math.random()*.30)).toFixed(1),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
     let saved=false;
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(!latest.ok)bookWritable=false;else book=latest.state;}}catch{bookWritable=false;}
     const next=applyInsect(book,{type:'catch',id:sp.id,size,day});if(!next)return;
@@ -100,6 +104,12 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     try{if(bookWritable&&storage){storage.setItem(BOOK_KEY,JSON.stringify(book));saved=true;}}catch{bookWritable=false;}
     character.bow();b.cooldown=20+Math.random()*25;selected=null;
     ui.toast(sp.label+' '+size+'cm · 관찰하고 놓아주었습니다'+(saved?'':' (이번 접속 기록)'));
+    };
+    try{
+      const locks=window.navigator?.locks;
+      if(locks?.request)await locks.request(window.__maeulPreviewLockName?.(BOOK_KEY)??BOOK_KEY,record);else record();
+    }catch{ui.toast('곤충 기록을 저장하지 못했습니다. 다시 잡아 보세요');}
+    finally{bookBusy=false;actionSignature='';}
   }
   function action(key){
     if(!canUse()||character.place!=='yard')return;
@@ -115,7 +125,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function drawActions(area,active){
     const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow';
     const valid=meadow&&selected&&!selected.cooldown;
-    const can=!!valid&&canCatch(selected,character.pos)&&!character.walking;
+    const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
     const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
     const sig=[stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
     if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!stageNear&&!workNear&&!meadow;

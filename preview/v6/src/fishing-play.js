@@ -89,12 +89,12 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
       return saved;
     };
     const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    if (locks?.request) return locks.request(FISHING_KEY, run).catch(() => run());
+    if (locks?.request) return locks.request(globalThis.window?.__maeulPreviewLockName?.(FISHING_KEY)??FISHING_KEY, run).catch(() => run());
     return Promise.resolve(run());
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
-      if (event.key !== FISHING_KEY) return;
+      if (window.__maeulPreviewStorageKey?.(event) !== FISHING_KEY) return;
       const latest = saver.load();
       if (latest?.ok) store.replace(latest.state);
     });
