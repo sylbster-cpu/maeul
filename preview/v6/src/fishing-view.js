@@ -14,7 +14,7 @@ import { buildFishGeometry } from './fish-art.js';
 import { fishHoldLayout, fishGripTargets, fishReceiveTargets } from './fish-hold.js';
 import { reelPose, rodPose, receiveBlend, catchDisplayOffset } from './fishing-motion.js';
 import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
-import { applyVillagerMotion } from './villager-motion.js';
+import { applyVillagerMotion, ROD_GRIPS } from './villager-motion.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -463,6 +463,13 @@ export function createPondView({ view, figure }) {
     get fx() {
       return {
         ...fx, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
+        // 실제 손잡이 축과 손 관절 사이의 오차. 화면 검증용으로만 읽는다.
+        rodGrip:slim&&rod.visible?['R','L'].map(n=>{
+          const closed=art.bones[art.ids['rodHand'+n]].scale.x>.5;
+          const point=rod.localToWorld(new THREE.Vector3(0,ROD_GRIPS[n],0));
+          const hand=art.bones[art.ids['grip'+n]].getWorldPosition(new THREE.Vector3());
+          return {side:n,closed,error:hand.distanceTo(point)};
+        }):null,
         // 솟거나 들린 물고기의 자리와 나는 정도(0~1), 머리 쪽 방향
         leaper: leap && leaper.visible ? { x: leaper.position.x, y: leaper.position.y, z: leaper.position.z, k: leap.t, nose: leaper.getWorldDirection(new THREE.Vector3()).toArray(), length: leaper.scale.z } : null,
         presentation: slim&&leap?.t>=1?{two:leap.layout.two,rod:rod.visible,errors:['left','right'].filter(n=>leap.layout[n]).map(n=>art.bones[art.ids[n==='left'?'gripL':'gripR']].getWorldPosition(new THREE.Vector3()).distanceTo(leaper.localToWorld(new THREE.Vector3(...leap.layout[n]))))}:null,

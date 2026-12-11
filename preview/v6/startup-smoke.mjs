@@ -31,6 +31,18 @@ try{
     assert.ok(face.blink<.1&&face.smile>1&&face.calm===1&&face.groups===2);
    }
    await page.screenshot({path:out+'/'+c.label+'-yard.png'});
+   if(c.label==='portrait-new'){
+    // 실제 낚시 화면의 대기 자세에서 오른손이 손잡이에 닿는지 확인한다.
+    await page.evaluate(()=>{
+     const g=window.__game;g.character.teleport(24.5,18.5);g.view.snapFocus(24.5,18.5);
+     g.fishing.setRandom(()=>.8);g.fishing.start({x:27.5,z:18});
+    });
+    await page.waitForFunction(()=>window.__game.fishing.phase==='wait'&&window.__game.fishing.fx.rodGrip?.[0]?.closed,null,{timeout:30000});
+    const grip=await page.evaluate(()=>window.__game.fishing.fx.rodGrip);
+    assert.ok(grip[0].closed&&grip[0].error<.025&&!grip[1].closed,JSON.stringify(grip));
+    await page.screenshot({path:out+'/portrait-fishing-grip.png'});
+    await page.evaluate(()=>window.__game.fishing.cancel());
+   }
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='main',null,{timeout:20000});
    await page.screenshot({path:out+'/'+c.label+'-room.png'});
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='yard',null,{timeout:20000});

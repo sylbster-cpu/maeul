@@ -36,7 +36,7 @@ function facePose(art,mood,time,calm,strength){
 
 // 두 관절의 실제 길이를 지키며 손을 목표 쪽으로 보낸다.
 // 목표는 모델 원점 기준이다. 어깨가 따라 움직여도 팔꿈치가 뚫고 나오지 않도록 한다.
-function reachArm(T,art,side,target,weight){
+function reachArm(T,art,side,target,weight,elbowHint=null){
   if(weight<=0)return;
   const bone=n=>art.bones[art.ids[n]];
   const a=bone('arm'+side),e=bone('elbow'+side),h=bone('hand'+side);
@@ -47,7 +47,7 @@ function reachArm(T,art,side,target,weight){
   const d=clamp(delta.length(),Math.abs(l1-l2)+.002,l1+l2-.002);
   const axis=delta.normalize();
   const along=(l1*l1+d*d-l2*l2)/(2*d);
-  const bend=new T.Vector3(s*.8,-.45,.6);
+  const bend=new T.Vector3(...(elbowHint??[s*.8,-.45,.6]));
   bend.addScaledVector(axis,-bend.dot(axis));
   if(bend.lengthSq()<1e-8) {
     bend.set(0,0,1).addScaledVector(axis,-axis.z);
@@ -63,13 +63,25 @@ function reachArm(T,art,side,target,weight){
 }
 
 // 손목이 아닌 실제 손바닥 받침점이 물고기/악기의 표면에 닿도록 맞춘다.
-function holdGrip(T,art,side,target,weight,orientation=null){
+function holdGrip(T,art,side,target,weight,orientation=null,elbowHint=null){
  if(!target||weight<=0)return;
  const B=n=>art.bones[art.ids[n]],h=B('hand'+side),g=B('grip'+side);
  const q=orientation??new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
- reachArm(T,art,side,target.clone().sub(g.position.clone().applyQuaternion(q)),weight);
+ reachArm(T,art,side,target.clone().sub(g.position.clone().applyQuaternion(q)),weight,elbowHint);
  const parent=h.parent.getWorldQuaternion(new T.Quaternion()),desired=art.root.getWorldQuaternion(new T.Quaternion()).multiply(q);
  h.quaternion.slerp(parent.invert().multiply(desired),weight);
+}
+// 두 손은 손잡이 축 위 서로 다른 지점을 잡고, 손목은 각 어깨 쪽으로 회전한다.
+export const ROD_GRIPS=Object.freeze({R:.09,L:.245});
+function gripRod(T,art,rod,side,strength){
+  if(strength<=0)return;
+  const s=side==='L'?-1:1,full=strength>=.985,k=full?1:strength;
+  const target=rod.position.clone().add(new T.Vector3(0,ROD_GRIPS[side],0).applyQuaternion(rod.quaternion)).sub(art.root.position);
+  const orientation=rod.quaternion.clone()
+    .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-s*1.05))
+    .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2));
+  holdGrip(T,art,side,target,k,orientation,[s*.85,-.75,.12]);
+  if(full)art.setRodGrip?.(side,true);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
 export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0}={}){
@@ -126,10 +138,9 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
       B('knee'+n).rotation.x+=.24*effort;
       B('foot'+n).rotation.x-=.12*effort;
     }
-    B('armL').rotation.x-=.32;B('elbowL').rotation.x-=.40;
-    const q=rod.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2));
-    const point=(x,y)=>rod.position.clone().add(new T.Vector3(x,y,0).applyQuaternion(rod.quaternion)).sub(art.root.position);
-    holdGrip(T,art,'R',point(.034,.085),1,q);
-    holdGrip(T,art,'L',point(-.034,.205),brace,q);
+    // 대기 중 보조 손은 몸 옆에 두고 힘을 쓸 때만 손잡이까지 가져온다.
+    B('armL').rotation.x-=.06;B('elbowL').rotation.x-=.12;
+    gripRod(T,art,rod,'R',1);
+    gripRod(T,art,rod,'L',brace);
   }
 }

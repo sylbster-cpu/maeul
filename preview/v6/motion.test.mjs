@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {buildVillager} from './src/villager-art.js';
-import {applyVillagerMotion,expressionPose,gaitPose} from './src/villager-motion.js';
+import {applyVillagerMotion,expressionPose,gaitPose,ROD_GRIPS} from './src/villager-motion.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 test('거리 보행: 반대쪽 발, 부드러운 정지, 움직임 줄이기',()=>{
  const l=gaitPose(Math.PI/2,1,-1),r=gaitPose(Math.PI/2,1,1);
@@ -75,4 +75,32 @@ test('낚싯대 양손 자세, 물고기 받침점, 초기 자세 복원',()=>{
   for(const bone of art.bones)assert.ok(bone.matrixWorld.elements.every(Number.isFinite));
  }
  applyVillagerMotion(T,art);near(b('kneeL').rotation.x,0);near(b('hips').position.y,.52);art.dispose();
+});
+
+test('손잡이 축을 손가락이 실제로 감싸며 오른손과 왼손이 떨어져 있다',()=>{
+ const art=buildVillager(T),rod=new T.Group(),figure=new T.Group(),b=n=>art.bones[art.ids[n]];
+ figure.add(art.root,rod);figure.position.set(4,0,3);figure.rotation.y=.7;
+ assert.ok(ROD_GRIPS.L-ROD_GRIPS.R>.13);
+ for(const k of [0,.5,.86,1])for(const angle of [-.15,.4,1,1.55])for(const effort of [0,1]){
+  const p=rodPose(k);rod.position.set(p.x,p.y,p.z);rod.rotation.set(angle,0,-.07);
+  applyVillagerMotion(T,art,{rod,rodBrace:p.left,rodEffort:effort});
+  figure.updateMatrixWorld(true);
+  for(const side of ['R','L']){
+   const closed=side==='R'||p.left>=.985;
+   assert.equal(b('rodHand'+side).scale.x>.5,closed);
+   assert.equal(b('openHand'+side).scale.x>.5,!closed);
+   if(!closed)continue;
+   const target=rod.localToWorld(new T.Vector3(0,ROD_GRIPS[side],0));
+   const actual=b('grip'+side).getWorldPosition(new T.Vector3());
+   assert.ok(actual.distanceTo(target)<.015,side+' '+k+' '+angle+' '+actual.distanceTo(target));
+   const axis=new T.Vector3(0,0,1).applyQuaternion(b('hand'+side).getWorldQuaternion(new T.Quaternion()));
+   const shaft=new T.Vector3(0,1,0).applyQuaternion(rod.getWorldQuaternion(new T.Quaternion()));
+   assert.ok(axis.dot(shaft)>.999);
+  }
+ }
+ applyVillagerMotion(T,art);
+ for(const side of ['R','L']){near(b('openHand'+side).scale.x,1);assert.ok(b('rodHand'+side).scale.x<.001);}
+ // 손 모델 추가로 재질이나 그리기 횟수를 늘리지 않는다.
+ assert.equal(art.mesh.geometry.groups.length,2);
+ art.dispose();
 });
