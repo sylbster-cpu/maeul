@@ -32,23 +32,38 @@ export const BUG_SITES=Object.freeze([
 export const CATCH_RADIUS=1.3;
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
-// 나비·잠자리는 움직임, 뛰는 곤충은 정면, 기는 곤충은 가까운 진동에 민감하다.
+// 종류마다 통하는 방법이 다르다(2026-12-11 Claude, 10단계 끝나는 조건 ② "다른 방법으로 도전하는가").
+//   나는 곤충(fly): 움직임에 민감하다. 보통 걸음이면 달아나고, 살금살금이면 어느 쪽에서 가도 된다.
+//   뛰는 곤충(hop): 정면에 민감하다. 살금살금이어도 정면이면 달아난다. 뒤나 옆에서 살금살금 간다.
+//   기는 곤충(crawl): 둔하다. 보통 걸음으로 가도 되지만 바짝(1칸 안) 지나치면 달아난다.
+// 어느 종류든 멈추면 경계가 가라앉으므로, 조금 가고 멈추기를 되풀이해도 다가갈 수 있다.
+// radius 안에서만 경계가 오른다. fast 는 보통 걸음, slow 는 걷는 것 자체, front 는 정면 접근의 초당 증가량,
+// frontSlow 는 살금살금일 때 정면 증가량에 곱하는 값, limit 아래여야 잡을 수 있다.
 export const BUG_BEHAVIOR=Object.freeze({
-  fly:Object.freeze({radius:2.8,fast:1.75,slow:.16,front:.85,recover:1.25,limit:.68}),
-  hop:Object.freeze({radius:2.5,fast:1.10,slow:.08,front:1.55,recover:1.55,limit:.72}),
-  crawl:Object.freeze({radius:1.9,fast:.85,slow:.02,front:.18,recover:1.90,limit:.80}),
+  fly:Object.freeze({radius:3.6,fast:3.4,slow:.16,front:.85,frontSlow:.55,recover:1.25,limit:.68}),
+  hop:Object.freeze({radius:3.4,fast:3.4,slow:.08,front:1.8,frontSlow:1,recover:1.55,limit:.72}),
+  crawl:Object.freeze({radius:1.9,fast:.85,slow:.02,front:.18,frontSlow:.2,recover:1.90,limit:.80}),
 });
+// 보통 걸음(5.2칸/초)이면 1, 살금살금(2.6칸/초)이면 0
+export const hurry=speed=>Math.max(0,Math.min(1,(speed-2.75)/2.1));
 export function nextAlert(alert,dt,{distance:d,speed=0,sneak=false,front=false,kind='fly'}){
   const p=BUG_BEHAVIOR[kind]||BUG_BEHAVIOR.fly;
   const near=Math.max(0,Math.min(1,(p.radius-d)/.85));
   let rate=-p.recover;
   if(speed>.25&&near>0){
-    const fast=Math.max(0,Math.min(1,(speed-2.75)/2.1));
+    const fast=hurry(speed);
     rate=(p.fast*fast+p.slow*(sneak?.65:1))*near;
-    if(front)rate+=p.front*near;
-    if(kind==='crawl'&&d<1.1&&fast>.1)rate+=.85*fast;
+    if(front)rate+=p.front*near*(p.frontSlow+(1-p.frontSlow)*fast);
+    if(kind==='crawl'&&d<1&&fast>.1)rate+=7*fast;
   }
   return Math.max(0,Math.min(1,alert+dt*rate));
+}
+// 달아난 까닭을 안내에 쓴다: 'close'(기는 곤충 곁을 바짝 지나침), 'fast'(보통 걸음), 'front'(정면), 'near'(그 밖)
+export function fleeReason({distance:d,speed=0,front=false,kind='fly'}){
+  const fast=hurry(speed);
+  if(kind==='crawl'&&d<1&&fast>.1)return 'close';
+  if(fast>.1&&kind!=='crawl')return 'fast';
+  return front?'front':'near';
 }
 export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
 export const emptyBook=()=>({version:1,entries:{}});
