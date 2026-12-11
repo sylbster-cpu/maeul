@@ -104,7 +104,7 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   B('head').rotation.x+=calm?0:.025*clamp(notePulse);
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const g=gaitPose(angle,blend,s,calm);
-    B('leg'+n).rotation.x=g.leg+(ground?-1.55:-1.45)*k;
+    B('leg'+n).rotation.x=(g.leg+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
     B('knee'+n).rotation.x=g.knee+(ground?.08:1.35)*k;
     B('foot'+n).rotation.x=g.foot+(ground?1.47:.10)*k;
     B('arm'+n).rotation.x=g.arm-.26*k;

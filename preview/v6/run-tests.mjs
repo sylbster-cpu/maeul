@@ -1,0 +1,33 @@
+// 체험판 코드(preview/v6/src)에 단위 시험을 돌린다.
+//   node preview/v6/run-tests.mjs
+// 운영판과 같은 규칙 파일의 시험은 사본을 두지 않고 저장소의 test/*.test.mjs 를 빌려 쓴다.
+// 시험이 '../src/…'를 불러오므로, 임시 폴더에 시험을 복사하고 src·assets 를 체험판 것으로 이어 준다.
+// 체험판에만 있는 코드의 시험은 preview/v6/test/ 에 있다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maeul-preview-test-'));
+let status = 1;
+try {
+  for (const dir of ['src', 'assets']) fs.symlinkSync(path.join(here, dir), path.join(tmp, dir), 'dir');
+  fs.mkdirSync(path.join(tmp, 'test'));
+  const only = (f) => f.endsWith('.test.mjs');
+  const own = fs.readdirSync(path.join(here, 'test')).filter(only);
+  const shared = fs.readdirSync(path.join(root, 'test')).filter(only).filter((f) => !own.includes(f));
+  for (const f of shared) fs.copyFileSync(path.join(root, 'test', f), path.join(tmp, 'test', f));
+  const files = [
+    ...shared.map((f) => path.join(tmp, 'test', f)),
+    ...own.map((f) => path.join(here, 'test', f)),
+    path.join(here, 'motion.test.mjs'),
+  ];
+  console.log(`체험판 단위 시험: 운영판과 같은 시험 ${shared.length}개 파일, 체험판 전용 ${own.length + 1}개 파일`);
+  status = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' }).status ?? 1;
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+process.exit(status);

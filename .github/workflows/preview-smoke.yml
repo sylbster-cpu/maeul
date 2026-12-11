@@ -4,10 +4,12 @@ on:
     branches: [main]
     paths:
       - 'preview/**'
+      - 'test/*.test.mjs'
       - '.github/workflows/preview-smoke.yml'
   pull_request:
     paths:
-      - 'preview/v6/**'
+      - 'preview/**'
+      - 'test/*.test.mjs'
       - '.github/workflows/preview-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -25,8 +27,9 @@ jobs:
       - run: npm ci
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
-      - name: 주민 모션과 표정 단위 검사
-        run: node --test preview/v6/motion.test.mjs
+      # 체험판 코드(preview/v6/src)에 운영판과 같은 단위 시험과 체험판 전용 시험을 모두 돌린다(motion.test.mjs 포함)
+      - name: 체험판 단위 시험
+        run: node preview/v6/run-tests.mjs
       - name: 체험판 시작과 터치 검사
         shell: bash
         run: |

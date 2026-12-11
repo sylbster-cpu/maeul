@@ -1,4 +1,4 @@
-import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,bugSpecies,nextAlert,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid } from './commons.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
@@ -86,7 +86,10 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
   function resetBug(b){const site=BUG_SITES.find(s=>s.habitat===b.habitat);Object.assign(b,site,{species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0});}
-  function flee(b){b.cooldown=20+Math.random()*25;b.alert=0;if(selected===b)selected=null;ui.toast('곤충이 풀숲으로 달아났어요. 다음에는 살금살금 다가가 보세요');}
+  // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
+  const FLEE_HINT={fast:'다음에는 살금살금 다가가거나, 조금 가고 멈추기를 되풀이해 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
+  // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
+  function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+Math.random()*25;b.alert=0;if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
   function catchBug(){
     if(!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
     const b=selected,sp=b.species,size=+(sp.size*(.85+Math.random()*.30)).toFixed(1),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -106,7 +109,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     }
     if(key.startsWith('life:bug:')){
       const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
-      selected=b;ui.toast(b.species.label+' 발견! 살금살금 다가가 멈춘 뒤 잡아 보세요');
+      selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
     }
   }
   function drawActions(area,active){
@@ -139,7 +142,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
         const nx=site.x+(kind==='fly'?.62:.42)*Math.sin(step*speed+i),nz=site.z+.38*Math.cos(step*speed*.84+i);
         if(!nearCommonSolid(nx,nz,.28)){const dx=nx-b.x,dz=nz-b.z;if(Math.hypot(dx,dz)>.002)b.face=Math.atan2(dx,dz);b.x=nx;b.z=nz;}}
       if(active&&area==='meadow'){const d=distance(b,p),front=d>.01&&((p.x-b.x)*Math.sin(b.face)+(p.z-b.z)*Math.cos(b.face))/d>.55;
-        b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b);}
+        b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b,fleeReason({distance:d,speed,front,kind:b.species.kind}),d);}
     }
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active);
