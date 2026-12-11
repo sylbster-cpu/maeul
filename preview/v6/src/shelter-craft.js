@@ -72,7 +72,7 @@ export function createCrafting({ storage = null, trial = null } = {}) {
       let ran = false;
       const run = () => { ran = true; return craftNow(item); };
       // 잠금을 얻지 못했을 때만 잠금 없이 한다. 이미 했으면 다시 하지 않는다
-      return Promise.resolve(locks.request(GATHER_KEY, run)).catch(() => (ran ? { ok: false, reason: '만든 것을 저장하지 못했습니다 · 다시 해 주세요' } : craftNow(item)));
+      return Promise.resolve(locks.request(globalThis.window?.__maeulPreviewLockName?.(GATHER_KEY)??GATHER_KEY, run)).catch(() => (ran ? { ok: false, reason: '만든 것을 저장하지 못했습니다 · 다시 해 주세요' } : craftNow(item)));
     },
   };
 }

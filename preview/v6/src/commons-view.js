@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
 import { roundedRockGeometry,treeTrunkGeometry } from './nature-art.js';
+import { lowDetail } from './render-detail.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
@@ -63,7 +64,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   function scatter(geo, material, items, { cast = false } = {}) {
     // 멀리 있는 초원 장식까지 늘 그리지 않도록 14칸 단위의 묶음으로 나눈다.
     const chunks=new Map();
-    for(const it of items){const key=items.length>80?Math.floor(it.x/14)+':'+Math.floor(it.z/14):'all';if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(it);}
+    for(const it of items){const key=Math.floor(it.x/12)+':'+Math.floor(it.z/12);if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(it);}
     const batch=new THREE.Group();group.add(batch);
     for(const chunk of chunks.values()){
     const mesh = new THREE.InstancedMesh(geo, material, chunk.length);
@@ -203,14 +204,14 @@ export function createCommonsView(parent, { calm = false } = {}) {
     const pebble = add(rockGeo, rockMat, x, s * 0.4, z, { cast: false }); pebble.scale.set(s, s * 0.6, s); pebble.rotation.y = rand() * 6;
   }
   // 작은 나무 군락. 잎은 그루마다 따로 칠해, 캐릭터를 가리면 그 그루만 비치게 한다(view.js 의 마당 나무와 같은 뜻)
-  const trunkMat=mat(0x98724f,{vertexColors:true,map:surfaceMap('wood')}),trunkGeo=treeTrunkGeometry(THREE,.22,.16,1),crownGeo=canopyGeometry(.85);
+  const trunkMat=mat(0x98724f,{vertexColors:true,map:surfaceMap('wood')}),trunkGeo=treeTrunkGeometry(THREE,.22,.16,1),crownGeo=canopyGeometry(.85),farCrownGeo=canopyGeometry(.85,{low:true});
   const LEAF = [0x62ad62, 0x4f9d5d, 0x7bbd5e];
   const grove = GROVE_TREES.map(([x, z], i) => {
     const s = 0.9 + ((i * 37) % 10) / 30;
     add(trunkGeo, trunkMat, x, 0.5 * s, z).scale.setScalar(s);
     const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true }), x, 1.55 * s, z);
     crown.scale.setScalar(s); crown.rotation.set(Math.sin(i)*.12,i*2.1,Math.cos(i)*.09);
-    return { x, z, crown, see: 1, size: s };
+    return { x, z, crown, see: 1, size: s, low:false };
   });
 
   const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' }), stems);
@@ -240,7 +241,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
     meshes: { stemMesh, blossomMesh, bladeMesh, bushMesh },
     get groveSee() { return grove.map((t) => t.see); },
     // who: 캐릭터 자리(마당에 있을 때만). cam: 카메라가 있는 쪽 { x, z }(땅 위의 방향)과 가리는 거리의 배수 reach
-    update(dt, who = null, cam = null) {
+    update(dt, who = null, cam = null,quality='standard',forceShadow=()=>{}) {
       clock += dt;
       if (!calm) {
         pool.position.y = 0.5 + Math.sin(clock * 1.7) * 0.008;
@@ -249,6 +250,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
       }
       // 군락의 나무가 캐릭터를 가리면 잎을 비친다
       for (const t of grove) {
+        if(who){const low=lowDetail(Math.hypot(who.x-t.x,who.z-t.z),t.low,quality);
+          if(low!==t.low){t.low=low;t.crown.geometry=low?farCrownGeo:crownGeo;forceShadow();}}
         let hidden = false;
         if (who && cam) {
           const dx = t.x - who.x, dz = t.z - who.z;

@@ -521,8 +521,8 @@ async function start(saved = {}) {
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     window.addEventListener('storage', (event) => {
-      if (event.storageArea === storage &&
-          (event.key === null || HOUSE_STORAGE_KEYS.includes(event.key)) &&
+      const key=window.__maeulPreviewStorageKey(event);
+      if ((key === null || HOUSE_STORAGE_KEYS.includes(key)) &&
           !saveGuard.isCurrent()) stopStaleTab();
     });
   }

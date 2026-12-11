@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry } from './nature-art.js';
+import { lowDetail, shadowSize, triangles } from './render-detail.js';
 import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
@@ -84,7 +85,8 @@ function wallTexture(def) {
 
 export function createView({ canvas, assets, store }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
+  let quality=browserQuality();
+  renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // 그림자 지도는 매 화면 다시 그리지 않는다(2026-12-02 사용자 결정 "그림자 비용 줄이기"). 이 컨테이너에서 그림자가
@@ -143,7 +145,7 @@ export function createView({ canvas, assets, store }) {
   sun.position.copy(yardCenter).add(new THREE.Vector3(-14, 34, 22));
   sun.target.position.copy(yardCenter);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(shadowSize(quality));
   // 그림자를 그리는 범위. 둘레의 나무 곁까지 걸어가도 캐릭터의 그림자가 보이게 넓혔다(2026-11-22)
   const reach = Math.max(YARD.w, YARD.h) * 1.15;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 120 });
@@ -221,7 +223,7 @@ export function createView({ canvas, assets, store }) {
   const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
   const leafMats = [0x6b9a59,0x88b66c,0x548b60].map(color=>flat(color,{roughness:1,vertexColors:true}));
   const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
-  const leafGeo = canopyGeometry(1.5);
+  const leafGeo = canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true});
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
   // 나무는 저마다 다른 박자로 아주 조금 흔들리고(생동감), 캐릭터가 스쳐 지나가면 크게 흔들렸다 잦아들며
@@ -243,7 +245,7 @@ export function createView({ canvas, assets, store }) {
     tree.position.set(x, 0, z);
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);
     outside.add(tree);
-    trees.push({ crown, top, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: tree.scale.x });
+    trees.push({ crown, top, low:false, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: tree.scale.x });
     trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
@@ -1014,7 +1016,23 @@ export function createView({ canvas, assets, store }) {
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     commons, // 광장과 초원 (src/commons-view.js)
     setLifeTargets(targets){lifeTargets=targets;},
-    setQuality(quality){renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));},
+    setQuality(next){
+      quality=next==='light'?'light':'standard';
+      renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
+      const size=shadowSize(quality);
+      if(sun.shadow.mapSize.x!==size){
+        sun.shadow.map?.dispose();sun.shadow.map=null;
+        sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
+        sun.shadow.mapSize.setScalar(size);forceShadow();
+      }
+    },
+    // FPS와 달리 그리기 명령과 삼각형 수는 기기 속도와 독립적으로 비교할 수 있다.
+    get renderBudget(){
+      const info=renderer.info.render;
+      return {quality,shadowSize:sun.shadow.mapSize.x,pixelRatio:renderer.getPixelRatio(),
+        calls:info.calls,triangles:info.triangles,treeTriangles:trees.reduce((n,t)=>n+triangles(t.crown.geometry)+triangles(t.top.geometry),0),
+        lowTrees:trees.filter(t=>t.low).length,trees:trees.length};
+    },
     get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다
@@ -1123,6 +1141,10 @@ export function createView({ canvas, assets, store }) {
         // 카메라가 있는 쪽 (땅 위의 방향)
         const camX = Math.sin(cam.azimuth), camZ = Math.cos(cam.azimuth);
         for (const tr of trees) {
+          // 캐릭터 주변과 가림 판정에 쓰이는 나무는 기존 둥근 모델을 유지한다.
+          const d=Math.hypot(who.x-tr.x,who.z-tr.z);
+          const low=lowDetail(d,tr.low,quality)&&!watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6);
+          if(low!==tr.low){tr.low=low;tr.crown.geometry=tr.top.geometry=low?farLeafGeo:leafGeo;forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
           const near = Math.hypot(who.x - tr.x, who.z - tr.z) < 4.4;
           // 캐릭터가 나무 뒤(카메라 반대쪽)에 서서 잎에 가리면 그 나무의 잎을 비쳐 보이게 한다.
@@ -1192,7 +1214,7 @@ export function createView({ canvas, assets, store }) {
       forest.update(dt, who);
       trail.update(dt, place === 'yard' ? who : null);
       commons.update(dt, place === 'yard' ? who : null,
-        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) });
+        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) },quality,forceShadow);
       living(dt, who);
       // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
       if (chase.on && who) {
