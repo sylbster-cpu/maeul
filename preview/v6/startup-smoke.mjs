@@ -32,6 +32,16 @@ try{
    }
    await page.screenshot({path:out+'/'+c.label+'-yard.png'});
    if(c.label==='portrait-new'){
+    const standard=await page.evaluate(()=>window.__game.view.renderBudget);
+    await page.evaluate(()=>window.__game.view.setQuality('light'));
+    await page.waitForFunction(()=>window.__game.view.renderBudget.shadowSize===1024);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const light=await page.evaluate(()=>window.__game.view.renderBudget);
+    assert.ok(standard.shadowSize===2048&&light.pixelRatio<=1&&light.treeTriangles<=standard.treeTriangles,JSON.stringify({standard,light}));
+    console.log('그리기 예산 '+JSON.stringify({standard,light}));
+    await page.screenshot({path:out+'/portrait-light.png'});
+    await page.evaluate(()=>window.__game.view.setQuality('standard'));
+    await page.waitForFunction(()=>window.__game.view.renderBudget.shadowSize===2048);
     // 실제 낚시 화면의 대기 자세에서 오른손이 손잡이에 닿는지 확인한다.
     await page.evaluate(()=>{
      const g=window.__game;g.character.teleport(24.5,18.5);g.view.snapFocus(24.5,18.5);

@@ -1,6 +1,7 @@
 // 마을 공통 미술 자료. 화면만 바꾸고 지도·충돌·저장·온라인 규칙과 분리한다.
 // 작은 반복 무늬와 묶어 그리는 장식으로 휴대폰의 그리기 부담을 줄인다.
 import * as THREE from './three.js';
+import { natureBatches } from './nature-art.js';
 const SIZE=256;
 const UNIT={grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
 const bases=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
@@ -82,10 +83,10 @@ export function roofFaces(base,w,d){
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
 // dense: 수백 개를 묶어 그리는 것(숲길 나무 202그루, 초원 둘레 덤불, 쉼터 둘레 나무)은 두 덩이(삼각형 40)로 줄인다.
 // 한 그루씩 가까이 보는 마당·군락 나무는 네 덩이(삼각형 80)다. 네 덩이를 모두 쓰면 숲길 잎만 삼각형 1만 6천이었다(2026-12-09 Claude)
-export function canopyGeometry(radius,{dense=false}={}){
-  const key=radius+':'+dense;if(canopies.has(key))return canopies.get(key);
+export function canopyGeometry(radius,{dense=false,low=false}={}){
+  const key=radius+':'+dense+':'+low;if(canopies.has(key))return canopies.get(key);
   // 가까운 나무만 더 둥글게 한다. 수백 그루가 있는 숲길/덤불은 40삼각형을 그대로 유지한다.
-  const unit=new THREE.IcosahedronGeometry(1,dense?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
+  const unit=new THREE.IcosahedronGeometry(1,dense||low?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
   const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
     :[[-.27,-.05,.14,.73,.71,.70],[.29,-.04,.04,.71,.68,.72],[0,.25,-.18,.74,.73,.69]];
   for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
@@ -116,9 +117,11 @@ export function blossomGeometry(radius){
 export function addGroundBlooms(parent,patches,{seed=891,y=-.023}={}){
   const r=rng(seed),items=[];
   for(const [x,z,rad,count] of patches)for(let i=0;i<count;i++){const a=r()*Math.PI*2,d=Math.sqrt(r())*rad;items.push({x:x+Math.cos(a)*d,z:z+Math.sin(a)*d,s:.7+r()*.7,a:r()*6,color:[0xffffff,0xffe3ae,0xf0d5f2][Math.floor(r()*3)]});}
-  const m=new THREE.InstancedMesh(blossomGeometry(.14),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}),items.length),obj=new THREE.Object3D(),color=new THREE.Color();
-  items.forEach((p,i)=>{obj.position.set(p.x,y,p.z);obj.rotation.set(0,p.a,0);obj.scale.setScalar(p.s);obj.updateMatrix();m.setMatrixAt(i,obj.matrix);m.setColorAt(i,color.setHex(p.color));});
-  m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.receiveShadow=true;m.raycast=()=>{};m.computeBoundingSphere();parent.add(m);return m;
+  // 마당 전체의 꽃을 한 묶음으로 두면 한 송이만 보여도 모든 꽃을 그린다.
+  // 같은 위치·색·크기·회전을 보존하면서 가까운 공간끼리 묶는다.
+  const group=new THREE.Group();group.name='GroundBlooms';parent.add(group);
+  natureBatches(THREE,group,blossomGeometry(.14),items.map(p=>({...p,y})),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}),{chunk:10});
+  return group;
 }
 let planterKit=null;
 export function windowPlanter(width){
