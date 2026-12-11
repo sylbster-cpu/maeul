@@ -1,5 +1,5 @@
 // 체험판 초기화 실패를 무한 대기 화면으로 남기지 않는다.
-export function boot(path){
+export async function boot(path){
  let panel=null,finished=false;
  function show(message){
    if(window.__ready===true)return;
@@ -10,7 +10,8 @@ export function boot(path){
    }
    panel.firstChild.textContent=message+' 기존 마을 저장 기록은 변경하지 않습니다.';
  }
- if(window.__maeulPreviewReady!==true){show('체험판 저장 공간을 분리하지 못했습니다.');return;}
+ await window.__maeulPreviewInit;
+ if(window.__maeulPreviewReady!==true){show('체험판 저장 공간을 준비하지 못했습니다. 저장 공간을 확인하고 다시 열어 주세요.');return;}
  const timer=setTimeout(()=>show('게임 준비가 끝나지 않았습니다. 다시 열어 주세요.'),45000);
  const poll=setInterval(()=>{if(window.__ready===true){clearTimeout(timer);clearInterval(poll);panel?.remove();}},200);
  import(path).catch(error=>{console.error('체험판 모듈 초기화 실패',error);clearTimeout(timer);clearInterval(poll);show('게임 파일을 불러오지 못했습니다.');});
