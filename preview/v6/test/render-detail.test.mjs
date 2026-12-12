@@ -22,6 +22,17 @@ test('먼 나무는 같은 세 잎 덩이와 색 자료로 삼각형을 75% 줄�
 });
 test('꽃을 공간별로 묶되 수와 위치를 유지하고 터치 판정에 참여하지 않는다',()=>{
  const parent=new T.Group(),group=addGroundBlooms(parent,[[2,2,.2,5],[42,42,.2,7]],{seed:11});
- assert.equal(group.children.length,2);assert.equal(group.children.reduce((n,m)=>n+m.count,0),12);
- for(const m of group.children){assert.ok(m.boundingSphere.radius<1);const hit=[];m.raycast(new T.Raycaster(),hit);assert.equal(hit.length,0);}
+ const camera=new T.OrthographicCamera(-3,3,3,-3,1,100),frustum=new T.Frustum(),projection=new T.Matrix4();
+ const aim=(x,z)=>{camera.position.set(x,20,z);camera.up.set(0,0,-1);camera.lookAt(x,0,z);camera.updateMatrixWorld();
+  parent.updateMatrixWorld(true);frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  group.userData.updateVisibleDecoration(frustum);};
+ assert.equal(group.children.length,1);
+ const mesh=group.children[0],matrix=new T.Matrix4(),p=new T.Vector3();
+ aim(2,2);assert.equal(mesh.count,5);assert.ok(mesh.visible);
+ for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);assert.ok(Math.hypot(p.x-2,p.z-2)<.21);}
+ const version=mesh.instanceMatrix.version;aim(2,2);assert.equal(mesh.instanceMatrix.version,version);
+ aim(42,42);assert.equal(mesh.count,7);
+ for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);assert.ok(Math.hypot(p.x-42,p.z-42)<.21);}
+ aim(22,22);assert.equal(mesh.count,0);assert.equal(mesh.visible,false);
+ const hit=[];mesh.raycast(new T.Raycaster(),hit);assert.equal(hit.length,0);
 });

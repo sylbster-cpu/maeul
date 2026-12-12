@@ -94,4 +94,79 @@ export function natureBatches(T,parent,geo,items,material,{chunk=12,cast=false,r
  }
  return meshes;
 }
+// 그림자를 드리우지 않는 장식만 가시 인스턴스 한 묶음으로 합친다.
+export function compactVisibleDecoration(T,group,padding=0){
+ const chunks=group.children.filter(o=>o.isInstancedMesh);
+ if(!chunks.length||chunks.some(m=>m.castShadow||m.geometry!==chunks[0].geometry||m.material!==chunks[0].material))return group;
+ const geo=chunks[0].geometry,material=chunks[0].material;
+ if(!geo.boundingSphere)geo.computeBoundingSphere();
+ const count=chunks.reduce((n,m)=>n+m.count,0),data=[];
+ const matrix=new T.Matrix4(),color=new T.Color(),world=new T.Sphere();
+ let offset=0;
+ const matrices=new Float32Array(count*16),colors=new Float32Array(count*3);
+ for(const m of chunks){
+  const entries=[];m.updateMatrix();
+  const bound=m.boundingSphere.clone().applyMatrix4(m.matrix);
+  for(let i=0;i<m.count;i++){
+   m.getMatrixAt(i,matrix);matrix.premultiply(m.matrix);matrix.toArray(matrices,offset*16);
+   if(m.instanceColor)m.getColorAt(i,color);else color.setRGB(1,1,1);
+   color.toArray(colors,offset*3);
+   const sphere=geo.boundingSphere.clone().applyMatrix4(matrix);sphere.radius+=padding;
+   entries.push({index:offset++,sphere});
+  }
+  data.push({bound,entries});
+ }
+ const merged=new T.InstancedMesh(geo,material,count);
+ merged.name='VisibleDecoration';merged.castShadow=false;merged.receiveShadow=chunks[0].receiveShadow;
+ merged.frustumCulled=false;merged.raycast=()=>{};
+ merged.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ merged.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+ for(const m of chunks){group.remove(m);m.dispose();}
+ group.add(merged);merged.count=0;merged.visible=false;
+ let previous=[],lastPlanes=null,lastWorld=null;
+ const planes=new Float64Array(24);
+ group.userData.updateVisibleDecoration=frustum=>{
+  for(let i=0;i<6;i++){const p=frustum.planes[i];planes.set([p.normal.x,p.normal.y,p.normal.z,p.constant],i*4);}
+  const mw=group.matrixWorld.elements;
+  if(lastPlanes&&planes.every((v,i)=>v===lastPlanes[i])&&mw.every((v,i)=>v===lastWorld[i]))return;
+  lastPlanes=planes.slice();lastWorld=mw.slice();
+  const selected=[];
+  for(const c of data){
+   if(!frustum.intersectsSphere(world.copy(c.bound).applyMatrix4(group.matrixWorld)))continue;
+   for(const e of c.entries)if(frustum.intersectsSphere(world.copy(e.sphere).applyMatrix4(group.matrixWorld)))selected.push(e.index);
+  }
+  if(selected.length===previous.length&&selected.every((v,i)=>v===previous[i]))return;
+  selected.forEach((j,i)=>{
+   merged.instanceMatrix.array.set(matrices.subarray(j*16,j*16+16),i*16);
+   merged.instanceColor.array.set(colors.subarray(j*3,j*3+3),i*3);
+  });
+  merged.count=selected.length;merged.visible=merged.count>0;
+  merged.instanceMatrix.needsUpdate=true;merged.instanceColor.needsUpdate=true;previous=selected;
+ };
+ return group;
+}
+// 고정 상자 부품만 묶는다. 기존 광선 판정은 원본으로 유지하고 움직이는 문은 제외한다.
+export function instanceStaticBoxes(T,root,geometry,skip){
+ const sets=new Map();
+ function visit(o,parent){
+  if(o===skip||!o.visible)return;
+  if(o.matrixAutoUpdate)o.updateMatrix();
+  const matrix=new T.Matrix4().multiplyMatrices(parent,o.matrix);
+  if(o.isMesh&&!o.isInstancedMesh&&!o.children.length&&o.geometry===geometry&&!Array.isArray(o.material)&&!o.material.transparent&&!o.material.userData.temp&&!geometry.userData.temp&&matrix.determinant()>0){
+   const key=[o.material.uuid,o.castShadow,o.receiveShadow,o.layers.mask,o.renderOrder].join(':');
+   if(!sets.has(key))sets.set(key,[]);
+   sets.get(key).push({o,matrix});
+  }
+  for(const child of o.children)visit(child,matrix);
+ }
+ for(const child of root.children)visit(child,new T.Matrix4());
+ for(const list of sets.values()){
+  if(list.length<2)continue;
+  const first=list[0].o,mesh=new T.InstancedMesh(geometry,first.material,list.length);
+  list.forEach(({o,matrix},i)=>{mesh.setMatrixAt(i,matrix);o.visible=false;});
+  mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
+  mesh.layers.mask=first.layers.mask;mesh.renderOrder=first.renderOrder;
+  mesh.raycast=()=>{};mesh.userData.artDispose=true;mesh.name='StaticHouseBoxes';mesh.computeBoundingSphere();root.add(mesh);
+ }
+}
 export function seeded(seed){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}

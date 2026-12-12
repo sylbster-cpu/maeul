@@ -8,7 +8,7 @@ const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftsh
 let failures=0;
 try{
  for(const c of [{label:'portrait-new',width:390,height:844,villager:1},{label:'landscape-new',width:844,height:390,villager:1},{label:'portrait-old',width:360,height:640,villager:0},{label:'reduced-new',width:360,height:640,villager:1,calm:true}]){
-  const context=await browser.newContext({viewport:{width:c.width,height:c.height},deviceScaleFactor:1,hasTouch:true,isMobile:true,reducedMotion:c.calm?'reduce':'no-preference'});
+  const context=await browser.newContext({viewport:{width:c.width,height:c.height},deviceScaleFactor:c.label==='portrait-new'?2:1,hasTouch:true,isMobile:true,reducedMotion:c.calm?'reduce':'no-preference'});
   await context.addInitScript(()=>{
     window.__originalStore=window.localStorage;
     window.__originalStore.setItem('house-lab-web:preview-smoke','production');
@@ -36,16 +36,24 @@ try{
    }
    await page.screenshot({path:out+'/'+c.label+'-yard.png'});
    if(c.label==='portrait-new'){
+    await page.evaluate(()=>{const g=window.__game;g.character.teleport(22.5,11.5);g.view.snapFocus(22.5,11.5);g.view.setQuality('standard');});
+    const settle=()=>page.evaluate(()=>new Promise(resolve=>{let n=12;function tick(){if(--n===0)resolve();else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
+    await settle();
     const standard=await page.evaluate(()=>window.__game.view.renderBudget);
-    await page.evaluate(()=>window.__game.view.setQuality('light'));
-    await page.waitForFunction(()=>window.__game.view.renderBudget.shadowSize===1024);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.screenshot({path:out+'/portrait-standard-quality.png'});
+    await page.evaluate(()=>window.__game.view.setQuality('light'));await settle();
     const light=await page.evaluate(()=>window.__game.view.renderBudget);
-    assert.ok(standard.shadowSize===2048&&light.pixelRatio<=1&&light.treeTriangles<=standard.treeTriangles,JSON.stringify({standard,light}));
+    assert.equal(standard.shadowSize,2048);assert.equal(light.shadowSize,1024);
+    assert.ok(standard.pixelRatio>light.pixelRatio&&light.pixelRatio<=1,JSON.stringify({standard,light}));
+    assert.ok(light.visibleTreeTriangles<standard.visibleTreeTriangles,JSON.stringify({standard,light}));
+    assert.ok(light.treeTriangles<standard.treeTriangles,JSON.stringify({standard,light}));
     console.log('그리기 예산 '+JSON.stringify({standard,light}));
     await page.screenshot({path:out+'/portrait-light.png'});
-    await page.evaluate(()=>window.__game.view.setQuality('standard'));
-    await page.waitForFunction(()=>window.__game.view.renderBudget.shadowSize===2048);
+    await page.evaluate(()=>window.__game.view.setQuality('standard'));await settle();
+    const restored=await page.evaluate(()=>window.__game.view.renderBudget);
+    assert.equal(restored.shadowSize,2048);assert.equal(restored.pixelRatio,standard.pixelRatio);
+    assert.equal(restored.visibleTreeTriangles,standard.visibleTreeTriangles);
+    assert.equal(restored.treeTriangles,standard.treeTriangles);
     // 실제 낚시 화면의 대기 자세에서 오른손이 손잡이에 닿는지 확인한다.
     await page.evaluate(()=>{
      const g=window.__game;g.character.teleport(24.5,18.5);g.view.snapFocus(24.5,18.5);
