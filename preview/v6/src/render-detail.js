@@ -19,3 +19,15 @@ export function projectedRadius(camera,sphere,height){
   const depth=-(e[2]*p.x+e[6]*p.y+e[10]*p.z+e[14]);
   return r*Math.abs(m[5])*height*.5/Math.max(camera.near,depth-r);
 }
+// 중간 상세도인 나무는 화면 경계 밖의 좁은 여유 영역에서도 그대로 둔다.
+// 새로 화면에 들어오는 나무의 기준은 기존과 같다. 충분히 멀어지면 낮은 단계로 돌아간다.
+// 카메라 회전·작은 흔들림으로 그림자까지 반복해서 새로 그리는 일을 줄인다.
+export function visibleTreeRadius(frustum,camera,sphere,height,previous){
+  if(!frustum.intersectsSphere(sphere)){
+    if(previous!=='medium')return 0;
+    const margin=sphere.radius*0.25;
+    for(const plane of frustum.planes)
+      if(plane.distanceToPoint(sphere.center)<-sphere.radius-margin)return 0;
+  }
+  return projectedRadius(camera,sphere,height);
+}

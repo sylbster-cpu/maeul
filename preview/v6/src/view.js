@@ -3,7 +3,7 @@
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
-import { treeDetail, projectedRadius, shadowSize, triangles } from './render-detail.js';
+import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
 import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
@@ -1153,8 +1153,9 @@ export function createView({ canvas, assets, store }) {
         for (const tr of trees) {
           // 가까운 나무·찌 주변은 기존 둥근 모델. 품질 변경 시 이전 품질의 거리 여유는 물려받지 않는다.
           const d=Math.hypot(who.x-tr.x,who.z-tr.z);
-          const px=renderFrustum.intersectsSphere(tr.bound)?projectedRadius(renderCamera,tr.bound,canvas.clientHeight):0;
-          const detail=treeDetail(d,tr.detailQuality===quality?tr.detail:'low',quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
+          const previous=tr.detailQuality===quality?tr.detail:'low';
+          const px=quality==='light'?0:visibleTreeRadius(renderFrustum,renderCamera,tr.bound,canvas.clientHeight,previous);
+          const detail=treeDetail(d,previous,quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
           tr.detailQuality=quality;
           if(detail!==tr.detail){tr.detail=detail;tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
