@@ -1,7 +1,7 @@
 // 마을 공통 미술 자료. 화면만 바꾸고 지도·충돌·저장·온라인 규칙과 분리한다.
 // 작은 반복 무늬와 묶어 그리는 장식으로 휴대폰의 그리기 부담을 줄인다.
 import * as THREE from './three.js';
-import { natureBatches } from './nature-art.js';
+import { natureBatches, compactVisibleDecoration } from './nature-art.js';
 const SIZE=256;
 const UNIT={grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
 const bases=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
@@ -81,12 +81,27 @@ export function roofFaces(base,w,d){
   return [base,base,cache.get(key),base,base,base];
 }
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
-// dense: 수백 개를 묶어 그리는 것(숲길 나무 202그루, 초원 둘레 덤불, 쉼터 둘레 나무)은 두 덩이(삼각형 40)로 줄인다.
-// 한 그루씩 가까이 보는 마당·군락 나무는 네 덩이(삼각형 80)다. 네 덩이를 모두 쓰면 숲길 잎만 삼각형 1만 6천이었다(2026-12-09 Claude)
-export function canopyGeometry(radius,{dense=false,low=false}={}){
-  const key=radius+':'+dense+':'+low;if(canopies.has(key))return canopies.get(key);
-  // 가까운 나무만 더 둥글게 한다. 수백 그루가 있는 숲길/덤불은 40삼각형을 그대로 유지한다.
-  const unit=new THREE.IcosahedronGeometry(1,dense||low?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
+// 위치·법선·색이 Float32에서 정확히 같은 꼭짓점만 공유한다. 면과 색을 바꾸지 않는다.
+function indexedArt(pos,nor,col){
+ const p=new Float32Array(pos),n=new Float32Array(nor),c=new Float32Array(col);
+ const map=new Map(),vp=[],vn=[],vc=[],indices=[];
+ for(let i=0;i<p.length;i+=3){
+  const key=[p[i],p[i+1],p[i+2],n[i],n[i+1],n[i+2],c[i],c[i+1],c[i+2]].join(',');
+  let j=map.get(key);
+  if(j===undefined){j=vp.length/3;map.set(key,j);vp.push(p[i],p[i+1],p[i+2]);vn.push(n[i],n[i+1],n[i+2]);vc.push(c[i],c[i+1],c[i+2]);}
+  indices.push(j);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(vp,3));
+ g.setAttribute('normal',new THREE.Float32BufferAttribute(vn,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(vc,3));
+ if(indices.length!==vp.length/3)g.setIndex(indices);
+ g.computeBoundingSphere();return g;
+}
+// dense: 기존 40삼각형. 마당 잎: high 240 / medium 96 / low 60삼각형.
+export function canopyGeometry(radius,{dense=false,low=false,medium=false}={}){
+  const key=radius+':'+dense+':'+low+':'+medium;if(canopies.has(key))return canopies.get(key);
+  const unit=medium&&!dense&&!low?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,dense||low?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
   const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
     :[[-.27,-.05,.14,.73,.71,.70],[.29,-.04,.04,.71,.68,.72],[0,.25,-.18,.74,.73,.69]];
   for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
@@ -94,7 +109,7 @@ export function canopyGeometry(radius,{dense=false,low=false}={}){
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
     const k=dense?1:.82+.17*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8));colors.push(k,k,k*.975);
   }
-  unit.dispose();const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeBoundingSphere();geo.name='canopy';canopies.set(key,geo);return geo;
+  unit.dispose();const geo=indexedArt(verts,normals,colors);geo.name='canopy';canopies.set(key,geo);return geo;
 }
 export function blossomGeometry(radius){
   if(blossoms.has(radius))return blossoms.get(radius);
@@ -111,7 +126,7 @@ export function blossomGeometry(radius){
   }
   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;disc(Math.cos(a)*radius*.52,Math.sin(a)*radius*.52,radius*.48,radius*.30,a,0,white,5);}
   disc(0,0,radius*.27,radius*.27,0,.006,gold,6);
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeBoundingSphere();blossoms.set(radius,g);return g;
+  const g=indexedArt(pos,nor,cols);blossoms.set(radius,g);return g;
 }
 // 바닥에 납작하게 놓인 꽃은 누름·충돌·채집에 참여하지 않는다.
 export function addGroundBlooms(parent,patches,{seed=891,y=-.023}={}){
@@ -121,7 +136,7 @@ export function addGroundBlooms(parent,patches,{seed=891,y=-.023}={}){
   // 같은 위치·색·크기·회전을 보존하면서 가까운 공간끼리 묶는다.
   const group=new THREE.Group();group.name='GroundBlooms';parent.add(group);
   natureBatches(THREE,group,blossomGeometry(.14),items.map(p=>({...p,y})),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}),{chunk:10});
-  return group;
+  return compactVisibleDecoration(THREE,group);
 }
 let planterKit=null;
 export function windowPlanter(width){

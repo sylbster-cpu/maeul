@@ -1,0 +1,88 @@
+name: V6 mobile2 isolated verification
+on:
+  push:
+    branches: [gpt/v6-mobile2-verify]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - run: node preview/v6/run-tests.mjs
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: V6 startup and storage isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/serve.mjs >/tmp/v6-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:5173/preview/v6/ >/dev/null && break; sleep 1; done
+          node preview/v6/startup-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-mobile2-smoke
+          path: shots/preview-v6/
+          if-no-files-found: ignore
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 844]
+        quality: [standard, light]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: 92ea87fd00101fe4cd5a78bf8a6a7aed1d1d7f80
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: candidate
+        run: |
+          npm ci
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Same-scene A/B
+        working-directory: candidate
+        shell: bash
+        env:
+          BASELINE_URL: http://localhost:5174/preview/v6/
+          CANDIDATE_URL: http://localhost:5173/preview/v6/
+          BENCH_WIDTH: ${{ matrix.width }}
+          BENCH_QUALITY: ${{ matrix.quality }}
+          BENCH_FRAMES: 30
+          BENCH_WARMUP: 12
+        run: |
+          set -euo pipefail
+          PORT=5174 node ../baseline/tools/serve.mjs >/tmp/baseline.log 2>&1 &
+          PORT=5173 node tools/serve.mjs >/tmp/candidate.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS "$BASELINE_URL" >/dev/null && curl -fsS "$CANDIDATE_URL" >/dev/null && break; sleep 1; done
+          node preview/v6/mobile-render-bench.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-mobile2-${{ matrix.width }}-${{ matrix.quality }}
+          path: candidate/shots/mobile-render-bench/
+          if-no-files-found: ignore
