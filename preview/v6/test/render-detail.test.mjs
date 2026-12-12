@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/three.js';
 import {canopyGeometry,addGroundBlooms} from '../src/art-style.js';
-import {lowDetail,shadowSize,triangles} from '../src/render-detail.js';
+import {lowDetail,shadowSize,triangles,treeDetail,projectedRadius,visibleTreeRadius} from '../src/render-detail.js';
 test('상세도는 가까운 나무와 경계에서의 깜빡임을 보호한다',()=>{
  assert.equal(lowDetail(18,false),false);assert.equal(lowDetail(20,false),true);
  assert.equal(lowDetail(17,true),true);assert.equal(lowDetail(16,true),false);
@@ -44,4 +44,26 @@ test('화면 범위를 한 번도 알려 주지 않은 장면에서도 꽃이 �
  let near=0,far=0;
  for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);if(Math.hypot(p.x-2,p.z-2)<.21)near++;if(Math.hypot(p.x-42,p.z-42)<.21)far++;mesh.getColorAt(i,color);assert.ok(color.r>0);}
  assert.equal(near,5);assert.equal(far,7);
+});
+
+// 실제 Three.js 카메라의 화면 경계를 왕복한다. 이전 판의 방식과 같은 입력으로 비교한다.
+test('화면 가장자리의 중간 상세도와 그림자 갱신 신호가 안정적이다',()=>{
+ const camera=new T.OrthographicCamera(-5,5,5,-5,.1,100),frustum=new T.Frustum(),matrix=new T.Matrix4();
+ const sphere=new T.Sphere(new T.Vector3(0,0,0),2);
+ const aim=x=>{camera.position.set(x,0,10);camera.lookAt(x,0,0);camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));};
+ let old='low',next='low',oldChanges=0,nextChanges=0;
+ for(const x of [6.9,...Array.from({length:80},(_,i)=>i%2?6.9:7.1),7.6,6.9]){
+  aim(x);const oldPx=frustum.intersectsSphere(sphere)?projectedRadius(camera,sphere,390):0;
+  const a=treeDetail(25,old,'standard',oldPx),b=treeDetail(25,next,'standard',visibleTreeRadius(frustum,camera,sphere,390,next));
+  if(a!==old)oldChanges++;if(b!==next)nextChanges++;old=a;next=b;
+  if(x===7.6)assert.equal(next,'low');
+  if(x===6.9)assert.equal(next,'medium');
+ }
+ assert.equal(oldChanges,83);assert.equal(nextChanges,3);
+ aim(7.1);
+ assert.equal(visibleTreeRadius(frustum,camera,sphere,390,'low'),0);
+ assert.ok(visibleTreeRadius(frustum,camera,sphere,390,'medium')>0);
+ assert.equal(treeDetail(25,'medium','light',0),'low');
+ assert.equal(treeDetail(7,'low','light',0),'high');
+ assert.equal(treeDetail(25,'low','light',0,true),'high');
 });
