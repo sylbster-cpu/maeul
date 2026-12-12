@@ -36,3 +36,12 @@ test('꽃을 공간별로 묶되 수와 위치를 유지하고 터치 판정에 
  aim(22,22);assert.equal(mesh.count,0);assert.equal(mesh.visible,false);
  const hit=[];mesh.raycast(new T.Raycaster(),hit);assert.equal(hit.length,0);
 });
+// #89에서 꽃 묶음이 화면 범위를 받아야만 보이게 바뀌어, 범위를 알려 주지 않는 음악 화면과 쉼터에서 꽃이 사라졌다.
+test('화면 범위를 한 번도 알려 주지 않은 장면에서도 꽃이 모두 보인다',()=>{
+ const parent=new T.Group(),group=addGroundBlooms(parent,[[2,2,.2,5],[42,42,.2,7]],{seed:11});
+ const mesh=group.children[0],matrix=new T.Matrix4(),p=new T.Vector3(),color=new T.Color();
+ assert.equal(mesh.count,12);assert.ok(mesh.visible);
+ let near=0,far=0;
+ for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);if(Math.hypot(p.x-2,p.z-2)<.21)near++;if(Math.hypot(p.x-42,p.z-42)<.21)far++;mesh.getColorAt(i,color);assert.ok(color.r>0);}
+ assert.equal(near,5);assert.equal(far,7);
+});
