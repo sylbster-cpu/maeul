@@ -122,8 +122,10 @@ export function compactVisibleDecoration(T,group,padding=0){
  merged.instanceMatrix.setUsage(T.DynamicDrawUsage);
  merged.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
  for(const m of chunks){group.remove(m);m.dispose();}
- group.add(merged);merged.count=0;merged.visible=false;
- let previous=[],lastPlanes=null,lastWorld=null;
+ // 처음에는 모두 보이게 둔다. 화면 범위를 알려 주지 않는 장면(음악 화면, 쉼터)에서도 장식이 사라지지 않는다(2026-12-13 Claude)
+ merged.instanceMatrix.array.set(matrices);merged.instanceColor.array.set(colors);
+ group.add(merged);merged.count=count;merged.visible=count>0;
+ let previous=null,lastPlanes=null,lastWorld=null;
  const planes=new Float64Array(24);
  group.userData.updateVisibleDecoration=frustum=>{
   for(let i=0;i<6;i++){const p=frustum.planes[i];planes.set([p.normal.x,p.normal.y,p.normal.z,p.constant],i*4);}
@@ -135,7 +137,7 @@ export function compactVisibleDecoration(T,group,padding=0){
    if(!frustum.intersectsSphere(world.copy(c.bound).applyMatrix4(group.matrixWorld)))continue;
    for(const e of c.entries)if(frustum.intersectsSphere(world.copy(e.sphere).applyMatrix4(group.matrixWorld)))selected.push(e.index);
   }
-  if(selected.length===previous.length&&selected.every((v,i)=>v===previous[i]))return;
+  if(previous&&selected.length===previous.length&&selected.every((v,i)=>v===previous[i]))return;
   selected.forEach((j,i)=>{
    merged.instanceMatrix.array.set(matrices.subarray(j*16,j*16+16),i*16);
    merged.instanceColor.array.set(colors.subarray(j*3,j*3+3),i*3);
