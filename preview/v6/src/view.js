@@ -2,8 +2,8 @@
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
-import { treeTrunkGeometry } from './nature-art.js';
-import { lowDetail, shadowSize, triangles } from './render-detail.js';
+import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
+import { treeDetail, projectedRadius, shadowSize, triangles } from './render-detail.js';
 import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
@@ -201,7 +201,7 @@ export function createView({ canvas, assets, store }) {
   lawn.receiveShadow = true;
   outside.add(grass, lawn);
   // 집터 밖의 낮은 들꽃. 배치·이동·채집 판정에는 참여하지 않는다.
-  addGroundBlooms(outside,[[-4.5,4,1.6,18],[-5,12,1.8,22],[26.7,3.2,1.4,14],[30,9,1.5,16],[5,-3.4,1.4,17],[20,-4,1.6,19],[3,25.1,.65,10],[18,25.1,.65,12]]);
+  const groundBlooms=addGroundBlooms(outside,[[-4.5,4,1.6,18],[-5,12,1.8,22],[26.7,3.2,1.4,14],[30,9,1.5,16],[5,-3.4,1.4,17],[20,-4,1.6,19],[3,25.1,.65,10],[18,25.1,.65,12]]);
 
   const gridMat = new THREE.LineBasicMaterial({ color: 0x1d4035, transparent: true, opacity: 0.2 });
   const roomGridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
@@ -223,7 +223,9 @@ export function createView({ canvas, assets, store }) {
   const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
   const leafMats = [0x6b9a59,0x88b66c,0x548b60].map(color=>flat(color,{roughness:1,vertexColors:true}));
   const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
-  const leafGeo = canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true});
+  const leafGeo=canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true}),midLeafGeo=canopyGeometry(1.5,{medium:true});
+  const leafLevels={high:leafGeo,medium:midLeafGeo,low:farLeafGeo};
+  const leafOuter=Math.max(...Object.values(leafLevels).map(g=>g.boundingSphere.radius+g.boundingSphere.center.length()));
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
   // 나무는 저마다 다른 박자로 아주 조금 흔들리고(생동감), 캐릭터가 스쳐 지나가면 크게 흔들렸다 잦아들며
@@ -245,7 +247,9 @@ export function createView({ canvas, assets, store }) {
     tree.position.set(x, 0, z);
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);
     outside.add(tree);
-    trees.push({ crown, top, low:false, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: tree.scale.x });
+    const s=tree.scale.x;
+    const bound=new THREE.Sphere(new THREE.Vector3(x,3.25*s,z),s*Math.max(leafOuter+.65,Math.hypot(.3,.65,.2)+.62*leafOuter)+.5);
+    trees.push({ crown, top, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
     trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
@@ -393,6 +397,7 @@ export function createView({ canvas, assets, store }) {
       stone.castShadow = false;
       houseGroup.add(stone);
     }
+    instanceStaticBoxes(THREE,houseGroup,boxGeo,doorHinge);
     houseGroup.traverse((o) => { o.userData.special = 'door'; }); // 집 어디를 눌러도 들어가는 뜻으로 받는다
   }
 
@@ -571,6 +576,8 @@ export function createView({ canvas, assets, store }) {
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
   const roam = { x: yardCenter.x, z: yardCenter.z }; // 내려다보는 카메라에서 그림자가 놓인 가운데(광장·초원에서는 캐릭터를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
+  const renderFrustum=new THREE.Frustum(),renderProjection=new THREE.Matrix4();
+  const decorationGroups=[groundBlooms,...Object.values(commons.meshes)];
   function resizeChase() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -1031,7 +1038,8 @@ export function createView({ canvas, assets, store }) {
       const info=renderer.info.render;
       return {quality,shadowSize:sun.shadow.mapSize.x,pixelRatio:renderer.getPixelRatio(),
         calls:info.calls,triangles:info.triangles,treeTriangles:trees.reduce((n,t)=>n+triangles(t.crown.geometry)+triangles(t.top.geometry),0),
-        lowTrees:trees.filter(t=>t.low).length,trees:trees.length};
+        visibleTreeTriangles:place==='yard'?trees.reduce((n,t)=>n+[t.crown,t.top].reduce((sum,m)=>sum+(renderFrustum.intersectsObject(m)?triangles(m.geometry):0),0),0):0,
+        highTrees:trees.filter(t=>t.detail==='high').length,mediumTrees:trees.filter(t=>t.detail==='medium').length,lowTrees:trees.filter(t=>t.detail==='low').length,trees:trees.length};
     },
     get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
@@ -1122,6 +1130,8 @@ export function createView({ canvas, assets, store }) {
     update(dt, who) {
       if (dirty) rebuild();
       updateCamera(dt);
+      const renderCamera=active();renderCamera.updateMatrixWorld();
+      renderFrustum.setFromProjectionMatrix(renderProjection.multiplyMatrices(renderCamera.projectionMatrix,renderCamera.matrixWorldInverse));
       // 마당에서 문 가까이 가면 문이 열린다. 용수철처럼 조금 지나쳤다 멎는다
       if (place === 'yard' && doorHinge) {
         const rect = houseRect(store.state.house.level);
@@ -1141,10 +1151,12 @@ export function createView({ canvas, assets, store }) {
         // 카메라가 있는 쪽 (땅 위의 방향)
         const camX = Math.sin(cam.azimuth), camZ = Math.cos(cam.azimuth);
         for (const tr of trees) {
-          // 캐릭터 주변과 가림 판정에 쓰이는 나무는 기존 둥근 모델을 유지한다.
+          // 가까운 나무·찌 주변은 기존 둥근 모델. 품질 변경 시 이전 품질의 거리 여유는 물려받지 않는다.
           const d=Math.hypot(who.x-tr.x,who.z-tr.z);
-          const low=lowDetail(d,tr.low,quality)&&!watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6);
-          if(low!==tr.low){tr.low=low;tr.crown.geometry=tr.top.geometry=low?farLeafGeo:leafGeo;forceShadow();}
+          const px=renderFrustum.intersectsSphere(tr.bound)?projectedRadius(renderCamera,tr.bound,canvas.clientHeight):0;
+          const detail=treeDetail(d,tr.detailQuality===quality?tr.detail:'low',quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
+          tr.detailQuality=quality;
+          if(detail!==tr.detail){tr.detail=detail;tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
           const near = Math.hypot(who.x - tr.x, who.z - tr.z) < 4.4;
           // 캐릭터가 나무 뒤(카메라 반대쪽)에 서서 잎에 가리면 그 나무의 잎을 비쳐 보이게 한다.
@@ -1236,6 +1248,7 @@ export function createView({ canvas, assets, store }) {
       }
       // 그림자를 이번 화면에 다시 그릴지 정한다. 움직임을 재려면 먼저 자리를 셈해 둔다(render 도 다시 셈하지만 값은 같다)
       scene.updateMatrixWorld();
+      if(place==='yard')for(const g of decorationGroups)g.userData.updateVisibleDecoration?.(renderFrustum);
       shadowFrames++;
       const busy = pops.size > 0 || vanishing.length > 0 || !!houseBump || forest.busy;
       renderer.shadowMap.needsUpdate = shadowNeeded(dt, busy);

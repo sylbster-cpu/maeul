@@ -2,7 +2,7 @@
 // 걷기와 카메라는 이 파일이 아니라 character.js 와 view.js 가 맡는다. 여기 있는 것은 누르는 대상이 아니다.
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
-import { roundedRockGeometry,treeTrunkGeometry } from './nature-art.js';
+import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration } from './nature-art.js';
 import { lowDetail } from './render-detail.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
@@ -83,7 +83,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
     if(mesh.boundingSphere)mesh.boundingSphere.radius+=0.6; // 바람에 흔들리는 잎 여유
     mesh.frustumCulled=true;batch.add(mesh);
     }
-    return batch;
+    return cast?batch:compactVisibleDecoration(THREE,batch,.6);
   }
   const inLink = (x, z, pad = 0.9) => LINKS.some((l) => x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad);
 
