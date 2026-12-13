@@ -23,14 +23,31 @@ export const INSECTS=Object.freeze([
   {id:'dragonfly',label:'잠자리',habitat:'grove',color:0x79c7d8,kind:'fly',size:5.3},
   {id:'stag',label:'사슴벌레',habitat:'grove',color:0x785541,kind:'crawl',size:4.8},
 ].map(Object.freeze));
-export const BUG_SITES=Object.freeze([
-  {habitat:'flowers',x:34.9,z:-23.7},
-  {habitat:'grass',x:51.6,z:-23.9},
-  {habitat:'rocks',x:35.2,z:-34.4},
-  {habitat:'grove',x:53.6,z:-30.0},
-].map(Object.freeze));
+// 서식처마다 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 전에는 서식처마다 한 자리뿐이라 한 번 가 보면 자리를 다 알았다.
+// 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐)은
+// preview/v6/test/village-life-preview.test.mjs 가 지킨다. 자리를 더하거나 옮기면 그 시험을 돌린다
+export const BUG_SPOTS=Object.freeze(Object.fromEntries(Object.entries({
+  flowers:[[34.9,-23.7],[38.5,-24.5],[38,-20],[33.5,-20.5]],
+  grass:[[51.6,-23.9],[57.5,-24],[56,-19.5],[52.5,-20]],
+  rocks:[[35,-34],[38,-37],[39.5,-31.5],[41,-34.5]],
+  grove:[[53.6,-30],[53.5,-34.2],[58,-36],[53.5,-37.5]],
+}).map(([habitat,list])=>[habitat,Object.freeze(list.map(([x,z])=>Object.freeze({x,z})))])));
+// 서식처 넷과 그 첫 자리. 곤충은 서식처마다 한 마리다
+export const BUG_SITES=Object.freeze(Object.entries(BUG_SPOTS).map(([habitat,list])=>Object.freeze({habitat,...list[0]})));
 export const CATCH_RADIUS=1.3;
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// 곤충이 돌아다니는 범위(자리에서 동서, 남북으로 이만큼). 나는 곤충이 가장 넓다
+export const BUG_WANDER=Object.freeze({x:.62,z:.38});
+// 다시 나타날 자리를 고른다. 방금 있던 자리(current)와 주인공 곁(SPOT_CLEAR 칸 안)은 피한다: 눈앞에서 갑자기 생기면
+// 살금살금 다가가는 놀이가 무너진다. SPOT_CLEAR 는 가장 넓은 경계 범위(나는 곤충 3.6)보다 조금 크다.
+// 남는 자리가 없으면 주인공에게서 가장 먼 자리. roll 은 0 이상 1 미만
+export const SPOT_CLEAR=3.9;
+export function pickBugSpot(habitat,player,roll,current=null){
+  const spots=BUG_SPOTS[habitat];if(!spots)return null;
+  const open=spots.filter(s=>s!==current&&!(current&&s.x===current.x&&s.z===current.z)&&(!player||distance(s,player)>=SPOT_CLEAR));
+  if(open.length)return open[Math.min(open.length-1,Math.max(0,Math.floor(roll*open.length)))];
+  return player?spots.reduce((far,s)=>distance(s,player)>distance(far,player)?s:far):spots[0];
+}
 export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
 // 종류마다 통하는 방법이 다르다(2026-12-11 Claude, 10단계 끝나는 조건 ② "다른 방법으로 도전하는가").
 //   나는 곤충(fly): 움직임에 민감하다. 보통 걸음이면 달아나고, 살금살금이면 어느 쪽에서 가도 된다.
