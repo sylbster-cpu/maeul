@@ -30,7 +30,7 @@ export const COMMON_BOUNDS = Object.freeze({
 
 // ---- 광장에 놓인 것 ----
 export const FOUNTAIN = Object.freeze({ x: 12, z: -26, r: 1.7 });
-// 벤치 [x, z, 보는 쪽(라디안, 0 이 +z)]. 첫 판에서는 앉지 못하는 장식이다(공용 자리의 앉기 동기화는 새 기능이라 넣지 않음)
+// 벤치 [x, z, 보는 쪽(라디안, 0 이 +z)]. 2026-12-13 부터 앉을 수 있다(아래 BENCH_SEATS). 앉은 것은 친구에게 보내지 않는다
 export const BENCHES = Object.freeze([[6.5, -26, Math.PI / 2], [17.5, -26, -Math.PI / 2], [12, -31.5, 0]].map(Object.freeze));
 // 둥근 화단 [x, z, 반지름]
 export const FLOWERBEDS = Object.freeze([[4, -20, 1.1], [20, -20, 1.1], [4, -32, 1.1], [20, -32, 1.1]].map(Object.freeze));
@@ -68,6 +68,21 @@ export const COMMON_SOLIDS = Object.freeze([
 ].map(Object.freeze));
 // (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지
 export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => Math.hypot(x - sx, z - sz) < sr + r);
+
+// ---- 벤치에 앉는 자리(2026-12-13 Claude, 사용자 결정 "벤치 앉기") ----
+// 벤치 가운데 한 자리씩. y 는 앉는 면의 높이다(commons-view.js 의 앉는 판 윗면 0.45 + 0.05).
+// stands 는 올라앉기 전에 서는 칸의 가운데들: 벤치 앞쪽이고, 벤치의 막힌 둘레에서 캐릭터 반지름(0.34)만큼 떨어져 있다.
+// 앉은 것은 저장하지 않고 친구에게 보내지 않는다(친구 화면에는 벤치 앞에 서 있는 것으로 보인다)
+export const BENCH_SEAT_Y = 0.5;
+export const BENCH_SEATS = Object.freeze(BENCHES.map(([x, z, face], i) => {
+  const stands = [];
+  for (let cx = Math.floor(x) - 2; cx <= Math.floor(x) + 2; cx++) for (let cz = Math.floor(z) - 2; cz <= Math.floor(z) + 2; cz++) {
+    const sx = cx + 0.5, sz = cz + 0.5, d = Math.hypot(sx - x, sz - z);
+    const front = ((sx - x) * Math.sin(face) + (sz - z) * Math.cos(face)) / d;
+    if (d >= 1.05 && d <= 1.3 && front > 0.3 && inside(PLAZA, sx, sz) && !nearCommonSolid(sx, sz, 0.34)) stands.push(Object.freeze({ x: sx, z: sz }));
+  }
+  return Object.freeze({ id: 'bench:' + i, x, y: BENCH_SEAT_Y, z, face, stands: Object.freeze(stands) });
+}));
 
 // ---- 그리기만 하는 흙길(중심선의 꺾이는 점 [x, z]) ----
 // 집 북쪽 길은 (12, -12.5) 의 나무를 서쪽으로 돌아간다. 광장 안은 돌바닥이라 흙길을 그리지 않는다

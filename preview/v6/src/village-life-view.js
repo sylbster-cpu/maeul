@@ -1,5 +1,6 @@
 import * as THREE from './three.js';
 import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules.js';
+import { BENCH_SEATS } from './commons.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
 export function createLifeView(parent,calm=false){
@@ -50,8 +51,10 @@ export function createLifeView(parent,calm=false){
     ring.visible=false;insects.push({g,body,wings,wingMat,hit,ring});
   }
   for(let i=0;i<4;i++)buildBug(i);
+  // 광장 벤치를 누르는 자리(보이지 않는 상자). 벤치 그림은 commons-view.js 가 그린다
+  const benches=BENCH_SEATS.map((seat,i)=>{const g=new THREE.Group();g.name='BenchSeat';g.userData.special='life:bench:'+i;g.position.set(seat.x,0,seat.z);g.rotation.y=seat.face;root.add(g);part(g,box,hitMat,0,.5,-.02,1.6,.95,.62,false);return g;});
   return {
-    facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g)],
+    facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g),...benches],
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
         const {g,body,wings,wingMat,ring}=insects[i],b=bugs[i];

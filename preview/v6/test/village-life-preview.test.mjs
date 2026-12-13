@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
-import {inCommons,nearCommonSolid,areaAt,HABITATS,COMMON_PATHS,LINKS,MEADOW} from '../src/commons.js';
+import {inCommons,nearCommonSolid,areaAt,HABITATS,COMMON_PATHS,LINKS,MEADOW,BENCHES,BENCH_SEATS,BENCH_SEAT_Y} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
 import {onTrail,inShelterHouse} from '../src/forest.js';
@@ -169,4 +169,23 @@ test('잡은 것이 처음 만난 종인지, 가장 큰 기록인지 가른다',
   assert.deepEqual(catchNote(one,'cabbage',3.1),{first:false,best:false});
   assert.deepEqual(catchNote(one,'swallow',7),{first:true,best:false});
   assert.deepEqual(catchNote(null,'cabbage',3),{first:true,best:false});
+});
+test('광장 벤치마다 앉는 자리와 그 앞에 설 칸이 있다',()=>{
+ assert.equal(BENCH_SEATS.length,BENCHES.length);
+ assert.equal(new Set(BENCH_SEATS.map(s=>s.id)).size,BENCH_SEATS.length);
+ BENCH_SEATS.forEach((s,i)=>{
+  const [x,z,face]=BENCHES[i];
+  assert.deepEqual([s.id,s.x,s.z,s.face,s.y],['bench:'+i,x,z,face,BENCH_SEAT_Y]);
+  // 앉는 자리는 벤치의 막힌 둘레 안이다(걸어서는 못 들어가고 올라앉아야 한다)
+  assert.ok(nearCommonSolid(s.x,s.z,.34));
+  assert.ok(s.stands.length>=2,s.id+' 설 칸 '+s.stands.length);
+  for(const p of s.stands){
+   assert.equal(areaAt(p.x,p.z),'plaza');
+   assert.ok(!nearCommonSolid(p.x,p.z,.34),s.id+' 설 칸이 막힘');
+   // 칸의 가운데이고(길 찾기가 칸 가운데로 걷는다), 벤치 앞쪽이고, 한 걸음 거리다
+   assert.equal(p.x%1,.5);assert.equal(Math.abs(p.z%1),.5);
+   const d=Math.hypot(p.x-s.x,p.z-s.z),front=((p.x-s.x)*Math.sin(face)+(p.z-s.z)*Math.cos(face))/d;
+   assert.ok(d>=1.05&&d<=1.3,s.id+' 거리 '+d);assert.ok(front>.3,s.id+' 앞쪽 '+front);
+  }
+ });
 });

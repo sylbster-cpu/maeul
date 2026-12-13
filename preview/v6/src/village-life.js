@@ -1,5 +1,5 @@
 import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
-import { areaAt, nearCommonSolid } from './commons.js';
+import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
@@ -121,6 +121,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(key==='life:stage'||key==='life:work'){
       selected=null;const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else craftPanel();}
       else if(walk(FACILITIES[id].stand))ui.toast(FACILITIES[id].label+' 앞까지 걸어갑니다');return;
+    }
+    // 광장 벤치: 누르면 앞까지 걸어가 앉는다. 앉은 벤치를 다시 누르면 일어난다(집의 의자와 같다). 다른 곳을 눌러 걸어도 일어난다
+    if(key.startsWith('life:bench:')){
+      selected=null;const seat=BENCH_SEATS[Number(key.split(':')[2])];if(!seat)return;
+      if(character.seated?.id===seat.id)character.stop();
+      else if(!character.sitAt(seat))ui.toast('벤치 앞에 설 자리가 없습니다');
+      return;
     }
     if(key.startsWith('life:bug:')){
       const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
