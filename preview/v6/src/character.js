@@ -216,7 +216,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   store.subscribe(() => {
     buildColliders();
     // 앉은(앉으러 가던) 의자가 옮겨지거나 치워졌으면 일어난다. 바닥에 앉은 것은 가구에 매이지 않는다
-    const held = seat?.ground ? null : seat || goal;
+    // 광장 벤치처럼 가구가 아닌 정해진 자리(free)도 가구에 매이지 않는다
+    const cur = seat || goal;
+    const held = cur && !cur.ground && !cur.free ? cur : null;
     const now = held && seatOf(held.id, held.index);
     if (held && (!now || now.x !== held.x || now.z !== held.z || now.face !== held.face)) {
       if (held === goal) path = [];
@@ -362,6 +364,27 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     return true;
   }
 
+  // 가구가 아닌 정해진 자리(광장 벤치)에 걸어가 앉는다(2026-12-13). spot 은 { id, x, y, z, face, stands: [{ x, z }] }.
+  // 설 칸(stands) 가운데 지금 자리에서 걸어서 가장 가까운 칸으로 가고, 닿으면 의자와 같은 몸짓으로 올라앉는다.
+  // 설 칸에 닿을 수 없으면 false. 저장하지 않는다: 서 있는 자리(pos)는 설 칸에 그대로 둔다
+  function sitAt(spot) {
+    const prev = flood();
+    let best = null, bestSteps = Infinity;
+    for (const stand of spot.stands) {
+      const cell = [Math.floor(stand.x), Math.floor(stand.z)];
+      if (!prev.has(cellKey(cell[0], cell[1])) || solidCell(cell[0], cell[1]) || blocked(stand.x, stand.z)) continue;
+      const steps = trace(prev, cell).length;
+      if (steps < bestSteps) { bestSteps = steps; best = { stand, cell }; }
+    }
+    if (!best) return false;
+    path = trace(prev, best.cell);
+    if (!path.length && Math.hypot(pos.x - best.stand.x, pos.z - best.stand.z) > 0.12) path = [[best.stand.x, best.stand.z]];
+    goal = { id: spot.id, index: 0, x: spot.x, y: spot.y, z: spot.z, face: spot.face, free: true, stand: best.stand };
+    seat = null;
+    stuck = 0;
+    return true;
+  }
+
   function gesture(dt, moved) {
     const { body, upper, hand, sleeve, hand2, sleeve2 } = figure.userData;
     // 손인사: 손이 어깨에서 머리 옆으로 올라와 좌우로 흔들린다. 움직임 줄이기에서는 흔들지 않고 든 채로 있다가 내린다
@@ -419,7 +442,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       m.rotation.x = b.rx + a;
     }
     // 앉기: 다 앉는 순간 몸이 납작해졌다 돌아오고, 방석도 눌린다
-    if (sitK === 1 && sitBefore < 1 && seat) { seatT = 0; if (seat.id) view.bump?.(seat.id, 0.07); }
+    if (sitK === 1 && sitBefore < 1 && seat) { seatT = 0; if (seat.id && !seat.free) view.bump?.(seat.id, 0.07); }
     sitBefore = sitK;
     if (seatT < 0.5) { seatT += dt; squash(figure, 1 + wobble(-0.12, seatT, 0.09, 0.1)); if (seatT >= 0.5) figure.scale.set(1, 1, 1); }
   }
@@ -521,6 +544,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     // 선 자리의 바닥에 앉는다(쉼터의 몸짓). 걷던 길은 버린다. 걷기 시작하거나 stop() 하면 일어난다
     sitDown() { path = []; goal = null; seat = anchor = { x: pos.x, y: GROUND_SEAT, z: pos.z, face: facing, id: null, index: 0, ground: true }; },
     get sitting() { return !!seat; },
+    sitAt,
     // 다른 곳으로 옮긴다 (마당 ↔ 방)
     setPlace(next, x, z, face = facing) {
       place = next;
