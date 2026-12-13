@@ -24,10 +24,13 @@ export const INSECTS=Object.freeze([
   {id:'stag',label:'사슴벌레',habitat:'grove',color:0x785541,kind:'crawl',size:4.8},
 ].map(Object.freeze));
 // 서식처마다 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 전에는 서식처마다 한 자리뿐이라 한 번 가 보면 자리를 다 알았다.
-// 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐)은
-// preview/v6/test/village-life-preview.test.mjs 가 지킨다. 자리를 더하거나 옮기면 그 시험을 돌린다
+// 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐,
+// 흙길에서 2.9칸·초원 들머리에서 경계 범위 넘게 떨어짐)은
+// preview/v6/test/village-life-preview.test.mjs 가 지킨다. 자리를 더하거나 옮기면 그 시험을 돌린다.
+// 꽃밭은 흙길 둘 사이의 좁은 땅이라 셋뿐이다. 처음(PR #93)에는 넷이었는데 둘이 흙길 바로 곁(1.2~1.6칸)이라
+// 길을 그냥 걸어 지나가도 나비가 달아나며 알림이 떴다(test/commons.mjs 의 곳 이름 알림 항목이 이것으로 실패했다)
 export const BUG_SPOTS=Object.freeze(Object.fromEntries(Object.entries({
-  flowers:[[34.9,-23.7],[38.5,-24.5],[38,-20],[33.5,-20.5]],
+  flowers:[[35.5,-24.5],[38.3,-25.1],[33.8,-22.3]],
   grass:[[51.6,-23.9],[57.5,-24],[56,-19.5],[52.5,-20]],
   rocks:[[35,-34],[38,-37],[39.5,-31.5],[41,-34.5]],
   grove:[[53.6,-30],[53.5,-34.2],[58,-36],[53.5,-37.5]],
@@ -82,6 +85,24 @@ export function fleeReason({distance:d,speed=0,front=false,kind='fly'}){
   if(fast>.1&&kind!=='crawl')return 'fast';
   return front?'front':'near';
 }
+// 잡히거나 달아난 곤충이 떠나는 짧은 몸짓과, 다시 나타나는 몸짓(2026-12-13 Claude). 그림에만 쓴다.
+// 규칙은 그 순간 이미 끝나 있다(cooldown 이 걸려 고르거나 잡을 수 없고, 수첩 저장도 몸짓을 기다리지 않는다).
+// 시간은 초. 다시 나타나기까지 가장 짧은 20초보다 훨씬 짧아야 한다
+export const BUG_LEAVE=Object.freeze({release:.9,flee:.45}),BUG_APPEAR=.45;
+// k 는 0(시작)~1(끝). along 은 주인공에게서 멀어지는 쪽으로 간 거리(칸), lift 는 떠오른 높이(칸), scale 은 크기 배율.
+// 놓아주면(release) 날아오르고(뛰는 곤충은 두 번 뛰어 멀어진다), 달아날(flee) 때는 짧고 빠르게 멀어진다.
+// 움직임 줄이기(calm)에서는 제자리에서 작아지기만 한다
+export function leavePose(why,kind,k,calm=false){
+  k=Math.max(0,Math.min(1,Number.isFinite(k)?k:1));
+  if(calm)return {along:0,lift:0,scale:1-k};
+  if(why==='release')return kind==='hop'?{along:1.8*k,lift:Math.abs(Math.sin(k*Math.PI*2))*.55,scale:1-k*k*k}:{along:.9*k,lift:1.6*k,scale:1-k*k};
+  if(kind==='hop')return {along:2.2*k,lift:Math.sin(k*Math.PI)*.7,scale:1-k*k*k};
+  return kind==='crawl'?{along:1.5*k,lift:0,scale:1-k*k*k}:{along:2.4*k,lift:.9*k,scale:1-k*k*k};
+}
+// 다시 나타날 때의 크기 배율. appear 는 0(막 나타남)~1(다 나타남)
+export function appearScale(appear,calm=false){const k=Math.max(0,Math.min(1,Number.isFinite(appear)?appear:1));return calm?1:1-(1-k)*(1-k);}
+// 잡은 것이 수첩에 어떤 일인지: 처음 만난 종인지(first), 그 종의 가장 큰 기록을 넘었는지(best). before 는 잡기 전의 수첩
+export function catchNote(before,id,size){const old=before?.entries?.[id];return {first:!old,best:!!old&&size>old.best};}
 export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
 export const emptyBook=()=>({version:1,entries:{}});
 export function readBook(raw){

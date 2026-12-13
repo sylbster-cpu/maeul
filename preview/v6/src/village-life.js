@@ -1,13 +1,13 @@
-import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,pickBugSpot,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid } from './commons.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
 
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound}){
   const art=createLifeView(view.outside,calm);
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
-  const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0};});
+  const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
   if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
@@ -86,11 +86,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 수첩 (시험)',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
   for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
-  function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,Math.random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0});}
+  function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,Math.random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
+  // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
+  function leave(b,why){const p=character.pos,dx=b.x-p.x,dz=b.z-p.z,d=Math.hypot(dx,dz);b.leave={why,t:0,dx:d>.05?dx/d:Math.sin(b.face),dz:d>.05?dz/d:Math.cos(b.face)};}
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
   const FLEE_HINT={fast:'다음에는 살금살금 다가가거나, 조금 가고 멈추기를 되풀이해 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
-  function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+Math.random()*25;b.alert=0;if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
+  function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+Math.random()*25;b.alert=0;leave(b,'flee');if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
   async function catchBug(){
     if(bookBusy||!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
     const b=selected;bookBusy=true;
@@ -100,11 +102,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const sp=b.species,size=+(sp.size*(.85+Math.random()*.30)).toFixed(1),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
     let saved=false;
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(!latest.ok)bookWritable=false;else book=latest.state;}}catch{bookWritable=false;}
-    const next=applyInsect(book,{type:'catch',id:sp.id,size,day});if(!next)return;
+    const note=catchNote(book,sp.id,size),next=applyInsect(book,{type:'catch',id:sp.id,size,day});if(!next)return;
     book=next;
     try{if(bookWritable&&storage){storage.setItem(BOOK_KEY,JSON.stringify(book));saved=true;}}catch{bookWritable=false;}
-    character.bow();b.cooldown=20+Math.random()*25;selected=null;
-    ui.toast(sp.label+' '+size+'cm · 관찰하고 놓아주었습니다'+(saved?'':' (이번 접속 기록)'));
+    character.bow();b.cooldown=20+Math.random()*25;selected=null;leave(b,'release');
+    // 처음 만난 종이면 숲의 오늘의 발견과 같은 소리, 아니면 주울 때의 짧은 소리(있던 소리를 쓴다)
+    sound?.(note.first?'find':'pick');
+    ui.toast(sp.label+' '+size+'cm · 관찰하고 놓아주었습니다'+(note.first?'. 처음 만난 '+sp.label+'입니다':note.best?'. 지금까지 가장 큰 '+sp.label+'입니다':'')+(saved?'':' (이번 접속 기록)'));
     };
     try{
       const locks=window.navigator?.locks;
@@ -139,10 +143,14 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
     const active=canUse()&&character.place==='yard'&&input.state.mode==='walk'&&fishing.phase==='idle'&&!dialog.open;
     if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
+    // 고른 곤충에게서 멀리(찾는 거리 6칸보다 넉넉히) 떠나면 고른 것을 푼다. 풀지 않으면 다른 서식처에 가서도 `가까운 곤충 찾기`가 나오지 않는다
+    if(selected&&distance(selected,p)>9)selected=null;
     const speed=dt>0?distance(p,last)/dt:0;last={...p};
     for(let i=0;i<bugs.length;i++){
       const b=bugs[i],site=b.home;
+      if(b.leave){b.leave.t+=dt;if(b.leave.t>=BUG_LEAVE[b.leave.why])b.leave=null;}
       if(b.cooldown>0){b.cooldown=Math.max(0,b.cooldown-dt);if(!b.cooldown)resetBug(b);continue;}
+      if(b.appear<1)b.appear=Math.min(1,b.appear+dt/BUG_APPEAR);
       // 작고 느린 움직임: 지금 자리(home)에서 멀리 벗어나지 않는다.
       if(distance(b,p)>1.55){
         const kind=b.species.kind,age=time+i*1.3;

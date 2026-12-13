@@ -545,7 +545,7 @@ async function start(saved = {}) {
     canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
   });
 
-  life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,
+  life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};

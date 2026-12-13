@@ -1,5 +1,5 @@
 import * as THREE from './three.js';
-import { FACILITIES } from './village-life-rules.js';
+import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
 export function createLifeView(parent,calm=false){
@@ -55,15 +55,21 @@ export function createLifeView(parent,calm=false){
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
         const {g,body,wings,wingMat,ring}=insects[i],b=bugs[i];
-        g.visible=!!show&&!!b&&!b.cooldown;
+        // 잡히거나 달아난 곤충은 쉬는 동안(cooldown) 보이지 않는다. 다만 떠나는 짧은 몸짓(leave) 동안은 보인다
+        const leave=b?.leave||null;
+        g.visible=!!show&&!!b&&(!b.cooldown||!!leave);
         if(!g.visible)continue;
         const fly=b.species.kind==='fly',hop=b.species.kind==='hop';
-        g.position.set(b.x,fly?.70+(calm?0:Math.sin(t*2+i)*.10):hop?.32+(calm?0:Math.max(0,Math.sin(t*3+i))*.20):.22,b.z);
-        g.rotation.y=b.face;wingMat.color.setHex(b.species.color);
+        const pose=leave?leavePose(leave.why,b.species.kind,leave.t/BUG_LEAVE[leave.why],calm):null;
+        const rest=fly?.70:hop?.32:.22,bob=leave?0:fly?(calm?0:Math.sin(t*2+i)*.10):hop?(calm?0:Math.max(0,Math.sin(t*3+i))*.20):0;
+        g.position.set(b.x+(pose?leave.dx*pose.along:0),rest+bob+(pose?pose.lift:0),b.z+(pose?leave.dz*pose.along:0));
+        g.rotation.y=pose&&!calm?Math.atan2(leave.dx,leave.dz):b.face;wingMat.color.setHex(b.species.color);
         body.scale.set(.09,.09,fly?.20:.16);
-        for(const {p,w,side} of wings){p.rotation.z=fly?(calm?.22:Math.sin(t*16+i)*.78)*side:0;w.scale.set(fly?.23:.12,fly?.025:.10,fly?.22:.16);}
-        g.scale.setScalar(fly?1.30:1.45);
-        ring.visible=b===selected||b.alert>.35;ring.position.y=-g.position.y/g.scale.y+.015;ring.material.color.setHex(b.alert>.65?0xd87052:b.alert>.35?0xf1bf56:0xf5e6a2);
+        // 놓아줄 때는 기는 곤충과 뛰는 곤충도 날개를 편다
+        const flap=fly||(leave?.why==='release'&&!hop);
+        for(const {p,w,side} of wings){p.rotation.z=flap?(calm?.22:Math.sin(t*16+i)*.78)*side:0;w.scale.set(fly?.23:.12,fly?.025:.10,fly?.22:.16);}
+        g.scale.setScalar((fly?1.30:1.45)*Math.max(.001,pose?pose.scale:appearScale(b.appear,calm)));
+        ring.visible=!leave&&(b===selected||b.alert>.35);ring.position.y=-g.position.y/g.scale.y+.015;ring.material.color.setHex(b.alert>.65?0xd87052:b.alert>.35?0xf1bf56:0xf5e6a2);
       }
     }
   };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
-import {inCommons,nearCommonSolid,areaAt,HABITATS} from '../src/commons.js';
+import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
+import {inCommons,nearCommonSolid,areaAt,HABITATS,COMMON_PATHS,LINKS,MEADOW} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
 import {onTrail,inShelterHouse} from '../src/forest.js';
@@ -77,11 +77,11 @@ test('멈추면 어느 종류든 경계가 가라앉는다',()=>{
 // 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 자리를 더하거나 옮길 때 아래 조건을 지킨다
 const allSpots=Object.entries(BUG_SPOTS).flatMap(([habitat,list])=>list.map(s=>({habitat,...s})));
 const standable=(x,z)=>inCommons(x,z)&&!nearCommonSolid(x,z,.34);
-test('서식처마다 곤충 자리가 넷이고 서로 2.5칸 넘게 떨어져 있다',()=>{
+test('서식처마다 곤충 자리가 셋 넘게 있고 서로 2.5칸 넘게 떨어져 있다',()=>{
   assert.deepEqual(Object.keys(BUG_SPOTS).sort(),Object.keys(HABITATS).sort());
   assert.deepEqual(BUG_SITES.map(s=>s.habitat),Object.keys(BUG_SPOTS));
   for(const [habitat,list] of Object.entries(BUG_SPOTS)){
-    assert.equal(list.length,4,habitat);assert.deepEqual({x:BUG_SITES.find(s=>s.habitat===habitat).x,z:BUG_SITES.find(s=>s.habitat===habitat).z},list[0]);
+    assert.ok(list.length>=3,habitat);assert.deepEqual({x:BUG_SITES.find(s=>s.habitat===habitat).x,z:BUG_SITES.find(s=>s.habitat===habitat).z},list[0]);
     for(const a of list)for(const b of list)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=2.5,habitat+JSON.stringify([a,b]));
   }
 });
@@ -97,6 +97,19 @@ test('곤충 자리는 서식처 안쪽이고, 돌아다니는 범위에 막힌 
     assert.ok(stand>=6,'설 곳 '+stand+' '+at);
   }
 });
+// 흙길을 그냥 걸어 지나갈 때 곁의 곤충이 달아났다는 알림(2.2칸 안에서만 뜬다)이 뜨지 않게 한다.
+// 들머리(잇는 길이 초원과 맞닿는 변)에서는 가장 넓은 경계 범위 밖이어야, 들어서자마자 달아나 곳 이름 알림을 덮지 않는다
+test('곤충 자리는 흙길과 초원 들머리에서 떨어져 있다',()=>{
+  const seg=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz,t=l?Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.z-a[1])*dz)/l)):0;return Math.hypot(p.x-a[0]-t*dx,p.z-a[1]-t*dz);};
+  const mouths=LINKS.flatMap(l=>[...(l.x1===MEADOW.x0?[[[l.x1,l.z0],[l.x1,l.z1]]]:[]),...(l.z0===MEADOW.z1&&l.x0>=MEADOW.x0?[[[l.x0,l.z0],[l.x1,l.z0]]]:[])]);
+  assert.equal(mouths.length,2);
+  const reach=Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius))+BUG_WANDER.x,told=2.2;/* village-life.js 의 flee 가 알리는 거리 */
+  for(const s of allSpots){
+    const path=Math.min(...COMMON_PATHS.flatMap(line=>line.slice(1).map((b,i)=>seg(s,line[i],b))));
+    assert.ok(path>=told+BUG_WANDER.x+.08,'흙길에서 '+path.toFixed(2)+' '+JSON.stringify(s));
+    for(const [a,b] of mouths)assert.ok(seg(s,a,b)>reach,'들머리 '+JSON.stringify(s));
+  }
+});
 test('곤충 자리는 초원 안내 자리에서 걸어서 닿는다',()=>{
   // 반 칸 격자로 초원과 그 둘레를 훑는다(길찾기와 같은 판정: 걷는 땅이고 막힌 것에서 0.34 떨어짐)
   const start=DESTINATIONS.find(d=>d.id==='meadow'),key=(x,z)=>Math.round(x*2)+','+Math.round(z*2),seen=new Set([key(start.x,start.z)]),queue=[[start.x,start.z]];
@@ -106,13 +119,13 @@ test('곤충 자리는 초원 안내 자리에서 걸어서 닿는다',()=>{
 });
 test('다시 나타날 자리는 방금 있던 자리와 주인공 곁을 피한다',()=>{
   for(const [habitat,list] of Object.entries(BUG_SPOTS)){
-    // 주인공이 멀리 있으면 방금 있던 자리만 빼고 나머지 셋이 고르게 나온다
+    // 주인공이 멀리 있으면 방금 있던 자리만 빼고 나머지가 모두 나온다
     for(const current of list){
       const got=new Set();for(let i=0;i<300;i++){const s=pickBugSpot(habitat,{x:12,z:12.6},(i+.5)/300,current);assert.notEqual(s,current);assert.ok(list.includes(s));got.add(s);}
-      assert.equal(got.size,3,habitat);
+      assert.equal(got.size,list.length-1,habitat);
     }
-    // 처음(방금 있던 자리 없음)에는 넷이 모두 나온다. 주인공 자리를 몰라도 고른다
-    const first=new Set();for(let i=0;i<300;i++)first.add(pickBugSpot(habitat,null,(i+.5)/300));assert.equal(first.size,4,habitat);
+    // 처음(방금 있던 자리 없음)에는 모든 자리가 나온다. 주인공 자리를 몰라도 고른다
+    const first=new Set();for(let i=0;i<300;i++)first.add(pickBugSpot(habitat,null,(i+.5)/300));assert.equal(first.size,list.length,habitat);
     // 주인공이 어느 자리에 서 있어도 그 곁(SPOT_CLEAR 칸 안)에는 나타나지 않는다. 남는 자리가 없을 때만 가장 먼 자리
     for(const here of list)for(const current of [null,...list])for(let i=0;i<40;i++){
       const s=pickBugSpot(habitat,here,(i+.5)/40,current),open=list.filter(o=>o!==current&&Math.hypot(o.x-here.x,o.z-here.z)>=SPOT_CLEAR);
@@ -123,4 +136,37 @@ test('다시 나타날 자리는 방금 있던 자리와 주인공 곁을 피한
   // 가장자리 값과 모르는 서식처
   assert.ok(pickBugSpot('flowers',null,0));assert.ok(pickBugSpot('flowers',null,.999999));assert.ok(pickBugSpot('flowers',null,1));assert.equal(pickBugSpot('nowhere',null,.5),null);
   assert.ok(SPOT_CLEAR>Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius)));
+});
+
+// 잡히거나 달아난 곤충의 떠나는 몸짓과 다시 나타나는 몸짓(2026-12-13 Claude). 그림에만 쓰는 값이다
+test('떠나는 몸짓은 제자리 제 크기에서 시작해 멀어지며 사라진다',()=>{
+  for(const why of Object.keys(BUG_LEAVE))for(const kind of ['fly','hop','crawl']){
+    const at=k=>leavePose(why,kind,k),name=why+' '+kind;
+    assert.deepEqual(at(0),{along:0,lift:0,scale:1},name);
+    assert.ok(Math.abs(at(1).scale)<1e-9&&at(1).along>=.9,name);
+    let prev=at(0);
+    for(let i=1;i<=20;i++){const now=at(i/20);assert.ok(now.along>prev.along&&now.scale<prev.scale&&now.lift>=0&&now.scale>=0,name+' '+i);prev=now;}
+    // 범위 밖 값과 숫자 아닌 값은 끝 자세로 다룬다
+    assert.deepEqual(at(-1),at(0));assert.deepEqual(at(2),at(1));assert.deepEqual(at(NaN),at(1));
+    // 움직임 줄이기: 제자리에서 작아지기만 한다
+    for(const k of [0,.3,.7,1]){const calm=leavePose(why,kind,k,true);assert.equal(calm.along,0);assert.equal(calm.lift,0);assert.ok(Math.abs(calm.scale-(1-k))<1e-9);}
+  }
+  // 놓아주면 날아오르고, 기는 곤충이 달아날 때는 땅을 떠나지 않는다
+  assert.ok(leavePose('release','crawl',1).lift>1);assert.equal(leavePose('flee','crawl',.5).lift,0);
+  // 몸짓은 다시 나타나기까지의 가장 짧은 시간(20초)보다 훨씬 짧다
+  for(const t of [...Object.values(BUG_LEAVE),BUG_APPEAR])assert.ok(t>0&&t<=1);
+});
+test('다시 나타날 때는 작게 시작해 제 크기가 되고, 움직임 줄이기에서는 바로 제 크기다',()=>{
+  assert.equal(appearScale(0),0);assert.equal(appearScale(1),1);assert.equal(appearScale(5),1);assert.equal(appearScale(NaN),1);
+  let prev=0;for(let i=1;i<=10;i++){const now=appearScale(i/10);assert.ok(now>prev&&now<=1);prev=now;}
+  for(const k of [0,.5,1])assert.equal(appearScale(k,true),1);
+});
+test('잡은 것이 처음 만난 종인지, 가장 큰 기록인지 가른다',()=>{
+  const cmd={type:'catch',id:'cabbage',size:3.5,day:'2026-12-13'},empty=emptyBook(),one=applyInsect(empty,cmd);
+  assert.deepEqual(catchNote(empty,'cabbage',3.5),{first:true,best:false});
+  assert.deepEqual(catchNote(one,'cabbage',3.6),{first:false,best:true});
+  assert.deepEqual(catchNote(one,'cabbage',3.5),{first:false,best:false});
+  assert.deepEqual(catchNote(one,'cabbage',3.1),{first:false,best:false});
+  assert.deepEqual(catchNote(one,'swallow',7),{first:true,best:false});
+  assert.deepEqual(catchNote(null,'cabbage',3),{first:true,best:false});
 });
