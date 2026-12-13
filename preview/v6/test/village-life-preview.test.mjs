@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
+import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
 import {inCommons,nearCommonSolid,areaAt,HABITATS} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
@@ -123,4 +123,37 @@ test('다시 나타날 자리는 방금 있던 자리와 주인공 곁을 피한
   // 가장자리 값과 모르는 서식처
   assert.ok(pickBugSpot('flowers',null,0));assert.ok(pickBugSpot('flowers',null,.999999));assert.ok(pickBugSpot('flowers',null,1));assert.equal(pickBugSpot('nowhere',null,.5),null);
   assert.ok(SPOT_CLEAR>Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius)));
+});
+
+// 잡히거나 달아난 곤충의 떠나는 몸짓과 다시 나타나는 몸짓(2026-12-13 Claude). 그림에만 쓰는 값이다
+test('떠나는 몸짓은 제자리 제 크기에서 시작해 멀어지며 사라진다',()=>{
+  for(const why of Object.keys(BUG_LEAVE))for(const kind of ['fly','hop','crawl']){
+    const at=k=>leavePose(why,kind,k),name=why+' '+kind;
+    assert.deepEqual(at(0),{along:0,lift:0,scale:1},name);
+    assert.ok(Math.abs(at(1).scale)<1e-9&&at(1).along>=.9,name);
+    let prev=at(0);
+    for(let i=1;i<=20;i++){const now=at(i/20);assert.ok(now.along>prev.along&&now.scale<prev.scale&&now.lift>=0&&now.scale>=0,name+' '+i);prev=now;}
+    // 범위 밖 값과 숫자 아닌 값은 끝 자세로 다룬다
+    assert.deepEqual(at(-1),at(0));assert.deepEqual(at(2),at(1));assert.deepEqual(at(NaN),at(1));
+    // 움직임 줄이기: 제자리에서 작아지기만 한다
+    for(const k of [0,.3,.7,1]){const calm=leavePose(why,kind,k,true);assert.equal(calm.along,0);assert.equal(calm.lift,0);assert.ok(Math.abs(calm.scale-(1-k))<1e-9);}
+  }
+  // 놓아주면 날아오르고, 기는 곤충이 달아날 때는 땅을 떠나지 않는다
+  assert.ok(leavePose('release','crawl',1).lift>1);assert.equal(leavePose('flee','crawl',.5).lift,0);
+  // 몸짓은 다시 나타나기까지의 가장 짧은 시간(20초)보다 훨씬 짧다
+  for(const t of [...Object.values(BUG_LEAVE),BUG_APPEAR])assert.ok(t>0&&t<=1);
+});
+test('다시 나타날 때는 작게 시작해 제 크기가 되고, 움직임 줄이기에서는 바로 제 크기다',()=>{
+  assert.equal(appearScale(0),0);assert.equal(appearScale(1),1);assert.equal(appearScale(5),1);assert.equal(appearScale(NaN),1);
+  let prev=0;for(let i=1;i<=10;i++){const now=appearScale(i/10);assert.ok(now>prev&&now<=1);prev=now;}
+  for(const k of [0,.5,1])assert.equal(appearScale(k,true),1);
+});
+test('잡은 것이 처음 만난 종인지, 가장 큰 기록인지 가른다',()=>{
+  const cmd={type:'catch',id:'cabbage',size:3.5,day:'2026-12-13'},empty=emptyBook(),one=applyInsect(empty,cmd);
+  assert.deepEqual(catchNote(empty,'cabbage',3.5),{first:true,best:false});
+  assert.deepEqual(catchNote(one,'cabbage',3.6),{first:false,best:true});
+  assert.deepEqual(catchNote(one,'cabbage',3.5),{first:false,best:false});
+  assert.deepEqual(catchNote(one,'cabbage',3.1),{first:false,best:false});
+  assert.deepEqual(catchNote(one,'swallow',7),{first:true,best:false});
+  assert.deepEqual(catchNote(null,'cabbage',3),{first:true,best:false});
 });
