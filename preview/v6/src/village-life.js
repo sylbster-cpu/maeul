@@ -1,4 +1,4 @@
-import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,pickBugSpot,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid } from './commons.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
@@ -6,7 +6,8 @@ import { createLifeView } from './village-life-view.js';
 
 export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic}){
   const art=createLifeView(view.outside,calm);
-  const bugs=BUG_SITES.map((s,i)=>({...s,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0}));
+  // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
+  const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0};});
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
   if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
@@ -85,7 +86,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 수첩 (시험)',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
   for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
-  function resetBug(b){const site=BUG_SITES.find(s=>s.habitat===b.habitat);Object.assign(b,site,{species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0});}
+  function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,Math.random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0});}
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
   const FLEE_HINT={fast:'다음에는 살금살금 다가가거나, 조금 가고 멈추기를 되풀이해 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
@@ -140,16 +141,16 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
     const speed=dt>0?distance(p,last)/dt:0;last={...p};
     for(let i=0;i<bugs.length;i++){
-      const b=bugs[i],site=BUG_SITES[i];
+      const b=bugs[i],site=b.home;
       if(b.cooldown>0){b.cooldown=Math.max(0,b.cooldown-dt);if(!b.cooldown)resetBug(b);continue;}
-      // 작고 느린 움직임: 서식처의 고정 안전 자리에서 멀리 벗어나지 않는다.
+      // 작고 느린 움직임: 지금 자리(home)에서 멀리 벗어나지 않는다.
       if(distance(b,p)>1.55){
         const kind=b.species.kind,age=time+i*1.3;
         // 나비는 작은 원을, 뛰는 곤충은 간헐적인 짧은 이동을, 기는 곤충은 느린 지그재그를 보인다.
         // 움직임 줄이기에서도 위치 규칙은 동일하며 날갯짓과 뛰는 높이만 줄인다.
         const step=kind==='hop'?Math.floor(age/1.6)*1.6:age;
         const speed=kind==='fly'?.85:kind==='hop'?.7:.30;
-        const nx=site.x+(kind==='fly'?.62:.42)*Math.sin(step*speed+i),nz=site.z+.38*Math.cos(step*speed*.84+i);
+        const nx=site.x+(kind==='fly'?BUG_WANDER.x:.42)*Math.sin(step*speed+i),nz=site.z+BUG_WANDER.z*Math.cos(step*speed*.84+i);
         if(!nearCommonSolid(nx,nz,.28)){const dx=nx-b.x,dz=nz-b.z;if(Math.hypot(dx,dz)>.002)b.face=Math.atan2(dx,dz);b.x=nx;b.z=nz;}}
       if(active&&area==='meadow'){const d=distance(b,p),front=d>.01&&((p.x-b.x)*Math.sin(b.face)+(p.z-b.z)*Math.cos(b.face))/d>.55;
         b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b,fleeReason({distance:d,speed,front,kind:b.species.kind}),d);}

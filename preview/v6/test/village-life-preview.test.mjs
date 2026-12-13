@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACILITIES,DESTINATIONS,BUG_SITES,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
-import {inCommons,nearCommonSolid,areaAt} from '../src/commons.js';
+import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
+import {inCommons,nearCommonSolid,areaAt,HABITATS} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
 import {onTrail,inShelterHouse} from '../src/forest.js';
@@ -36,7 +36,7 @@ test('외형은 정해진 색만 고르고 품질은 기기 배율 상한을 넘
  assert.deepEqual(res.look,{coat:'blue',hair:'dark'});assert.deepEqual(changeLook(res.look,res.inverse).look,before);assert.equal(changeLook(before,{type:'look',coat:'x',hair:'dark'}),null);assert.equal(pixelRatio(3,'light'),1);assert.equal(pixelRatio(3,'standard'),2);assert.equal(pixelRatio(.8,'light'),.8);
 });
 
-test('초원 안내는 곤충을 놀라게 하지 않는 안전한 자리로 간다',()=>{const p=DESTINATIONS.find(d=>d.id==='meadow');const reach=Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius))+.62;/* 가장 넓은 경계 범위 + 곤충이 서식처에서 벗어나는 거리 */for(const b of BUG_SITES)assert.ok(Math.hypot(p.x-b.x,p.z-b.z)>reach,JSON.stringify(b));});
+test('초원 안내는 곤충을 놀라게 하지 않는 안전한 자리로 간다',()=>{const p=DESTINATIONS.find(d=>d.id==='meadow');const reach=Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius))+.62;/* 가장 넓은 경계 범위 + 곤충이 서식처에서 벗어나는 거리 */for(const b of Object.values(BUG_SPOTS).flat())assert.ok(Math.hypot(p.x-b.x,p.z-b.z)>reach,JSON.stringify(b));});
 test('곤충의 행동별 민감도가 다르고 희귀 출현률 평균은 10%다',()=>{const d={distance:1.5,speed:2.6,sneak:true,front:true};assert.ok(nextAlert(0,.4,{...d,kind:'hop'})>nextAlert(0,.4,{...d,kind:'fly'}));assert.ok(nextAlert(0,.4,{...d,kind:'fly'})>nextAlert(0,.4,{...d,kind:'crawl'}));let rare=0;for(const b of BUG_SITES)for(let i=0;i<100;i++)if(bugSpecies(b.habitat,(i+.5)/100).rare)rare++;assert.equal(rare,40);});
 test('Object.hasOwn 없는 환경에서도 외형 저장과 변경이 된다',()=>{const old=Object.hasOwn;try{Object.hasOwn=undefined;assert.deepEqual(readLook('{"version":1,"coat":"blue","hair":"dark"}'),{coat:'blue',hair:'dark'});assert.ok(changeLook(readLook(null),{type:'look',coat:'blue',hair:'dark'}));assert.equal(changeLook(readLook(null),{type:'look',coat:'constructor',hair:'dark'}),null);}finally{Object.hasOwn=old;}});
 
@@ -72,4 +72,55 @@ test('조금 가고 멈추기를 되풀이하면 보통 걸음으로도 나는 �
 });
 test('멈추면 어느 종류든 경계가 가라앉는다',()=>{
   for(const kind of ['fly','hop','crawl'])assert.ok(nextAlert(.9,.6,{distance:1.2,speed:0,kind})<.3,kind);
+});
+
+// 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 자리를 더하거나 옮길 때 아래 조건을 지킨다
+const allSpots=Object.entries(BUG_SPOTS).flatMap(([habitat,list])=>list.map(s=>({habitat,...s})));
+const standable=(x,z)=>inCommons(x,z)&&!nearCommonSolid(x,z,.34);
+test('서식처마다 곤충 자리가 넷이고 서로 2.5칸 넘게 떨어져 있다',()=>{
+  assert.deepEqual(Object.keys(BUG_SPOTS).sort(),Object.keys(HABITATS).sort());
+  assert.deepEqual(BUG_SITES.map(s=>s.habitat),Object.keys(BUG_SPOTS));
+  for(const [habitat,list] of Object.entries(BUG_SPOTS)){
+    assert.equal(list.length,4,habitat);assert.deepEqual({x:BUG_SITES.find(s=>s.habitat===habitat).x,z:BUG_SITES.find(s=>s.habitat===habitat).z},list[0]);
+    for(const a of list)for(const b of list)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=2.5,habitat+JSON.stringify([a,b]));
+  }
+});
+test('곤충 자리는 서식처 안쪽이고, 돌아다니는 범위에 막힌 것이 없고, 둘레에 설 곳이 있다',()=>{
+  for(const s of allSpots){
+    const H=HABITATS[s.habitat],at=JSON.stringify(s);
+    assert.ok(Math.hypot(s.x-H.x,s.z-H.z)<=H.r-BUG_WANDER.x,'서식처 밖 '+at);
+    // 돌아다니는 길(가장 넓은 나는 곤충의 타원)이 초원 안이고 막힌 것에 닿지 않는다(village-life.js 가 쓰는 여유 0.28)
+    for(let i=0;i<32;i++){const t=i*Math.PI/16,x=s.x+BUG_WANDER.x*Math.sin(t),z=s.z+BUG_WANDER.z*Math.cos(t);
+      assert.equal(areaAt(x,z),'meadow','초원 밖 '+at);assert.ok(!nearCommonSolid(x,z,.28),'막힌 곳 '+at);}
+    // 잡는 거리(1.3칸) 안의 여덟 방향 가운데 여섯 넘게 설 수 있다: 뒤나 옆으로 돌아갈 길이 있다
+    let stand=0;for(let i=0;i<8;i++){const t=i*Math.PI/4;if(standable(s.x+1.1*Math.sin(t),s.z+1.1*Math.cos(t)))stand++;}
+    assert.ok(stand>=6,'설 곳 '+stand+' '+at);
+  }
+});
+test('곤충 자리는 초원 안내 자리에서 걸어서 닿는다',()=>{
+  // 반 칸 격자로 초원과 그 둘레를 훑는다(길찾기와 같은 판정: 걷는 땅이고 막힌 것에서 0.34 떨어짐)
+  const start=DESTINATIONS.find(d=>d.id==='meadow'),key=(x,z)=>Math.round(x*2)+','+Math.round(z*2),seen=new Set([key(start.x,start.z)]),queue=[[start.x,start.z]];
+  assert.ok(standable(start.x,start.z));
+  while(queue.length){const [x,z]=queue.pop();for(const [dx,dz] of [[.5,0],[-.5,0],[0,.5],[0,-.5]]){const nx=x+dx,nz=z+dz;if(nx<26||nx>66||nz<-42||nz>-14||seen.has(key(nx,nz))||!standable(nx,nz))continue;seen.add(key(nx,nz));queue.push([nx,nz]);}}
+  for(const s of allSpots){let near=false;for(const k of seen){const [a,b]=k.split(',').map(Number);if(Math.hypot(a/2-s.x,b/2-s.z)<=1.1){near=true;break;}}assert.ok(near,JSON.stringify(s));}
+});
+test('다시 나타날 자리는 방금 있던 자리와 주인공 곁을 피한다',()=>{
+  for(const [habitat,list] of Object.entries(BUG_SPOTS)){
+    // 주인공이 멀리 있으면 방금 있던 자리만 빼고 나머지 셋이 고르게 나온다
+    for(const current of list){
+      const got=new Set();for(let i=0;i<300;i++){const s=pickBugSpot(habitat,{x:12,z:12.6},(i+.5)/300,current);assert.notEqual(s,current);assert.ok(list.includes(s));got.add(s);}
+      assert.equal(got.size,3,habitat);
+    }
+    // 처음(방금 있던 자리 없음)에는 넷이 모두 나온다. 주인공 자리를 몰라도 고른다
+    const first=new Set();for(let i=0;i<300;i++)first.add(pickBugSpot(habitat,null,(i+.5)/300));assert.equal(first.size,4,habitat);
+    // 주인공이 어느 자리에 서 있어도 그 곁(SPOT_CLEAR 칸 안)에는 나타나지 않는다. 남는 자리가 없을 때만 가장 먼 자리
+    for(const here of list)for(const current of [null,...list])for(let i=0;i<40;i++){
+      const s=pickBugSpot(habitat,here,(i+.5)/40,current),open=list.filter(o=>o!==current&&Math.hypot(o.x-here.x,o.z-here.z)>=SPOT_CLEAR);
+      if(open.length)assert.ok(open.includes(s),habitat+JSON.stringify([here,current,s]));
+      else assert.equal(Math.hypot(s.x-here.x,s.z-here.z),Math.max(...list.map(o=>Math.hypot(o.x-here.x,o.z-here.z))));
+    }
+  }
+  // 가장자리 값과 모르는 서식처
+  assert.ok(pickBugSpot('flowers',null,0));assert.ok(pickBugSpot('flowers',null,.999999));assert.ok(pickBugSpot('flowers',null,1));assert.equal(pickBugSpot('nowhere',null,.5),null);
+  assert.ok(SPOT_CLEAR>Math.max(...Object.values(BUG_BEHAVIOR).map(k=>k.radius)));
 });
