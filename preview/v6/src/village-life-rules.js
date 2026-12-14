@@ -104,6 +104,25 @@ export function appearScale(appear,calm=false){const k=Math.max(0,Math.min(1,Num
 // 잡은 것이 수첩에 어떤 일인지: 처음 만난 종인지(first), 그 종의 가장 큰 기록을 넘었는지(best). before 는 잡기 전의 수첩
 export function catchNote(before,id,size){const old=before?.entries?.[id];return {first:!old,best:!!old&&size>old.best};}
 export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
+// ---- 곤충 도감에 보일 것(2026-12-14 Claude). 수첩 기록을 읽기만 하고 저장 형식은 그대로다 ----
+export const HABITAT_LABELS=Object.freeze({flowers:'꽃밭',grass:'키 큰 풀',rocks:'바위 주변',grove:'작은 나무 군락'});
+// 다가가는 법 한 줄. BUG_BEHAVIOR 의 수치에서 나온 게임 안의 행동만 적는다(실제 생태를 지어내지 않는다):
+// 나는 곤충은 가장 멀리서(3.6칸) 알아채고, 뛰는 곤충은 정면에 가장 민감하고(front 1.8), 기는 곤충은 가까이(1.9칸) 가도 되지만 곁을 빨리 지나가면 놀란다
+export const KIND_HINT=Object.freeze({
+  fly:'날아다닙니다. 멀리서도 알아채니 살금살금 다가가세요.',
+  hop:'풀 사이를 뜁니다. 정면으로 오면 놀라니 뒤나 옆으로 돌아가세요.',
+  crawl:'바닥을 기어 다닙니다. 가까이 갈 수 있지만 곁을 빠르게 지나가면 놀랍니다.',
+});
+export const bookDay=first=>String(first).replaceAll('-','.');
+// 서식처 넷 아래 그곳의 종. 만난 종은 이름과 기록을, 만나지 못한 종은 found:false 만 낸다(이름·종 번호·드문 정도를 화면 쪽에 넘기지 않는다).
+// first 는 처음 잡은 날(한국 시각)이다. 처음 본 날이 아니다
+export function bookPages(book){
+  return Object.keys(HABITAT_LABELS).map(habitat=>({habitat,label:HABITAT_LABELS[habitat],cards:INSECTS.filter(s=>s.habitat===habitat).map(s=>{
+    const e=book?.entries?.[s.id];
+    return e?{found:true,id:s.id,label:s.label,hint:KIND_HINT[s.kind],count:e.count,best:e.best,first:bookDay(e.first)}:{found:false};
+  })}));
+}
+
 export const emptyBook=()=>({version:1,entries:{}});
 export function readBook(raw){
   if(raw==null)return {ok:true,state:emptyBook()};
