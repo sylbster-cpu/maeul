@@ -20,7 +20,7 @@ function style() {
   .bug-book dt{color:#6b5a48;white-space:nowrap}.bug-book dd{margin:0}
   .life-panel .bug-back{width:auto;padding:0 14px;text-align:center}
   @media (orientation:landscape) and (max-height:520px){
-    .life-panel[data-panel=book]{width:min(92vw,660px)}
+    .life-panel[data-panel=book]{width:min(92vw,660px);max-height:94dvh}
     .bug-book .bug-groups{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
     .bug-book .bug-detail{flex-direction:row;align-items:flex-start}
     .bug-book .bug-detail .bug-pic{width:42%;max-width:240px;margin:0}
