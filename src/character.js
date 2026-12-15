@@ -6,6 +6,9 @@ import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach }
 import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
+import { buildVillager } from './villager-art.js';
+import { applyVillagerMotion, gaitPose } from './villager-motion.js';
+import { readLook, LOOK_KEY, COATS, HAIRS, changeLook } from './village-life-rules.js';
 
 const RADIUS = 0.34;
 const SPEED = 5.2;
@@ -47,8 +50,19 @@ const waveCurve = (t) => (t <= 0 || t >= WAVE_TIME ? 0 : t < WAVE_UP ? smooth(t 
 // 숙인 정도(0~1). 빨리 숙이고, 잠깐 머물다, 천천히 일어난다
 const bowCurve = (t) => (t <= 0 || t >= BOW_TIME ? 0 : t < BOW_DOWN ? smooth(t / BOW_DOWN) : t < BOW_HOLD ? 1 : 1 - smooth((t - BOW_HOLD) / (BOW_TIME - BOW_HOLD)));
 
+// 새 주민 외형이 기본이다(2026-12-16 운영으로 옮김). ?villager=0 이면 기존 외형으로 돌아가고, 같은 탭에서는 페이지를 오가도 유지한다.
+// 집 저장과는 별개다.
+export function villagerPreview() {
+  const choice = new URLSearchParams(window.location.search).get('villager');
+  try {
+    if (choice === '1') window.sessionStorage.setItem('maeul:villager', '1');
+    if (choice === '0') window.sessionStorage.setItem('maeul:villager','0');
+    return choice === '1' || (choice !== '0' && window.sessionStorage.getItem('maeul:villager') !== '0');
+  } catch { return choice !== '0'; }
+}
+
 // coat: 옷 색. 쉼터에서 친구를 표식 색으로 가려 보이게 할 때만 넘긴다
-export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
+export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {}) {
   const group = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf4cfa4, roughness: 0.9 });
@@ -56,9 +70,9 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.5, 4, 12), coat);
   body.position.y = 0.62;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 18), skin);
   head.position.y = 1.45;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.41, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
   cap.position.y = 1.48;
   cap.rotation.x = -0.25;
   const eyeGeo = new THREE.SphereGeometry(0.05, 8, 6);
@@ -74,13 +88,62 @@ export function buildFigure({ coat: coatColor = 0xf0a030 } = {}) {
   const hand2 = new THREE.Mesh(hand.geometry, skin), sleeve2 = new THREE.Mesh(sleeve.geometry, coat);
   hand.visible = sleeve.visible = hand2.visible = sleeve2.visible = false;
   for (const m of [body, head, cap, eyeL, eyeR, footL, footR, hand, sleeve, hand2, sleeve2]) { m.castShadow = true; group.add(m); }
-  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR], hand, sleeve, hand2, sleeve2 };
+  // 얼굴 장식(귀, 볼, 눈빛, 입, 앞머리)은 머리와 함께 숙인다. 발·몸통·손짓의 기준은 바꾸지 않는다.
+  // 열한 조각을 꼭짓점 색으로 한 덩이에 묶어 한 번에 그린다(조각마다 따로 그리면 캐릭터마다 그리기 호출이 11번 는다. 2026-12-09 Claude).
+  // 덩이의 자리는 원점이고 조각의 자리는 꼭짓점에 들어 있다. 숙이기는 허리를 축으로 자리와 기울기를 함께 바꾸므로 그대로 맞는다
+  const round=new THREE.SphereGeometry(1,10,8);
+  const facePos=[],faceNor=[],faceCol=[],faceIdx=[];
+  const detail=(color,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{
+    const geo=round.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,rz)),new THREE.Vector3(sx,sy,sz)));
+    const base=facePos.length/3,c=new THREE.Color(color);
+    facePos.push(...geo.attributes.position.array);faceNor.push(...geo.attributes.normal.array);
+    for(let i=0;i<geo.attributes.position.count;i++)faceCol.push(c.r,c.g,c.b);
+    for(const i of geo.index.array)faceIdx.push(base+i);
+    geo.dispose();
+  };
+  for(const side of [-1,1]){
+    detail(skin.color,side*.35,1.42,0,.09,.115,.07);
+    detail(0xe7a18c,side*.235,1.365,.287,.078,.033,.027);
+    detail(0xfff8e8,side*.14-.012,1.467,.382,.014,.014,.009);
+  }
+  detail(dark.color,0,1.335,.362,.032,.014,.011);
+  detail(hair.color,-.16,1.67,.285,.17,.10,.11,.23);
+  detail(hair.color,.08,1.68,.303,.15,.09,.09,-.2);
+  const faceGeo=new THREE.BufferGeometry();
+  faceGeo.setAttribute('position',new THREE.Float32BufferAttribute(facePos,3));
+  faceGeo.setAttribute('normal',new THREE.Float32BufferAttribute(faceNor,3));
+  faceGeo.setAttribute('color',new THREE.Float32BufferAttribute(faceCol,3));
+  faceGeo.setIndex(faceIdx);
+  const face=new THREE.Mesh(faceGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9}));
+  group.add(face);
+  const details=[face];
+  // 옷의 단추는 몸통의 자식으로 두어 숨쉬기와 숙이기에 따라 움직인다.
+  const buttonMat=new THREE.MeshStandardMaterial({color:0xffe8b8,roughness:.8});
+  for(const y of [.08,-.10]){const b=new THREE.Mesh(round,buttonMat);b.scale.set(.037,.037,.025);b.position.set(0,y,.337);body.add(b);}
+  group.userData = { footL, footR, body, upper: [head, cap, eyeL, eyeR,...details], hand, sleeve, hand2, sleeve2 };
   group.rotation.order = 'YXZ'; // 바라보는 쪽으로 돌린 뒤 앞뒤로 기울인다
+  if (villager) {
+    // 기존 조각은 몸짓 계산용으로 남기고 그리지 않는다. 새 모델 생성에 실패하면 그대로 보인다.
+    try {
+      const art = buildVillager(THREE, { coat: coatColor });
+      const legacy = new THREE.Group();
+      legacy.name = 'LegacyFigureMotion';
+      for (const child of [...group.children]) legacy.add(child);
+      legacy.visible = false;
+      group.add(legacy, art.root);
+      group.userData.villager = art;
+    } catch (error) {
+      console.warn('새 주민 외형을 만들지 못해 기존 외형을 사용합니다.', error);
+    }
+  }
   return group;
 }
 
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
-  const figure = buildFigure(coat === undefined ? {} : { coat });
+  let ownLook=readLook(null);
+  if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
+  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview() });
+  if(coat===undefined)figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
   view.scene.add(figure);
   view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
   const pos = { x: start.x, z: start.z };
@@ -91,6 +154,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let routeBlocked = false; // 누른 바닥 칸까지 이어진 길이 없는지
   let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
+  let walkPhase=0,walkBlend=0,motionTime=(figure.id%17)*.29;
   let boxes = [];
   // 앉기. 서 있는 자리(pos)는 의자 옆 칸에 그대로 두고, 그리는 자리만 의자 위로 옮긴다.
   // 그래서 저장되는 자리와 길 찾기의 출발점은 늘 걸을 수 있는 칸이다
@@ -110,6 +174,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
   // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
   view.trackShadow?.(figure.userData.upper[0]);
+  const art = figure.userData.villager;
+  if (art) for (const name of ['head','handL','handR','footL','footR']) view.trackShadow?.(art.bones[art.ids[name]]);
 
   const roomSize = () => roomDimensions ?? LEVELS[store.state.house.level].room;
 
@@ -150,7 +216,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   store.subscribe(() => {
     buildColliders();
     // 앉은(앉으러 가던) 의자가 옮겨지거나 치워졌으면 일어난다. 바닥에 앉은 것은 가구에 매이지 않는다
-    const held = seat?.ground ? null : seat || goal;
+    // 광장 벤치처럼 가구가 아닌 정해진 자리(free)도 가구에 매이지 않는다
+    const cur = seat || goal;
+    const held = cur && !cur.ground && !cur.free ? cur : null;
     const now = held && seatOf(held.id, held.index);
     if (held && (!now || now.x !== held.x || now.z !== held.z || now.face !== held.face)) {
       if (held === goal) path = [];
@@ -296,6 +364,27 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     return true;
   }
 
+  // 가구가 아닌 정해진 자리(광장 벤치)에 걸어가 앉는다(2026-12-13). spot 은 { id, x, y, z, face, stands: [{ x, z }] }.
+  // 설 칸(stands) 가운데 지금 자리에서 걸어서 가장 가까운 칸으로 가고, 닿으면 의자와 같은 몸짓으로 올라앉는다.
+  // 설 칸에 닿을 수 없으면 false. 저장하지 않는다: 서 있는 자리(pos)는 설 칸에 그대로 둔다
+  function sitAt(spot) {
+    const prev = flood();
+    let best = null, bestSteps = Infinity;
+    for (const stand of spot.stands) {
+      const cell = [Math.floor(stand.x), Math.floor(stand.z)];
+      if (!prev.has(cellKey(cell[0], cell[1])) || solidCell(cell[0], cell[1]) || blocked(stand.x, stand.z)) continue;
+      const steps = trace(prev, cell).length;
+      if (steps < bestSteps) { bestSteps = steps; best = { stand, cell }; }
+    }
+    if (!best) return false;
+    path = trace(prev, best.cell);
+    if (!path.length && Math.hypot(pos.x - best.stand.x, pos.z - best.stand.z) > 0.12) path = [[best.stand.x, best.stand.z]];
+    goal = { id: spot.id, index: 0, x: spot.x, y: spot.y, z: spot.z, face: spot.face, free: true, stand: best.stand };
+    seat = null;
+    stuck = 0;
+    return true;
+  }
+
   function gesture(dt, moved) {
     const { body, upper, hand, sleeve, hand2, sleeve2 } = figure.userData;
     // 손인사: 손이 어깨에서 머리 옆으로 올라와 좌우로 흔들린다. 움직임 줄이기에서는 흔들지 않고 든 채로 있다가 내린다
@@ -353,12 +442,14 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       m.rotation.x = b.rx + a;
     }
     // 앉기: 다 앉는 순간 몸이 납작해졌다 돌아오고, 방석도 눌린다
-    if (sitK === 1 && sitBefore < 1 && seat) { seatT = 0; if (seat.id) view.bump?.(seat.id, 0.07); }
+    if (sitK === 1 && sitBefore < 1 && seat) { seatT = 0; if (seat.id && !seat.free) view.bump?.(seat.id, 0.07); }
     sitBefore = sitK;
     if (seatT < 0.5) { seatT += dt; squash(figure, 1 + wobble(-0.12, seatT, 0.09, 0.1)); if (seatT >= 0.5) figure.scale.set(1, 1, 1); }
   }
 
   function update(dt, inputDir) {
+    const beforeX=pos.x,beforeZ=pos.z;
+    motionTime+=dt;
     let dir = null;
     if (inputDir) { path = []; goal = null; seat = null; dir = inputDir; }
     else if (path.length) {
@@ -402,7 +493,14 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     stride = moved ? stride + dt * 13 : 0;
     const { footL, footR } = figure.userData;
     const swing = Math.sin(stride);
-    const bob = moved ? Math.abs(swing) * 0.07 : 0;
+    // 새 주민은 실제 걸은 거리로 발걸음의 주기를 정하고 멈춰도 진폭을 바로 0으로 자르지 않는다.
+    if(art){
+      const distance=Math.hypot(pos.x-beforeX,pos.z-beforeZ);
+      walkPhase=(walkPhase+distance*4.2)%(Math.PI*2);
+      walkBlend+=(Number(moved)-walkBlend)*(1-Math.exp(-dt*(moved?14:19)));
+      if(walkBlend<.001)walkBlend=0;
+    }
+    const bob = art ? gaitPose(walkPhase,walkBlend*(1-k),1,calm).bob : moved ? Math.abs(swing) * 0.07 : 0;
     if (a) {
       // 선 자리에서 의자 위로 살짝 뛰어 옮겨 앉는다. 발은 앉는 면 높이에서 앞으로 뻗는다
       const hop = Math.sin(Math.PI * k) * (a.ground ? 0.06 : 0.16);
@@ -414,13 +512,27 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     footL.position.set(-0.16, 0.08 + (SIT_SINK + 0.02) * k, 0.05 + swing * 0.16 + 0.37 * k);
     footR.position.set(0.16, 0.08 + (SIT_SINK + 0.02) * k, 0.05 - swing * 0.16 + 0.37 * k);
-    figure.rotation.z = moved ? swing * 0.04 : 0;
+    figure.rotation.z = art ? (calm?0:Math.sin(walkPhase)*walkBlend*(1-k)*.022) : moved ? swing * 0.04 : 0;
     gesture(dt, moved);
+    if (art) applyVillagerMotion(THREE, art, {
+      moving: moved, swing, phase:walkPhase, walkBlend, time:motionTime, calm, seat: k, ground: !!a?.ground, seatLift: SIT_SINK * k,
+      bow: bowK, breath: (figure.userData.body.scale.y - 1) / .035,
+      wave: waveK, waveSway: calm ? 0 : Math.sin(waveT * WAVE_RATE),
+      clap: clapK, clapOpen, rod: figure.userData.rod,
+    });
     return moved;
   }
 
   return {
     pos, figure, update, goTo, sit,
+    get look(){return {...ownLook};},
+    setLook(next){
+      if(coat!==undefined)return false; // 친구 표식 색은 내 외형 선택의 영향을 받지 않는다.
+      const changed=changeLook(ownLook,{type:'look',...next});if(!changed)return false;
+      ownLook=changed.look;figure.userData.body.material.color.setHex(COATS[ownLook.coat].color);
+      figure.userData.villager?.setCoat(COATS[ownLook.coat].color);figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
+      return true;
+    },
     get place() { return place; },
     get walking() { return path.length > 0; },
     get routeBlocked() { return routeBlocked; },
@@ -432,10 +544,12 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     // 선 자리의 바닥에 앉는다(쉼터의 몸짓). 걷던 길은 버린다. 걷기 시작하거나 stop() 하면 일어난다
     sitDown() { path = []; goal = null; seat = anchor = { x: pos.x, y: GROUND_SEAT, z: pos.z, face: facing, id: null, index: 0, ground: true }; },
     get sitting() { return !!seat; },
+    sitAt,
     // 다른 곳으로 옮긴다 (마당 ↔ 방)
     setPlace(next, x, z, face = facing) {
       place = next;
       pos.x = x; pos.z = z;
+      walkPhase=0;walkBlend=0;
       facing = face;
       path = [];
       standNow();
@@ -443,7 +557,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       figure.position.set(x, 0, z);
       figure.rotation.y = facing;
     },
-    teleport(x, z) { pos.x = x; pos.z = z; path = []; standNow(); },
+    teleport(x, z) { pos.x = x; pos.z = z; walkPhase=0;walkBlend=0;path = []; standNow(); },
     setPace(k) { pace = k; },
     get pace() { return pace; },
     // 주울 때 몸을 숙였다 일어난다(그리는 모습만). 움직임 줄이기에서는 숙이지 않는다

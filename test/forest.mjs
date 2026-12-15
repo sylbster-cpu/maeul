@@ -62,6 +62,8 @@ export default async function forestTour(page, { out, logs }) {
     const T = await import('./src/three.js');
     const { view, character } = window.__game;
     const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+    // 캐릭터 자신의 머리카락과 몸은 세지 않는다(새 주민은 머리가 커서 머리 한가운데로 그은 선이 0.45칸 앞에서 제 머리에 먼저 닿는다)
+    const own = (o) => { for (let p = o; p; p = p.parent) if (p === character.figure) return true; return false; };
     const ray = new T.Raycaster();
     const blocker = (x, y, z) => {
       const target = new T.Vector3(x, y, z);
@@ -69,7 +71,7 @@ export default async function forestTour(page, { out, logs }) {
       ray.setFromCamera(new T.Vector2(ndc.x, ndc.y), view.camera);
       const far = ray.ray.origin.distanceTo(target) - 0.45;
       const hit = ray.intersectObjects(view.scene.children, true)
-        .find((h) => h.object.isMesh && shown(h.object) && (h.object.material.opacity ?? 1) > 0.9 && h.distance < far);
+        .find((h) => h.object.isMesh && shown(h.object) && !own(h.object) && (h.object.material.opacity ?? 1) > 0.9 && h.distance < far);
       return hit ? { name: hit.object.geometry.type, at: hit.point.toArray().map((v) => +v.toFixed(2)) } : null;
     };
     const p = character.pos;

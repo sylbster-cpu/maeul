@@ -73,7 +73,7 @@ export default async function accountHomeTour(first, { logs }) {
     logs.push((expression?'통과  ':'실패  ')+message);
     assert.ok(expression, message);
   };
-  const ready = page => page.waitForFunction(() => window.__ready === true);
+  const ready = page => page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 }); // 탭 둘이 함께 그리면 새 그림의 시작이 CI 에서 30초를 넘긴다(2026-12-16)
   const roof = page => page.evaluate(() => window.__game.store.state.house.roof);
   const edit = (page,value) => page.evaluate(roof => {
     const result = window.__game.store.dispatch({type:'setExterior',slot:'roof',value:roof});

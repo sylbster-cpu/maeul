@@ -368,7 +368,14 @@
     pointer-events: none; text-align: center;
   }
   .catch-card[hidden] { display: none; }
-  .catch-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .catch-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .fish-portrait { display:inline-block; object-fit:contain; flex-shrink:0; vertical-align:middle; }
+  .fish-result-art { width:clamp(58px,19vw,94px); height:46px; }
+  .fish-book-art { width:64px; height:32px; margin-right:5px; }
+  #fish-list strong { display:flex; align-items:center; }
+  .catch-card { max-width:calc(100vw - 20px); padding-inline:12px; }
+  .catch-tags { flex-wrap:wrap; }
+  @media(max-width:360px){ .catch-head{gap:5px} .catch-card #catch-name{font-size:24px} .catch-card.rare #catch-name{font-size:27px} .catch-card #catch-size{font-size:18px} }
   #catch-name { font: 400 30px/1.1 var(--font-display); }
   #catch-size { font: 400 21px/1.1 var(--font-display); color: var(--moss); }
   #catch-note { padding: 1px 10px; white-space: nowrap; border-radius: 999px; background: var(--tile); border: 1px solid var(--tile-edge); font-size: 13px; }
@@ -411,6 +418,17 @@
     100% { translate: 0 0; rotate: 0deg; }
   }
   @media (prefers-reduced-motion: reduce) { .catch-card.pop, .catch-card.landed[data-tier], .catch-card.pop #catch-size { animation: none; } #rare-dim, #rare-dim.on { transition: none; } }
+  /* 가로 화면에서는 가운데의 주민과 물고기를 비워 둔다. 작은 카드의 튀는 연출도 가로에 맞춘다. */
+  @media (orientation:landscape) and (max-height:520px){
+    .catch-card {position:fixed;left:auto;right:calc(env(safe-area-inset-right,0px) + 9px);bottom:calc(env(safe-area-inset-bottom,0px) + 9px);transform:none;min-width:0;width:min(30vw,186px);padding:5px 8px;gap:2px;border-width:2px;border-radius:12px;}
+    .catch-head {gap:4px;flex-wrap:wrap;justify-content:center;white-space:normal;}
+    .fish-result-art {width:52px;height:27px;}
+    .catch-card #catch-name,.catch-card.rare #catch-name {font-size:22px;}
+    .catch-card #catch-size {font-size:17px;}
+    .catch-card #catch-note,.catch-card #catch-tier {font-size:11px;padding:1px 5px;}
+    .catch-card.pop,.catch-card.landed[data-tier]{animation:none;}
+    .catch-card.pop #catch-size {animation:none;}
+  }
 
 
   .loading {
@@ -429,6 +447,7 @@
   /* 아주 좁은 화면(320px 즈음): 꾸미기 막대의 다섯 버튼이 한 줄에 들도록 글을 줄인다 */
   @media (max-width: 350px) { body[data-mode="build"] .dock { gap: 4px; } body[data-mode="build"] .bar-btn { font-size: 11px; padding-inline: 0; letter-spacing: -0.03em; } }
 </style>
+<link rel="stylesheet" href="assets/village-style.css">
 
 <div class="app">
   <canvas id="scene" tabindex="0" aria-label="마당과 방. 걷기 모드에서는 땅을 눌러 걷고, 꾸미기 모드에서는 가구를 놓습니다."></canvas>

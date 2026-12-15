@@ -1,0 +1,174 @@
+// 지형의 그림만 담당한다. 물의 위치, 이동 가능 범위, 낚시 판정과 저장에는 관여하지 않는다.
+// T를 주입해 실제 게임과 자동 시험에서 같은 Three.js 기하를 사용한다.
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function geometry(T,pos,idx,colors=null,uv=null){
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);
+  if(colors)g.setAttribute('color',new T.Float32BufferAttribute(colors,colors.length/(pos.length/3)));
+  if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+// 물가의 외곽은 기존 타원과 정확히 일치한다. 색만 안쪽부터 얕은 물까지 연속으로 변한다.
+export function pondWaterGeometry(T,pond){
+ const count=64,pos=[pond.x,0,pond.z],idx=[],uv=[pond.x/6,pond.z/6],deep=new T.Color(0x398b99),col=deep.toArray();
+ const rows=[[.24,0x408e9c],[.52,0x4b9ca4],[.73,0x62afaf],[.88,0x80c7bc],[.96,0xa1d5c3],[1,0xb2dcc6]];
+ for(let r=0;r<rows.length;r++){
+   const [radius,hex]=rows[r];
+   for(let j=0;j<count;j++){
+     const a=TAU*j/count,x=pond.x+Math.cos(a)*pond.rx*radius,z=pond.z+Math.sin(a)*pond.rz*radius;
+     pos.push(x,0,z);uv.push(x/6,z/6);
+     const c=new T.Color(hex).multiplyScalar(1+.035*Math.sin(a*5+radius*8)+.025*Math.cos(a*9-radius*12));col.push(c.r,c.g,c.b);
+     if(r===0){idx.push(0,1+(j+1)%count,1+j);}
+     else{const i=1+(r-1)*count+j,n=1+(r-1)*count+(j+1)%count;idx.push(i,n,i+count,n,n+count,i+count);}
+   }
+ }
+ return geometry(T,pos,idx,col,uv);
+}
+// 흙 둔덕: 가장 바깥에서 투명해져 풀밭과 자연스럽게 이어진다. 높이는 걷기 판정에 영향 없는 평면이다.
+export function pondBankGeometry(T,pond){
+ const n=64,pos=[],idx=[],col=[],uv=[];
+ const rows=[[-.12,0xc5b785,1],[.09,0xb8a475,1],[.29,0xd1ba8c,1],[.48,0xd0ba8f,.8],[.72,0xc8b38b,0]];
+ rows.forEach(([d,hex,alpha],r)=>{for(let j=0;j<n;j++){
+   const a=TAU*j/n,rough=r===0?0:(.05*Math.sin(a*7)+.06*Math.cos(a*11))*(r/4);
+   const x=pond.x+Math.cos(a)*(pond.rx+d+rough),z=pond.z+Math.sin(a)*(pond.rz+d+rough);
+   pos.push(x,0,z);uv.push(x/6,z/6);const c=new T.Color(hex).multiplyScalar(1+.055*Math.sin(a*4+.7));col.push(c.r,c.g,c.b,alpha);
+   if(r){const i=(r-1)*n+j,k=(r-1)*n+(j+1)%n;idx.push(i,k,i+n,k,k+n,i+n);}
+ }});
+ return geometry(T,pos,idx,col,uv);
+}
+// 강돌과 바위는 같은 낮은 기하를 쓰되 표면의 둥근 윤곽과 아래쪽 음영을 만든다.
+export function roundedRockGeometry(T,radius=1){
+ const g=new T.IcosahedronGeometry(radius,1),p=g.attributes.position,colors=[];
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i)/radius,y=p.getY(i)/radius,z=p.getZ(i)/radius;
+   const s=1+.065*Math.sin(x*5+z*4)+.035*Math.cos(y*7-z*5);
+   p.setXYZ(i,x*radius*s,y*radius*s,z*radius*s);
+   const k=clamp(.84+.13*y+.05*Math.sin(x*8+z*6),.64,1);
+   colors.push(k,k*.994,k*.975);
+ }
+ // IcosahedronGeometry(detail=1)는 구면 법선을 이미 갖는다. 변형량이 작아 그 법선을 보존한다.
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));p.needsUpdate=true;g.computeBoundingSphere();return g;
+}
+// 줄기와 뿌리의 이행을 한 메시로 만든다. 최대 반경은 충돌 반경 안에서 유지한다.
+export function treeTrunkGeometry(T,bottom=.36,top=.22,height=1.6){
+ const sides=10,rows=[[0,1],[.09,.92],[.25,.73],[.52,.70],[.78,.62],[1,top/bottom]],pos=[],col=[],uv=[],idx=[];
+ for(let r=0;r<rows.length;r++)for(let j=0;j<=sides;j++){
+   const [h,s]=rows[r],a=TAU*j/sides,flute=1+.10*Math.cos(a*5)*(1-h);
+   const cx=Math.sin(h*2.7)*.035,cz=Math.sin(h*3.1)*.02;
+   pos.push(cx+bottom*s*flute*Math.cos(a),h*height-height/2,cz+bottom*s*flute*Math.sin(a));
+   const k=.86+.12*Math.cos(a*3+.8)+.035*Math.sin(a*5+h*5);col.push(k,k,k);
+   uv.push(j/sides,h);
+   if(r&&j){const a0=(r-1)*(sides+1)+j-1,b=a0+1,c=a0+sides+1,d=c+1;idx.push(a0,c,b,b,c,d);}
+ }
+ // 위/아래 단면. 위로 열린 줄기가 가까이 보이지 않도록 막는다.
+ const lower=pos.length/3;pos.push(0,-height/2,0);col.push(.75,.75,.75);uv.push(.5,0);
+ const upper=pos.length/3;pos.push(Math.sin(2.7)*.035,height/2,Math.sin(3.1)*.02);col.push(.9,.9,.9);uv.push(.5,1);
+ for(let j=0;j<sides;j++){const a=(rows.length-1)*(sides+1)+j;idx.push(lower,j,j+1,upper,a+1,a);}
+ // 바깥 방향의 법선을 유지한다.
+ const g=geometry(T,pos,idx,col,uv);const p=g.attributes.position,n=g.attributes.normal;
+ for(let i=0;i<n.count;i++){if(i===lower||i===upper)continue;const x=p.getX(i),z=p.getZ(i);if(n.getX(i)*x+n.getZ(i)*z<0)n.setXYZ(i,-n.getX(i),-n.getY(i),-n.getZ(i));}
+ return g;
+}
+// 키 낮은 풀과 길게 휘는 갈대. 다섯 잎을 한 메시로 묶어 가까이 보이는 해안만 장식한다.
+export function reedClumpGeometry(T){
+ const pos=[],idx=[],colors=[];
+ for(let blade=0;blade<5;blade++){
+  const a=blade*2.399,dx=Math.cos(a),dz=Math.sin(a),h=.60+.15*(blade%3),bend=.18+.07*(blade%2),start=pos.length/3;
+  for(let j=0;j<=4;j++){
+   const t=j/4,w=.046*Math.sin(Math.PI*(.14+.86*t)),r=.065+t*t*bend;
+   for(const sign of [-1,1]){pos.push(dx*r-dz*w*sign,h*t,dz*r+dx*w*sign);const c=new T.Color(0x65974c).lerp(new T.Color(0xb1c67a),t*.72);colors.push(c.r,c.g,c.b);}
+   if(j){const b=start+(j-1)*2;idx.push(b,b+1,b+2,b+1,b+3,b+2);}
+  }
+ }
+ return geometry(T,pos,idx,colors);
+}
+// 장식은 터치 대상이 아니다. 최대 12칸의 작은 묶음으로 묶어 먼 곳을 그리지 않는다.
+export function natureBatches(T,parent,geo,items,material,{chunk=12,cast=false,receive=true}={}){
+ const groups=new Map(),meshes=[],o=new T.Object3D(),c=new T.Color();
+ for(const p of items){const key=Math.floor(p.x/chunk)+':'+Math.floor(p.z/chunk);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);}
+ for(const list of groups.values()){
+  const m=new T.InstancedMesh(geo,material,list.length);
+  list.forEach((p,i)=>{o.position.set(p.x,p.y??0,p.z);o.rotation.set(0,p.a??0,0);o.scale.set(p.sx??p.s??1,p.sy??p.s??1,p.sz??p.s??1);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,c.setHex(p.color??0xffffff));});
+  m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;
+  m.castShadow=cast;m.receiveShadow=receive;m.computeBoundingSphere();m.raycast=()=>{};m.name='NatureDecoration';parent.add(m);meshes.push(m);
+ }
+ return meshes;
+}
+// 그림자를 드리우지 않는 장식만 가시 인스턴스 한 묶음으로 합친다.
+export function compactVisibleDecoration(T,group,padding=0){
+ const chunks=group.children.filter(o=>o.isInstancedMesh);
+ if(!chunks.length||chunks.some(m=>m.castShadow||m.geometry!==chunks[0].geometry||m.material!==chunks[0].material))return group;
+ const geo=chunks[0].geometry,material=chunks[0].material;
+ if(!geo.boundingSphere)geo.computeBoundingSphere();
+ const count=chunks.reduce((n,m)=>n+m.count,0),data=[];
+ const matrix=new T.Matrix4(),color=new T.Color(),world=new T.Sphere();
+ let offset=0;
+ const matrices=new Float32Array(count*16),colors=new Float32Array(count*3);
+ for(const m of chunks){
+  const entries=[];m.updateMatrix();
+  const bound=m.boundingSphere.clone().applyMatrix4(m.matrix);
+  for(let i=0;i<m.count;i++){
+   m.getMatrixAt(i,matrix);matrix.premultiply(m.matrix);matrix.toArray(matrices,offset*16);
+   if(m.instanceColor)m.getColorAt(i,color);else color.setRGB(1,1,1);
+   color.toArray(colors,offset*3);
+   const sphere=geo.boundingSphere.clone().applyMatrix4(matrix);sphere.radius+=padding;
+   entries.push({index:offset++,sphere});
+  }
+  data.push({bound,entries});
+ }
+ const merged=new T.InstancedMesh(geo,material,count);
+ merged.name='VisibleDecoration';merged.castShadow=false;merged.receiveShadow=chunks[0].receiveShadow;
+ merged.frustumCulled=false;merged.raycast=()=>{};
+ merged.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ merged.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+ for(const m of chunks){group.remove(m);m.dispose();}
+ // 처음에는 모두 보이게 둔다. 화면 범위를 알려 주지 않는 장면(음악 화면, 쉼터)에서도 장식이 사라지지 않는다(2026-12-13 Claude)
+ merged.instanceMatrix.array.set(matrices);merged.instanceColor.array.set(colors);
+ group.add(merged);merged.count=count;merged.visible=count>0;
+ let previous=null,lastPlanes=null,lastWorld=null;
+ const planes=new Float64Array(24);
+ group.userData.updateVisibleDecoration=frustum=>{
+  for(let i=0;i<6;i++){const p=frustum.planes[i];planes.set([p.normal.x,p.normal.y,p.normal.z,p.constant],i*4);}
+  const mw=group.matrixWorld.elements;
+  if(lastPlanes&&planes.every((v,i)=>v===lastPlanes[i])&&mw.every((v,i)=>v===lastWorld[i]))return;
+  lastPlanes=planes.slice();lastWorld=mw.slice();
+  const selected=[];
+  for(const c of data){
+   if(!frustum.intersectsSphere(world.copy(c.bound).applyMatrix4(group.matrixWorld)))continue;
+   for(const e of c.entries)if(frustum.intersectsSphere(world.copy(e.sphere).applyMatrix4(group.matrixWorld)))selected.push(e.index);
+  }
+  if(previous&&selected.length===previous.length&&selected.every((v,i)=>v===previous[i]))return;
+  selected.forEach((j,i)=>{
+   merged.instanceMatrix.array.set(matrices.subarray(j*16,j*16+16),i*16);
+   merged.instanceColor.array.set(colors.subarray(j*3,j*3+3),i*3);
+  });
+  merged.count=selected.length;merged.visible=merged.count>0;
+  merged.instanceMatrix.needsUpdate=true;merged.instanceColor.needsUpdate=true;previous=selected;
+ };
+ return group;
+}
+// 고정 상자 부품만 묶는다. 기존 광선 판정은 원본으로 유지하고 움직이는 문은 제외한다.
+export function instanceStaticBoxes(T,root,geometry,skip){
+ const sets=new Map();
+ function visit(o,parent){
+  if(o===skip||!o.visible)return;
+  if(o.matrixAutoUpdate)o.updateMatrix();
+  const matrix=new T.Matrix4().multiplyMatrices(parent,o.matrix);
+  if(o.isMesh&&!o.isInstancedMesh&&!o.children.length&&o.geometry===geometry&&!Array.isArray(o.material)&&!o.material.transparent&&!o.material.userData.temp&&!geometry.userData.temp&&matrix.determinant()>0){
+   const key=[o.material.uuid,o.castShadow,o.receiveShadow,o.layers.mask,o.renderOrder].join(':');
+   if(!sets.has(key))sets.set(key,[]);
+   sets.get(key).push({o,matrix});
+  }
+  for(const child of o.children)visit(child,matrix);
+ }
+ for(const child of root.children)visit(child,new T.Matrix4());
+ for(const list of sets.values()){
+  if(list.length<2)continue;
+  const first=list[0].o,mesh=new T.InstancedMesh(geometry,first.material,list.length);
+  list.forEach(({o,matrix},i)=>{mesh.setMatrixAt(i,matrix);o.visible=false;});
+  mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
+  mesh.layers.mask=first.layers.mask;mesh.renderOrder=first.renderOrder;
+  mesh.raycast=()=>{};mesh.userData.artDispose=true;mesh.name='StaticHouseBoxes';mesh.computeBoundingSphere();root.add(mesh);
+ }
+}
+export function seeded(seed){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}

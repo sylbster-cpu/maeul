@@ -1,6 +1,9 @@
 // 광장과 초원의 모습 (10단계 "마을 넓히기" 첫 묶음: 지도). 자리와 걷는 범위는 commons.js 를 따른다.
 // 걷기와 카메라는 이 파일이 아니라 character.js 와 view.js 가 맡는다. 여기 있는 것은 누르는 대상이 아니다.
 import * as THREE from './three.js';
+import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
+import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration } from './nature-art.js';
+import { lowDetail } from './render-detail.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
@@ -59,8 +62,13 @@ export function createCommonsView(parent, { calm = false } = {}) {
   const dummy = new THREE.Object3D(), color = new THREE.Color();
   // 같은 모양을 한 번에 그린다. items: [{ x, y, z, sx, sy, sz, ry, color }]
   function scatter(geo, material, items, { cast = false } = {}) {
-    const mesh = new THREE.InstancedMesh(geo, material, items.length);
-    items.forEach((it, i) => {
+    // 멀리 있는 초원 장식까지 늘 그리지 않도록 14칸 단위의 묶음으로 나눈다.
+    const chunks=new Map();
+    for(const it of items){const key=Math.floor(it.x/12)+':'+Math.floor(it.z/12);if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(it);}
+    const batch=new THREE.Group();group.add(batch);
+    for(const chunk of chunks.values()){
+    const mesh = new THREE.InstancedMesh(geo, material, chunk.length);
+    chunk.forEach((it, i) => {
       dummy.position.set(it.x, it.y ?? 0, it.z);
       dummy.rotation.set(0, it.ry ?? 0, 0);
       dummy.scale.set(it.sx ?? 1, it.sy ?? it.sx ?? 1, it.sz ?? it.sx ?? 1);
@@ -71,19 +79,21 @@ export function createCommonsView(parent, { calm = false } = {}) {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = cast; mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // 넓게 흩어져 있어 한 덩이의 둘레로는 가리지 못한다
-    group.add(mesh);
-    return mesh;
+    mesh.computeBoundingSphere();
+    if(mesh.boundingSphere)mesh.boundingSphere.radius+=0.6; // 바람에 흔들리는 잎 여유
+    mesh.frustumCulled=true;batch.add(mesh);
+    }
+    return cast?batch:compactVisibleDecoration(THREE,batch,.6);
   }
   const inLink = (x, z, pad = 0.9) => LINKS.some((l) => x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad);
 
   // ---- 흙길 ----
-  const pathMat = mat(0xc5ab7e);
-  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(ribbon(line, COMMON_PATH_HALF), pathMat); m.position.y = -0.035; m.receiveShadow = true; group.add(m); }
+  const pathMat = mat(0xc5ab7e,{map:surfaceMap('sand')});
+  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(worldUV(ribbon(line, COMMON_PATH_HALF)), pathMat); m.position.y = -0.033; m.receiveShadow = true; group.add(m); }
 
   // ---- 광장: 돌바닥, 낮은 울타리 나무, 분수, 벤치, 화단 ----
   const pw = PLAZA.x1 - PLAZA.x0, pd = PLAZA.z1 - PLAZA.z0, pcx = (PLAZA.x0 + PLAZA.x1) / 2, pcz = (PLAZA.z0 + PLAZA.z1) / 2;
-  flatOn(new THREE.PlaneGeometry(pw + 0.6, pd + 0.6), mat(0xd9cfb4), pcx, -0.045, pcz);
+  flatOn(new THREE.PlaneGeometry(pw + 0.6, pd + 0.6), mat(0xd9cfb4,{map:surfaceMap('stone',pw+.6,pd+.6)}), pcx, -0.045, pcz);
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 0.2, FOUNTAIN.r + 3.4, 40), mat(0xe7dec8), FOUNTAIN.x, -0.04, FOUNTAIN.z);
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 3.4, FOUNTAIN.r + 3.7, 40), mat(0xc3b79b), FOUNTAIN.x, -0.038, FOUNTAIN.z);
   // 울타리 나무는 걷는 범위 바로 밖에 두른다. 길이 드나드는 곳은 비운다
@@ -100,9 +110,10 @@ export function createCommonsView(parent, { calm = false } = {}) {
   hedge(PLAZA.x1 + O, PLAZA.z0 - O, PLAZA.x1 + O, LINKS[1].z0 - 0.5); // 동(길의 북쪽)
   hedge(PLAZA.x1 + O, LINKS[1].z1 + 0.5, PLAZA.x1 + O, PLAZA.z1 + O); // 동(길의 남쪽)
 
-  const stone = mat(0xb9b4a6), stoneLight = mat(0xcfc9ba);
-  const waterMat = mat(0x8fd0e4, { roughness: 0.25, transparent: true, opacity: 0.9 });
+  const stone = mat(0xb9b4a6), stoneLight = mat(0xdcd2bc);
+  const waterMat = mat(0x78bccb, { map:surfaceMap('water',4,4),roughness: 0.3, transparent: true, opacity: 0.9 });
   add(new THREE.CylinderGeometry(FOUNTAIN.r, FOUNTAIN.r + 0.12, 0.5, 20), stone, FOUNTAIN.x, 0.25, FOUNTAIN.z);
+  add(new THREE.TorusGeometry(FOUNTAIN.r-.09,.095,8,48).rotateX(-Math.PI/2),stoneLight,FOUNTAIN.x,.52,FOUNTAIN.z);
   const pool = add(new THREE.CylinderGeometry(FOUNTAIN.r - 0.22, FOUNTAIN.r - 0.22, 0.06, 20), waterMat, FOUNTAIN.x, 0.5, FOUNTAIN.z, { cast: false });
   add(new THREE.CylinderGeometry(0.2, 0.3, 1.2, 10), stoneLight, FOUNTAIN.x, 1.0, FOUNTAIN.z);
   add(new THREE.CylinderGeometry(0.62, 0.3, 0.22, 14), stone, FOUNTAIN.x, 1.66, FOUNTAIN.z);
@@ -115,7 +126,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
     streams.push({ mesh: s, phase: i * 1.05 });
   }
 
-  const wood = mat(0x9a6b43), woodDark = mat(0x6b4a34);
+  const wood = mat(0xab7850,{map:surfaceMap('wood')}), woodDark = mat(0x6b4a34);
   for (const [x, z, face] of BENCHES) {
     const bench = new THREE.Group();
     bench.position.set(x, 0, z); bench.rotation.y = face;
@@ -144,7 +155,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
 
   // ---- 초원: 밝은 풀밭, 둘레의 덤불, 네 서식처 ----
   const mw = MEADOW.x1 - MEADOW.x0, md = MEADOW.z1 - MEADOW.z0, mcx = (MEADOW.x0 + MEADOW.x1) / 2, mcz = (MEADOW.z0 + MEADOW.z1) / 2;
-  flatOn(new THREE.PlaneGeometry(mw + 1.4, md + 1.4), mat(0xa6d279), mcx, -0.048, mcz);
+  flatOn(new THREE.PlaneGeometry(mw + 1.4, md + 1.4), mat(0xa6d279,{map:surfaceMap('grass',mw+1.4,md+1.4)}), mcx, -0.048, mcz);
   // 둘레의 덤불(걷는 범위 바로 밖). 길이 드나드는 곳은 비운다
   const bushes = [];
   const BUSH = [0x4c8a48, 0x5e9a4a, 0x3d7a44];
@@ -181,7 +192,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   }
   // 바위
   const rockMat = mat(0x9a968c, { flatShading: true });
-  const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+  const rockGeo = roundedRockGeometry(THREE);
   ROCKS.forEach(([x, z, r], i) => {
     const rock = add(rockGeo, rockMat, x, r * 0.5, z);
     rock.scale.set(r * 1.05, r * 0.8, r * 0.95); rock.rotation.set(i * 0.7, i * 1.9, 0);
@@ -193,20 +204,20 @@ export function createCommonsView(parent, { calm = false } = {}) {
     const pebble = add(rockGeo, rockMat, x, s * 0.4, z, { cast: false }); pebble.scale.set(s, s * 0.6, s); pebble.rotation.y = rand() * 6;
   }
   // 작은 나무 군락. 잎은 그루마다 따로 칠해, 캐릭터를 가리면 그 그루만 비치게 한다(view.js 의 마당 나무와 같은 뜻)
-  const trunkMat = mat(0x8a5a3a), trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 1.0, 6), crownGeo = new THREE.IcosahedronGeometry(0.85, 0);
+  const trunkMat=mat(0x98724f,{vertexColors:true,map:surfaceMap('wood')}),trunkGeo=treeTrunkGeometry(THREE,.22,.16,1),crownGeo=canopyGeometry(.85),farCrownGeo=canopyGeometry(.85,{low:true});
   const LEAF = [0x62ad62, 0x4f9d5d, 0x7bbd5e];
   const grove = GROVE_TREES.map(([x, z], i) => {
     const s = 0.9 + ((i * 37) % 10) / 30;
     add(trunkGeo, trunkMat, x, 0.5 * s, z).scale.setScalar(s);
-    const crown = add(crownGeo, mat(LEAF[i % 3], { flatShading: true, transparent: true }), x, 1.55 * s, z);
-    crown.scale.setScalar(s); crown.rotation.set(i, i * 2.1, 0);
-    return { x, z, crown, see: 1, size: s };
+    const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true }), x, 1.55 * s, z);
+    crown.scale.setScalar(s); crown.rotation.set(Math.sin(i)*.12,i*2.1,Math.cos(i)*.09);
+    return { x, z, crown, see: 1, size: s, low:false };
   });
 
   const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' }), stems);
-  const blossomMesh = scatter(new THREE.IcosahedronGeometry(0.085, 0), windy(mat(0xffffff, { roughness: 0.85, flatShading: true }), { from: 0, amount: 0.1, key: 'meadow-blossom' }), blossoms);
+  const blossomMesh = scatter(blossomGeometry(.12), windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' }), blossoms);
   const bladeMesh = scatter(new THREE.ConeGeometry(0.075, 0.9, 4), windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.14, key: 'meadow-grass' }), blades);
-  const bushMesh = scatter(new THREE.IcosahedronGeometry(0.62, 0), windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.06, key: 'meadow-bush' }), bushes, { cast: true });
+  const bushMesh = scatter(canopyGeometry(.62,{dense:true}), windy(mat(0xffffff), { from: 0, amount: 0.06, key: 'meadow-bush' }), bushes, { cast: true });
 
   // ---- 길잡이 팻말 ----
   const boardGeo = new THREE.BoxGeometry(2.1, 0.86, 0.08), faceGeo = new THREE.PlaneGeometry(2.02, 0.8);
@@ -216,6 +227,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
     add(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), woodDark, 0, 0.95, 0, { to: sign });
     add(boardGeo, wood, 0, 1.62, 0.07, { to: sign });
     add(faceGeo, new THREE.MeshStandardMaterial({ map: signTexture(text, arrow), roughness: 1 }), 0, 1.62, 0.115, { to: sign, cast: false });
+    const backArrow=arrow==='left'?'right':arrow==='right'?'left':'up';
+    const back=add(faceGeo,new THREE.MeshStandardMaterial({map:signTexture(text,backArrow),roughness:1}),0,1.62,0.025,{to:sign,cast:false});back.rotation.y=Math.PI;
     group.add(sign);
     return { x, z, text, arrow };
   });
@@ -228,7 +241,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
     meshes: { stemMesh, blossomMesh, bladeMesh, bushMesh },
     get groveSee() { return grove.map((t) => t.see); },
     // who: 캐릭터 자리(마당에 있을 때만). cam: 카메라가 있는 쪽 { x, z }(땅 위의 방향)과 가리는 거리의 배수 reach
-    update(dt, who = null, cam = null) {
+    update(dt, who = null, cam = null,quality='standard',forceShadow=()=>{}) {
       clock += dt;
       if (!calm) {
         pool.position.y = 0.5 + Math.sin(clock * 1.7) * 0.008;
@@ -237,6 +250,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
       }
       // 군락의 나무가 캐릭터를 가리면 잎을 비친다
       for (const t of grove) {
+        if(who){const low=lowDetail(Math.hypot(who.x-t.x,who.z-t.z),t.low,quality);
+          if(low!==t.low){t.low=low;t.crown.geometry=low?farCrownGeo:crownGeo;forceShadow();}}
         let hidden = false;
         if (who && cam) {
           const dx = t.x - who.x, dz = t.z - who.z;
