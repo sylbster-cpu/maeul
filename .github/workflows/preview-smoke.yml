@@ -41,6 +41,7 @@ jobs:
           done
           node preview/v6/startup-smoke.mjs
           node preview/v6/scene-regression.mjs
+          node preview/v6/insect-book-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

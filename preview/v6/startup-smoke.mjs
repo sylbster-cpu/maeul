@@ -68,6 +68,14 @@ try{
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='main',null,{timeout:20000});
    await page.screenshot({path:out+'/'+c.label+'-room.png'});
    await page.locator('#place-toggle').tap();await page.waitForFunction(()=>window.__game.character.place==='yard',null,{timeout:20000});
+   // 곤충 도감: 메뉴에서 실제로 눌러 열고, 서식처 넷과 카드 여덟 장이 화면 안에 놓이는지 본다(2026-12-14 Claude)
+   await page.locator('#menu-toggle').tap();await page.locator('#menu button',{hasText:'곤충 도감'}).tap();
+   await page.waitForFunction(()=>document.getElementById('village-life-panel')?.open,null,{timeout:10000});
+   const bookView=await page.evaluate(()=>{const d=document.getElementById('village-life-panel'),r=d.getBoundingClientRect();return {cards:d.querySelectorAll('.bug-card').length,groups:d.querySelectorAll('h3').length,inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,sideways:d.scrollWidth>d.clientWidth+1};});
+   assert.deepEqual(bookView,{cards:8,groups:4,inside:true,sideways:false},JSON.stringify(bookView));
+   await page.screenshot({path:out+'/'+c.label+'-insect-book.png'});
+   await page.locator('#village-life-panel .life-close').tap();
+   assert.equal(await page.evaluate(()=>document.getElementById('village-life-panel').open),false);
    const stored=await page.evaluate(()=>{
      const saved=window.__game.saveNow();
      localStorage.setItem('preview-smoke-durable','kept');

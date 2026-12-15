@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
+import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,bookPages,KIND_HINT,HABITAT_LABELS,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
 import {inCommons,nearCommonSolid,areaAt,HABITATS,COMMON_PATHS,LINKS,MEADOW,BENCHES,BENCH_SEATS,BENCH_SEAT_Y} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
@@ -188,4 +188,43 @@ test('광장 벤치마다 앉는 자리와 그 앞에 설 칸이 있다',()=>{
    assert.ok(d>=1.05&&d<=1.3,s.id+' 거리 '+d);assert.ok(front>.3,s.id+' 앞쪽 '+front);
   }
  });
+});
+test('곤충 도감: 서식처 넷 아래 두 종씩, 만난 종만 이름과 기록을 낸다',()=>{
+ const empty=bookPages(emptyBook());
+ assert.deepEqual(empty.map(p=>p.habitat),['flowers','grass','rocks','grove']);
+ assert.deepEqual(empty.map(p=>p.label),['꽃밭','키 큰 풀','바위 주변','작은 나무 군락']);
+ for(const p of empty){assert.equal(p.cards.length,2);for(const c of p.cards)assert.deepEqual(c,{found:false});}
+ // 일부만 만난 수첩: 만나지 못한 종은 이름·종 번호·드문 정도가 어디에도 없다
+ const book={version:1,entries:{swallow:{count:3,best:8.1,first:'2026-12-13'},stag:{count:1,best:4.4,first:'2026-12-01'}}};
+ const raw=JSON.stringify(book),pages=bookPages(book);
+ assert.equal(JSON.stringify(book),raw,'읽기만 한다');
+ const flowers=pages[0].cards,grove=pages[3].cards;
+ assert.deepEqual(flowers[0],{found:false});
+ assert.deepEqual(flowers[1],{found:true,id:'swallow',label:'호랑나비',hint:KIND_HINT.fly,count:3,best:8.1,first:'2026.12.13'});
+ assert.deepEqual(grove[1],{found:true,id:'stag',label:'사슴벌레',hint:KIND_HINT.crawl,count:1,best:4.4,first:'2026.12.01'});
+ const text=JSON.stringify(pages);
+ for(const sp of INSECTS)if(!book.entries[sp.id]){assert.ok(!text.includes(sp.label),sp.label);assert.ok(!text.includes('"'+sp.id+'"'),sp.id);}
+ assert.ok(!text.includes('rare'));
+ // 모두 만난 수첩
+ const full=emptyBook();for(const sp of INSECTS)full.entries[sp.id]={count:2,best:sp.size,first:'2026-12-14'};
+ const all=bookPages(full).flatMap(p=>p.cards);
+ assert.equal(all.length,INSECTS.length);assert.ok(all.every(c=>c.found));
+ assert.deepEqual(all.map(c=>c.id),INSECTS.map(s=>s.id));
+ // 잡으면 도감에 반영된다: 횟수와 가장 큰 기록은 바뀌고 처음 잡은 날은 남는다
+ const a=applyInsect(emptyBook(),{type:'catch',id:'hopper',size:3.0,day:'2026-12-13'}),b=applyInsect(a,{type:'catch',id:'hopper',size:3.6,day:'2026-12-14'});
+ assert.deepEqual(bookPages(b)[1].cards[0],{found:true,id:'hopper',label:'메뚜기',hint:KIND_HINT.hop,count:2,best:3.6,first:'2026.12.13'});
+ // 기록이 없거나 깨진 값을 받아도 던지지 않는다
+ assert.ok(bookPages(null).every(p=>p.cards.every(c=>!c.found)));
+});
+test('곤충 도감: 움직임 종류마다 다가가는 법이 있고 그림은 여덟 종 모두 있다',async()=>{
+ for(const sp of INSECTS){assert.ok(KIND_HINT[sp.kind]?.length>8,sp.id);assert.ok(HABITAT_LABELS[sp.habitat],sp.id);}
+ const {INSECT_ART_IDS,drawInsectPortrait}=await import('../src/insect-art.js');
+ assert.deepEqual([...INSECT_ART_IDS].sort(),INSECTS.map(s=>s.id).sort());
+ // 캔버스를 쓸 수 없거나 모르는 종이면 던지지 않고 false
+ assert.equal(drawInsectPortrait({getContext:()=>null,width:10,height:10},'stag'),false);
+ assert.equal(drawInsectPortrait(null,'stag'),false);
+ // 그리는 호출이 던지지 않는다(그리는 명령을 받아 주기만 하는 가짜 캔버스)
+ const g=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
+ for(const id of INSECT_ART_IDS)assert.equal(drawInsectPortrait({getContext:()=>g,width:300,height:225},id),true,id);
+ assert.equal(drawInsectPortrait({getContext:()=>g,width:300,height:225},'nothing'),false);
 });

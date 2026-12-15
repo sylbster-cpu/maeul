@@ -1,5 +1,6 @@
-import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
+import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
@@ -30,7 +31,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function panel(title,description,type){
     if(!canUse())return null;
     if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
-    panelType=type;dialog.replaceChildren();dialog.scrollTop=0;
+    panelType=type;dialog.dataset.panel=type;dialog.replaceChildren();dialog.scrollTop=0;
     const heading=el('h2',title);heading.id='life-heading';dialog.append(heading,el('p',description));
     const body=el('div');dialog.append(body);
     const end=btn('닫기',close);end.className='life-close';dialog.append(end);return body;
@@ -61,10 +62,15 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
     body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:preview-villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
   }
+  // 곤충 도감(2026-12-14): 서식처 넷 아래 그림 카드, 만난 종을 누르면 상세. 읽기만 한다
   function notebook(){
-    const body=panel('초원 곤충 수첩','시험용 기록입니다. 잡은 곤충은 관찰한 뒤 놓아줍니다. 정식 채집 기록과 섞이지 않습니다.','book');if(!body)return;
-    if(!bookWritable)body.append(el('p','저장된 시험 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.'));
-    for(const sp of INSECTS){const e=book.entries[sp.id];const p=el('p',e?sp.label+' · '+e.count+'회 · 최대 '+e.best+'cm':'아직 만나지 못한 곤충');p.append(el('small',sp.habitat==='flowers'?'꽃밭':sp.habitat==='grass'?'키 큰 풀':sp.habitat==='rocks'?'바위 주변':'작은 나무 군락'));body.append(p);}
+    // 다른 탭에서 잡은 것이 있으면 보이게 저장된 기록을 다시 읽는다. 읽지 못하면(깨진 원문, 읽기 거부) 들고 있던 기록을 그대로 보이되
+    // 그렇다고 알린다(GPT 검토 2026-12-15: 알리지 않으면 옛 기록을 지금 기록처럼 보인다). 저장은 건드리지 않고 bookWritable 도 바꾸지 않는다:
+    // 쓸 수 있는지는 잡을 때 잠금 안에서 다시 읽어 정한다. 이번 접속의 기록만 들고 있을 때(bookWritable=false)는 읽지 않는다(덮지 않는다)
+    let stale=false;
+    try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
+    const body=panel('곤충 도감','초원에서 관찰하고 놓아준 곤충입니다. 이 브라우저에만 남는 시험 기록이며 정식 채집 기록과 섞이지 않습니다.','book');if(!body)return;
+    showInsectBook(body,bookPages(book),!bookWritable?'저장된 시험 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   function craftPanel(){
     const body=panel('광장 작업대','주운 재료로 공동 쉼터에 놓을 가구를 만듭니다. 지금 집에 놓은 재료는 사용할 수 없습니다.','craft');if(!body)return;
@@ -83,7 +89,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function stage(){if(!canUse())return;goMusic();}
   function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}
-  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 수첩 (시험)',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
+  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 도감',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
   for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
   function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,Math.random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
