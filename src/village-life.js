@@ -11,7 +11,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
-  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
+  // 친구 집을 구경하는 동안에도 수첩의 곤충 칸은 내 기록을 읽어 보여 준다(bookTab 은 읽기만 한다. GPT 검토 2026-12-16: 빠뜨려서 곤충 칸에서 예외가 났다)
+  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},bookTab,get sneak(){return false;}};}
   view.setLifeTargets(art.targets);
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};

@@ -141,6 +141,27 @@ export default async function insectBook(page, { out, logs }) {
   await put(FULL); await open(); v = await look();
   say('이번 접속의 기록을 저장소의 것으로 바꿔 보이지 않는다', v.text.includes('이번 접속의 기록만') && v.found.length === 0, v.found.length);
   await close();
+  // 8. 친구 집 구경 중(공유 링크)에도 수첩의 세 칸이 열리고 내 곤충 기록을 읽기만 한다
+  // (GPT 검토 2026-12-16: 손님일 때는 곤충 칸을 그릴 함수가 없어 예외가 났다)
+  await seed(PART);
+  const link = await g(async () => {
+    const { makeShareLink, PUBLIC_SHARE_URL } = await import('./src/share.js');
+    const copy = structuredClone(window.__game.store.state); copy.house.roof = 'terracotta';
+    return makeShareLink(copy, PUBLIC_SHARE_URL);
+  });
+  await Promise.all([page.waitForEvent('load'), g((hash) => { location.hash = hash; }, new URL(link).hash)]);
+  await page.waitForFunction(() => window.__ready === true && document.getElementById('my-home').hidden === false, null, { timeout: 60000 }); await frames(6);
+  const stored = () => g(() => JSON.stringify(Object.keys(window.localStorage).sort().map((k) => [k, window.localStorage.getItem(k)])));
+  const kept = await stored(), errorsBefore = errors.length;
+  await open(); v = await look();
+  say('친구 집 구경 중에도 곤충 칸이 열리고 내 기록이 보인다', v.open && v.pressed === '곤충' && v.found.length === 3 && v.unknown.length === 5, { 눌린칸: v.pressed, 카드: v.found });
+  await page.locator('button.bug-card', { hasText: '사슴벌레' }).tap(); await frames(3);
+  const guestDetail = (await look()).text.includes('7회');
+  await page.locator('#log-tab-gather').tap(); await frames(3); await page.locator('#log-tab-fish').tap(); await frames(3); await page.locator('#log-tab-insect').tap(); await frames(3); v = await look();
+  say('구경 중 상세를 보고 세 칸을 오가도 오류가 없다', guestDetail && v.pressed === '곤충' && v.found.length === 3 && errors.length === errorsBefore, errors.slice(errorsBefore, errorsBefore + 2));
+  await close();
+  say('구경 중 수첩을 보아도 저장된 것이 바뀌지 않는다', (await stored()) === kept);
+  await g(() => window.history.replaceState(null, '', window.location.pathname + window.location.search));
   await seed(null);
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
