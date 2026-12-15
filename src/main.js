@@ -438,7 +438,8 @@ async function start(saved = {}) {
   ui.loaded();
   // 시작 화면에는 숲 입구가 보이지 않는다. 표지판을 마당으로 옮기는 대신
   // 첫 방문에만 짧은 길 안내를 보여 가구 배치의 자유를 지킨다.
-  try {
+  // 첫 화면을 그린 뒤에 띄운다. 첫 화면은 그리는 데 오래 걸릴 수 있어, 그 전에 띄우면 화면이 나오기 전에 안내 시간이 지나간다
+  let firstHint = () => { try {
     if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:forest-hint-seen')) {
       ui.toast('집 왼편으로 걸어가면 작은 숲길이 있어요. 날마다 다른 발견이 기다립니다.');
       window.localStorage.setItem('maeul:forest-hint-seen', '1');
@@ -448,7 +449,7 @@ async function start(saved = {}) {
       ui.toast('집 뒤 북쪽 길을 따라가면 광장과 초원이 나옵니다');
       window.localStorage.setItem('maeul:commons-hint-seen', '1');
     }
-  } catch { /* 저장소가 막힌 환경에서는 안내를 생략한다. */ }
+  } catch { /* 저장소가 막힌 환경에서는 안내를 생략한다. */ } };
 
   // 숲길 끝의 쉼터 집에 처음 가까이 가면 한 번만 알린다. 저장소가 막힌 환경에서는 이번 접속에서만 기억한다
   let houseHinted = guest;
@@ -626,6 +627,7 @@ async function start(saved = {}) {
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
+    if (firstHint) { firstHint(); firstHint = null; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

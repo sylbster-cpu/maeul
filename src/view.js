@@ -243,6 +243,7 @@ export function createView({ canvas, assets, store }) {
     top.position.set(0.3, 3.9, -0.2);
     top.scale.setScalar(0.62);
     top.rotation.set(Math.cos(i*1.3)*.13,i,Math.sin(i)*.12);
+    crown.name = top.name = 'leaf'; // 자동 시험이 잎을 찾는 표식
     for (const m of [trunk, crown, top]) { m.castShadow = true; tree.add(m); }
     tree.position.set(x, 0, z);
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);

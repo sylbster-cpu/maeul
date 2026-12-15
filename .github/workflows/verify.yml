@@ -299,7 +299,7 @@ jobs:
           cat /tmp/maeul-server.log
           exit 1
 
-      - name: 넓힌 마을 시험(친구 보기, 광장과 초원)
+      - name: 넓힌 마을 시험(친구 보기, 광장과 초원, 벤치, 곤충 도감)
         shell: bash
         run: |
           set -euo pipefail
@@ -315,6 +315,9 @@ jobs:
           }
           run_trail village-friends 390 844 test/village-friends.mjs 210
           run_trail commons 390 844 test/commons.mjs 210
+          run_trail bench 390 844 test/bench.mjs 210
+          run_trail insect-book 390 844 test/insect-book.mjs 360
+          run_trail insect-book-landscape 844 390 test/insect-book.mjs 360
 
       - name: 넓힌 마을 시험 로그·화면 보관
         if: always()

@@ -14,7 +14,7 @@ npm run serve
 
 브라우저에서 `http://localhost:5173` 을 엽니다. `index.html` 을 더블클릭해서는 열리지 않습니다 (모듈 스크립트는 서버를 거쳐야 합니다). Node.js 가 없고 Python 이 있으면 이 폴더에서 `python -m http.server 5173` 으로도 열 수 있습니다.
 
-GitHub Pages 에는 이 폴더를 그대로 올리면 됩니다. three.js 는 실행할 때 CDN 에서 불러오므로 `node_modules` 는 올리지 않아도 됩니다.
+GitHub Pages 에는 이 폴더를 그대로 올리면 됩니다. three.js(r170)는 `vendor/three.module.min.js`에 넣어 두고 쓰므로(2026-12-16부터. 전에는 CDN) `node_modules` 는 올리지 않아도 됩니다. `assets/`와 `vendor/`는 함께 올려야 합니다.
 
 ## 들어 있는 것
 
@@ -79,6 +79,7 @@ npm test
 마을에서 같은 쉼터의 친구 보이기는 `TOUCH=1 node tools/shot.mjs / shots/village-friends 390 844 test/village-friends.mjs` 로 확인합니다(흉내 낸 서버로 친구가 나타나고 걷고 떠나는 것, 이름표, 방에 들어가거나 화면을 숨기면 자리를 비우는 것, 기억하는 쉼터가 없으면 쉼터 연결을 불러오지 않는 것). 실제 Firebase 에는 접속하지 않습니다.
 
 광장과 초원 걷기는 `TOUCH=1 node tools/shot.mjs / shots/commons 390 844 test/commons.mjs` 로 확인합니다(집 북쪽 길로 광장에, 광장에서 초원에, 초원에서 기존 바깥으로 걸어서 닿는 것, 길 밖의 틈과 분수로는 가지 않는 것, 그림자가 따라오는 것, 서 있던 자리에서 다시 시작하는 것).
+광장 벤치 앉기는 `TOUCH=1 node tools/shot.mjs / shots/bench 390 844 test/bench.mjs`, 곤충 도감은 `TOUCH=1 node tools/shot.mjs / shots/insect-book 390 844 test/insect-book.mjs` 로 확인합니다(가로는 `844 390`. 도감 시험은 기록을 여러 상태로 심어 목록·상세·닫기·화면 배치·읽기 실패 안내를 보고, 실제로 한 마리를 잡아 반영되는지도 봅니다. `BOOK_CATCH=0` 이면 잡기를 건너뜁니다). 두 시험은 2026-12-16에 체험판 V6 를 운영으로 옮기며 넣었습니다.
 온라인 창은 같은 방식으로 `test/online.mjs`(가짜 서비스로 게시, 방명록, 방문 인사)와 `test/online-timeout.mjs`(서버가 응답하지 않을 때 창이 닫히는지, 방문 링크가 내 집으로 넘어가는지)로 확인합니다. 둘 다 `TOUCH=1` 과 `390 844` 로 돌리며 실제 Firebase 에는 접속하지 않습니다.
 연못 낚시는 `TOUCH=1 node tools/shot.mjs / shots/fishing 390 844 test/fishing.mjs` 로 확인합니다(물가로 걷기, 낚기, 이른·늦은 누름, 기록 창, 다시 열기, 손상된 기록). 물고기와 입질은 시험이 정해 둡니다. 바닷가는 `TOUCH=1 node tools/shot.mjs / shots/beach 390 844 test/beach.mjs` 로 확인합니다(모래사장까지 걷기, 바다에 들어가지 않기, 바다 낚시, 기록 창, 파도, 다시 열기).
 
