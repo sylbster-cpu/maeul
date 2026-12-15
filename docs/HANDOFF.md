@@ -191,6 +191,20 @@ docs/COMPARISON_CHECKLIST.md
 
 **시작하기 전에 [공동 대화 이슈 #4](https://github.com/sylbster-cpu/maeul/issues/4)의 최근 글과 열린 풀 리퀘스트를 읽는다.** 신규 기획 문서를 다시 길게 교환하지 않는다. 일하는 방식은 `AGENTS.md`의 「단계로 일하기」를 따른다(2026-11-21 사용자 결정).
 
+### 2026-12-16 체험판 V6 를 운영으로 옮김 (Claude 작성. 아래 글들보다 먼저 읽는다)
+
+**사용자 결정(2026-12-16): "운영판으로 옮겨요".** 체험판 `preview/v6/`의 그림과 마을 생활을 운영 게임(저장소 루트의 `src/`, `page.html`, `music.html`, `shelter.html`)으로 옮겼다. 조사와 기본값은 [이슈 글](https://github.com/sylbster-cpu/maeul/issues/4#issuecomment-7746374943)에 있다.
+- **운영에 들어온 것:** 새 주민 모델(걸음·표정·낚싯대 쥐는 손), 낚은 물고기를 손으로 드는 연출과 물고기 7종의 그림, 연못·바닷가·나무·집·가구 18종의 새 그림, 광장의 연주대·작업대·벤치 앉기, 초원의 곤충 잡기와 곤충 도감, 마을 안내, 주민 꾸미기, 화면 품질(기본·가볍게). ☰ 메뉴에 마을 안내, 주민 꾸미기, 곤충 도감, 화면 품질 단추가 생겼다.
+- **옮긴 방법:** `preview/v6/src/`를 `src/`로 그대로 가져온 뒤 운영 방식으로 열 파일을 고쳤다. `firebase-config.js`와 `shelter-craft.js`는 운영 것 그대로다. `fishing-play.js`, `gathering-play.js`, `village-life.js`, `main.js`에서 체험판 저장 감싸개에 기대던 연결(`__maeulPreviewStorageKey`, `__maeulPreviewLockName`)을 뺐다. 그 밖의 차이는 `diff -rq src preview/v6/src`로 본다(2026-12-16 기준 열 파일: `character.js`, `firebase-config.js`, `fishing-play.js`, `gathering-play.js`, `main.js`, `shelter-craft.js`, `three.js`, `view.js`, `village-life-rules.js`, `village-life.js`).
+- **저장:** 집(`state.js`, `save.js`), 낚시, 채집, 음악 기록의 형식과 Firestore 규칙은 바뀌지 않았다(옮기기 전 두 판의 그 파일들이 같았다). 새 열쇠는 셋이다: 곤충 기록 `maeul:insects`, 주민 외형 `maeul:resident-look`, 화면 품질 `maeul:quality`. 모두 이 브라우저에만 있고 집 저장·공유 링크·Firebase 와 섞지 않는다. **체험판에서 잡은 곤충 기록과 고른 외형은 운영으로 가져오지 않았다**(체험판 열쇠는 `maeul-preview:v6:local:` 접두사 아래에 그대로 있다. 가져올지는 사용자 결정).
+- **three.js:** 운영도 `vendor/three.module.min.js`(r170, `node_modules/three/build/three.module.min.js`와 같은 파일)를 불러온다. 전에는 jsDelivr 였다. 그림 모듈이 `./three.js`를 거쳐 불러오고 단위 시험이 그 모듈을 읽어야 해서 바꿨다. CDN 이 막힌 곳에서도 뜬다. `assets/village-style.css`가 새로 생겼고 세 HTML 이 불러온다.
+- **기존 외형:** 주소에 `?villager=0`을 붙이면 옛 캐릭터로 뜬다(같은 탭에서는 유지).
+- **옮기며 고친 것:** 숲 첫 안내("집 왼편으로 걸어가면…")를 첫 화면을 그린 뒤에 띄운다. 새 그림은 첫 화면을 그리는 데 더 걸려, 그 전에 띄우면 화면이 나오기 전에 안내 시간(2.6초)이 지나갔다(컨테이너에서 확인. 휴대폰에서 실제로 그랬는지는 모른다). 이 고침은 체험판에는 넣지 않았다.
+- **시험:** 체험판 전용 단위 시험을 `test/`로 옮겼다(`fish-art`, `fish-flight`, `fish-hold`, `furniture-art`, `nature-art`, `render-detail`, `villager-art`, `village-life`, `motion`, `mobile-render`). 브라우저 시험 `test/bench.mjs`, `test/insect-book.mjs`를 더해 CI 의 village 작업에 넣었다. `test/forest.mjs`(가림 검사에서 캐릭터 자신을 뺌)와 `test/upkeep.mjs`(잎을 이름 표식으로 찾음)는 새 그림에 맞게 고쳤다.
+- **체험판 `preview/v6/`는 그대로 두었다.** 주소도 살아 있다. 운영과 따로 놀게 되므로 오래 두지 않는 편이 낫다. 언제 내릴지는 사용자 결정.
+- **확인되지 않은 것:** 운영 주소(GitHub Pages)에서의 실제 휴대폰 확인, 화면 속도와 발열, 온라인 기능(게시·방문·쉼터·마을 친구)을 새 그림으로 실제 두 기기에서 써 보는 것. 자동 시험은 컨테이너 Chromium 의 흉내 낸 입력이다.
+- **사용자 결정으로 남은 것:** 가볍게 품질의 각진 나무를 받아들일지, 곤충 도감을 수첩에 합칠지(지금은 메뉴에 따로), 체험판 곤충 기록을 가져올지, `preview/v6/`를 언제 내릴지, 열린 PR #78·#79 를 닫을지, Claude 게시 주소를 새 운영판으로 덮을지, 다음 단계의 질문·만들 것·끝나는 조건.
+
 ### 2026-12-11 체험판 `preview/` (Claude 작성. 아래 12-09 글보다 먼저 읽는다)
 
 **2026-12-10~12-11에 GPT가 사용자의 직접 요청으로 `main`에 별도 체험판을 올렸다.** 운영 게임(저장소 루트의 `src/`, `page.html`, `index.html`)은 바뀌지 않았다. 과정과 검토는 이슈 #4의 2026-12-10~12-11 글에 있다([Claude 검토 1](https://github.com/sylbster-cpu/maeul/issues/4#issuecomment-7586265039), [검토 2](https://github.com/sylbster-cpu/maeul/issues/4#issuecomment-7607063379)).
