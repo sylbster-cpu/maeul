@@ -82,6 +82,24 @@ export default async function bench(page, { out, logs }) {
   await g(() => window.__game.life.action('life:bench:2')); const second = await seatedOn('bench:2'); w = await settled();
   say('앉은 채 다른 벤치를 누르면 옮겨 앉는다', first && second && Math.hypot(w.fig.x - 12, w.fig.z + 31.5) < 0.02, { x: +w.fig.x.toFixed(2), z: +w.fig.z.toFixed(2) });
 
+  // 5-2. 앉았다 일어나 벤치 앞을 가로지르거나 벤치 뒤로 갈 수 있다(2026-12-16 사용자 보고: 벤치 아래쪽에서 앉았다가 위쪽을 누르니 막힌 듯 가지 않았다.
+  //      두 설 칸의 가운데는 열려 있는데 그 사이 직선이 벤치의 막힌 둘레에 걸렸다)
+  const stands = await g(async () => (await import('./src/commons.js')).BENCH_SEATS.map((b) => ({ id: b.id, x: b.x, z: b.z, face: b.face, stands: b.stands })));
+  const walkTo = async (x, z) => {
+    await g(([a, b]) => window.__game.character.goTo(a, b), [x, z]);
+    await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 40000, polling: 100 }).catch(() => {});
+    return who();
+  };
+  for (const b of stands) for (let k = 0; k < b.stands.length; k++) {
+    const from = b.stands[k], other = b.stands[1 - k];
+    for (const [name, tx, tz] of [['벤치 앞을 가로질러', other.x + (other.x - from.x), other.z + (other.z - from.z)], ['벤치 뒤로', b.x - 2 * Math.sin(b.face), b.z - 2 * Math.cos(b.face)]]) {
+      await place(from.x, from.z); await frames(6);
+      await g((id) => window.__game.life.action('life:' + id), b.id); const sat = await seatedOn(b.id, 30000); await settled();
+      w = await walkTo(tx, tz);
+      say(`${b.id} 설 칸 ${k}: 앉았다 일어나 ${name} 걸어간다`, sat && !w.seated && !w.walking && Math.hypot(w.pos.x - tx, w.pos.z - tz) < 0.8, { 목표: [+tx.toFixed(1), +tz.toFixed(1)], 선곳: [+w.pos.x.toFixed(2), +w.pos.z.toFixed(2)], 걷는중: w.walking });
+    }
+  }
+
   // 6. 새로 열면 앉아 있지 않다(저장하지 않는다)
   await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   say('새로 열면 앉아 있지 않다', !(await who()).seated);
