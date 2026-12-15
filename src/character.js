@@ -277,6 +277,42 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
     return solid;
   }
+  // 이웃한 두 칸의 가운데를 잇는 직선이 고정 지형에 걸리는지. 두 칸 가운데가 모두 열려 있어도 그 사이가 둥근 것의 막힌 둘레에 걸릴 수 있다
+  // (2026-12-16 사용자 보고: 광장 벤치 앞의 두 설 칸 사이. 길은 찾았는데 걷지 못해 제자리에서 걸었다). 이음마다 한 번만 셈해 적어 둔다
+  const terrainAt = (x, z) => inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
+  const terrainEdges = new Map(), terrainNear = new Map();
+  function terrainClose(cx, cy) {
+    const key = cellKey(cx, cy);
+    let near = terrainNear.get(key);
+    if (near === undefined) {
+      const x = cx + 0.5, z = cy + 0.5, r = RADIUS + 0.5;
+      near = inShelterHouse(x, z, r) || inWater(x, z, r) || nearTrunk(x, z, r) || nearCommonSolid(x, z, r);
+      terrainNear.set(key, near);
+    }
+    return near;
+  }
+  function terrainEdgeBlocked(cx, cy, dx, dy) {
+    const ax = dx < 0 ? cx - 1 : cx, ay = dy < 0 ? cy - 1 : cy; // 두 방향이 같은 열쇠를 쓰게 작은 쪽 칸에서 센다
+    const key = cellKey(ax, ay) + (dx ? 'x' : 'z');
+    let hit = terrainEdges.get(key);
+    if (hit === undefined) {
+      hit = false;
+      // 두 칸 가운데 어느 쪽에서도 반 칸 안에 막힌 것이 없으면 그 사이도 열려 있다(대부분의 이음은 여기서 끝난다)
+      const close = terrainClose(ax, ay) || terrainClose(ax + (dx ? 1 : 0), ay + (dy ? 1 : 0));
+      for (let i = 1; close && i < 12 && !hit; i++) {
+        const x = ax + 0.5 + (dx ? i / 12 : 0), z = ay + 0.5 + (dy ? i / 12 : 0);
+        hit = terrainAt(x, z);
+      }
+      terrainEdges.set(key, hit);
+    }
+    return hit;
+  }
+  // 선 자리에서 (bx, bz) 까지의 직선이 고정 지형에 걸리는지(길 찾기의 첫 걸음에 쓴다. 선 자리는 칸 가운데가 아닐 수 있다)
+  function terrainLineBlocked(ax, az, bx, bz) {
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.09);
+    for (let i = 1; i <= steps; i++) if (terrainAt(ax + (bx - ax) * i / steps, az + (bz - az) * i / steps)) return true;
+    return false;
+  }
   // 가구나 집, 물, 나무줄기가 차지해 걸을 수 없는 칸인지. 물과 줄기는 칸 가운데에 설 수 없으면 걸을 수 없는 칸이다
   function solidCell(cx, cy) {
     if (store.derived.occ[place].furniture.has(cellKey(cx, cy))) return true;
@@ -305,12 +341,16 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     const sx = Math.floor(pos.x), sy = Math.min(Math.floor(pos.z), z1 - 1);
     const prev = new Map([[cellKey(sx, sy), null]]);
     const queue = [[sx, sy]];
+    // 첫 걸음은 칸 가운데가 아니라 실제 선 자리에서 잰다(물가처럼 선 칸의 가운데는 막혀 있어도 선 자리는 열려 있을 수 있다).
+    // 막힌 곳 안에서 시작하면(예전 저장 자리가 나무 자리가 된 경우 등) 첫 걸음은 따지지 않는다. 빠져나올 때까지는 충돌도 끈다(update)
+    const trapped = place === 'yard' && terrainAt(pos.x, pos.z);
     for (let head = 0; head < queue.length; head++) {
       const [cx, cy] = queue[head];
       visit?.(cx, cy);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         const nx = cx + dx, ny = cy + dy, nk = cellKey(nx, ny);
         if (prev.has(nk) || !openCell(nx, ny)) continue;
+        if (place === 'yard' && (head === 0 ? !trapped && terrainLineBlocked(pos.x, pos.z, nx + 0.5, ny + 0.5) : terrainEdgeBlocked(cx, cy, dx, dy))) continue;
         prev.set(nk, [cx, cy]);
         queue.push([nx, ny]);
       }
@@ -473,8 +513,10 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       const nx = pos.x + dir.x * step, nz = pos.z + dir.z * step;
       const free = blocked(pos.x, pos.z); // 물건 속에 갇혔으면 빠져나올 때까지 충돌을 끈다
       if (free || !blocked(nx, nz)) { pos.x = nx; pos.z = nz; moved = true; }
-      else if (!blocked(nx, pos.z)) { pos.x = nx; moved = true; }
-      else if (!blocked(pos.x, nz)) { pos.z = nz; moved = true; }
+      // 한 축으로만 미끄러질 때는 그 축으로 실제로 움직일 때만 걸은 것으로 센다. 전에는 움직임이 0이어도 걸은 것으로 세어,
+      // 곧장 막힌 곳을 향하면 막힌 줄 모르고 제자리에서 계속 걸었다(아래 stuck 이 늘지 않았다)
+      else if (Math.abs(nx - pos.x) > 1e-4 && !blocked(nx, pos.z)) { pos.x = nx; moved = true; }
+      else if (Math.abs(nz - pos.z) > 1e-4 && !blocked(pos.x, nz)) { pos.z = nz; moved = true; }
       const want = Math.atan2(dir.x, dir.z);
       const diff = Math.atan2(Math.sin(want - facing), Math.cos(want - facing));
       facing += diff * Math.min(1, dt * 14);
