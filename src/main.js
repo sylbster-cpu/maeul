@@ -548,6 +548,7 @@ async function start(saved = {}) {
 
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
+  fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
   let last = performance.now();

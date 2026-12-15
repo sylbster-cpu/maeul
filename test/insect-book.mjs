@@ -1,4 +1,5 @@
-// 곤충 도감을 실제 터치로 열어 본다(2026-12-16 Claude. 체험판의 preview/v6/insect-book-smoke.mjs 를 운영 시험 틀로 옮김).
+// 수첩의 곤충 칸(곤충 도감)을 실제 터치로 열어 본다(2026-12-16 Claude. 체험판의 preview/v6/insect-book-smoke.mjs 를 운영 시험 틀로 옮김.
+// 같은 날 사용자 결정으로 도감이 메뉴의 따로 된 창에서 수첩의 셋째 칸으로 옮겨 가 여는 길과 창을 그에 맞춤).
 //   TOUCH=1 node tools/shot.mjs / shots/insect-book 390 844 test/insect-book.mjs
 // 수첩을 여러 상태(빔, 일부, 전부, 깨짐)로 심어 목록, 상세, 뒤로, 닫기, 화면 배치, 읽기 실패 안내, 저장을 건드리지 않는지를 본다.
 // 실제로 곤충을 잡아 반영되는지도 본다(BOOK_CATCH=0 이면 건너뛴다).
@@ -17,19 +18,24 @@ export default async function insectBook(page, { out, logs }) {
   const raw = () => g((k) => window.localStorage.getItem(k), KEY);
   const put = (value) => g(([k, v]) => (v == null ? window.localStorage.removeItem(k) : window.localStorage.setItem(k, v)), [KEY, value]);
   const seed = async (value) => { await put(value); await page.reload({ waitUntil: 'domcontentloaded' }); await ready(); await frames(6); };
-  const open = async () => { await page.locator('#menu-toggle').tap(); await frames(3); await page.locator('#menu button', { hasText: '곤충 도감' }).tap(); await page.waitForFunction(() => document.getElementById('village-life-panel')?.open, null, { timeout: 10000 }); await frames(3); };
-  const close = async () => { await page.locator('#village-life-panel .life-close').tap(); await frames(3); };
+  // 수첩을 열고 곤충 칸을 누른다. 한 번 본 뒤로는(같은 접속) 수첩이 곤충 칸으로 열리므로 누르지 않는다
+  const open = async () => {
+    await page.locator('#fish-log').tap(); await page.waitForFunction(() => !document.getElementById('fish-layer').hidden, null, { timeout: 10000 }); await frames(3);
+    if (await g(() => document.getElementById('log-tab-insect').getAttribute('aria-pressed')) !== 'true') { await page.locator('#log-tab-insect').tap(); await frames(3); }
+  };
+  const close = async () => { await page.locator('#fish-close').tap(); await frames(3); };
   const look = () => g(() => {
-  const d = document.getElementById('village-life-panel'), r = d.getBoundingClientRect(), c = d.querySelector('.life-close')?.getBoundingClientRect();
+  const layer = document.getElementById('fish-layer'), d = layer.querySelector('.share-panel'), r = d.getBoundingClientRect(), c = document.getElementById('fish-close').getBoundingClientRect(), box = document.getElementById('log-insect');
   const blank = (x) => { const a = x.getContext('2d').getImageData(0, 0, x.width, x.height).data, seen = new Set(); for (let i = 0; i < a.length; i += 4 * 37) seen.add(a[i] + ',' + a[i + 1] + ',' + a[i + 2]); return seen.size < 4; };
   return {
-    open: d.open, title: d.querySelector('h2')?.textContent, text: d.innerText, heads: [...d.querySelectorAll('h3')].map((h) => h.textContent),
+    open: !layer.hidden, title: d.querySelector('h2')?.textContent, text: layer.hidden ? '' : d.innerText, heads: [...box.querySelectorAll('h3')].map((h) => h.textContent),
+    tabs: [...d.querySelectorAll('.log-tabs button')].map((b) => b.textContent), pressed: d.querySelector('.log-tabs button[aria-pressed=true]')?.textContent, shown: !box.hidden,
     found: [...d.querySelectorAll('button.bug-card')].map((b) => b.textContent), unknown: [...d.querySelectorAll('.bug-unknown')].map((b) => b.textContent),
     pics: d.querySelectorAll('canvas.bug-pic').length, blank: [...d.querySelectorAll('canvas.bug-pic')].filter(blank).length,
     inside: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
     sideways: d.scrollWidth > d.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1,
     small: [...d.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.height < 43.5 || b.width < 43.5).length,
-    tiny: [...d.querySelectorAll('.bug-card span:not(.bug-mark), dd, dt, p')].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((f) => f < 14).length,
+    tiny: [...box.querySelectorAll('.bug-card span:not(.bug-mark), dd, dt, p')].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((f) => f < 14).length,
     // 닫기가 내리지 않아도 창 안에 다 보이는가
     closeSeen: !!c && c.top >= r.top && c.bottom <= r.bottom + 1 && c.bottom <= window.innerHeight, scrolled: d.scrollTop,
     focus: document.activeElement?.className || document.activeElement?.id || document.activeElement?.tagName, focusBug: document.activeElement?.dataset?.bug || null,
@@ -40,13 +46,14 @@ export default async function insectBook(page, { out, logs }) {
   // 1. 빈 수첩
   await seed(null); await open();
   let v = await look();
-  say('메뉴의 곤충 도감을 누르면 열린다', v.open && v.title === '곤충 도감', v.title);
+  say('수첩의 칸은 채집·낚시·곤충이고, 곤충 칸을 누르면 도감이 보인다', v.open && v.title === '수첩' && v.tabs.join() === '채집,낚시,곤충' && v.pressed === '곤충' && v.shown, { 칸: v.tabs, 눌린칸: v.pressed });
+  say('메뉴에는 곤충 도감 단추가 따로 없다', await g(() => ![...document.querySelectorAll('#menu button')].some((b) => b.textContent.includes('곤충'))));
   say('서식처 넷이 제목으로 보인다', JSON.stringify(v.heads) === JSON.stringify(['꽃밭', '키 큰 풀', '바위 주변', '작은 나무 군락']), v.heads);
   say('빈 수첩: 모두 같은 ? 카드이고 누를 수 없다', v.found.length === 0 && v.unknown.length === 8 && new Set(v.unknown).size === 1 && v.unknown[0].includes('아직 발견하지 못함'), v.unknown[0]);
   say('빈 수첩: 종 이름과 읽기 실패 안내가 없다', NAMES.every((n) => !v.text.includes(n)) && !v.text.includes('읽지 못했습니다'));
   say('창이 화면 안에 있고 가로로 밀리지 않는다', v.inside && !v.sideways);
   await close();
-  say('닫으면 메뉴 단추로 초점이 돌아간다', !(await look()).open && (await g(() => document.activeElement?.id)) === 'menu-toggle');
+  say('닫으면 수첩 단추로 초점이 돌아간다', !(await look()).open && (await g(() => document.activeElement?.id)) === 'fish-log');
 
   // 2. 일부만 만난 수첩
   await seed(PART); await open(); v = await look();
@@ -65,6 +72,11 @@ export default async function insectBook(page, { out, logs }) {
   await page.screenshot({ path: `${out}-detail.png` });
   await page.locator('.bug-back').tap(); await frames(3); v = await look();
   say('목록으로 돌아오면 보던 카드에 초점이 있다', v.found.length === 3 && v.focusBug === 'cabbage', v.focusBug);
+  // 다른 칸을 보고 와도 곤충 칸이 그대로 그려진다. 다른 칸에 있는 동안 곤충 그림은 보이지 않는다
+  await page.locator('#log-tab-fish').tap(); await frames(3); v = await look();
+  const away = { shown: v.shown, pressed: v.pressed, text: v.text };
+  await page.locator('#log-tab-insect').tap(); await frames(3); v = await look();
+  say('낚시 칸을 보고 돌아와도 곤충 칸이 그대로다', !away.shown && away.pressed === '낚시' && !away.text.includes('흰나비') && v.shown && v.found.length === 3 && v.unknown.length === 5, { 낚시칸: away.pressed, 돌아온뒤: v.found });
   await page.locator('button.bug-card', { hasText: '메뚜기' }).tap(); await frames(3); v = await look();
   say('뛰는 곤충의 상세: 느리게 다가가라는 말이 있다', ['메뚜기', '키 큰 풀', '1회', '3.1cm', '2026.12.12', '살금살금', '정면'].every((t) => v.text.includes(t)), v.text.replace(/\n+/g, ' / ').slice(-120));
   await close();
@@ -115,9 +127,9 @@ export default async function insectBook(page, { out, logs }) {
   say('모두 만난 수첩: 그림 카드 여덟, ? 카드 없음', v.found.length === 8 && v.unknown.length === 0 && v.pics === 8 && v.blank === 0 && NAMES.every((n) => v.found.includes(n)), { 카드: v.found.length, 빈그림: v.blank });
   say('여덟 장: 화면 안, 가로로 밀리지 않음, 단추 44px, 내리지 않아도 닫기가 보인다', v.inside && !v.sideways && v.small === 0 && v.closeSeen);
   await page.screenshot({ path: `${out}-full.png` });
-  await g(() => { const d = document.getElementById('village-life-panel'); d.scrollTop = d.scrollHeight; }); await frames(3);
+  await g(() => { const d = document.querySelector('#fish-layer .share-panel'); d.scrollTop = d.scrollHeight; }); await frames(3);
   v = await look();
-  say('끝까지 내려도 닫기가 보이고 마지막 카드를 가리지 않는다', v.closeSeen && await g(() => { const d = document.getElementById('village-life-panel'), c = d.querySelector('.life-close').getBoundingClientRect(), last = [...d.querySelectorAll('.bug-card')].at(-1).getBoundingClientRect(); return last.bottom <= c.top + 1; }));
+  say('끝까지 내려도 닫기가 보이고 마지막 카드를 가리지 않는다', v.closeSeen && await g(() => { const d = document.querySelector('#fish-layer .share-panel'), c = document.getElementById('fish-close').getBoundingClientRect(), last = [...d.querySelectorAll('.bug-card')].at(-1).getBoundingClientRect(); return last.bottom <= c.top + 1; }));
   await page.screenshot({ path: `${out}-full-end.png` });
   await close();
 
