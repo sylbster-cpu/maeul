@@ -8,7 +8,7 @@ function style() {
   if (styled) return; styled = true;
   const css = el('style');
   css.textContent = `
-  .bug-book h3{font-size:15px;margin:12px 0 6px}.share-panel .bug-book p{font-size:14px}
+  .bug-book{margin-bottom:12px}.bug-book h3{font-size:15px;margin:12px 0 6px}.share-panel .bug-book p{font-size:14px}
   .bug-book .bug-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .bug-book .bug-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;margin:0;padding:6px;border-radius:14px;border:1px solid #c7a77d;background:#fffdf6;color:#49392c;font-size:14px;text-align:center;box-sizing:border-box}
   .bug-book .bug-pic{display:block;width:100%;height:auto;aspect-ratio:4/3;border-radius:10px}
