@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { buildVillager } from '../src/villager-art.js';
+import { applyVillagerMotion } from '../src/villager-motion.js';
+
+function fixture(){
+  const art=buildVillager(THREE,{coat:0x77a9dc});
+  const B=n=>art.bones[art.ids[n]];
+  const pose=o=>{
+    applyVillagerMotion(THREE,art,o);
+    art.root.updateMatrixWorld(true);
+    art.mesh.skeleton.update();
+    for(const bone of art.bones)assert.ok(bone.matrixWorld.elements.every(Number.isFinite),bone.name);
+  };
+  const world=n=>B(n).getWorldPosition(new THREE.Vector3());
+  return {art,B,pose,world};
+}
+test('새 주민 원본이 완전히 만들어지고 두 재질·유효한 뼈를 가진다',()=>{
+  const {art}=fixture();
+  try{
+    assert.equal(art.mesh.isSkinnedMesh,true);
+    assert.equal(art.mesh.geometry.groups.length,2);
+    assert.equal(art.mesh.material[1].color.getHex(),0x77a9dc);
+    assert.ok(art.stats.triangles>0&&art.stats.triangles<=12000);
+    const g=art.mesh.geometry;
+    for(const n of ['position','normal','color','skinIndex','skinWeight'])assert.ok(g.attributes[n].array.every(Number.isFinite),n);
+    assert.ok(g.index.array.every(i=>i<g.attributes.position.count));
+  }finally{art.dispose()}
+});
+test('걸음의 기존 박자를 쓰며 멈추면 팔다리가 기본 자세로 돌아온다',()=>{
+  const {art,B,pose}=fixture();
+  try{
+    pose({moving:true,swing:1}); assert.ok(B('legL').rotation.x<0&&B('legR').rotation.x>0);
+    pose({moving:true,swing:-1}); assert.ok(B('legL').rotation.x>0&&B('legR').rotation.x<0);
+    pose({});assert.equal(B('legL').rotation.x,0);assert.equal(B('legR').rotation.x,0);
+  }finally{art.dispose()}
+});
+test('앉기·숙이기는 부드러운 정도를 받으며 다시 서면 원래 높이로 돌아온다',()=>{
+  const {art,B,pose}=fixture();
+  try{
+    pose({seat:1,ground:true,seatLift:.2,bow:.5});
+    assert.ok(B('hips').position.y<.2);
+    assert.ok(B('legL').rotation.x<-1);
+    assert.ok(B('chest').rotation.x>0);
+    pose({seat:1,ground:false,seatLift:.2});assert.ok(B('kneeR').rotation.x>1);
+    pose({});assert.equal(art.root.position.y,0);assert.ok(Math.abs(B('hips').position.y-.52)<1e-6);
+  }finally{art.dispose()}
+});
+test('손인사와 박수에서 관절이 실제로 움직이고 목표가 끝나면 자세가 복원된다',()=>{
+  const {art,pose,world}=fixture();
+  try{
+    pose({}); const rest=world('handR');
+    pose({wave:1,waveSway:0});assert.ok(world('handR').y>rest.y+.4);
+    pose({clap:1,clapOpen:1});const wide=world('handR').distanceTo(world('handL'));
+    pose({clap:1,clapOpen:0});assert.ok(world('handR').distanceTo(world('handL'))<wide-.1);
+    pose({});assert.ok(world('handR').distanceTo(rest)<1e-6);
+  }finally{art.dispose()}
+});
+test('낚싯대 손잡이를 향해 손이 옮겨지고 낚싯대 좌표는 바꾸지 않는다',()=>{
+  const {art,pose,world}=fixture();
+  try{
+    const rod=new THREE.Group();rod.position.set(.3,.72,.18);rod.rotation.x=1.2;rod.visible=true;
+    const before=rod.position.clone(),q=rod.quaternion.clone();
+    pose({});const target=before.clone().add(new THREE.Vector3(0,.09,0).applyQuaternion(q)),rest=world('handR').distanceTo(target);
+    pose({rod});assert.ok(world('handR').distanceTo(target)<rest);
+    assert.deepEqual(rod.position.toArray(),before.toArray());assert.deepEqual(rod.quaternion.toArray(),q.toArray());
+  }finally{art.dispose()}
+});

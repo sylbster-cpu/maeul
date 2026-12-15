@@ -4,10 +4,17 @@
 // 낚아챈 순간 신호 몰아 주기, 물기 직전 잠잠함, 몸과 물고기의 찌그러짐, 줄어드는 퍼덕임,
 // 무게감에 따른 연출 차이, 빛과 움직임으로 연못 안내.
 import * as THREE from './three.js';
+import { surfaceMap, blossomGeometry } from './art-style.js';
+import { pondWaterGeometry,pondBankGeometry,roundedRockGeometry,reedClumpGeometry,natureBatches,seeded } from './nature-art.js';
 import { POND } from './parts.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
 import { PRESETS } from './particles.js';
+import { buildFishGeometry } from './fish-art.js';
+import { fishHoldLayout, fishGripTargets, fishReceiveTargets } from './fish-hold.js';
+import { reelPose, rodPose, receiveBlend, catchDisplayOffset } from './fishing-motion.js';
+import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
+import { applyVillagerMotion, ROD_GRIPS } from './villager-motion.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -25,67 +32,36 @@ export function createPondView({ view, figure }) {
   const group = new THREE.Group();
   view.outside.add(group);
 
-  // ---- 연못: 물가 흙, 물, 깊은 물 ----
-  const disc = new THREE.CircleGeometry(1, 56);
-  function ellipse(material, rx, rz, y) {
-    const m = new THREE.Mesh(disc, material);
-    m.rotation.x = -Math.PI / 2;
-    m.scale.set(rx, rz, 1);
-    m.position.set(POND.x, y, POND.z);
-    m.receiveShadow = true;
-    group.add(m);
-    return m;
+  // ---- 연못: 흙과 물의 연속적인 깊이 변화, 돌과 갈대, 수련 ----
+  const bank=new THREE.Mesh(pondBankGeometry(THREE,POND),flat(0xffffff,{vertexColors:true,map:surfaceMap('sand'),transparent:true,depthWrite:false,roughness:1}));
+  bank.position.y=-.043;bank.receiveShadow=true;bank.raycast=()=>{};group.add(bank);
+  const pond=new THREE.Mesh(pondWaterGeometry(THREE,POND),flat(0xffffff,{vertexColors:true,map:surfaceMap('water'),roughness:.40,metalness:.02}));
+  pond.position.y=WATER_Y;pond.receiveShadow=true;group.add(pond);
+  const rng=seeded(1210),stones=[],reeds=[],underwater=[];
+  function rim(a,out){return {x:POND.x+(POND.rx+out)*Math.cos(a),z:POND.z+(POND.rz+out)*Math.sin(a)};}
+  // 서쪽은 접근·낚시 자리라 작은 잔돌만 둔다. 동쪽은 갈대와 바위가 군락을 이룬다.
+  for(let i=0;i<56;i++){
+    const a=i*Math.PI*2/56,far=Math.cos(a)>.15;
+    const s=far?.14+rng()*.17:.045+rng()*.05;
+    stones.push({...rim(a,.19+rng()*.28),y:far?.035:-.014,sx:s,sy:s*(far?.57:.27),sz:s*(.85+rng()*.25),a:rng()*6.28,color:[0xbeb6a2,0x9eaa9b,0xd0c6ac][i%3]});
   }
-  ellipse(flat(0xcdb98a, { roughness: 1 }), POND.rx + 0.5, POND.rz + 0.5, -0.045);
-  ellipse(flat(0x5fb0cf, { roughness: 0.3, metalness: 0.05 }), POND.rx, POND.rz, WATER_Y);
-  ellipse(flat(0x4a94b6, { roughness: 0.3, metalness: 0.05 }), POND.rx * 0.6, POND.rz * 0.6, WATER_Y + 0.002);
-
-  // 먼 쪽 물가의 돌과 갈대, 물 위의 연잎. 걸을 수 있는 쪽(서쪽)에는 두지 않는다
-  const rim = (deg, out = 0.45) => {
-    const a = THREE.MathUtils.degToRad(deg);
-    return [POND.x + (POND.rx + out) * Math.cos(a), POND.z + (POND.rz + out) * Math.sin(a)];
-  };
-  const rockGeo = new THREE.IcosahedronGeometry(0.32, 0);
-  const rockMat = flat(0x9c9a90, { flatShading: true });
-  [-80, -45, -10, 25, 60, 88].forEach((deg, i) => {
-    const [x, z] = rim(deg, 0.55 + (i % 2) * 0.15);
-    const rock = new THREE.Mesh(rockGeo, rockMat);
-    rock.position.set(x, 0.05, z);
-    rock.scale.set(1 + (i % 3) * 0.25, 0.6 + (i % 2) * 0.2, 1);
-    rock.rotation.set(i, i * 1.7, 0);
-    rock.castShadow = true;
-    group.add(rock);
-  });
-  const reedGeo = new THREE.ConeGeometry(0.045, 1, 4);
-  reedGeo.translate(0, 0.5, 0);
-  const reedMat = flat(0x5f9440, { roughness: 1 });
-  const tailGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.22, 6);
-  const tailMat = flat(0x7a5232, { roughness: 1 });
-  for (const deg of [-62, 8, 42, 75]) {
-    const [cx, cz] = rim(deg, 0.15);
-    for (let k = 0; k < 5; k++) {
-      const reed = new THREE.Group();
-      const blade = new THREE.Mesh(reedGeo, reedMat);
-      blade.scale.y = 0.7 + ((deg + k * 13) % 5) * 0.12;
-      reed.add(blade);
-      if (k % 2 === 0) {
-        const tail = new THREE.Mesh(tailGeo, tailMat);
-        tail.position.y = blade.scale.y * 0.88;
-        reed.add(tail);
-      }
-      reed.position.set(cx + Math.cos(k * 2.3) * 0.25, 0, cz + Math.sin(k * 2.3) * 0.25);
-      reed.rotation.set(Math.sin(k * 1.9) * 0.18, 0, Math.cos(k * 1.3) * 0.18);
-      reed.traverse((o) => { o.castShadow = true; });
-      group.add(reed);
-    }
+  for(let i=0;i<11;i++){
+    const a=-1.35+i*.245;reeds.push({...rim(a,.22+rng()*.24),y:-.035,s:.63+rng()*.35,a:rng()*6.28,color:0xffffff});
   }
-  const padMat = flat(0x6aa84f, { roughness: 0.8 });
-  for (const [x, z, r] of [[29.2, 16.6, 0.3], [29.6, 19.3, 0.26], [28.6, 20.4, 0.22], [28.2, 15.4, 0.2]]) {
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0.4, Math.PI * 2 - 0.8), padMat);
-    pad.rotation.x = -Math.PI / 2;
-    pad.rotation.z = x * 3;
-    pad.position.set(x, WATER_Y + 0.006, z);
-    group.add(pad);
+  natureBatches(THREE,group,roundedRockGeometry(THREE),stones,flat(0xffffff,{vertexColors:true,roughness:.98}));
+  natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),{cast:true});
+  // 물 아래의 잔돌을 낮은 대비의 평면으로 그려 깊이를 느끼게 한다. 움직이는 입질 신호는 만들지 않는다.
+  for(let i=0;i<22;i++){const a=rng()*Math.PI*2,r=.79+rng()*.13,x=POND.x+Math.cos(a)*POND.rx*r,z=POND.z+Math.sin(a)*POND.rz*r;
+    underwater.push({x,z,y:WATER_Y+.0008,sx:.055+rng()*.09,sy:.008,sz:.04+rng()*.07,a:rng()*6.28,color:[0x6daea4,0x83b9ad,0x97c1b3][i%3]});}
+  natureBatches(THREE,group,roundedRockGeometry(THREE),underwater,flat(0xffffff,{vertexColors:true,roughness:1}),{receive:false});
+  // 수련은 먼 쪽에만 모아 찌를 가리지 않는다. 꽃과 잎의 가운데에 얕은 음영을 준다.
+  const padMat=flat(0x79a952,{roughness:.84,vertexColors:true});
+  const padGeo=new THREE.CircleGeometry(1,20,.35,Math.PI*2-.7),pc=[];
+  for(let i=0;i<padGeo.attributes.position.count;i++){const x=padGeo.attributes.position.getX(i),y=padGeo.attributes.position.getY(i),k=.84+.14*Math.max(0,Math.min(1,(x+y+1.4)/2.8));pc.push(k,k,k*.97);}
+  padGeo.setAttribute('color',new THREE.Float32BufferAttribute(pc,3));
+  for(const [x,z,r] of [[29.1,16.6,.30],[29.5,19.25,.27],[28.55,20.35,.22],[28.2,15.45,.20],[29.04,18.0,.18],[28.96,19.55,.17]]){
+    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};group.add(pad);
+    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};group.add(flower);}
   }
 
   // ---- 낚싯대: 캐릭터의 오른손에 든다 ----
@@ -95,11 +71,13 @@ export function createPondView({ view, figure }) {
   const shaftGeo = new THREE.CylinderGeometry(0.014, 0.03, ROD_LEN - 0.4, 6); shaftGeo.translate(0, 0.4 + (ROD_LEN - 0.4) / 2, 0);
   rod.add(new THREE.Mesh(handleGeo, flat(0x5b3a24)), new THREE.Mesh(shaftGeo, flat(0xd2ad62)));
   rod.traverse((o) => { o.castShadow = true; });
-  rod.position.set(0.3, 0.72, 0.18);
-  const ROD_REST = 1.2; // 앞으로 기울인 각도 (라디안). 물을 내려다보는 자세
+  const art=figure.userData.villager,slim=!!art;
+  rod.position.set(...(slim?[.36,.8,.24]:[.3,.72,.18]));
+  const ROD_REST = slim ? 1.0 : 1.2; // 새 주민의 팔과 얼굴 간격에 맞춘다.
   rod.rotation.x = ROD_REST;
   rod.visible = false;
   figure.add(rod);
+  figure.userData.rod = rod; // 새 주민 미리 보기에서 손을 손잡이 쪽으로 연결한다.
   view.trackShadow?.(rod); // 휘두를 때 그림자도 매 화면 따라간다(view.js shadowNeeded)
   const tipLocal = new THREE.Vector3(0, ROD_LEN, 0);
   const rodTip = () => { rod.updateWorldMatrix(true, false); return rod.localToWorld(tipLocal.clone()); };
@@ -126,6 +104,7 @@ export function createPondView({ view, figure }) {
   group.add(line);
 
   // ---- 물고기 그림자, 물결, 물방울, 느낌표, 뛰어오르는 물고기 ----
+  const disc = new THREE.CircleGeometry(1,56); // 물고기 그림자 전용. 연못 수면의 기하와 분리한다.
   const shadow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x12262d, transparent: true, opacity: 0, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = WATER_Y + 0.004;
@@ -209,8 +188,15 @@ export function createPondView({ view, figure }) {
     group.add(g);
     return g;
   }
-  const fishMat = flat(0xffffff, { roughness: 0.4, emissive: 0x000000 });
-  const leaper = makeFish(fishMat);
+  // 낚은 일곱 종은 몸·지느러미·눈·무늬가 서로 다른 미술 모델을 쓴다. 작은 장식 물고기는 기존의 저비용 모델이다.
+  const fishMat = flat(0xffffff, { roughness: 0.54, vertexColors: true, side: THREE.DoubleSide, emissive: 0x000000 });
+  const caughtGeometry=new Map();
+  function catchGeometry(id){if(!caughtGeometry.has(id))caughtGeometry.set(id,buildFishGeometry(THREE,id));return caughtGeometry.get(id);}
+  const firstFish=catchGeometry('medaka'),leaper=new THREE.Group();
+  const caughtBody=new THREE.Mesh(firstFish.body,fishMat),caughtTail=new THREE.Group(),caughtFin=new THREE.Mesh(firstFish.tail,fishMat);
+  caughtTail.position.z=firstFish.tailZ;caughtTail.add(caughtFin);leaper.add(caughtBody,caughtTail);leaper.userData.tail=caughtTail;
+  caughtBody.castShadow=caughtFin.castShadow=true;leaper.visible=false;group.add(leaper);
+  function chooseCatchArt(id){const model=catchGeometry(id);caughtBody.geometry=model.body;caughtFin.geometry=model.tail;caughtTail.position.z=model.tailZ;leaper.userData.fishId=id;}
   view.trackShadow?.(leaper); // 낚아 올린 물고기가 뛰어오를 때 그림자도 매 화면 따라간다.
   // 가끔 뛰는 장식 물고기(jumper)와 잠자리는 일부러 추적하지 않는다(작은 장식이 그림자를 매 화면 다시 그리게 하지 않게, view.js)
   const leaperTail = leaper.userData.tail;
@@ -318,12 +304,23 @@ export function createPondView({ view, figure }) {
   let flashT = 0; // 물고기가 하얗게 번쩍이는 시간
   let fishScale = 1;
   let weight = 0.5; // 낚은 물고기의 무게감 (0~1)
+  let brace=0,effort=0;
+  function updateBrace(dt){
+    if(!slim)return;
+    const desired=reeling?reelPose(weight,reeling.holding):lift?{brace,effort:effort*.8}:{brace:0,effort:0};
+    const a=1-Math.exp(-Math.max(0,dt)*16);
+    brace+=(desired.brace-brace)*a;effort+=(desired.effort-effort)*a;
+    const p=rodPose(brace);rod.position.set(p.x,p.y,p.z);
+  }
+  function poseRod(mood){applyVillagerMotion(THREE,art,{rod,mood,rodBrace:rodPose(brace).left,rodEffort:effort});}
+  function holdPoint(){const [x,y,z]=leap.layout.center,o=catchDisplayOffset(leap.hold,weight,calm);return figure.localToWorld(new THREE.Vector3(x,y+o.y,z+o.z));}
   let body = null; // 캐릭터 몸의 찌그러짐·늘어남 { t, amount }. amount 가 +면 늘어나고 -면 납작해진다
   let fishSquash = null; // 손에 떨어진 물고기의 찌그러짐 { t, amount }
   let flapAmp = 0; // 지금 퍼덕임의 크기 (자동 시험이 읽는다)
   const fx = { weight: 0, freeze: 0, shake: 0, splash: 0, leapTime: 0, hushes: 0, catches: 0, fireworks: 0 };
   const spot = new THREE.Vector3();
-  const holdAt = new THREE.Vector3();
+  const holdAt = new THREE.Vector3(), holdQ=new THREE.Quaternion();
+  const sideQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2);
   const flightTurn = new THREE.Quaternion();
 
   function placeShadow(x, z, dir, size, opacity) {
@@ -340,11 +337,13 @@ export function createPondView({ view, figure }) {
     throwTo = null; retract = null; twitch = null; bobber.scale.set(1, 1, 1);
     hushed = false; hushK = 0; freeze = 0; flashT = 0; body = null; fishSquash = null; flapAmp = 0;
     reeling = null; figure.rotation.x = 0;
+    brace=0;effort=0;if(slim){const p=rodPose(0);rod.position.set(p.x,p.y,p.z);}
     fishMat.emissive.setHex(0x000000);
     figure.scale.set(1, 1, 1);
     leaperTail.rotation.set(0, 0, 0);
     bobber.visible = false; line.visible = false; shadow.visible = false; mark.visible = false; leaper.visible = false;
     rod.visible = false; rod.rotation.set(ROD_REST, 0, 0);
+    if(art)applyVillagerMotion(THREE,art);
   }
 
   function updateLine() {
@@ -451,19 +450,29 @@ export function createPondView({ view, figure }) {
   return {
     group,
     get bobberVisible() { return bobber.visible && !under; },
+    get presenting(){return !!(slim&&leap&&leap.t>=.65);},
     // 나무에 가리면 안 되는 점: 떠 있는 찌(꼭지까지), 끌어올리는 동안의 물고기 그림자
     get watchPoints() {
       const out = [];
       if (bobber.visible) out.push({ x: bobber.position.x, y: bobber.position.y, z: bobber.position.z }, { x: bobber.position.x, y: bobber.position.y + 0.3, z: bobber.position.z });
       if (shadow.visible) out.push({ x: shadow.position.x, y: WATER_Y, z: shadow.position.z });
+      if(leaper.visible)out.push({x:leaper.position.x,y:leaper.position.y,z:leaper.position.z});
       return out;
     },
     // 연출 상태 (자동 시험이 읽는다)
     get fx() {
       return {
         ...fx, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
+        // 실제 손잡이 축과 손 관절 사이의 오차. 화면 검증용으로만 읽는다.
+        rodGrip:slim&&rod.visible?['R','L'].map(n=>{
+          const closed=art.bones[art.ids['rodHand'+n]].scale.x>.5;
+          const point=rod.localToWorld(new THREE.Vector3(0,ROD_GRIPS[n],0));
+          const hand=art.bones[art.ids['grip'+n]].getWorldPosition(new THREE.Vector3());
+          return {side:n,closed,error:hand.distanceTo(point)};
+        }):null,
         // 솟거나 들린 물고기의 자리와 나는 정도(0~1), 머리 쪽 방향
         leaper: leap && leaper.visible ? { x: leaper.position.x, y: leaper.position.y, z: leaper.position.z, k: leap.t, nose: leaper.getWorldDirection(new THREE.Vector3()).toArray(), length: leaper.scale.z } : null,
+        presentation: slim&&leap?.t>=1?{two:leap.layout.two,rod:rod.visible,errors:['left','right'].filter(n=>leap.layout[n]).map(n=>art.bones[art.ids[n==='left'?'gripL':'gripR']].getWorldPosition(new THREE.Vector3()).distanceTo(leaper.localToWorld(new THREE.Vector3(...leap.layout[n]))))}:null,
         glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, z: m.position.z })),
         dragonflies: dragonflies.map((d) => ({ x: d.position.x, y: d.position.y, z: d.position.z })),
       };
@@ -535,8 +544,9 @@ export function createPondView({ view, figure }) {
       mark.visible = false; hushed = false;
       weight = w;
       const k = scaleBy(w);
-      fishScale = THREE.MathUtils.clamp(size / 45, 0.38, 1.4);
-      fishMat.color.setHex(FISH[fishId].color);
+      // 작은 송사리도 휴대폰에서 형태가 읽히도록 최소 표시 크기만 보완한다. 기록의 cm 값은 그대로다.
+      fishScale = THREE.MathUtils.clamp(size / 45, 0.54, 1.4);
+      chooseCatchArt(fishId);
       const from = new THREE.Vector3(bobber.position.x, WATER_Y, bobber.position.z);
       // 끌어올 끝자리: 캐릭터 쪽으로 가다가 물가에 닿기 직전
       const dx = figure.position.x - from.x, dz = figure.position.z - from.z, len = Math.hypot(dx, dz) || 1;
@@ -588,10 +598,10 @@ export function createPondView({ view, figure }) {
       const right = view.basis().right;
       const off = (from.x - figure.position.x) * right.x + (from.z - figure.position.z) * right.z;
       const cameFrom = Math.abs(off) < 0.05 ? -1 : Math.sign(off); // 화면에서 어느 쪽으로 돌아 오는지(오른쪽 +1). 정면이면 왼쪽으로
-      const swing = cameFrom * Math.max(0, 0.55 + 0.35 * fishScale - Math.abs(off) * 0.7);
+      const swing = cameFrom * (slim?Math.max(.65,1.15+.30*fishScale-Math.abs(off)*.30):Math.max(0,.55+.35*fishScale-Math.abs(off)*.7));
       // 날아온 쪽으로 머리를 두고 든다(왼쪽에서 왔으면 머리가 오른쪽). 전에는 늘 머리가 오른쪽이라 오른쪽에서 오면 손에서 홱 뒤집혔다
       // 불꽃은 솟기 시작하는 화면에 쏜다(아래 update). 여기서 바로 쏘면 불씨만 이번 화면의 시간을 먼저 먹어, 물고기가 떨어지기 한 화면 전에 터진다
-      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom, firework };
+      leap = { from, t: 0, time: k.leapTime, height: k.leapHeight, hold: 0, onLand, swing, face: -cameFrom, firework, layout:slim?fishHoldLayout(fishId,size):null, yaw:figure.rotation.y };
       lift = { t: 0 }; // 낚싯대를 휙 들어 올린다
       flashT = 0.09;
       fishMat.emissive.setHex(0xffffff);
@@ -601,9 +611,10 @@ export function createPondView({ view, figure }) {
     get reeling() { return reeling ? { p: reeling.p, holding: reeling.holding } : null; },
     reset: hideAll,
     update(dt) {
+      updateBrace(dt);
       // 흰 번쩍은 멈춘 동안에도 센다. 멈춘 동안에는 아무것도 움직이지 않는다 (줄만 맞춘다)
       if (flashT > 0) { flashT -= dt; if (flashT <= 0) fishMat.emissive.setHex(0x000000); }
-      if (freeze > 0) { freeze -= dt; updateLine(); return; }
+      if (freeze > 0) { freeze -= dt; if(art&&rod.visible)poseRod('surprise'); updateLine(); return; }
       floatT += dt;
       updateGuide(dt);
       hushK = Math.max(0, Math.min(1, hushK + (hushed ? dt / 0.15 : -dt / 0.08)));
@@ -638,7 +649,7 @@ export function createPondView({ view, figure }) {
           rod.rotation.x += (ROD_REST + bend + tremble - rod.rotation.x) * Math.min(1, dt * 18);
           rod.rotation.z = calm ? 0 : Math.sin(floatT * 17) * (reeling.holding ? 0.07 : 0.035);
         }
-        if (!calm) figure.rotation.x = reeling.holding ? -0.1 : -0.03;
+        if (!calm) figure.rotation.x = slim?-.025-.075*effort:reeling.holding ? -0.1 : -0.03;
       } else if (lift) {
         lift.t += dt;
         rod.rotation.x = ROD_REST - ease(Math.min(1, lift.t / 0.25)) * 1.1; // 휙 들어 올린다
@@ -704,10 +715,14 @@ export function createPondView({ view, figure }) {
         if (k >= 1) { flee = null; shadow.visible = false; }
       }
       if (leap) {
-        // 머리 위 자리. 화면에서 옆으로 길게 보이게 든다. 몸이 납작해지면 손도 함께 내려간다
-        holdAt.set(figure.position.x, 2.35 * figure.scale.y, figure.position.z);
-        const basis = view.basis();
-        const s = scaleBy(weight);
+        const basis=view.basis(),s=scaleBy(weight);
+        if(slim){
+          const yaw=Math.atan2(-basis.forward.x,-basis.forward.z),turn=ease(Math.max(0,Math.min(1,(leap.t-.40)/.60)));
+          figure.rotation.y=leap.yaw+Math.atan2(Math.sin(yaw-leap.yaw),Math.cos(yaw-leap.yaw))*turn;
+          figure.rotation.x=0;figure.rotation.z=0;
+          holdAt.copy(holdPoint());
+          holdQ.copy(figure.getWorldQuaternion(new THREE.Quaternion())).multiply(sideQ);
+        }else holdAt.set(figure.position.x,2.35*figure.scale.y,figure.position.z);
         if (leap.firework) {
           // 작은 불꽃: 물에서 불씨 하나가 올라, 물고기가 손에 떨어지는 때(도화선 = 나는 시간)에 머리 위에서 터진다
           leap.firework = false;
@@ -720,9 +735,9 @@ export function createPondView({ view, figure }) {
           leap.t = Math.min(1, leap.t + dt / leap.time);
           const k = leap.t;
           leaper.position.lerpVectors(leap.from, holdAt, k);
-          leaper.position.y += Math.sin(Math.PI * k) * leap.height;
+          leaper.position.y += slim?catchArc(k,leap.height):Math.sin(Math.PI*k)*leap.height;
           // 곧바로 옆으로 벌어졌다가(얼굴 앞을 비켜) 머리 위로 돌아온다
-          const side = leap.swing * Math.sin(Math.PI * Math.sqrt(k));
+          const side = leap.swing * (slim?catchSide(k):Math.sin(Math.PI*Math.sqrt(k)));
           leaper.position.x += basis.right.x * side;
           leaper.position.z += basis.right.z * side;
           leaper.rotation.set(0, 0, 0);
@@ -731,17 +746,35 @@ export function createPondView({ view, figure }) {
           // 끝에서는 머리를 아래로 꽂지 않고 든 모습(옆으로 길게)으로 눕혀 가며 내려앉는다. 전에는 곧추선 채 이마와 머리를 가렸다
           if (k > LEVEL_FROM) {
             flightTurn.copy(leaper.quaternion);
-            leaper.lookAt(leaper.position.x + basis.right.x * leap.face, leaper.position.y, leaper.position.z + basis.right.z * leap.face);
+            if(slim)leaper.quaternion.copy(holdQ);else leaper.lookAt(leaper.position.x + basis.right.x * leap.face, leaper.position.y, leaper.position.z + basis.right.z * leap.face);
             leaper.quaternion.slerpQuaternions(flightTurn, leaper.quaternion.clone(), ease((k - LEVEL_FROM) / (1 - LEVEL_FROM)));
           }
           // 빠를 때(뛰어오를 때와 떨어질 때) 나는 쪽으로 늘어나고, 꼭대기에서는 제 모양에 가깝다
           const stretch = calm ? 1 : 1 + 0.3 * Math.abs(Math.cos(Math.PI * k));
-          leaper.scale.set(fishScale / Math.sqrt(stretch), fishScale / Math.sqrt(stretch), fishScale * stretch);
+          const display=slim?fishScale+(leap.layout.scale-fishScale)*ease(k):fishScale;
+          leaper.scale.set(display / Math.sqrt(stretch), display / Math.sqrt(stretch), display * stretch);
+          if(slim&&k<1&&view.screenRight&&view.screenPoint){
+            // 화면에 투영한 실제 등줄기와 얼굴 사이에 여유를 둔다. 카메라를 돌려도 현재 보이는 방향을 기준으로 한다.
+            const right=view.screenRight(),head=view.screenPoint(figure.position.x,figure.position.z,1.45);
+            const rim=view.screenPoint(figure.position.x+right.x*.38,figure.position.z+right.z*.38,1.45);
+            const r=Math.hypot(rim.x-head.x,rim.y-head.y),nose=leaper.getWorldDirection(new THREE.Vector3());
+            const end=t=>{const p=leaper.position.clone().addScaledVector(nose,t*leaper.scale.z);return view.screenPoint(p.x,p.z,p.y);};
+            const shift=faceClearanceShift(head,end(.55),end(-.84),r*1.40,leap.swing);
+            if(r>.001){const dx=shift*.38/r;leaper.position.x+=right.x*dx;leaper.position.z+=right.z*dx;}
+          }
+          if(slim&&k>=.80){rod.visible=false;lift=null;}
           leaperTail.rotation.y = calm ? 0 : Math.sin(floatT * 34) * 0.45;
           if (leap.t >= 1) {
             // 손에 떨어졌다: 몸과 물고기가 납작해졌다 돌아온다
-            leap.hold = 0;
-            body = { t: 0, amount: calm ? 0 : -s.land };
+            leap.hold=0;
+            if(slim){
+              figure.rotation.y=Math.atan2(-basis.forward.x,-basis.forward.z);
+              holdAt.copy(holdPoint());
+              holdQ.copy(figure.getWorldQuaternion(new THREE.Quaternion())).multiply(sideQ);
+              leaper.position.copy(holdAt);leaper.quaternion.copy(holdQ);leaper.scale.setScalar(leap.layout.scale);
+              rod.visible=false;lift=null;
+            }
+            body = { t: 0, amount: calm ? 0 : -s.land*(slim?.22:1) };
             fishSquash = calm ? null : { t: 0, amount: s.fishSquash };
             leap.onLand?.();
           }
@@ -754,8 +787,8 @@ export function createPondView({ view, figure }) {
           const phase = s.flapSpeed * h;
           const flap = flapAmp * Math.sin(phase);
           leaper.position.copy(holdAt);
-          leaper.lookAt(holdAt.x + basis.right.x * leap.face, holdAt.y + flap * 0.4, holdAt.z + basis.right.z * leap.face);
-          leaper.rotateY(flap * 0.5);
+          if(slim){leaper.quaternion.copy(holdQ);leaper.rotateX(flap*.16);}
+          else{leaper.lookAt(holdAt.x + basis.right.x * leap.face, holdAt.y + flap * 0.4, holdAt.z + basis.right.z * leap.face);leaper.rotateY(flap * 0.5);}
           leaperTail.rotation.y = 1.7 * flapAmp * Math.sin(phase - 1.0);
           let sy = 1;
           if (fishSquash) {
@@ -763,7 +796,7 @@ export function createPondView({ view, figure }) {
             sy = 1 - fishSquash.amount * Math.exp(-fishSquash.t / 0.1) * Math.cos(Math.PI * fishSquash.t / 0.09);
             if (fishSquash.t > 0.5) fishSquash = null;
           }
-          squash(leaper, sy, fishScale);
+          squash(leaper, slim?1+(sy-1)*.20:sy, slim?leap.layout.scale:fishScale);
         }
       }
       if (mark.visible) {
@@ -787,6 +820,14 @@ export function createPondView({ view, figure }) {
         d.position.x += u.vx * dt; d.position.y += u.vy * dt; d.position.z += u.vz * dt;
         if (u.life <= 0 || d.position.y < WATER_Y) { d.visible = false; continue; }
         d.material.opacity = Math.min(0.9, u.life * 1.5);
+      }
+      // 캐릭터 갱신 뒤 낚싯대와 물고기 위치가 바뀌므로 같은 화면에 손을 맞춘다.
+      if(art){
+        if(leap&&leap.t>=.80){
+          const k=receiveBlend(leap.t),carry=leap.t>=1?fishGripTargets(THREE,art,leaper,leap.layout,1):fishReceiveTargets(THREE,art,holdAt,holdQ,leap.layout,k);
+          carry.load=leap.layout.two?weight:weight*.25;
+          applyVillagerMotion(THREE,art,{carry,mood:leap.t>=1?'happy':'focus'});
+        }else if(rod.visible)poseRod(twitch?'tired':leap||mark.visible?'surprise':'focus');
       }
       updateLine();
     },

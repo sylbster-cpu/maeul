@@ -1,11 +1,16 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
+import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
+import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
+import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
+import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
 import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
 import { createCommonsView } from './commons-view.js';
+import { pixelRatio, browserQuality } from './village-life-rules.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -47,6 +52,8 @@ function floorTexture(def) {
           g.fillRect(i * 256 + shift, row * 64, 256, 64);
           g.fillStyle = 'rgba(40, 22, 8, 0.3)';
           g.fillRect(i * 256 + shift, row * 64, 3, 64);
+          g.strokeStyle='rgba(62,37,15,.06)';g.lineWidth=1;
+          for(let k=1;k<5;k++){const y=row*64+k*11;g.beginPath();g.moveTo(i*256+shift+5,y);g.bezierCurveTo(i*256+shift+80,y+2,i*256+shift+170,y-2,i*256+shift+254,y);g.stroke();}
         }
         g.fillStyle = 'rgba(40, 22, 8, 0.35)';
         g.fillRect(0, row * 64, 256, 3);
@@ -78,7 +85,8 @@ function wallTexture(def) {
 
 export function createView({ canvas, assets, store }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  let quality=browserQuality();
+  renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // 그림자 지도는 매 화면 다시 그리지 않는다(2026-12-02 사용자 결정 "그림자 비용 줄이기"). 이 컨테이너에서 그림자가
@@ -137,7 +145,7 @@ export function createView({ canvas, assets, store }) {
   sun.position.copy(yardCenter).add(new THREE.Vector3(-14, 34, 22));
   sun.target.position.copy(yardCenter);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(shadowSize(quality));
   // 그림자를 그리는 범위. 둘레의 나무 곁까지 걸어가도 캐릭터의 그림자가 보이게 넓혔다(2026-11-22)
   const reach = Math.max(YARD.w, YARD.h) * 1.15;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 120 });
@@ -168,6 +176,7 @@ export function createView({ canvas, assets, store }) {
     for (const child of [...group.children]) {
       group.remove(child);
       child.traverse((o) => {
+        if (o.userData.artDispose) o.dispose?.();
         if (o.geometry?.userData.temp) o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of mats) {
@@ -180,8 +189,8 @@ export function createView({ canvas, assets, store }) {
   }
 
   // ---- 마당의 고정 요소: 땅, 격자선, 나무 ----
-  const grassMat = flat(0x8fc46f, { roughness: 1 });
-  const lawnMat = flat(0xa9d684, { roughness: 1 });
+  const grassMat = flat(0x8fc46f, { roughness: 1, map: surfaceMap('grass',400,400) });
+  const lawnMat = flat(0xa9d684, { roughness: 1, map: surfaceMap('grass',YARD.w+1.2,YARD.h+1.2) });
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), grassMat);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(yardCenter.x, -0.07, yardCenter.z);
@@ -191,6 +200,8 @@ export function createView({ canvas, assets, store }) {
   lawn.position.set(yardCenter.x, -0.05, yardCenter.z);
   lawn.receiveShadow = true;
   outside.add(grass, lawn);
+  // 집터 밖의 낮은 들꽃. 배치·이동·채집 판정에는 참여하지 않는다.
+  const groundBlooms=addGroundBlooms(outside,[[-4.5,4,1.6,18],[-5,12,1.8,22],[26.7,3.2,1.4,14],[30,9,1.5,16],[5,-3.4,1.4,17],[20,-4,1.6,19],[3,25.1,.65,10],[18,25.1,.65,12]]);
 
   const gridMat = new THREE.LineBasicMaterial({ color: 0x1d4035, transparent: true, opacity: 0.2 });
   const roomGridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
@@ -209,10 +220,12 @@ export function createView({ canvas, assets, store }) {
   yardGrid.visible = false;
   outside.add(yardGrid);
 
-  const trunkMat = flat(0x8a5a3a, { roughness: 1 });
-  const leafMats = [0x4f9d5d, 0x62ad62, 0x3f8f58].map((color) => flat(color, { roughness: 1, flatShading: true }));
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.5, 0);
+  const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
+  const leafMats = [0x6b9a59,0x88b66c,0x548b60].map(color=>flat(color,{roughness:1,vertexColors:true}));
+  const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
+  const leafGeo=canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true}),midLeafGeo=canopyGeometry(1.5,{medium:true});
+  const leafLevels={high:leafGeo,medium:midLeafGeo,low:farLeafGeo};
+  const leafOuter=Math.max(...Object.values(leafLevels).map(g=>g.boundingSphere.radius+g.boundingSphere.center.length()));
   // 나무 자리는 parts.js 의 TREES (걷기와 함께 쓴다). 남쪽 바닷가(2026-11-22)를 만들며 넷을 뭍으로 옮겼다
   const treeSpots = TREES;
   // 나무는 저마다 다른 박자로 아주 조금 흔들리고(생동감), 캐릭터가 스쳐 지나가면 크게 흔들렸다 잦아들며
@@ -225,16 +238,18 @@ export function createView({ canvas, assets, store }) {
     // 잎은 나무마다 따로 칠한다. 캐릭터가 나무 뒤에 서면 그 나무의 잎만 비쳐 보이게 하려고
     const crown = new THREE.Mesh(leafGeo, Object.assign(leafMats[i % 3].clone(), { transparent: true }));
     crown.position.y = 2.6;
-    crown.rotation.set(i, i * 2.1, 0);
+    crown.rotation.set(Math.sin(i*1.7)*.13, i*2.1,Math.cos(i*.9)*.10);
     const top = new THREE.Mesh(leafGeo, Object.assign(leafMats[(i + 1) % 3].clone(), { transparent: true }));
     top.position.set(0.3, 3.9, -0.2);
     top.scale.setScalar(0.62);
-    top.rotation.set(i * 1.3, i, 0);
+    top.rotation.set(Math.cos(i*1.3)*.13,i,Math.sin(i)*.12);
     for (const m of [trunk, crown, top]) { m.castShadow = true; tree.add(m); }
     tree.position.set(x, 0, z);
     tree.scale.setScalar(0.85 + ((i * 37) % 10) / 22);
     outside.add(tree);
-    trees.push({ crown, top, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: tree.scale.x });
+    const s=tree.scale.x;
+    const bound=new THREE.Sphere(new THREE.Vector3(x,3.25*s,z),s*Math.max(leafOuter+.65,Math.hypot(.3,.65,.2)+.62*leafOuter)+.5);
+    trees.push({ crown, top, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
     trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
@@ -252,16 +267,16 @@ export function createView({ canvas, assets, store }) {
   const yardObjects = new THREE.Group();
   outside.add(houseGroup, yardObjects);
   const roomShell = new THREE.Group();
-  const roomObjects = new THREE.Group();
-  inside.add(roomShell, roomObjects);
+  const roomObjects = new THREE.Group(),roomLightArt=new THREE.Group();
+  inside.add(roomShell,roomObjects,roomLightArt);
 
   // ---- 재질 ----
-  const stoneMat = flat(0xb9b4a6);
+  const stoneMat = flat(0xb9b4a6,{map:surfaceMap('stone',2.5,2.5),roughness:1});
   const trimMat = flat(0xfbf7ee);
   const glassMat = flat(0x9fd3e8, { roughness: 0.35 });
-  const pathMat = flat(0xd9cfb4, { roughness: 1 });
-  const woodTrimMat = flat(0x6b4a34);
-  const matMat = flat(0xc98a4b, { roughness: 1 });
+  const pathMat = flat(0xe3d4b8, { roughness: 1, map: surfaceMap('stone',1.5,.74) });
+  const woodTrimMat = flat(0x6b4a34,{map:surfaceMap('wood'),roughness:.96});
+  const matMat = flat(0xc98a4b, { roughness: 1, map: surfaceMap('fabric',1.8,.8) });
   const knobMat = flat(0xe8c15a, { roughness: 0.4, metalness: 0.3 });
   const colorMats = new Map();
   const colorMat = (hex) => { if (!colorMats.has(hex)) colorMats.set(hex, flat(hex)); return colorMats.get(hex); };
@@ -280,26 +295,31 @@ export function createView({ canvas, assets, store }) {
     g.add(box(glassMat, width - 0.24, height - 0.24, 0.18, 0, 0, 0));
     g.add(box(trimMat, 0.08, height - 0.2, 0.2, 0, 0, 0));
     g.add(box(trimMat, width - 0.2, 0.08, 0.2, 0, 0, 0));
+    g.add(box(trimMat,width+.13,.10,.27,0,-height/2-.018,.025));
     return g;
   }
 
   // ---- 집의 겉모습 (단계와 고른 색에 따라 코드로 만든다) ----
   let doorHinge = null;
   let doorAngle = 0, doorSpeed = 0; // 문은 집을 다시 만들어도 열린 정도를 잇는다
-  let specials = [];
+  let specials = [], lifeTargets = [];
   function buildHouse() {
     emptyGroup(houseGroup);
     const { level, roof, siding, door } = store.state.house;
     const { w, d, h } = LEVELS[level].house;
     const rect = houseRect(level);
-    const sidingMat = colorMat(SIDINGS[siding].color);
+    const sidingMat = temp(colorMat(SIDINGS[siding].color).clone());
+    sidingMat.map=surfaceMap('wood',Math.max(w,d),h);sidingMat.roughness=.96;
     const roofMat = colorMat(ROOFS[roof].color);
     const doorMat = colorMat(DOORS[door].color);
     const base = 0.3;
     houseGroup.position.set(HOUSE_CENTER_X, 0, rect.z0 + d / 2);
 
     houseGroup.add(box(stoneMat, w + 0.3, base, d + 0.3, 0, base / 2, 0));
-    houseGroup.add(box(sidingMat, w, h, d, 0, base + h / 2, 0));
+    houseGroup.add(box(sidingMat,w,h,d,0,base+h/2,0));
+    // 벽의 색 선택은 그대로, 얇은 처마 받침과 기단 띠로 평평한 상자 느낌을 줄인다.
+    houseGroup.add(box(woodTrimMat,w+.12,.075,d+.12,0,base+.055,0));
+    houseGroup.add(box(trimMat,w+.18,.13,d+.18,0,base+h-.08,0));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) houseGroup.add(box(trimMat, 0.22, h, 0.22, sx * (w / 2 - 0.05), base + h / 2, sz * (d / 2 - 0.05)));
 
     // 박공(옆면의 세모 벽)과 지붕
@@ -318,10 +338,17 @@ export function createView({ canvas, assets, store }) {
     const slope = (d / 2 + over) / Math.cos(angle);
     for (const side of [-1, 1]) {
       const slab = box(roofMat, w + over * 2, thick, slope, 0, base + h + rise - (slope / 2) * Math.sin(angle) + thick * 0.6, side * (slope / 2) * Math.cos(angle));
+      slab.material = roofFaces(roofMat,w+over*2,slope);
       slab.rotation.x = side * angle;
       houseGroup.add(slab);
     }
-    houseGroup.add(box(roofMat, w + over * 2 + 0.1, 0.22, 0.42, 0, base + h + rise + thick * 0.75, 0));
+    const ridge = new THREE.Mesh(temp(new THREE.CylinderGeometry(.19,.19,w+over*2+.12,12)),roofMat);
+    ridge.rotation.z=Math.PI/2;ridge.position.set(0,base+h+rise+thick*.76,0);ridge.castShadow=true;houseGroup.add(ridge);
+    // 박공의 목재 보와 처마 끝. 기존 집의 외곽·출입 위치는 그대로 둔다.
+    for(const sx of [-1,1]){
+      houseGroup.add(box(woodTrimMat,.10,.12,d-.12,sx*(w/2+.025),base+h+.075,0));
+      houseGroup.add(box(woodTrimMat,.11,rise*.74,.12,sx*(w/2+.028),base+h+rise*.39,0));
+    }
     if (level >= 2) {
       houseGroup.add(box(stoneMat, 0.8, 1.7, 0.8, w / 2 - 1.6, base + h + rise * 0.55 + 0.6, -d * 0.2));
       houseGroup.add(box(woodTrimMat, 0.95, 0.16, 0.95, w / 2 - 1.6, base + h + rise * 0.55 + 1.5, -d * 0.2));
@@ -336,12 +363,18 @@ export function createView({ canvas, assets, store }) {
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
+    const insetDoor=colorMat(new THREE.Color(DOORS[door].color).multiplyScalar(.78).getHex());
+    for(const x of [.29,.64,.99])doorHinge.add(box(insetDoor,.025,1.72,.015,x,1.10,.067));
+    for(const y of [.23,1.92])doorHinge.add(box(doorMat,1.19,.11,.035,.64,y,.075));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
     knob.position.set(1.08, 1.02, 0.1);
     doorHinge.add(knob);
     doorGroup.add(doorHinge);
     doorGroup.add(box(stoneMat, 2, 0.16, 0.7, 0, 0.08, front + 0.45));
     houseGroup.add(doorGroup);
+    // 문 위의 따뜻한 등. 실제 광원은 늘리지 않고 기존 낮/밤 창문 발광 재질을 함께 쓴다.
+    const lantern=new THREE.Group();lantern.position.set(.96,base+1.95,front+.13);
+    lantern.add(box(woodTrimMat,.23,.07,.25,0,.18,.08),box(glassMat,.15,.22,.16,0,.04,.08),box(woodTrimMat,.20,.055,.22,0,-.10,.08));houseGroup.add(lantern);
 
     // 창문: 앞면 양쪽, 옆면 하나씩
     const winW = level === 1 ? 1.2 : level === 2 ? 1.6 : 1.9;
@@ -350,6 +383,9 @@ export function createView({ canvas, assets, store }) {
       const win = makeWindow(winW, 1.25);
       win.position.set(sx * winX, base + h * 0.56, front);
       houseGroup.add(win);
+      // 창 가장자리와 작은 상인방. 화분과 문 입구의 충돌·선택 범위는 그대로 둔다.
+      houseGroup.add(box(woodTrimMat,winW+.24,.10,.22,sx*winX,base+h*.56+.71,front+.06));
+      const flowers=windowPlanter(winW+.03);flowers.position.set(sx*winX,base+h*.56-.78,front+.15);houseGroup.add(flowers);
       const sideWin = makeWindow(Math.min(1.6, d - 2.2), 1.25);
       sideWin.rotation.y = Math.PI / 2;
       sideWin.position.set(sx * (w / 2), base + h * 0.56, 0);
@@ -361,6 +397,7 @@ export function createView({ canvas, assets, store }) {
       stone.castShadow = false;
       houseGroup.add(stone);
     }
+    instanceStaticBoxes(THREE,houseGroup,boxGeo,doorHinge);
     houseGroup.traverse((o) => { o.userData.special = 'door'; }); // 집 어디를 눌러도 들어가는 뜻으로 받는다
   }
 
@@ -415,6 +452,7 @@ export function createView({ canvas, assets, store }) {
       } else {
         g.add(box(paper(full), full, WALL_HEIGHT, WALL_T, 0, WALL_HEIGHT / 2, 0));
         g.add(box(woodTrimMat, full, 0.2, WALL_T + 0.06, 0, 0.1, 0));
+        g.add(box(trimMat,full,.09,WALL_T+.055,0,WALL_HEIGHT-.045,0));
         if (side.name === 'N') {
           const win = makeWindow(1.8, 1.3);
           win.position.set(WINDOW_X + 1 - w / 2, 2, WALL_T / 2);
@@ -538,6 +576,8 @@ export function createView({ canvas, assets, store }) {
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
   const roam = { x: yardCenter.x, z: yardCenter.z }; // 내려다보는 카메라에서 그림자가 놓인 가운데(광장·초원에서는 캐릭터를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
+  const renderFrustum=new THREE.Frustum(),renderProjection=new THREE.Matrix4();
+  const decorationGroups=[groundBlooms,...Object.values(commons.meshes)];
   function resizeChase() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -613,7 +653,7 @@ export function createView({ canvas, assets, store }) {
     dirty = false;
     forceShadow();
     const group = place === 'yard' ? yardObjects : roomObjects;
-    emptyGroup(yardObjects); emptyGroup(roomObjects);
+    emptyGroup(yardObjects); emptyGroup(roomObjects);emptyGroup(roomLightArt);
     nodes.clear();
     pickables = [];
     specials = [];
@@ -625,8 +665,13 @@ export function createView({ canvas, assets, store }) {
       if (layerOf(obj.part) === 'wall' && front.has(obj.wall)) continue; // 낮춘 벽에 건 것은 그리지 않는다
       const node = makeObject(obj.part, obj.look);
       node.userData.ref = { type: 'object', id: obj.id };
-      placeObjectNode(node, obj);
+      placeObjectNode(node,obj);
       group.add(node);
+      if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp')&&roomLightArt.children.length<8){
+        const [w,h]=LEVELS[store.state.house.level].room,x=node.position.x,z=node.position.z;
+        const radius=Math.min(obj.part==='lamp'?.93:.39,x,w-x,z,h-z);
+        if(radius>.08){const pool=glowPool(THREE,radius,0xffc77d,lampPoolOpacity(light.glow));pool.position.set(x,node.position.y+.018,z);temp(pool.geometry);temp(pool.material);roomLightArt.add(pool);}
+      }
       nodes.set(obj.id, node);
       pickables.push(node);
     }
@@ -824,7 +869,7 @@ export function createView({ canvas, assets, store }) {
   function pickFront(clientX, clientY) {
     if (dirty) rebuild();
     setRay(clientX, clientY);
-    const special = raycaster.intersectObjects(specials, true)[0];
+    const special = raycaster.intersectObjects(place==='yard'?[...specials,...lifeTargets.filter(o=>o.visible)]:specials, true)[0];
     let object = null;
     for (const hit of raycaster.intersectObjects(pickables, true)) {
       let o = hit.object;
@@ -919,7 +964,8 @@ export function createView({ canvas, assets, store }) {
     scene.fog.color.set(skyBottomNow);
     // 저녁과 밤에는 내 집 창에 불이 켜진다
     glassMat.emissive.copy(glowColor);
-    glassMat.emissiveIntensity = 0.9 * light.glow;
+    glassMat.emissiveIntensity=0.9*light.glow;
+    for(const pool of roomLightArt.children)pool.material.opacity=lampPoolOpacity(light.glow);
   }
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -976,6 +1022,25 @@ export function createView({ canvas, assets, store }) {
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     commons, // 광장과 초원 (src/commons-view.js)
+    setLifeTargets(targets){lifeTargets=targets;},
+    setQuality(next){
+      quality=next==='light'?'light':'standard';
+      renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
+      const size=shadowSize(quality);
+      if(sun.shadow.mapSize.x!==size){
+        sun.shadow.map?.dispose();sun.shadow.map=null;
+        sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
+        sun.shadow.mapSize.setScalar(size);forceShadow();
+      }
+    },
+    // FPS와 달리 그리기 명령과 삼각형 수는 기기 속도와 독립적으로 비교할 수 있다.
+    get renderBudget(){
+      const info=renderer.info.render;
+      return {quality,shadowSize:sun.shadow.mapSize.x,pixelRatio:renderer.getPixelRatio(),
+        calls:info.calls,triangles:info.triangles,treeTriangles:trees.reduce((n,t)=>n+triangles(t.crown.geometry)+triangles(t.top.geometry),0),
+        visibleTreeTriangles:place==='yard'?trees.reduce((n,t)=>n+[t.crown,t.top].reduce((sum,m)=>sum+(renderFrustum.intersectsObject(m)?triangles(m.geometry):0),0),0):0,
+        highTrees:trees.filter(t=>t.detail==='high').length,mediumTrees:trees.filter(t=>t.detail==='medium').length,lowTrees:trees.filter(t=>t.detail==='low').length,trees:trees.length};
+    },
     get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다
@@ -996,6 +1061,7 @@ export function createView({ canvas, assets, store }) {
     trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
     clearGhosts: () => emptyGroup(ghostGroup),
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
+    screenRight(){const d=new THREE.Vector3().setFromMatrixColumn(active().matrixWorld,0);return {x:d.x,z:d.z};},
     screenPoint(x, z, y = 0) {
       const v = new THREE.Vector3(x, y, z).project(active());
       const rect = canvas.getBoundingClientRect();
@@ -1021,7 +1087,7 @@ export function createView({ canvas, assets, store }) {
     // 땅이 아니라 1.5 높이를 겨눈다. 찌부터 캐릭터 머리 위의 느낌표까지가 화면 가운데에 오게 한다
     // 가려지면 안 되는 점들 ({x, y, z} 배열). 빈 배열이면 캐릭터만 본다
     setWatch(points) { watch = points || []; },
-    setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, 1.5, point.z); },
+    setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, point.y??1.5, point.z); },
     get closeAmount() { return close; },
     // 화면을 살짝 흔든다 (움직임 줄이기를 켠 사람에게는 흔들지 않는다)
     shake(amount) { if (!calm) shake = Math.max(shake, amount); },
@@ -1064,6 +1130,8 @@ export function createView({ canvas, assets, store }) {
     update(dt, who) {
       if (dirty) rebuild();
       updateCamera(dt);
+      const renderCamera=active();renderCamera.updateMatrixWorld();
+      renderFrustum.setFromProjectionMatrix(renderProjection.multiplyMatrices(renderCamera.projectionMatrix,renderCamera.matrixWorldInverse));
       // 마당에서 문 가까이 가면 문이 열린다. 용수철처럼 조금 지나쳤다 멎는다
       if (place === 'yard' && doorHinge) {
         const rect = houseRect(store.state.house.level);
@@ -1083,6 +1151,13 @@ export function createView({ canvas, assets, store }) {
         // 카메라가 있는 쪽 (땅 위의 방향)
         const camX = Math.sin(cam.azimuth), camZ = Math.cos(cam.azimuth);
         for (const tr of trees) {
+          // 가까운 나무·찌 주변은 기존 둥근 모델. 품질 변경 시 이전 품질의 거리 여유는 물려받지 않는다.
+          const d=Math.hypot(who.x-tr.x,who.z-tr.z);
+          const previous=tr.detailQuality===quality?tr.detail:'low';
+          const px=quality==='light'?0:visibleTreeRadius(renderFrustum,renderCamera,tr.bound,canvas.clientHeight,previous);
+          const detail=treeDetail(d,previous,quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
+          tr.detailQuality=quality;
+          if(detail!==tr.detail){tr.detail=detail;tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
           const near = Math.hypot(who.x - tr.x, who.z - tr.z) < 4.4;
           // 캐릭터가 나무 뒤(카메라 반대쪽)에 서서 잎에 가리면 그 나무의 잎을 비쳐 보이게 한다.
@@ -1152,7 +1227,7 @@ export function createView({ canvas, assets, store }) {
       forest.update(dt, who);
       trail.update(dt, place === 'yard' ? who : null);
       commons.update(dt, place === 'yard' ? who : null,
-        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) });
+        chase.on ? null : { x: Math.sin(cam.azimuth), z: Math.cos(cam.azimuth), reach: Math.tan(ELEVATION) / Math.tan(elevation) },quality,forceShadow);
       living(dt, who);
       // 숲길에서는 그림자를 캐릭터 둘레로 옮긴다. 4칸 넘게 움직였을 때만 옮겨 그림자가 떨리지 않게 한다
       if (chase.on && who) {
@@ -1174,6 +1249,7 @@ export function createView({ canvas, assets, store }) {
       }
       // 그림자를 이번 화면에 다시 그릴지 정한다. 움직임을 재려면 먼저 자리를 셈해 둔다(render 도 다시 셈하지만 값은 같다)
       scene.updateMatrixWorld();
+      if(place==='yard')for(const g of decorationGroups)g.userData.updateVisibleDecoration?.(renderFrustum);
       shadowFrames++;
       const busy = pops.size > 0 || vanishing.length > 0 || !!houseBump || forest.busy;
       renderer.shadowMap.needsUpdate = shadowNeeded(dt, busy);

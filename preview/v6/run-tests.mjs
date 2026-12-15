@@ -20,7 +20,10 @@ try {
   fs.mkdirSync(path.join(tmp, 'test'));
   const only = (f) => f.endsWith('.test.mjs');
   const own = fs.readdirSync(path.join(here, 'test')).filter(only);
-  const shared = fs.readdirSync(path.join(root, 'test')).filter(only).filter((f) => !own.includes(f));
+  // 운영으로 옮기며(2026-12-16) 이름을 바꿔 둔 시험은 체험판에 같은 내용이 있으므로 빌리지 않는다:
+  // test/village-life.test.mjs 는 여기의 village-life-preview.test.mjs, test/motion.test.mjs 는 여기의 motion.test.mjs 와 같다
+  const twins = ['village-life.test.mjs', 'motion.test.mjs'];
+  const shared = fs.readdirSync(path.join(root, 'test')).filter(only).filter((f) => !own.includes(f) && !twins.includes(f));
   for (const f of shared) fs.copyFileSync(path.join(root, 'test', f), path.join(tmp, 'test', f));
   const files = [
     ...shared.map((f) => path.join(tmp, 'test', f)),

@@ -1,0 +1,162 @@
+// 마을 생활(광장의 연주대·작업대, 초원의 곤충, 주민 외형, 화면 품질)의 규칙과 자료. three.js를 불러오지 않는다.
+// 체험판 V6(preview/v6)에서 만들어 2026-12-16 운영으로 옮겼다. 곤충 기록은 집 저장, 낚시·채집 기록과 섞지 않는다.
+export const FACILITIES=Object.freeze({
+  stage:Object.freeze({x:8.5,z:-33.5,r:1.5,stand:Object.freeze({x:8.5,z:-30.5}),label:'광장 연주대'}),
+  work:Object.freeze({x:16.5,z:-33.5,r:1.45,stand:Object.freeze({x:16.5,z:-30.5}),label:'광장 작업대'}),
+});
+export const DESTINATIONS=Object.freeze([
+  {id:'plaza',label:'마을 광장',about:'분수, 음악 연주, 주운 것으로 제작',x:12.5,z:-21.5},
+  {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
+  {id:'work',label:'작업대',about:'솔방울과 버섯으로 쉼터 가구 만들기',...FACILITIES.work.stand},
+  {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
+  {id:'forest',label:'숲 공터',about:'솔방울, 버섯, 깃털과 오늘의 발견',x:-8.5,z:-3.5},
+  {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},
+  {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
+  {id:'beach',label:'바닷가',about:'파도를 보고 바다낚시하기',x:12.5,z:28.5},
+].map(Object.freeze));
+export const INSECTS=Object.freeze([
+  {id:'cabbage',label:'흰나비',habitat:'flowers',color:0xf9e5ac,kind:'fly',size:3.4},
+  {id:'swallow',label:'호랑나비',habitat:'flowers',color:0xf2b746,kind:'fly',size:7.8,rare:true},
+  {id:'hopper',label:'메뚜기',habitat:'grass',color:0x88b84d,kind:'hop',size:3.2},
+  {id:'cricket',label:'귀뚜라미',habitat:'grass',color:0x9c7050,kind:'hop',size:2.1},
+  {id:'ladybird',label:'무당벌레',habitat:'rocks',color:0xc94e41,kind:'crawl',size:0.7},
+  {id:'beetle',label:'비단벌레',habitat:'rocks',color:0x39b994,kind:'crawl',size:3.0,rare:true},
+  {id:'dragonfly',label:'잠자리',habitat:'grove',color:0x79c7d8,kind:'fly',size:5.3},
+  {id:'stag',label:'사슴벌레',habitat:'grove',color:0x785541,kind:'crawl',size:4.8},
+].map(Object.freeze));
+// 서식처마다 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 전에는 서식처마다 한 자리뿐이라 한 번 가 보면 자리를 다 알았다.
+// 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐,
+// 흙길에서 2.9칸·초원 들머리에서 경계 범위 넘게 떨어짐)은
+// test/village-life.test.mjs 가 지킨다. 자리를 더하거나 옮기면 그 시험을 돌린다.
+// 꽃밭은 흙길 둘 사이의 좁은 땅이라 셋뿐이다. 처음(PR #93)에는 넷이었는데 둘이 흙길 바로 곁(1.2~1.6칸)이라
+// 길을 그냥 걸어 지나가도 나비가 달아나며 알림이 떴다(test/commons.mjs 의 곳 이름 알림 항목이 이것으로 실패했다)
+export const BUG_SPOTS=Object.freeze(Object.fromEntries(Object.entries({
+  flowers:[[35.5,-24.5],[38.3,-25.1],[33.8,-22.3]],
+  grass:[[51.6,-23.9],[57.5,-24],[56,-19.5],[52.5,-20]],
+  rocks:[[35,-34],[38,-37],[39.5,-31.5],[41,-34.5]],
+  grove:[[53.6,-30],[53.5,-34.2],[58,-36],[53.5,-37.5]],
+}).map(([habitat,list])=>[habitat,Object.freeze(list.map(([x,z])=>Object.freeze({x,z})))])));
+// 서식처 넷과 그 첫 자리. 곤충은 서식처마다 한 마리다
+export const BUG_SITES=Object.freeze(Object.entries(BUG_SPOTS).map(([habitat,list])=>Object.freeze({habitat,...list[0]})));
+export const CATCH_RADIUS=1.3;
+export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// 곤충이 돌아다니는 범위(자리에서 동서, 남북으로 이만큼). 나는 곤충이 가장 넓다
+export const BUG_WANDER=Object.freeze({x:.62,z:.38});
+// 다시 나타날 자리를 고른다. 방금 있던 자리(current)와 주인공 곁(SPOT_CLEAR 칸 안)은 피한다: 눈앞에서 갑자기 생기면
+// 살금살금 다가가는 놀이가 무너진다. SPOT_CLEAR 는 가장 넓은 경계 범위(나는 곤충 3.6)보다 조금 크다.
+// 남는 자리가 없으면 주인공에게서 가장 먼 자리. roll 은 0 이상 1 미만
+export const SPOT_CLEAR=3.9;
+export function pickBugSpot(habitat,player,roll,current=null){
+  const spots=BUG_SPOTS[habitat];if(!spots)return null;
+  const open=spots.filter(s=>s!==current&&!(current&&s.x===current.x&&s.z===current.z)&&(!player||distance(s,player)>=SPOT_CLEAR));
+  if(open.length)return open[Math.min(open.length-1,Math.max(0,Math.floor(roll*open.length)))];
+  return player?spots.reduce((far,s)=>distance(s,player)>distance(far,player)?s:far):spots[0];
+}
+export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
+// 종류마다 통하는 방법이 다르다(2026-12-11 Claude, 10단계 끝나는 조건 ② "다른 방법으로 도전하는가").
+//   나는 곤충(fly): 움직임에 민감하다. 보통 걸음이면 달아나고, 살금살금이면 어느 쪽에서 가도 된다.
+//   뛰는 곤충(hop): 정면에 민감하다. 살금살금이어도 정면이면 달아난다. 뒤나 옆에서 살금살금 간다.
+//   기는 곤충(crawl): 둔하다. 보통 걸음으로 가도 되지만 바짝(1칸 안) 지나치면 달아난다.
+// 어느 종류든 멈추면 경계가 가라앉으므로, 조금 가고 멈추기를 되풀이해도 다가갈 수 있다.
+// radius 안에서만 경계가 오른다. fast 는 보통 걸음, slow 는 걷는 것 자체, front 는 정면 접근의 초당 증가량,
+// frontSlow 는 살금살금일 때 정면 증가량에 곱하는 값, limit 아래여야 잡을 수 있다.
+export const BUG_BEHAVIOR=Object.freeze({
+  fly:Object.freeze({radius:3.6,fast:3.4,slow:.16,front:.85,frontSlow:.55,recover:1.25,limit:.68}),
+  hop:Object.freeze({radius:3.4,fast:3.4,slow:.08,front:1.8,frontSlow:1,recover:1.55,limit:.72}),
+  crawl:Object.freeze({radius:1.9,fast:.85,slow:.02,front:.18,frontSlow:.2,recover:1.90,limit:.80}),
+});
+// 보통 걸음(5.2칸/초)이면 1, 살금살금(2.6칸/초)이면 0
+export const hurry=speed=>Math.max(0,Math.min(1,(speed-2.75)/2.1));
+export function nextAlert(alert,dt,{distance:d,speed=0,sneak=false,front=false,kind='fly'}){
+  const p=BUG_BEHAVIOR[kind]||BUG_BEHAVIOR.fly;
+  const near=Math.max(0,Math.min(1,(p.radius-d)/.85));
+  let rate=-p.recover;
+  if(speed>.25&&near>0){
+    const fast=hurry(speed);
+    rate=(p.fast*fast+p.slow*(sneak?.65:1))*near;
+    if(front)rate+=p.front*near*(p.frontSlow+(1-p.frontSlow)*fast);
+    if(kind==='crawl'&&d<1&&fast>.1)rate+=7*fast;
+  }
+  return Math.max(0,Math.min(1,alert+dt*rate));
+}
+// 달아난 까닭을 안내에 쓴다: 'close'(기는 곤충 곁을 바짝 지나침), 'fast'(보통 걸음), 'front'(정면), 'near'(그 밖)
+export function fleeReason({distance:d,speed=0,front=false,kind='fly'}){
+  const fast=hurry(speed);
+  if(kind==='crawl'&&d<1&&fast>.1)return 'close';
+  if(fast>.1&&kind!=='crawl')return 'fast';
+  return front?'front':'near';
+}
+// 잡히거나 달아난 곤충이 떠나는 짧은 몸짓과, 다시 나타나는 몸짓(2026-12-13 Claude). 그림에만 쓴다.
+// 규칙은 그 순간 이미 끝나 있다(cooldown 이 걸려 고르거나 잡을 수 없고, 수첩 저장도 몸짓을 기다리지 않는다).
+// 시간은 초. 다시 나타나기까지 가장 짧은 20초보다 훨씬 짧아야 한다
+export const BUG_LEAVE=Object.freeze({release:.9,flee:.45}),BUG_APPEAR=.45;
+// k 는 0(시작)~1(끝). along 은 주인공에게서 멀어지는 쪽으로 간 거리(칸), lift 는 떠오른 높이(칸), scale 은 크기 배율.
+// 놓아주면(release) 날아오르고(뛰는 곤충은 두 번 뛰어 멀어진다), 달아날(flee) 때는 짧고 빠르게 멀어진다.
+// 움직임 줄이기(calm)에서는 제자리에서 작아지기만 한다
+export function leavePose(why,kind,k,calm=false){
+  k=Math.max(0,Math.min(1,Number.isFinite(k)?k:1));
+  if(calm)return {along:0,lift:0,scale:1-k};
+  if(why==='release')return kind==='hop'?{along:1.8*k,lift:Math.abs(Math.sin(k*Math.PI*2))*.55,scale:1-k*k*k}:{along:.9*k,lift:1.6*k,scale:1-k*k};
+  if(kind==='hop')return {along:2.2*k,lift:Math.sin(k*Math.PI)*.7,scale:1-k*k*k};
+  return kind==='crawl'?{along:1.5*k,lift:0,scale:1-k*k*k}:{along:2.4*k,lift:.9*k,scale:1-k*k*k};
+}
+// 다시 나타날 때의 크기 배율. appear 는 0(막 나타남)~1(다 나타남)
+export function appearScale(appear,calm=false){const k=Math.max(0,Math.min(1,Number.isFinite(appear)?appear:1));return calm?1:1-(1-k)*(1-k);}
+// 잡은 것이 수첩에 어떤 일인지: 처음 만난 종인지(first), 그 종의 가장 큰 기록을 넘었는지(best). before 는 잡기 전의 수첩
+export function catchNote(before,id,size){const old=before?.entries?.[id];return {first:!old,best:!!old&&size>old.best};}
+export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.alert<(BUG_BEHAVIOR[bug.species.kind]||BUG_BEHAVIOR.fly).limit&&distance(bug,player)<=CATCH_RADIUS;}
+// ---- 곤충 도감에 보일 것(2026-12-14 Claude). 수첩 기록을 읽기만 하고 저장 형식은 그대로다 ----
+export const HABITAT_LABELS=Object.freeze({flowers:'꽃밭',grass:'키 큰 풀',rocks:'바위 주변',grove:'작은 나무 군락'});
+// 다가가는 법 한 줄. BUG_BEHAVIOR 의 수치에서 나온 게임 안의 행동만 적는다(실제 생태를 지어내지 않는다):
+// 나는 곤충은 가장 멀리서(3.6칸) 알아채고, 뛰는 곤충은 정면에 가장 민감하되(front 1.8) 보통 걸음에도 나는 곤충만큼 놀라고(fast 3.4), 기는 곤충은 가까이(1.9칸) 가도 되지만 곁을 빨리 지나가면 놀란다
+export const KIND_HINT=Object.freeze({
+  fly:'날아다닙니다. 멀리서도 알아채니 살금살금 다가가세요.',
+  hop:'풀 사이를 뜁니다. 살금살금 옆이나 뒤로 다가가세요. 정면으로 오면 놀랍니다.',
+  crawl:'바닥을 기어 다닙니다. 가까이 갈 수 있지만 곁을 빠르게 지나가면 놀랍니다.',
+});
+export const bookDay=first=>String(first).replaceAll('-','.');
+// 서식처 넷 아래 그곳의 종. 만난 종은 이름과 기록을, 만나지 못한 종은 found:false 만 낸다(이름·종 번호·드문 정도를 화면 쪽에 넘기지 않는다).
+// first 는 처음 잡은 날(한국 시각)이다. 처음 본 날이 아니다
+export function bookPages(book){
+  return Object.keys(HABITAT_LABELS).map(habitat=>({habitat,label:HABITAT_LABELS[habitat],cards:INSECTS.filter(s=>s.habitat===habitat).map(s=>{
+    const e=book?.entries?.[s.id];
+    return e?{found:true,id:s.id,label:s.label,hint:KIND_HINT[s.kind],count:e.count,best:e.best,first:bookDay(e.first)}:{found:false};
+  })}));
+}
+
+export const emptyBook=()=>({version:1,entries:{}});
+export function readBook(raw){
+  if(raw==null)return {ok:true,state:emptyBook()};
+  try{
+    const d=JSON.parse(raw);if(d?.version!==1||!d.entries||typeof d.entries!=='object'||Array.isArray(d.entries))return {ok:false};
+    const entries={};for(const [id,e] of Object.entries(d.entries)){
+      const sp=INSECTS.find(s=>s.id===id);
+      if(!sp||!e||!Number.isSafeInteger(e.count)||e.count<1||!Number.isFinite(e.best)||e.best<=0||e.best>sp.size*1.3||typeof e.first!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.first))return {ok:false};
+      entries[id]={count:e.count,best:e.best,first:e.first};
+    }return {ok:true,state:{version:1,entries}};
+  }catch{return {ok:false};}
+}
+export function validateInsectCommand(state,cmd){
+  const sp=INSECTS.find(i=>i.id===cmd?.id);
+  if(!sp||state?.version!==1)return false;
+  if(cmd.type==='restore')return cmd.entry===null||readBook(JSON.stringify({version:1,entries:{[cmd.id]:cmd.entry}})).ok;
+  return cmd.type==='catch'&&Number.isFinite(cmd.size)&&cmd.size>0&&cmd.size<=sp.size*1.3&&typeof cmd.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(cmd.day)&&(state.entries[cmd.id]?.count??0)<Number.MAX_SAFE_INTEGER;
+}
+export function inverseInsect(state,cmd){return validateInsectCommand(state,cmd)?{type:'restore',id:cmd.id,entry:state.entries[cmd.id]??null}:null;}
+export function applyInsect(state,cmd){
+  if(!validateInsectCommand(state,cmd))return null;
+  const entries={...state.entries};if(cmd.type==='restore'){if(cmd.entry===null)delete entries[cmd.id];else entries[cmd.id]={...cmd.entry};}
+  else{const old=entries[cmd.id];entries[cmd.id]={count:(old?.count??0)+1,best:Math.max(old?.best??0,cmd.size),first:old?.first??cmd.day};}
+  return {version:1,entries};
+}
+export const COATS=Object.freeze({amber:{label:'따뜻한 겨자',color:0xf0a030},sage:{label:'숲빛 초록',color:0x76996b},blue:{label:'바닷빛 파랑',color:0x638db4},rose:{label:'말린 장미',color:0xc97576},cream:{label:'오트밀',color:0xe2d0a4},plum:{label:'자두빛',color:0x9b82b7}});
+export const HAIRS=Object.freeze({chestnut:{label:'밤색',tint:[1,1,1]},dark:{label:'짙은 갈색',tint:[.57,.63,.70]},honey:{label:'꿀빛 갈색',tint:[1.38,1.38,1.05]}});
+export const DEFAULT_LOOK=Object.freeze({coat:'amber',hair:'chestnut'});
+// 운영의 저장 열쇠(2026-12-16). 체험판은 'maeul:resident-look-preview-v1', 'maeul:insect-preview-v1', 'maeul:quality-preview'를
+// 체험판 이름 공간('maeul-preview:v6:local:') 안에 썼다. 운영은 그 기록을 읽지 않고 빈 기록으로 시작한다
+export const LOOK_KEY='maeul:resident-look',BOOK_KEY='maeul:insects',QUALITY_KEY='maeul:quality';
+const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&hasOwn(COATS,v.coat)&&hasOwn(HAIRS,v.hair))return {coat:v.coat,hair:v.hair};}catch{}return {...DEFAULT_LOOK};}
+export function changeLook(old,cmd){if(cmd?.type!=='look'||!hasOwn(COATS,cmd.coat)||!hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
+export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,quality==='light'?1:2);}
+export function browserQuality(){try{return window.localStorage.getItem(QUALITY_KEY)==='light'?'light':'standard';}catch{return 'standard';}}
