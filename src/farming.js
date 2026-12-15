@@ -1,0 +1,262 @@
+// 초원의 작은 밭 (11단계 "공동생활 알파", 2026-12-16 사용자 결정: 밭은 초원 한쪽의 고정된 자리,
+// 기록은 낚시·채집처럼 이 브라우저에 저장, 씨앗 채집 → 재배 → 수확 → 제작과 공동 쉼터에서 활용).
+// 초원에 3시간마다(한국 시각 0·3·6…21시) 씨앗이 놓인다. 놓이는 자리와 종류는 날짜와 시간대만으로 정하므로 모두에게 같다.
+// 주운 씨앗을 밭 여섯 칸에 심으면 실제 시간이 흘러 자라고, 다 자라면 거둔다. 게임을 닫아도 자란다.
+// 기록을 바꾸는 것은 모두 명령을 거친다: validate → apply, 그리고 되돌리는 명령(inverseOf) (AGENTS.md 규칙 4).
+// 기록은 집 저장·공유 링크·Firebase·채집 기록과 섞지 않고 따로 둔다(maeul:farming). three.js 를 부르지 않는다.
+import { seededRandom } from './forest.js';
+import { validDay, SLOT_HOURS } from './gathering.js';
+
+// minutes: 심어서 거둘 수 있을 때까지의 실제 시간(분). weight: 씨앗이 놓일 때 그 종류가 나오는 비중
+export const CROPS = Object.freeze({
+  turnip: Object.freeze({ label: '순무', minutes: 10, unit: '개', weight: 3 }),
+  strawberry: Object.freeze({ label: '딸기', minutes: 60, unit: '개', weight: 2 }),
+  sunflower: Object.freeze({ label: '해바라기', minutes: 180, unit: '송이', weight: 1 }),
+});
+export const CROP_ORDER = Object.freeze(Object.keys(CROPS));
+export const growMs = (crop) => CROPS[crop].minutes * 60000;
+
+// ---- 자리 ----
+// 밭: 초원 북쪽 가운데, 바위 터와 작은 나무 군락 사이. 흙 칸 여섯(앞줄 셋, 뒷줄 셋). 칸 위로 걸어 다닐 수 있다.
+// stand 는 심거나 거둘 때 서는 자리다: 앞줄은 칸의 남쪽, 뒷줄은 북쪽
+export const FARM = Object.freeze({ x: 46, z: -35.8, w: 5.6, d: 3.6 });
+export const PLOT_SIZE = 1.2;
+export const PLOTS = Object.freeze([-1.6, 0, 1.6].flatMap((dx) => [0.8, -0.8].map((dz) => [dx, dz]))
+  .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+  .map(([dx, dz]) => Object.freeze({ x: FARM.x + dx, z: FARM.z + dz, stand: Object.freeze({ x: FARM.x + dx, z: FARM.z + dz + (dz > 0 ? 1.15 : -1.15) }) })));
+// 씨앗이 놓일 수 있는 곳 열. 조건(초원 안, 막힌 것·흙길·곤충 자리·밭에서 떨어짐)은 test/farming.test.mjs 가 지킨다
+export const SEED_SPOTS = Object.freeze([
+  [43.4, -31.6], [48.9, -31.4], [42.2, -38.4], [49.9, -38.6], [46.4, -19.6],
+  [45.2, -24.4], [61, -28.2], [31.2, -30.4], [30.6, -37.6], [61.6, -38.4],
+].map(([x, z]) => Object.freeze({ x, z })));
+export const SLOT_SEEDS = 4; // 한 시간대에 놓이는 씨앗 수
+export const SEED_RADIUS = 0.8; // 이만큼 다가서면 줍는다
+const SLOTS = 24 / SLOT_HOURS;
+const validSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot < SLOTS;
+const dayNumber = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000);
+
+// 그 날 그 시간대에 초원에 놓이는 씨앗들. [{ id, x, z, crop }]. id 는 "시간대:m자리". 같은 날·시간대면 늘 같은 답이다
+const cache = new Map();
+export function seedsForDay(day, slot) {
+  if (!validDay(day)) throw new TypeError('YYYY-MM-DD 날짜가 필요합니다');
+  if (!validSlot(slot)) throw new TypeError('시간대가 맞지 않습니다');
+  const key = `${day}#${slot}`;
+  if (cache.has(key)) return cache.get(key);
+  const rand = seededRandom(((dayNumber(day) * SLOTS + slot) * 2654435761 + 0xfa53) >>> 0);
+  const order = SEED_SPOTS.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const total = CROP_ORDER.reduce((sum, crop) => sum + CROPS[crop].weight, 0);
+  const out = Object.freeze(order.slice(0, SLOT_SEEDS).sort((a, b) => a - b).map((i) => {
+    let roll = rand() * total, crop = CROP_ORDER[0];
+    for (const id of CROP_ORDER) { crop = id; roll -= CROPS[id].weight; if (roll < 0) break; }
+    return Object.freeze({ id: `${slot}:m${i}`, ...SEED_SPOTS[i], crop });
+  }));
+  cache.set(key, out);
+  return out;
+}
+export function findSeed(day, id) {
+  if (!validDay(day) || typeof id !== 'string') return null;
+  const m = /^(\d+):m\d+$/.exec(id);
+  const slot = m ? Number(m[1]) : -1;
+  return validSlot(slot) ? seedsForDay(day, slot).find((s) => s.id === id) || null : null;
+}
+
+// ---- 농사 기록 ----
+// state = { version, seeds: { 작물: 가진 씨앗 수 }, plots: [null | { crop, at: 심은 때(ms) }] (밭 칸 수만큼),
+//           crops: { 작물: { count: 거둔 수, first: 처음 거둔 날 } }, day: 씨앗 주운 자리를 적은 날 | null, picked: [그날 주운 씨앗의 id] }
+// 0 인 씨앗은 적지 않는다. picked 는 날이 바뀌면 비운 것으로 본다(pickedOn)
+export const FARM_VERSION = 1;
+export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [] }; }
+export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
+export const seedCount = (state, crop) => state.seeds?.[crop] || 0;
+export const cropCount = (state, crop) => state.crops?.[crop]?.count || 0;
+
+const knownCrop = (crop) => typeof crop === 'string' && Object.prototype.hasOwnProperty.call(CROPS, crop);
+const plainMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const validTime = (at) => Number.isSafeInteger(at) && at > 0;
+const validPlotIndex = (i) => Number.isInteger(i) && i >= 0 && i < PLOTS.length;
+const seedsFit = (map) => plainMap(map) && Object.entries(map).every(([k, n]) => knownCrop(k) && Number.isSafeInteger(n) && n >= 1);
+const plotFits = (p) => p === null || (plainMap(p) && Object.keys(p).length === 2 && knownCrop(p.crop) && validTime(p.at));
+const plotsFit = (list) => Array.isArray(list) && list.length === PLOTS.length && list.every(plotFits);
+const cropEntryFits = (e) => plainMap(e) && Object.keys(e).length === 2 && Number.isSafeInteger(e.count) && e.count >= 1 && validDay(e.first);
+const cropsFit = (map) => plainMap(map) && Object.entries(map).every(([k, e]) => knownCrop(k) && cropEntryFits(e));
+function pickedFits(day, picked) {
+  if (day === null) return Array.isArray(picked) && picked.length === 0;
+  if (!validDay(day) || !Array.isArray(picked)) return false;
+  return new Set(picked).size === picked.length && picked.every((id) => findSeed(day, id));
+}
+
+// 밭 한 칸이 얼마나 자랐는가. stage: 0 갓 심음, 1 싹, 2 자람, 3 다 자람(거둘 수 있음). left: 다 자랄 때까지 남은 ms.
+// 기기 시계가 심은 때보다 앞이면(시계를 되돌림) 갓 심은 것으로 본다
+export function plotGrowth(plot, now) {
+  if (!plot) return null;
+  const total = growMs(plot.crop), passed = Math.max(0, now - plot.at);
+  const ripe = passed >= total;
+  return { crop: plot.crop, stage: ripe ? 3 : Math.min(2, Math.floor((passed / total) * 3)), ripe, left: Math.max(0, total - passed) };
+}
+
+export function validate(state, cmd) {
+  switch (cmd?.type) {
+    case 'pickSeed':
+      // 명령에는 날짜와 자리만 있다. 종류는 규칙이 날짜로 정하므로 지어낼 수 없다
+      if (!validDay(cmd.day)) return { ok: false, reason: '날짜가 맞지 않습니다' };
+      if (!findSeed(cmd.day, cmd.id)) return { ok: false, reason: '그날 그 자리에는 씨앗이 없습니다' };
+      if (pickedOn(state, cmd.day).includes(cmd.id)) return { ok: false, reason: '이미 주웠습니다' };
+      return { ok: true };
+    case 'plant':
+      if (!validPlotIndex(cmd.plot)) return { ok: false, reason: '없는 밭 칸입니다' };
+      if (!knownCrop(cmd.crop)) return { ok: false, reason: '모르는 씨앗입니다' };
+      if (!validTime(cmd.at)) return { ok: false, reason: '시각이 맞지 않습니다' };
+      if (state.plots[cmd.plot]) return { ok: false, reason: '이미 심은 칸입니다' };
+      if (seedCount(state, cmd.crop) < 1) return { ok: false, reason: `${CROPS[cmd.crop].label} 씨앗이 없습니다` };
+      return { ok: true };
+    case 'harvest': {
+      if (!validPlotIndex(cmd.plot)) return { ok: false, reason: '없는 밭 칸입니다' };
+      if (!validTime(cmd.at) || !validDay(cmd.day)) return { ok: false, reason: '시각이 맞지 않습니다' };
+      const plot = state.plots[cmd.plot];
+      if (!plot) return { ok: false, reason: '심은 것이 없습니다' };
+      if (cmd.at - plot.at < growMs(plot.crop)) return { ok: false, reason: '아직 다 자라지 않았습니다' };
+      return { ok: true };
+    }
+    case 'setFarm':
+      if (!seedsFit(cmd.seeds) || !plotsFit(cmd.plots) || !cropsFit(cmd.crops)) return { ok: false, reason: '농사 기록이 맞지 않습니다' };
+      if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '씨앗 주운 자리 기록이 맞지 않습니다' };
+      return { ok: true };
+    default:
+      return { ok: false, reason: '모르는 명령입니다' };
+  }
+}
+
+// 명령을 적용한 새 상태를 돌려준다. 받은 상태는 고치지 않는다
+export function apply(state, cmd) {
+  const seeds = { ...state.seeds }, crops = { ...state.crops };
+  let plots = state.plots.map((p) => (p ? { ...p } : null));
+  let { day, picked } = state;
+  if (cmd.type === 'pickSeed') {
+    const { crop } = findSeed(cmd.day, cmd.id);
+    seeds[crop] = (seeds[crop] || 0) + 1;
+    picked = [...pickedOn(state, cmd.day), cmd.id];
+    day = cmd.day;
+  } else if (cmd.type === 'plant') {
+    if (seeds[cmd.crop] > 1) seeds[cmd.crop] -= 1; else delete seeds[cmd.crop];
+    plots[cmd.plot] = { crop: cmd.crop, at: cmd.at };
+  } else if (cmd.type === 'harvest') {
+    const { crop } = plots[cmd.plot];
+    const was = crops[crop];
+    crops[crop] = was ? { count: was.count + 1, first: was.first } : { count: 1, first: cmd.day };
+    plots[cmd.plot] = null;
+  } else if (cmd.type === 'setFarm') {
+    return { ...state, seeds: { ...cmd.seeds }, plots: cmd.plots.map((p) => (p ? { ...p } : null)),
+      crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked] };
+  }
+  return { ...state, seeds, plots, crops, day, picked };
+}
+
+// 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
+export function inverseOf(state) {
+  return { type: 'setFarm', seeds: { ...state.seeds }, plots: state.plots.map((p) => (p ? { ...p } : null)),
+    crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked] };
+}
+
+export function createFarmStore(initial = createFarmState()) {
+  let state = initial;
+  const listeners = new Set();
+  return {
+    get state() { return state; },
+    can: (cmd) => validate(state, cmd),
+    // 검증하고 적용한다. 통과하면 되돌리는 명령(inverse)도 돌려준다
+    dispatch(cmd) {
+      const result = validate(state, cmd);
+      if (!result.ok) return result;
+      const inverse = inverseOf(state, cmd);
+      state = apply(state, cmd);
+      for (const fn of listeners) fn(cmd);
+      return { ok: true, inverse };
+    },
+    // 다른 탭이 저장한 기록으로 바꾼다
+    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}
+
+// ---- 저장 ----
+export const FARM_KEY = 'maeul:farming';
+// 형식을 바꾸면 FARM_VERSION 을 올리고 여기에 변환을 더한다. MIGRATIONS[1] 은 1판을 2판으로 바꾼다
+const MIGRATIONS = {};
+
+export function serializeFarm(state) {
+  return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked });
+}
+
+// 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 그것만 걸러 내고 나머지는 남긴다
+export function parseFarm(text) {
+  // 어떤 글자가 와도 예외로 끝나지 않는다. 읽지 못하면 실패를 돌려주고, 저장기가 손상본을 옆에 남긴다
+  try { return readFarm(text); } catch { return { ok: false, reason: '농사 기록을 읽을 수 없습니다' }; }
+}
+function readFarm(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { ok: false, reason: '농사 기록을 읽을 수 없습니다' }; }
+  if (!plainMap(data) || data.format !== 'farm-log') return { ok: false, reason: '농사 기록의 형식이 다릅니다' };
+  let version = Number(data.version) || 0;
+  if (version > FARM_VERSION) return { ok: false, newer: true, reason: '더 새로운 판에서 저장한 농사 기록이라 읽을 수 없습니다' };
+  while (version < FARM_VERSION) {
+    const step = MIGRATIONS[version];
+    if (!step) return { ok: false, reason: `${version}판 농사 기록을 바꾸는 방법이 없습니다` };
+    data = step(data);
+    version++;
+  }
+  let dropped = 0;
+  const keep = (map, fits) => Object.fromEntries(Object.entries(plainMap(map) ? map : {}).filter(([k, v]) => { const ok = knownCrop(k) && fits(v); if (!ok) dropped++; return ok; }));
+  const seeds = keep(data.seeds, (n) => Number.isSafeInteger(n) && n >= 1);
+  const crops = keep(data.crops, cropEntryFits);
+  const given = Array.isArray(data.plots) ? data.plots : [];
+  const plots = PLOTS.map((_, i) => { const p = given[i] ?? null; if (plotFits(p)) return p; dropped++; return null; });
+  dropped += Math.max(0, given.length - PLOTS.length);
+  let day = data.day ?? null, picked = Array.isArray(data.picked) ? data.picked : [];
+  if (!pickedFits(day, picked)) {
+    // 아는 자리만 남긴다(놓이는 자리 규칙이 바뀌어 모르는 id 가 섞인 기록). 날짜가 맞지 않으면 그날 것만 비운다
+    const known = validDay(day) ? [...new Set(picked)].filter((id) => findSeed(day, id)) : [];
+    dropped += Math.max(1, picked.length - known.length);
+    if (validDay(day)) picked = known; else { day = null; picked = []; }
+  }
+  const store = createFarmStore();
+  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked });
+  if (!result.ok) return { ok: false, reason: result.reason };
+  return { ok: true, state: store.state, dropped };
+}
+
+function isNewerRecord(text) {
+  try { const data = JSON.parse(text); return data?.format === 'farm-log' && Number(data.version) > FARM_VERSION; } catch { return false; }
+}
+
+// 저장소 하나에 읽고 쓴다. 채집 기록(gathering.js createGatherSaver)과 같은 규칙이다.
+// 읽지 못한 기록은 지우지 않고 옆(:broken)에 남긴다. 더 새로운 판의 기록은 읽지도 덮어쓰지도 않는다
+export function createFarmSaver(storage, key = FARM_KEY) {
+  return {
+    available: !!storage,
+    load() {
+      if (!storage) return null;
+      let text = null;
+      try { text = storage.getItem(key); } catch { return null; }
+      if (text === null) return { ok: true, state: createFarmState(), dropped: 0 };
+      const result = parseFarm(text);
+      if (!result.ok && !result.newer) {
+        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ }
+      }
+      return result;
+    },
+    save(state) {
+      if (!storage) return false;
+      try {
+        const now = storage.getItem(key);
+        if (now !== null && isNewerRecord(now)) return false;
+        storage.setItem(key, serializeFarm(state));
+        return true;
+      } catch { return false; }
+    },
+    newerStored() {
+      if (!storage) return false;
+      try { const now = storage.getItem(key); return now !== null && isNewerRecord(now); } catch { return false; }
+    },
+  };
+}

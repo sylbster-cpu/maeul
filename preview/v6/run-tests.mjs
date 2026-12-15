@@ -23,7 +23,14 @@ try {
   // 운영으로 옮기며(2026-12-16) 이름을 바꿔 둔 시험은 체험판에 같은 내용이 있으므로 빌리지 않는다:
   // test/village-life.test.mjs 는 여기의 village-life-preview.test.mjs, test/motion.test.mjs 는 여기의 motion.test.mjs 와 같다
   const twins = ['village-life.test.mjs', 'motion.test.mjs'];
-  const shared = fs.readdirSync(path.join(root, 'test')).filter(only).filter((f) => !own.includes(f) && !twins.includes(f));
+  // 운영에만 있는 코드의 시험(체험판 src 에 없는 파일을 불러오는 시험)은 빌리지 않는다. 운영으로 옮긴 뒤 운영에 새 파일과 그 시험이
+  // 생길 때마다 체험판 CI 가 "모듈을 찾을 수 없음"으로 실패하던 것을 막는다(2026-12-16, PR #99 의 smoke 실패)
+  const needs = (f) => [...fs.readFileSync(path.join(root, 'test', f), 'utf8').matchAll(/from\s+['"]\.\.\/src\/([^'"]+)['"]/g)].map((m) => m[1]);
+  const missing = (f) => needs(f).some((name) => !fs.existsSync(path.join(here, 'src', name)));
+  const candidates = fs.readdirSync(path.join(root, 'test')).filter(only).filter((f) => !own.includes(f) && !twins.includes(f));
+  const skipped = candidates.filter(missing);
+  const shared = candidates.filter((f) => !skipped.includes(f));
+  if (skipped.length) console.log(`운영에만 있는 코드의 시험이라 빌리지 않음: ${skipped.join(', ')}`);
   for (const f of shared) fs.copyFileSync(path.join(root, 'test', f), path.join(tmp, 'test', f));
   const files = [
     ...shared.map((f) => path.join(tmp, 'test', f)),
