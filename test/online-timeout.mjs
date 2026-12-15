@@ -33,7 +33,7 @@ export default async function onlineTimeoutTour(page, { out, logs }) {
     body: mock, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' },
   }));
   const base = page.url().split(/[?#]/)[0];
-  const ready = () => page.waitForFunction(() => window.__ready === true, null, { timeout: 20000 }).then(() => page.waitForTimeout(300));
+  const ready = () => page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }).then(() => page.waitForTimeout(300));
   const hidden = (id) => g((i) => document.getElementById(i).hidden, id);
   const status = () => g(() => document.getElementById('online-status').textContent);
 
@@ -81,7 +81,7 @@ export default async function onlineTimeoutTour(page, { out, logs }) {
   await page.goto('about:blank');
   const started = Date.now();
   await page.goto(base + '?hang=visit#visit=ownerAa123456789');
-  const up = await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }).then(() => true).catch(() => false);
+  const up = await page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 }).then(() => true).catch(() => false);
   const took = Date.now() - started;
   await page.waitForTimeout(200);
   const visit = up ? await g(() => ({

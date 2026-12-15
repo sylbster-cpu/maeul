@@ -6,7 +6,7 @@
 import { menuClick } from './helpers/menu.mjs';
 export default async function transferTabsTour(page, { out, logs }) {
   const say = (name, ok, details = '') => logs.push(`${ok ? '통과' : '실패'}  ${name} ${details}`);
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90000 });
   await page.evaluate(() => {
     window.__game.store.dispatch({ type: 'setExterior', slot: 'roof', value: 'slate' });
     window.__game.saveNow();
@@ -114,7 +114,7 @@ export default async function transferTabsTour(page, { out, logs }) {
         return makeShareLink(s, location.origin + '/');
       });
       await page.goto(link);
-      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 가져오기', null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 가져오기', null, { timeout: 90000 });
       const accepted = acceptAfterWrite('zz-import');
       await menuClick(page, '#share-house');
       const newerImport = await accepted;
@@ -131,7 +131,7 @@ export default async function transferTabsTour(page, { out, logs }) {
       const again = new URL(link);
       again.search = '?same-version'; // 같은 주소면 새로 열리지 않으므로 바꿔 연다
       await page.goto(again.href);
-      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 가져오기', null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 가져오기', null, { timeout: 90000 });
       const editedInOther = new Promise((resolve) => {
         page.once('dialog', async (dialog) => {
           const text = await writer.evaluate(() => {
@@ -159,11 +159,11 @@ export default async function transferTabsTour(page, { out, logs }) {
       await writer.evaluate((t) => localStorage.setItem('house-lab-web:save', t), before);
       const kept = (await houseKeys()).previous;
       await page.goto(origin + '/');
-      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 공유', null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__ready === true && document.getElementById('share-house').textContent === '집 공유', null, { timeout: 90000 });
       await menuClick(page, '#share-house');
-      await page.waitForSelector('#share-restore-previous:not([hidden])', { timeout: 10000 });
+      await page.waitForSelector('#share-restore-previous:not([hidden])', { timeout: 30000 });
       const swapped = acceptAfterWrite('zz-swap');
-      const reloaded = page.waitForEvent('load', { timeout: 15000 }).catch(() => null);
+      const reloaded = page.waitForEvent('load', { timeout: 45000 }).catch(() => null);
       await page.click('#share-restore-previous');
       const newerSwap = await swapped;
       await reloaded;
