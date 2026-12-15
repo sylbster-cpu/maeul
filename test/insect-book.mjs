@@ -99,6 +99,10 @@ export default async function insectBook(page, { out, logs }) {
     const bug = await g(() => window.__game.life.insects.map((q, i) => ({ i, id: q.species.id, label: q.species.label, kind: q.species.kind, x: q.x, z: q.z })).find((q) => q.kind === 'crawl'));
     const before = JSON.parse(await raw()).entries[bug.id]?.count || 0;
     await g(([x, z]) => { window.__game.character.teleport(x, z); window.__game.view.snapFocus(x, z); }, [bug.x + 1.15, bug.z]); await frames(50);
+    const visibleModels=await g(()=>{const game=window.__game,root=game.view.outside.getObjectByName('VillageLifePreview');
+      return game.life.insects.every((b,i)=>{const slot=root?.children.find(c=>c.userData.special==='life:bug:'+i);return slot?.visible&&!!slot.getObjectByName('insect:'+b.species.id);});});
+    say('초원의 실제 네 슬롯에 그 종의 모형이 연결된다',visibleModels);
+    await page.screenshot({path:`${out}-world-insect.png`});
     const tapBtn = async (text) => { const el = page.locator('.life-actions button', { hasText: text }); if (await el.count()) { await el.first().tap(); return true; } return false; };
     await tapBtn('가까운 곤충 찾기'); await frames(12);
     const pressed = await tapBtn('잡기'); await frames(30);
@@ -113,6 +117,8 @@ export default async function insectBook(page, { out, logs }) {
   // 6. 모두 만난 수첩
   await seed(FULL); await open(); v = await look();
   say('모두 만난 수첩: 그림 카드 여덟, ? 카드 없음', v.found.length === 8 && v.unknown.length === 0 && v.pics === 8 && v.blank === 0 && NAMES.every((n) => v.found.includes(n)), { 카드: v.found.length, 빈그림: v.blank });
+  const plateReady=await page.waitForFunction(()=>{const pics=[...document.querySelectorAll('canvas.bug-pic')];return pics.length===8&&pics.every(p=>p.dataset.portraitArt==='naturalist');},null,{timeout:15000}).then(()=>true,()=>false);
+  say('자연 관찰 그림판의 여덟 종이 실제 캔버스에 로드된다',plateReady);
   say('여덟 장: 화면 안, 가로로 밀리지 않음, 단추 44px, 내리지 않아도 닫기가 보인다', v.inside && !v.sideways && v.small === 0 && v.closeSeen);
   await page.screenshot({ path: `${out}-full.png` });
   await g(() => { const d = document.getElementById('village-life-panel'); d.scrollTop = d.scrollHeight; }); await frames(3);
@@ -120,6 +126,27 @@ export default async function insectBook(page, { out, logs }) {
   say('끝까지 내려도 닫기가 보이고 마지막 카드를 가리지 않는다', v.closeSeen && await g(() => { const d = document.getElementById('village-life-panel'), c = d.querySelector('.life-close').getBoundingClientRect(), last = [...d.querySelectorAll('.bug-card')].at(-1).getBoundingClientRect(); return last.bottom <= c.top + 1; }));
   await page.screenshot({ path: `${out}-full-end.png` });
   await close();
+
+  // 실제 Three.js에서 여덟 종의 모델을 각각 렌더링하여 그림 예산과 화면을 함께 남긴다.
+  const models=await g(async()=>{
+    const [{createInsectModelFactory},{INSECTS},THREE]=await Promise.all([import(new URL('src/insect-model.js',location.href)),import(new URL('src/village-life-rules.js',location.href)),import(new URL('src/three.js',location.href))]);
+    const proof=document.createElement('div');proof.id='insect-model-proof';
+    proof.style.cssText='position:fixed;top:8px;left:8px;right:8px;z-index:99999;display:grid;grid-template-columns:repeat('+ (innerWidth>innerHeight?4:2) +',1fr);gap:6px;padding:8px;background:#f2eddf;pointer-events:none';
+    const render=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});render.setSize(240,160);render.setClearColor(0xa4b58b);
+    const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-.66,.66,.44,-.44,.01,20);
+    camera.position.set(1.2,2,1.7);camera.lookAt(0,0,0);
+    scene.add(new THREE.HemisphereLight(0xfff4df,0x768271,2.25));const sun=new THREE.DirectionalLight(0xffecd3,2.3);sun.position.set(-3,5,4);scene.add(sun);
+    const make=createInsectModelFactory(),stats=[];
+    for(const sp of INSECTS){const m=make(sp.id);m.animate(0,true);scene.add(m.root);render.render(scene,camera);
+      const c=document.createElement('canvas');c.width=240;c.height=160;c.style.cssText='width:100%;display:block;border-radius:6px';const ctx=c.getContext('2d');ctx.drawImage(render.domElement,0,0);const data=ctx.getImageData(0,0,c.width,c.height).data;
+      const distinct=new Set();for(let i=0;i<data.length;i+=4*17)distinct.add(data[i]+','+data[i+1]+','+data[i+2]);
+      stats.push({id:sp.id,calls:render.info.render.calls,triangles:render.info.render.triangles,colors:distinct.size});
+      const label=document.createElement('div');label.style.cssText='font:14px sans-serif;text-align:center;color:#423c33';label.append(c,sp.label);proof.append(label);scene.remove(m.root);
+    }
+    render.dispose();document.body.append(proof);return stats;
+  });
+  say('3D 여덟 종: 실제 렌더 결과가 있으며 개체마다 그리기 3회 이하·삼각형 1500개 이하',models.length===8&&models.every(m=>m.colors>8&&m.calls<=3&&m.triangles<=1500),models);
+  await page.locator('#insect-model-proof').screenshot({path:`${out}-models.png`});await g(()=>document.getElementById('insect-model-proof').remove());
 
   // 7. 처음부터 깨진 기록: 이번 접속의 기록만 보이고, 그사이 저장소에 멀쩡한 기록이 들어와도 그것으로 덮지 않는다
   await seed(BROKEN); await open(); v = await look();
