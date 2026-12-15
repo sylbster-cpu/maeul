@@ -64,10 +64,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   // 곤충 도감(2026-12-14): 서식처 넷 아래 그림 카드, 만난 종을 누르면 상세. 읽기만 한다
   function notebook(){
-    // 다른 탭에서 잡은 것이 있으면 보이게 저장된 기록을 다시 읽는다. 읽지 못하면 지금 들고 있는 기록을 그대로 보인다(저장은 건드리지 않는다)
-    try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;}}catch{}
+    // 다른 탭에서 잡은 것이 있으면 보이게 저장된 기록을 다시 읽는다. 읽지 못하면(깨진 원문, 읽기 거부) 들고 있던 기록을 그대로 보이되
+    // 그렇다고 알린다(GPT 검토 2026-12-15: 알리지 않으면 옛 기록을 지금 기록처럼 보인다). 저장은 건드리지 않고 bookWritable 도 바꾸지 않는다:
+    // 쓸 수 있는지는 잡을 때 잠금 안에서 다시 읽어 정한다. 이번 접속의 기록만 들고 있을 때(bookWritable=false)는 읽지 않는다(덮지 않는다)
+    let stale=false;
+    try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
     const body=panel('곤충 도감','초원에서 관찰하고 놓아준 곤충입니다. 이 브라우저에만 남는 시험 기록이며 정식 채집 기록과 섞이지 않습니다.','book');if(!body)return;
-    showInsectBook(body,bookPages(book),bookWritable?null:'저장된 시험 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.');
+    showInsectBook(body,bookPages(book),!bookWritable?'저장된 시험 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   function craftPanel(){
     const body=panel('광장 작업대','주운 재료로 공동 쉼터에 놓을 가구를 만듭니다. 지금 집에 놓은 재료는 사용할 수 없습니다.','craft');if(!body)return;

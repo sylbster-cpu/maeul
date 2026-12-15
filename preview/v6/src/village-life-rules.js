@@ -107,10 +107,10 @@ export function canCatch(bug,player){return !!bug?.species&&!bug.cooldown&&bug.a
 // ---- 곤충 도감에 보일 것(2026-12-14 Claude). 수첩 기록을 읽기만 하고 저장 형식은 그대로다 ----
 export const HABITAT_LABELS=Object.freeze({flowers:'꽃밭',grass:'키 큰 풀',rocks:'바위 주변',grove:'작은 나무 군락'});
 // 다가가는 법 한 줄. BUG_BEHAVIOR 의 수치에서 나온 게임 안의 행동만 적는다(실제 생태를 지어내지 않는다):
-// 나는 곤충은 가장 멀리서(3.6칸) 알아채고, 뛰는 곤충은 정면에 가장 민감하고(front 1.8), 기는 곤충은 가까이(1.9칸) 가도 되지만 곁을 빨리 지나가면 놀란다
+// 나는 곤충은 가장 멀리서(3.6칸) 알아채고, 뛰는 곤충은 정면에 가장 민감하되(front 1.8) 보통 걸음에도 나는 곤충만큼 놀라고(fast 3.4), 기는 곤충은 가까이(1.9칸) 가도 되지만 곁을 빨리 지나가면 놀란다
 export const KIND_HINT=Object.freeze({
   fly:'날아다닙니다. 멀리서도 알아채니 살금살금 다가가세요.',
-  hop:'풀 사이를 뜁니다. 정면으로 오면 놀라니 뒤나 옆으로 돌아가세요.',
+  hop:'풀 사이를 뜁니다. 살금살금 옆이나 뒤로 다가가세요. 정면으로 오면 놀랍니다.',
   crawl:'바닥을 기어 다닙니다. 가까이 갈 수 있지만 곁을 빠르게 지나가면 놀랍니다.',
 });
 export const bookDay=first=>String(first).replaceAll('-','.');

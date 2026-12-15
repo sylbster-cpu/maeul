@@ -19,6 +19,7 @@ function style() {
   .bug-book dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;line-height:1.45}
   .bug-book dt{color:#6b5a48;white-space:nowrap}.bug-book dd{margin:0}
   .life-panel .bug-back{width:auto;padding:0 14px;text-align:center}
+  .life-panel[data-panel=book] .life-close{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 10px 2px #fff7e8,0 10px 0 6px #fff7e8}
   @media (orientation:landscape) and (max-height:520px){
     .life-panel[data-panel=book]{width:min(92vw,660px);max-height:calc(100dvh - 64px)}
     .bug-book .bug-groups{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
@@ -71,10 +72,11 @@ export function showInsectBook(body, pages, notice = null) {
   }
   function detail(card, page) {
     body.replaceChildren();
+    if (notice) body.append(el('p', notice)); // 상세에서도 안내를 지우지 않는다(GPT 검토 2026-12-15)
     const back = el('button', '‹ 목록으로', 'bug-back'); back.type = 'button';
     back.addEventListener('click', () => list(card.id));
     const wrap = el('div', null, 'bug-detail'), text = el('div'), dl = el('dl');
-    for (const [k, v] of [['사는 곳', page.label], ['다가가는 법', card.hint], ['관찰한 횟수', card.count + '회'], ['가장 큰 기록', card.best + 'cm'], ['처음 잡은 날', card.first]]) dl.append(el('dt', k), el('dd', v));
+    for (const [k, v] of [['사는 곳', page.label], ['다가가는 법', card.hint], ['잡아서 놓아준 횟수', card.count + '회'], ['가장 큰 기록', card.best + 'cm'], ['처음 잡은 날', card.first]]) dl.append(el('dt', k), el('dd', v));
     const name = el('h3', card.label); name.style.marginTop = '0';
     text.append(name, dl);
     wrap.append(picture(card.id, 320), text);
