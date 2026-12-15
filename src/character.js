@@ -279,6 +279,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   }
   // 이웃한 두 칸의 가운데를 잇는 직선이 고정 지형에 걸리는지. 두 칸 가운데가 모두 열려 있어도 그 사이가 둥근 것의 막힌 둘레에 걸릴 수 있다
   // (2026-12-16 사용자 보고: 광장 벤치 앞의 두 설 칸 사이. 길은 찾았는데 걷지 못해 제자리에서 걸었다). 이음마다 한 번만 셈해 적어 둔다
+  const terrainAt = (x, z) => inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
   const terrainEdges = new Map(), terrainNear = new Map();
   function terrainClose(cx, cy) {
     const key = cellKey(cx, cy);
@@ -300,11 +301,17 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       const close = terrainClose(ax, ay) || terrainClose(ax + (dx ? 1 : 0), ay + (dy ? 1 : 0));
       for (let i = 1; close && i < 12 && !hit; i++) {
         const x = ax + 0.5 + (dx ? i / 12 : 0), z = ay + 0.5 + (dy ? i / 12 : 0);
-        hit = inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
+        hit = terrainAt(x, z);
       }
       terrainEdges.set(key, hit);
     }
     return hit;
+  }
+  // 선 자리에서 (bx, bz) 까지의 직선이 고정 지형에 걸리는지(길 찾기의 첫 걸음에 쓴다. 선 자리는 칸 가운데가 아닐 수 있다)
+  function terrainLineBlocked(ax, az, bx, bz) {
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.09);
+    for (let i = 1; i <= steps; i++) if (terrainAt(ax + (bx - ax) * i / steps, az + (bz - az) * i / steps)) return true;
+    return false;
   }
   // 가구나 집, 물, 나무줄기가 차지해 걸을 수 없는 칸인지. 물과 줄기는 칸 가운데에 설 수 없으면 걸을 수 없는 칸이다
   function solidCell(cx, cy) {
@@ -334,12 +341,16 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     const sx = Math.floor(pos.x), sy = Math.min(Math.floor(pos.z), z1 - 1);
     const prev = new Map([[cellKey(sx, sy), null]]);
     const queue = [[sx, sy]];
+    // 첫 걸음은 칸 가운데가 아니라 실제 선 자리에서 잰다(물가처럼 선 칸의 가운데는 막혀 있어도 선 자리는 열려 있을 수 있다).
+    // 막힌 곳 안에서 시작하면(예전 저장 자리가 나무 자리가 된 경우 등) 첫 걸음은 따지지 않는다. 빠져나올 때까지는 충돌도 끈다(update)
+    const trapped = place === 'yard' && terrainAt(pos.x, pos.z);
     for (let head = 0; head < queue.length; head++) {
       const [cx, cy] = queue[head];
       visit?.(cx, cy);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         const nx = cx + dx, ny = cy + dy, nk = cellKey(nx, ny);
-        if (prev.has(nk) || !openCell(nx, ny) || (place === 'yard' && terrainEdgeBlocked(cx, cy, dx, dy))) continue;
+        if (prev.has(nk) || !openCell(nx, ny)) continue;
+        if (place === 'yard' && (head === 0 ? !trapped && terrainLineBlocked(pos.x, pos.z, nx + 0.5, ny + 0.5) : terrainEdgeBlocked(cx, cy, dx, dy))) continue;
         prev.set(nk, [cx, cy]);
         queue.push([nx, ny]);
       }
