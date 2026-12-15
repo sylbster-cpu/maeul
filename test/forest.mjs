@@ -1,3 +1,4 @@
+import { paceTrail, settledRender } from './helpers/settled-render.mjs';
 // 숲(3단계 공간 탐색)과 숲 연출(2026-11-24)의 확인. 화면에서만 보이는 문제가 되풀이되어 만든 시험이다.
 //   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/forest.mjs
 // 1. 첫 방문 안내는 처음 열 때만 뜬다
@@ -11,6 +12,8 @@
 // 6. 가까운 주울 거리(숲 8칸, 숲길 11칸 안)는 곧 반짝이고, 둘레에 아무것도 없으면 가까운 반짝임이 나지 않는다
 //    (2026-12-02 사용자 관찰 "아이템인줄 모르고 지나갈 때가 많아요" → 사용자 결정). 게임 시계로 기다린다
 export default async function forestTour(page, { out, logs }) {
+  const shot = name => settledRender(page, name, () =>
+    page.screenshot({ path: `${out}-${name}.png` }));
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
   const g = (fn, arg) => page.evaluate(fn, arg);
   const cdp = await page.context().newCDPSession(page);
@@ -34,6 +37,7 @@ export default async function forestTour(page, { out, logs }) {
   const toastText = () => g(() => { const t = document.getElementById('toast'); return t && !t.hidden ? t.textContent : ''; });
   const forestState = () => g(() => window.__game.view.forest.state);
 
+  await paceTrail(page);
   // 1. 첫 방문 안내
   await page.waitForTimeout(300);
   const first = await toastText();
@@ -43,10 +47,11 @@ export default async function forestTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.view.forest.state.cues > 0, null, { timeout: 40000 }).catch(() => {});
   const cue = await forestState();
   say('찾기 전에는 숲 쪽으로 잎 단서가 흐른다', cue.cues > 0 && cue.found === 0, JSON.stringify({ cues: cue.cues, found: cue.found }));
-  await page.screenshot({ path: `${out}-0-cue.png` });
+  await shot(`0-cue`);
 
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await paceTrail(page);
   await page.waitForTimeout(300);
   const second = await toastText();
   say('다시 열면 숲 안내가 뜨지 않는다', !second.includes('숲길'), second.slice(0, 30));
@@ -86,6 +91,7 @@ export default async function forestTour(page, { out, logs }) {
     await page.clock.setFixedTime(new Date(`${day}T03:00:00Z`)); // 한국 정오
     await page.reload();
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    await paceTrail(page);
     await frames(10);
     const daySite = (await forestState()).site;
     sitesSeen.add(`${daySite.x},${daySite.z}`);
@@ -100,7 +106,7 @@ export default async function forestTour(page, { out, logs }) {
       const seen = await blockers(daySite);
       say(`${day} 발견 자리, 카메라 ${turn * 90}도: 오늘의 발견 곁에서 캐릭터 머리와 발견물을 불투명한 것이 가리지 않는다`,
         !seen.head && !seen.item && seen.special, JSON.stringify({ site: daySite, ...seen }));
-      if (day === SITE_DAYS[0]) await page.screenshot({ path: `${out}-1-turn${turn}.png` });
+      if (day === SITE_DAYS[0]) await shot(`1-turn${turn}`);
     }
   }
   say('발견 자리 세 곳을 모두 보았다', sitesSeen.size === 3, JSON.stringify([...sitesSeen]));
@@ -108,6 +114,7 @@ export default async function forestTour(page, { out, logs }) {
   await page.clock.setFixedTime(new Date(startedAt));
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await paceTrail(page);
   await frames(10);
 
   // 3b. 오늘의 발견을 누르면 카메라 반대쪽 곁(1.15칸)으로 걸어가 줍는다
@@ -128,6 +135,7 @@ export default async function forestTour(page, { out, logs }) {
   await page.waitForTimeout(200);
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await paceTrail(page);
   await g((s) => { window.__game.character.teleport(s.x + 3, s.z + 2); window.__game.view.snapFocus(s.x, s.z); }, site);
   await page.waitForTimeout(300);
   await groundTap(site.x, site.z);
@@ -135,7 +143,7 @@ export default async function forestTour(page, { out, logs }) {
   const moment = await g(() => ({ ...window.__game.view.forest.state, particles: window.__game.view.feel.particles }));
   say('처음 주우면 발견물이 솟고 말풍선과 반짝임이 난다', popped && moment.bubble && moment.particles > 0 && moment.found === 1,
     JSON.stringify({ itemY: +moment.itemY.toFixed(2), bubble: moment.bubble, particles: moment.particles }));
-  await page.screenshot({ path: `${out}-2-found.png` });
+  await shot(`2-found`);
   // 주우면 솟음이 끝난 뒤 사라지고, 다시 가도 나지 않는다
   await page.waitForFunction(() => !window.__game.view.forest.state.popping && !window.__game.view.forest.state.bubble, null, { timeout: 20000 }).catch(() => {});
   await g((s) => window.__game.character.goTo(s.x + 3, s.z + 2), site);
@@ -149,6 +157,7 @@ export default async function forestTour(page, { out, logs }) {
   await page.waitForTimeout(200);
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await paceTrail(page);
   const waited = await g(() => new Promise((done) => {
     let t = 0, last = performance.now();
     const step = (now) => { t += Math.min(0.05, (now - last) / 1000); last = now; if (t >= 8) done(t); else requestAnimationFrame(step); };
@@ -203,6 +212,6 @@ export default async function forestTour(page, { out, logs }) {
     say('숲길에서 10칸 앞의 주울 거리가 반짝인다', st.near.includes(tid), JSON.stringify({ id: tid, near: st.near }));
     await page.waitForFunction(() => window.__game.view.chasing && !document.getElementById('scene').classList.contains('fading'), null, { timeout: 10000 }).catch(() => {});
     await frames(10);
-    await page.screenshot({ path: `${out}-6-trail-item.png` });
+    await shot('6-trail-item');
   } else say('숲길에서 10칸 앞의 주울 거리가 반짝인다', false, '남은 숲길 주울 거리가 없다');
 }
