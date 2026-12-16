@@ -1,4 +1,5 @@
 // 서로 다른 저장소를 가진 두 브라우저 주소에서 가짜 계정 저장 서버를 공유한다.
+import { ONLINE_TIMEOUT_MS } from '../src/online.js';
 import assert from 'node:assert/strict';
 import { menuClick } from './helpers/menu.mjs';
 
@@ -16,7 +17,8 @@ export default async function accountHomeTour(first, { logs }) {
     return { entered, release };
   }
   const accountMock = `
-    export const ONLINE_TIMEOUT_MS = 1800;
+    // 브라우저와 시험 서버 사이의 왕복도 실제 계정 집과 같은 제한을 적용한다.
+    export const ONLINE_TIMEOUT_MS = ${ONLINE_TIMEOUT_MS};
     export const isOnlineConfigured = () => true;
     export const getOnlineService = async () => ({uid:'player1234'});
     const user = {uid:'player1234',providerData:[{providerId:'google.com'}]};
@@ -32,7 +34,11 @@ export default async function accountHomeTour(first, { logs }) {
       return result;
     };
     const home = {
-      async read(){return (await request('read')).active;},
+      async read(){
+        const t = performance.now();
+        try { return (await request('read')).active; }
+        finally { console.log('[계정 집] 읽기 응답(ms)', Math.round(performance.now()-t)); }
+      },
       async save(snapshot, revision){await request('save',{snapshot,revision});},
       async keepDeviceHouse(snapshot){await request('keep',{snapshot});},
       async list(){return {copies:(await request('list')).archives,next:null};}
