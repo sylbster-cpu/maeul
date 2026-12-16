@@ -34,6 +34,8 @@ import { createHintMemory } from './hint-memory.js';
 import { createFpsMeter } from './fps-meter.js';
 import { mountVillageFriends } from './village-friends.js';
 import { createVillageLife } from './village-life.js';
+import { createFarming } from './farming-play.js';
+import { createFarmView } from './farming-view.js';
 
 watchShareHash(window);
 
@@ -130,6 +132,7 @@ async function start(saved = {}) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let input;
   let life = null;
+  let farm = null;
   let fishingUI = null;
   // 걷기 안내를 처음 몇 번의 접속에만 보이기 위한 기억. 집 저장과 따로 둔다(src/hint-memory.js)
   const hintMemory = createHintMemory(openStorage());
@@ -168,7 +171,7 @@ async function start(saved = {}) {
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     // 땅을 눌러 걸을 때 선택한 곤충은 유지한다. 장소/활동이 바뀌면 life.update가 해제한다.
     cancel() { pending = null; },
-    lifeAction(key){life?.action(key);},
+    lifeAction(key){if(key.startsWith('life:plot:'))farm?.action(key);else life?.action(key);},
     // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
     get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
@@ -547,7 +550,15 @@ async function start(saved = {}) {
   });
 
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,sound:(name,options)=>audio.play(name,options),
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmFocus:()=>!!farm?.focused});
+  // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
+  const farmArt=createFarmView(view.outside,calm);
+  farm=createFarming({character,view,input,ui,art:farmArt,storage,fishing,guest,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
+  if(!guest)view.addLifeTargets(farmArt.targets);
+  if(farm.loadProblem)ui.toast(farm.loadProblem,'error');
+  fishingUI.setTab('farm',(body)=>farm.bookTab(body)); // 수첩의 농사 칸
+  farm.subscribe(()=>fishingUI.refresh('farm'));
   fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
@@ -625,6 +636,7 @@ async function start(saved = {}) {
       if (pending && !character.walking) pending = null;
     }
     life?.update(dt);
+    farm?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
@@ -635,7 +647,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life, farm, farmArt };
   window.__ready = true;
 }
 

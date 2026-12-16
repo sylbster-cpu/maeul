@@ -4,6 +4,7 @@ import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
 import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration } from './nature-art.js';
 import { lowDetail } from './render-detail.js';
+import { FARM } from './farming.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
@@ -180,7 +181,11 @@ export function createCommonsView(parent, { calm = false } = {}) {
   // 꽃밭
   for (let i = 0; i < 150; i++) { const [x, z] = spot(HABITATS.flowers); if (inMeadow(x, z)) flower(x, z, 0.24 + rand() * 0.2, 0.9 + rand() * 0.5); }
   // 초원 여기저기의 들꽃 몇 송이
-  for (let i = 0; i < 60; i++) { const x = MEADOW.x0 + 1 + rand() * (mw - 2), z = MEADOW.z0 + 1 + rand() * (md - 2); flower(x, z, 0.2 + rand() * 0.12, 0.75); }
+  // 밭 위에 놓인 것은 뺀다(farming.js 의 FARM). 놓았다 빼므로 나머지 꽃의 자리와 색은 밭이 생기기 전과 같다
+  for (let i = 0; i < 60; i++) {
+    const x = MEADOW.x0 + 1 + rand() * (mw - 2), z = MEADOW.z0 + 1 + rand() * (md - 2); flower(x, z, 0.2 + rand() * 0.12, 0.75);
+    if (Math.abs(x - FARM.x) < FARM.w / 2 + 0.2 && Math.abs(z - FARM.z) < FARM.d / 2 + 0.2) { stems.pop(); blossoms.pop(); }
+  }
   // 키 큰 풀
   const blades = [];
   const GRASS = [0x6fae55, 0x82bd5f, 0x5c9c4a, 0x93c768];

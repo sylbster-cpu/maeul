@@ -377,6 +377,7 @@ jobs:
           run_trail bench 390 844 test/bench.mjs 210
           run_trail insect-book 390 844 test/insect-book.mjs 360
           run_trail insect-book-landscape 844 390 test/insect-book.mjs 360
+          run_trail farm 390 844 test/farm.mjs 420
 
       - name: 넓힌 마을 시험 로그·화면 보관
         if: always()
