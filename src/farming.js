@@ -24,6 +24,16 @@ export const MAKES = Object.freeze({
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 
+// ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
+// 친구가 공동 쉼터에 놓은 바구니·화병에서 씨앗을 나눠 받는다. 받는 것은 그것을 만드는 데 든 작물의 씨앗 하나다.
+// 바구니 하나에서 하루(한국 시각) 한 번, 하루에 SHARE_LIMIT 번까지 받는다. 놓은 사람의 것은 줄지 않는다.
+// 받은 표시는 이 기록에만 적는다. 쉼터 서버에는 아무것도 보내지 않으므로 놓은 사람은 누가 받았는지 알 수 없다.
+// 바구니는 "쉼터:표식:칸" 으로 가린다(shareKey). 어느 바구니가 무엇인지는 쉼터 화면이 알려 준다(규칙은 쉼터 서버를 모른다)
+export const SHARE_LIMIT = 6;
+const SHARE_KEY = /^[A-Za-z0-9]{20}:(tree|wind|star|moon):[0-5]$/;
+export const shareKey = (room, mark, slot) => `${room}:${mark}:${slot}`;
+export const shareCrop = (item) => (Object.prototype.hasOwnProperty.call(MAKES, item) ? Object.keys(MAKES[item].cost)[0] : null);
+
 // ---- 자리 ----
 // 밭: 초원 북쪽 가운데, 바위 터와 작은 나무 군락 사이. 흙 칸 여섯(앞줄 셋, 뒷줄 셋). 칸 위로 걸어 다닐 수 있다.
 // stand 는 심거나 거둘 때 서는 자리다: 앞줄은 칸의 남쪽, 뒷줄은 북쪽
@@ -72,13 +82,15 @@ export function findSeed(day, id) {
 // ---- 농사 기록 ----
 // state = { version, seeds: { 작물: 가진 씨앗 수 }, plots: [null | { crop, at: 심은 때(ms) }] (밭 칸 수만큼),
 //           crops: { 작물: { count: 거둔 수, first: 처음 거둔 날 } }, day: 씨앗 주운 자리를 적은 날 | null, picked: [그날 주운 씨앗의 id],
-//           made: { 만든 것: 만든 수 } }
+//           made: { 만든 것: 만든 수 }, shareDay: 나눠 받은 것을 적은 날 | null, shares: [그날 나눠 받은 바구니(shareKey)] }
 // 0 인 씨앗과 0 인 만든 것은 적지 않는다. picked 는 날이 바뀌면 비운 것으로 본다(pickedOn).
 // 거둔 수(count)는 지금까지 거둔 수이고 만들어도 줄지 않는다. 만드는 데 쓴 수는 만든 수에서 셈한다(makeSpend)
 // 2판(2026-12-16): 만든 수(made)가 생겼다. 1판 기록은 made 를 비운 2판이다
-export const FARM_VERSION = 2;
-export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {} }; }
+// 3판(2026-12-16): 나눠 받은 표시(shareDay, shares)가 생겼다. 2판 기록은 그것을 비운 3판이다. shares 도 날이 바뀌면 비운 것으로 본다(sharedOn)
+export const FARM_VERSION = 3;
+export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [] }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
+export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
 export const seedCount = (state, crop) => state.seeds?.[crop] || 0;
 export const cropCount = (state, crop) => state.crops?.[crop]?.count || 0;
 export const madeCount = (state, item) => state.made?.[item] || 0;
@@ -104,6 +116,18 @@ export function makeCheck(state, item) {
 }
 export const makeCostText = (item) => Object.entries(MAKES[item].cost).map(([crop, n]) => `${CROPS[crop].label} ${n}${CROPS[crop].unit}`).join(', ');
 
+// 그 바구니에서 지금 나눠 받을 수 있는가. 받을 수 있으면 받을 씨앗의 종류(crop)도 알린다
+export function shareCheck(state, day, key, item) {
+  const crop = shareCrop(item);
+  if (!crop) return { ok: false, reason: '씨앗을 나눠 받을 수 없는 것입니다' };
+  if (!validDay(day)) return { ok: false, reason: '날짜가 맞지 않습니다' };
+  if (typeof key !== 'string' || !SHARE_KEY.test(key)) return { ok: false, reason: '어느 바구니인지 알 수 없습니다' };
+  const got = sharedOn(state, day);
+  if (got.includes(key)) return { ok: false, again: true, reason: '오늘은 여기서 씨앗을 받았습니다 · 내일 다시 받을 수 있습니다' };
+  if (got.length >= SHARE_LIMIT) return { ok: false, full: true, reason: `오늘은 씨앗을 ${SHARE_LIMIT}번 나눠 받았습니다 · 내일 다시 받을 수 있습니다` };
+  return { ok: true, crop };
+}
+
 const knownCrop = (crop) => typeof crop === 'string' && Object.prototype.hasOwnProperty.call(CROPS, crop);
 const plainMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const validTime = (at) => Number.isSafeInteger(at) && at > 0;
@@ -117,6 +141,11 @@ const knownMake = (item) => typeof item === 'string' && Object.prototype.hasOwnP
 // 만든 수가 맞는가: 아는 것이고 1 이상이며, 드는 작물이 거둔 수를 넘지 않는다
 const madeFits = (made, crops) => plainMap(made) && Object.entries(made).every(([k, n]) => knownMake(k) && Number.isSafeInteger(n) && n >= 1)
   && Object.entries(makeSpend(made)).every(([crop, n]) => n <= (crops?.[crop]?.count || 0));
+function sharesFit(day, shares) {
+  if (day === null) return Array.isArray(shares) && shares.length === 0;
+  if (!validDay(day) || !Array.isArray(shares)) return false;
+  return shares.length <= SHARE_LIMIT && new Set(shares).size === shares.length && shares.every((key) => typeof key === 'string' && SHARE_KEY.test(key));
+}
 function pickedFits(day, picked) {
   if (day === null) return Array.isArray(picked) && picked.length === 0;
   if (!validDay(day) || !Array.isArray(picked)) return false;
@@ -160,10 +189,17 @@ export function validate(state, cmd) {
       const check = makeCheck(state, cmd.item);
       return check.ok ? { ok: true } : { ok: false, reason: check.reason };
     }
+    case 'takeShare': {
+      // 명령에는 날짜, 바구니, 그 바구니의 종류가 있다. 받을 씨앗은 규칙(shareCrop)이 정한다
+      const check = shareCheck(state, cmd.day, cmd.key, cmd.item);
+      return check.ok ? { ok: true } : { ok: false, reason: check.reason };
+    }
     case 'setFarm':
       if (!seedsFit(cmd.seeds) || !plotsFit(cmd.plots) || !cropsFit(cmd.crops)) return { ok: false, reason: '농사 기록이 맞지 않습니다' };
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '씨앗 주운 자리 기록이 맞지 않습니다' };
       if (!madeFits(cmd.made, cmd.crops)) return { ok: false, reason: '만든 것의 기록이 맞지 않습니다' };
+      // 나눠 받은 표시가 없는 명령은 비운 것으로 본다
+      if (!sharesFit(cmd.shareDay ?? null, cmd.shares ?? [])) return { ok: false, reason: '나눠 받은 기록이 맞지 않습니다' };
       return { ok: true };
     default:
       return { ok: false, reason: '모르는 명령입니다' };
@@ -175,7 +211,13 @@ export function apply(state, cmd) {
   const seeds = { ...state.seeds }, crops = { ...state.crops }, made = { ...(state.made || {}) };
   let plots = state.plots.map((p) => (p ? { ...p } : null));
   let { day, picked } = state;
-  if (cmd.type === 'pickSeed') {
+  let shareDay = state.shareDay ?? null, shares = state.shares || [];
+  if (cmd.type === 'takeShare') {
+    const crop = shareCrop(cmd.item);
+    seeds[crop] = (seeds[crop] || 0) + 1;
+    shares = [...sharedOn(state, cmd.day), cmd.key];
+    shareDay = cmd.day;
+  } else if (cmd.type === 'pickSeed') {
     const { crop } = findSeed(cmd.day, cmd.id);
     seeds[crop] = (seeds[crop] || 0) + 1;
     picked = [...pickedOn(state, cmd.day), cmd.id];
@@ -192,15 +234,17 @@ export function apply(state, cmd) {
     made[cmd.item] = (made[cmd.item] || 0) + 1;
   } else if (cmd.type === 'setFarm') {
     return { ...state, seeds: { ...cmd.seeds }, plots: cmd.plots.map((p) => (p ? { ...p } : null)),
-      crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked], made: { ...cmd.made } };
+      crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked], made: { ...cmd.made },
+      shareDay: cmd.shareDay ?? null, shares: [...(cmd.shares ?? [])] };
   }
-  return { ...state, seeds, plots, crops, day, picked, made };
+  return { ...state, seeds, plots, crops, day, picked, made, shareDay, shares };
 }
 
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
 export function inverseOf(state) {
   return { type: 'setFarm', seeds: { ...state.seeds }, plots: state.plots.map((p) => (p ? { ...p } : null)),
-    crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked], made: { ...(state.made || {}) } };
+    crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked], made: { ...(state.made || {}) },
+    shareDay: state.shareDay ?? null, shares: [...(state.shares || [])] };
 }
 
 export function createFarmStore(initial = createFarmState()) {
@@ -226,13 +270,15 @@ export function createFarmStore(initial = createFarmState()) {
 
 // ---- 저장 ----
 export const FARM_KEY = 'maeul:farming';
-// 형식을 바꾸면 FARM_VERSION 을 올리고 여기에 변환을 더한다. MIGRATIONS[1] 은 1판을 2판으로 바꾼다
+// 형식을 바꾸면 FARM_VERSION 을 올리고 여기에 변환을 더한다. MIGRATIONS[1] 은 1판을 2판으로, MIGRATIONS[2] 는 2판을 3판으로 바꾼다
 const MIGRATIONS = {
   1: (data) => ({ ...data, version: 2, made: {} }),
+  2: (data) => ({ ...data, version: 3, shareDay: null, shares: [] }),
 };
 
 export function serializeFarm(state) {
-  return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked, made: state.made || {} });
+  return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked, made: state.made || {},
+    shareDay: state.shareDay ?? null, shares: state.shares || [] });
 }
 
 // 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 그것만 걸러 내고 나머지는 남긴다
@@ -275,8 +321,15 @@ function readFarm(text) {
     if (n !== (plainMap(data.made) ? data.made[item] ?? 0 : 0)) dropped++;
   }
   if (plainMap(data.made)) dropped += Object.keys(data.made).filter((k) => !knownMake(k)).length; else if (data.made != null) dropped++;
+  // 나눠 받은 표시: 맞는 것만 남긴다. 날짜가 맞지 않으면 비운다(그날 다시 받을 수 있게 될 뿐이다)
+  let shareDay = data.shareDay ?? null, shares = Array.isArray(data.shares) ? data.shares : [];
+  if (!sharesFit(shareDay, shares)) {
+    const known = validDay(shareDay) ? [...new Set(shares)].filter((key) => typeof key === 'string' && SHARE_KEY.test(key)).slice(0, SHARE_LIMIT) : [];
+    dropped += Math.max(1, shares.length - known.length);
+    if (validDay(shareDay)) shares = known; else { shareDay = null; shares = []; }
+  }
   const store = createFarmStore();
-  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked, made });
+  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked, made, shareDay, shares });
   if (!result.ok) return { ok: false, reason: result.reason };
   return { ok: true, state: store.state, dropped };
 }

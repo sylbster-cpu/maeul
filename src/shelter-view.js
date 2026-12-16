@@ -282,6 +282,30 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const f=friends.get(mark);if(!f?.shown)return false;
     speak(f,text);return placeBubble(f,true,30);
   }
+  // 씨앗을 나눠 받을 수 있는 친구 바구니 위의 작은 표시(2026-12-16 나눔 바구니). 어느 것에 띄울지는 진행기(shelter-play.js)가 정한다
+  const shareTags=new Map(); // '표식-칸' → { el, top(가구의 윗면 높이. 가구를 다시 그리면 다시 잰다) }
+  function setShareMarks(entries){
+    const want=new Set(entries.map(e=>e.mark+'-'+e.slot));
+    for(const [key,t] of shareTags)if(!want.has(key)){t.el.remove();shareTags.delete(key);}
+    if(!tags)return;
+    for(const key of want){
+      if(shareTags.has(key))continue;
+      const el=document.createElement('span');el.className='share-tag';el.dataset.item=key;el.textContent='씨앗';el.hidden=true;
+      tags.prepend(el); // 이름표와 말풍선 아래에 깔리게 맨 앞에 둔다
+      shareTags.set(key,{el,top:null});
+    }
+    placeShareTags();
+  }
+  function placeShareTags(){
+    for(const [key,t] of shareTags){
+      const node=nodes.get(key);
+      if(!node){t.el.hidden=true;continue;}
+      if(t.top===null)t.top=new THREE.Box3().setFromObject(node).max.y;
+      const v=new THREE.Vector3(node.position.x,t.top+0.18,node.position.z).project(camera);
+      t.el.hidden=false;
+      t.el.style.transform='translate('+((v.x+1)*viewW/2).toFixed(1)+'px,'+((1-v.y)*viewH/2).toFixed(1)+'px) translate(-50%,-100%)';
+    }
+  }
   function say(text){speak(me,text);return placeBubble(me,true,6);}
   function drawFriends(dt){
     for(const f of friends.values()){
@@ -310,6 +334,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
     placeBubble(me,true,6,placed);
     for(const f of friends.values())placeBubble(f,f.shown,30,placed);
+    placeShareTags();
   }
   const unseen=new Map();
   let reportedUnseen=false;
@@ -364,6 +389,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
     refreshSelection();
     scene.updateMatrixWorld(true);
+    for(const t of shareTags.values())t.top=null;
     rebuildHighlights();
     showVisibleChanges();
     // 가구가 바뀌어도 앉아 있던 사람은 그대로 앉아 있는다. 그 자리에 가구가 놓여 비켜야 할 때만 일어난다
@@ -522,7 +548,9 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     renderer.render(scene,camera);frame=requestAnimationFrame(draw);
   }
   frame=requestAnimationFrame(draw);
-  return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo,
+  return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo, setShareMarks,
+    // 씨앗 표시가 떠 있는 가구들 (자동 시험이 읽는다)
+    get shareMarks(){return [...shareTags].filter(([,t])=>!t.el.hidden).map(([key])=>key);},
     showFriend, moveFriend, hideFriend, waveFriend, wave, clap, clapFriend, sitFriend, say, sayFriend,
     // 지금의 시간대 빛 (자동 시험이 읽는다)
     get daylight(){return {name:light.name,sun:sun.intensity,sunColor:sun.color.getHex(),sky:sky.intensity,skyColor:sky.color.getHex(),back:scene.background.getHex()};},

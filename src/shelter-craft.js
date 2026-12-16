@@ -3,8 +3,11 @@
 // 쉼터에는 놓은 가구의 종류만 간다(AGENTS.md 규칙 6: 채집 기록을 Firebase 와 섞지 않는다).
 // 기록을 바꾸는 것은 채집 규칙의 명령(craft)을 거친다. three.js 를 부르지 않는다.
 // 밭에서 거둔 것으로 만드는 것(순무 바구니 등, 2026-12-16)은 농사 기록(farming.js)의 명령(make)으로 만든다. 광장 작업대에서 만든 것과 같은 기록이다
-import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound } from './gathering.js';
-import { MAKES, MAKE_ORDER, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount } from './farming.js';
+// 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병에서 씨앗을 나눠 받는다. 농사 기록의 명령(takeShare)으로 적고,
+// 이것도 쉼터 서버에는 아무것도 보내지 않는다(놓은 사람은 누가 받았는지 모른다)
+import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot } from './gathering.js';
+import { MAKES, MAKE_ORDER, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
+  CROPS, shareKey, shareCheck } from './farming.js';
 import { parse as parseHouse, SAVE_KEY } from './save.js';
 
 const farmItem = (item) => Object.prototype.hasOwnProperty.call(MAKES, item);
@@ -18,8 +21,8 @@ function locked(key, work, failed) {
 }
 
 // storage: 기기 저장소(없으면 만들 수 없다). trial: { 종류: 수 } 를 주면 저장소 대신 체험용 재료로 만든다(조작 체험 화면).
-// trialCrops: { 작물: 수 } 는 체험용으로 거둔 것(trial 과 함께 줄 때만 쓴다)
-export function createCrafting({ storage = null, trial = null, trialCrops = null } = {}) {
+// trialCrops: { 작물: 수 } 는 체험용으로 거둔 것(trial 과 함께 줄 때만 쓴다). now: 지금 시각(나눠 받은 날을 한국 시각으로 센다)
+export function createCrafting({ storage = null, trial = null, trialCrops = null, now = () => new Date() } = {}) {
   const saver = trial ? null : createGatherSaver(storage);
   const farmSaver = trial ? null : createFarmSaver(storage);
   let trialFarm = null;
@@ -49,6 +52,24 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
     if (!done.ok) return done;
     if (farmSaver && !farmSaver.save(store.state)) return { ok: false, reason: '만든 것을 저장하지 못했습니다 · 다시 해 주세요' };
     return { ok: true, made: farmMadeCount(store.state, item) };
+  }
+  // 나눔: piece = { room: 쉼터, mark: 놓은 사람의 표식, slot: 칸, kind: 종류 }. 받을 수 있으면 { ok, crop, label(씨앗 이름) }
+  const shareArgs = (piece) => [kstSlot(now()).day, shareKey(piece?.room, piece?.mark, piece?.slot), piece?.kind];
+  function shareNow(piece, take) {
+    const r = readFarm();
+    if (!r.ok) return { ok: false, reason: r.reason.replace('만들 수 없습니다', '씨앗을 받을 수 없습니다') };
+    const [day, key, item] = shareArgs(piece);
+    const can = shareCheck(r.state, day, key, item);
+    if (!can.ok) return can;
+    const seed = { ok: true, crop: can.crop, label: `${CROPS[can.crop].label} 씨앗` };
+    if (!take) return seed;
+    const store = trialFarm || createFarmStore(r.state);
+    const done = store.dispatch({ type: 'takeShare', day, key, item });
+    if (!done.ok) return done;
+    if (farmSaver && !farmSaver.save(store.state)) {
+      return { ok: false, reason: '받은 씨앗을 저장하지 못했습니다 · 다시 해 주세요' };
+    }
+    return seed;
   }
   let trialStore = null;
   if (trial) {
@@ -117,6 +138,21 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
       if (farmItem(item)) return trialFarm ? Promise.resolve(farmMakeNow(item)) : locked(FARM_KEY, () => farmMakeNow(item), failed);
       if (trialStore) return Promise.resolve(craftNow(item));
       return locked(GATHER_KEY, () => craftNow(item), failed);
+    },
+    // 씨앗을 나눠 주는 가구인가(밭에서 거둔 것으로 만든 것)
+    shares: (kind) => farmItem(kind),
+    // 그 바구니에서 지금 나눠 받을 수 있는가
+    shareCheck: (piece) => shareNow(piece, false),
+    // 여러 바구니 가운데 지금 나눠 받을 수 있는 것만 고른다(기록을 한 번만 읽는다)
+    shareOpen(pieces) {
+      const r = readFarm();
+      if (!r.ok) return [];
+      return pieces.filter((piece) => shareCheck(r.state, ...shareArgs(piece)).ok);
+    },
+    // 나눠 받는다. 농사 기록의 잠금 안에서 읽고 저장한다(마을의 줍기·심기와 차례를 지킨다). 저장하지 못하면 받지 않은 것이다
+    takeShare(piece) {
+      const failed = { ok: false, reason: '받은 씨앗을 저장하지 못했습니다 · 다시 해 주세요' };
+      return trialFarm ? Promise.resolve(shareNow(piece, true)) : locked(FARM_KEY, () => shareNow(piece, true), failed);
     },
   };
 }

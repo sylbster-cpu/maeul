@@ -54,6 +54,8 @@ export async function startPreview(){
   let state=apply(createShelter(uid),friend,{type:'join',mark:'wind'});
   state=apply(state,friend,place('0','stool','2_5'));
   state=apply(state,friend,place('1','lamp','5_5'));
+  // 흉내 친구가 놓아 둔 순무 바구니. 걷기 화면에서 누르면 씨앗을 나눠 받는 것을 해 볼 수 있다(2026-12-16 나눔 바구니)
+  state=apply(state,friend,place('3','turnip_basket','7_5'));
   const previous=state;
   state=apply(state,friend,place('2','plant','5_6'));
   const presence=previewPresence(friend);

@@ -274,3 +274,99 @@ test('체험용 재료로 만들면 저장소를 건드리지 않는다', async 
   assert.equal(crafting.made('campfire'), 1);
   assert.equal(crafting.made('mushroom_lamp'), 1);
 });
+
+// ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
+const ROOM = 'Room0000000000000001';
+const KST_NOON = new Date('2026-12-16T03:00:00Z'), KST_LATE = new Date('2026-12-16T14:59:00Z'), KST_NEXT = new Date('2026-12-16T15:01:00Z');
+const basket = (mark, slot, kind = 'turnip_basket') => ({ room: ROOM, mark, slot, kind });
+test('친구 바구니에서 씨앗을 나눠 받으면 농사 기록에 씨앗과 받은 표시를 적는다. 다른 기록은 건드리지 않는다', async () => {
+  const gatherText = record({ pinecone: 4 });
+  const storage = memory({ [FARM_KEY]: farmRecord({ turnip: 3 }), [GATHER_KEY]: gatherText });
+  let clock = KST_NOON;
+  const crafting = createCrafting({ storage, now: () => clock });
+  assert.deepEqual(SHELTER_KINDS.filter((kind) => crafting.shares(kind)), [...MAKE_ORDER], '나눠 주는 것은 밭에서 거둔 것으로 만든 셋이다');
+  assert.deepEqual(crafting.shareCheck(basket('wind', '2')), { ok: true, crop: 'turnip', label: '순무 씨앗' });
+  assert.equal(JSON.parse(storage.getItem(FARM_KEY)).seeds.turnip, undefined, '살피기만 해서는 적지 않는다');
+  assert.deepEqual(await crafting.takeShare(basket('wind', '2')), { ok: true, crop: 'turnip', label: '순무 씨앗' });
+  assert.deepEqual(await crafting.takeShare(basket('moon', '0', 'sunflower_vase')), { ok: true, crop: 'sunflower', label: '해바라기 씨앗' });
+  const again = await crafting.takeShare(basket('wind', '2'));
+  assert.equal(again.ok, false);
+  assert.equal(again.again, true);
+  const saved = JSON.parse(storage.getItem(FARM_KEY));
+  assert.equal(saved.version, FARM_VERSION);
+  assert.deepEqual(saved.seeds, { turnip: 1, sunflower: 1 });
+  assert.equal(saved.shareDay, '2026-12-16');
+  assert.deepEqual(saved.shares, [`${ROOM}:wind:2`, `${ROOM}:moon:0`]);
+  assert.equal(saved.crops.turnip.count, 3, '거둔 수는 그대로다');
+  assert.deepEqual(saved.made, {});
+  assert.ok(parseFarm(storage.getItem(FARM_KEY)).dropped === 0);
+  assert.equal(storage.getItem(GATHER_KEY), gatherText);
+  assert.deepEqual([...storage.map.keys()].sort(), [FARM_KEY, GATHER_KEY].sort(), '다른 키를 만들지 않는다');
+  // 여러 바구니 가운데 받을 수 있는 것만 고른다
+  const all = [basket('wind', '2'), basket('wind', '3'), basket('moon', '0', 'sunflower_vase'), basket('star', '1', 'stool')];
+  assert.deepEqual(crafting.shareOpen(all), [basket('wind', '3')]);
+  // 날은 한국 시각으로 센다. 자정 전에는 같은 날이고, 지나면 다시 받는다
+  clock = KST_LATE;
+  assert.equal(crafting.shareCheck(basket('wind', '2')).ok, false);
+  clock = KST_NEXT;
+  assert.equal(crafting.shareOpen(all).length, 3);
+  assert.ok((await crafting.takeShare(basket('wind', '2'))).ok);
+  assert.deepEqual(JSON.parse(storage.getItem(FARM_KEY)).shares, [`${ROOM}:wind:2`]);
+  assert.equal(JSON.parse(storage.getItem(FARM_KEY)).seeds.turnip, 2);
+});
+test('나눠 받기는 농사 기록의 웹 잠금 안에서 읽고 저장한다', async () => {
+  const storage = memory({ [FARM_KEY]: farmRecord({ turnip: 1 }) });
+  const asked = [];
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (name, fn) => { asked.push(name); await held; return fn(); } } } });
+  try {
+    const crafting = createCrafting({ storage, now: () => KST_NOON });
+    // 두 번 눌러도 한 번만 받는다
+    const both = Promise.all([crafting.takeShare(basket('wind', '2')), crafting.takeShare(basket('wind', '2'))]);
+    // 잠금을 기다리는 동안 마을 화면에서 순무를 하나 더 거두어 저장했다
+    storage.setItem(FARM_KEY, farmRecord({ turnip: 2 }));
+    release();
+    const [a, b] = await both;
+    assert.deepEqual([a.ok, b.ok], [true, false]);
+    const saved = JSON.parse(storage.getItem(FARM_KEY));
+    assert.equal(saved.crops.turnip.count, 2, '그사이 거둔 하나가 남는다');
+    assert.deepEqual(saved.seeds, { turnip: 1 });
+    assert.deepEqual(asked, [FARM_KEY, FARM_KEY]);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator;
+  }
+});
+test('농사 기록을 읽거나 쓰지 못하면 나눠 받지 않고 까닭을 알린다', async () => {
+  const none = createCrafting({ storage: null, now: () => KST_NOON });
+  assert.equal(none.shareCheck(basket('wind', '2')).ok, false);
+  assert.match((await none.takeShare(basket('wind', '2'))).reason, /씨앗을 받을 수 없습니다/);
+  assert.deepEqual(none.shareOpen([basket('wind', '2')]), []);
+  const newer = memory({ [FARM_KEY]: JSON.stringify({ format: 'farm-log', version: FARM_VERSION + 1 }) });
+  const r = await createCrafting({ storage: newer, now: () => KST_NOON }).takeShare(basket('wind', '2'));
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /새로 고쳐/);
+  assert.equal(JSON.parse(newer.getItem(FARM_KEY)).version, FARM_VERSION + 1, '더 새로운 판의 기록을 덮어쓰지 않는다');
+  const text = farmRecord({ turnip: 3 });
+  const readOnly = { getItem: (k) => (k === FARM_KEY ? text : null), setItem() { throw new Error('가득 참'); } };
+  const blocked = createCrafting({ storage: readOnly, now: () => KST_NOON });
+  const failed = await blocked.takeShare(basket('wind', '2'));
+  assert.equal(failed.ok, false);
+  assert.match(failed.reason, /저장하지 못했습니다/);
+  assert.equal(blocked.shareCheck(basket('wind', '2')).ok, true, '저장하지 못했으면 받지 않은 것이다');
+  // 맞지 않는 바구니
+  const ok = createCrafting({ storage: memory(), now: () => KST_NOON });
+  assert.equal(ok.shareCheck({ room: '짧은방', mark: 'wind', slot: '2', kind: 'turnip_basket' }).ok, false);
+  assert.equal(ok.shareCheck(basket('wind', '2', 'campfire')).ok, false);
+  assert.equal(ok.shareCheck(null).ok, false);
+});
+test('체험에서 나눠 받으면 저장소를 건드리지 않는다', async () => {
+  const crafting = createCrafting({ trial: { pinecone: 5 }, trialCrops: { turnip: 3 }, now: () => KST_NOON });
+  const piece = { room: '0'.repeat(20), mark: 'wind', slot: '3', kind: 'turnip_basket' };
+  assert.deepEqual(crafting.shareOpen([piece]), [piece]);
+  assert.ok((await crafting.takeShare(piece)).ok);
+  assert.equal((await crafting.takeShare(piece)).ok, false);
+  assert.deepEqual(crafting.shareOpen([piece]), []);
+  assert.ok(crafting.check('turnip_basket').ok, '받은 씨앗은 만드는 데 드는 작물과 따로다');
+});

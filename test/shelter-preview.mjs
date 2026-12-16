@@ -21,7 +21,16 @@ export default async function shelterPreview(page,{out,logs}){
   const viewport=page.viewportSize(), portrait=viewport.height>viewport.width;
   say('한 화면에 걷는 장면이 넓게 보인다',before.width<=viewport.width&&before.height<=viewport.height&&
     before.stage/viewport.height>=(portrait?0.75:0.70),JSON.stringify(before));
-  const initial=await read();say('친구 가구와 내 빈 슬롯이 보인다',Object.keys(initial.state.items.wind).length===3&&Object.keys(initial.state.items.tree).length===0);
+  const initial=await read();say('친구 가구와 내 빈 슬롯이 보인다',Object.keys(initial.state.items.wind).length===4&&Object.keys(initial.state.items.tree).length===0);
+  // 나눔 바구니(2026-12-16): 흉내 친구가 놓은 순무 바구니 위에 씨앗 표시가 뜨고, 걷기 화면에서 누르면 씨앗을 나눠 받는다
+  await page.waitForFunction(()=>window.__shelterPreview.view.shareMarks.length===1);
+  const shareTag=await g(()=>{
+    const tag=document.querySelector('.share-tag').getBoundingClientRect(),stage=document.getElementById('stage').getBoundingClientRect(),at=window.__shelterPreview.view.projectItem('wind','3');
+    return {marks:window.__shelterPreview.view.shareMarks,text:document.querySelector('.share-tag').textContent,message:document.getElementById('message').textContent,
+      inside:tag.left>=stage.left&&tag.right<=stage.right&&tag.top>=stage.top&&tag.bottom<=stage.bottom,above:tag.bottom<=at.y+2&&Math.abs((tag.left+tag.right)/2-at.x)<12};});
+  say('나눠 받을 수 있는 친구 바구니 위에 씨앗 표시가 뜨고 들어올 때 알린다',shareTag.marks.join()==='wind-3'&&shareTag.text==='씨앗'&&shareTag.inside&&shareTag.above&&
+    shareTag.message==='친구의 바구니를 누르면 씨앗을 나눠 받습니다',JSON.stringify(shareTag));
+  await page.screenshot({path:out+'-0-share.png'});
   // 함께 걷기와 손인사(8단계): 흉내 친구 '바람'이 표식 색 옷과 이름표로 보이고, 걷고, 인사를 받아 준다
   await page.waitForFunction(()=>window.__shelterPreview.view.friends.length===1);
   await g(()=>window.__previewFriend.stop());
@@ -32,6 +41,15 @@ export default async function shelterPreview(page,{out,logs}){
   say('흉내 친구가 처음부터 와 있고 머리말에 적힌다',company.friend.mark==='wind'&&company.friend.tag&&company.sub==='조작 체험 · 흉내 친구 바람과 함께'&&company.subFits&&
     !company.message.includes('바람'),JSON.stringify(company));
   say('걷기 화면에 손인사·박수·앉기 버튼이 있고 글자가 잘리지 않는다',['wave','clap','sit'].every(id=>company.buttons.some(b=>b[0]===id))&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
+  await item('wind','3');
+  await page.waitForFunction(()=>window.__shelterPreview.view.shareMarks.length===0);
+  say('친구 바구니를 누르면 씨앗을 나눠 받고 표시가 사라진다',await g(()=>document.getElementById('message').textContent==='바람의 순무 바구니에서 순무 씨앗을 나눠 받았습니다 · 초원의 밭에 심을 수 있습니다 (체험)'&&
+    !document.querySelector('.share-tag')&&window.__shelterPreview.mode==='walk'&&Object.keys(window.__shelterPreview.state.items.wind).length===4));
+  await item('wind','3');
+  await page.waitForFunction(()=>document.getElementById('message').textContent.includes('내일'));
+  say('같은 바구니에서는 그날 다시 받지 못한다',await g(()=>document.getElementById('message').textContent==='바람의 순무 바구니 · 오늘은 여기서 씨앗을 받았습니다 · 내일 다시 받을 수 있습니다'));
+  await item('wind','0');
+  say('씨앗을 나눠 주지 않는 친구 가구는 이름만 알린다',await g(()=>document.getElementById('message').textContent==='바람의 스툴'),await g(()=>document.getElementById('message').textContent));
   // 걷기 시작은 소식을 받은 그 자리에서 읽는다(짧은 걸음은 다음 확인 전에 끝날 수 있다)
   const setOff=await g(()=>{
     window.__keptWave=document.getElementById('wave');
@@ -186,7 +204,7 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#move');await page.tap('#cancel-move');
   say('옮기기 그만두면 원래 자리 유지',(await read()).state.items.tree['0'].cell==='0_1');
   await page.tap('#remove');
-  say('내 가구만 치우기',!(await read()).state.items.tree['0']&&Object.keys((await read()).state.items.wind).length===3);
+  say('내 가구만 치우기',!(await read()).state.items.tree['0']&&Object.keys((await read()).state.items.wind).length===4);
   await page.tap('#done');
   say('완료하면 걷기',(await read()).mode==='walk');
   await tap('4_1');
@@ -336,13 +354,18 @@ export default async function shelterPreview(page,{out,logs}){
   await settle('9_4');await tap('9_4');
   await page.waitForFunction(n=>Object.keys(window.__shelterPreview.state.items.tree).length===n+1,treeBefore);
   say('만든 순무 바구니가 놓이고 그려진다',await g(()=>Object.values(window.__shelterPreview.state.items.tree).some(p=>p.kind==='turnip_basket'&&p.cell==='9_4')&&
-    window.__shelterPreview.view.madeCount===1&&window.__shelterPreview.view.craftedCount===2&&window.__shelterPreview.tool===null&&
+    window.__shelterPreview.view.madeCount===2&&window.__shelterPreview.view.craftedCount===2&&window.__shelterPreview.tool===null&&
     document.getElementById('message').textContent==='순무 바구니를 놓았습니다 · 완료하거나 다른 가구를 고르세요'));
   await page.tap('#catalog');
   say('만든 것을 다 놓으면 목록은 만들기로 돌아가고, 체험용 순무가 없어 더 만들지 못한다',await g(()=>
     document.getElementById('kind-turnip_basket').textContent==='순무 바구니만들기 · 순무 3개'&&!window.__shelterPreview.crafting.check('turnip_basket').ok));
   await page.tap('#sheet-close');await page.tap('#done');
   await page.screenshot({path:out+'-5-crafted.png'});
+  // 내가 놓은 바구니는 친구에게 나눠 주는 것이다. 눌러도 내 씨앗은 늘지 않고 표시도 뜨지 않는다
+  const ownSlot=await g(()=>Object.entries(window.__shelterPreview.state.items.tree).find(([,p])=>p.kind==='turnip_basket')[0]);
+  await item('tree',ownSlot);
+  say('내가 놓은 바구니를 누르면 친구가 나눠 받는다고 알린다',await g(()=>document.getElementById('message').textContent==='내 순무 바구니 · 친구가 누르면 씨앗을 나눠 받습니다'&&
+    window.__shelterPreview.view.shareMarks.length===0&&window.__shelterPreview.mode==='walk'));
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});
