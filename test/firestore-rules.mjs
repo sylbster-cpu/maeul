@@ -236,8 +236,8 @@ try {
   await no(writeRoom(owner,{...next,items:{...next.items,tree:{'0':{kind:'stool',cell:'3_0',rot:0}}},
     cells:{'3_0':{mark:'tree',slot:'0'}},change:{...next.change,to:'3_0'}}),'입구 칸');
   await yes(writeRoom(owner,next),'내 가구 배치'); s=next;
-  // 주운 것으로 만든 가구(2026-12-06). 규칙은 종류만 본다. 만든 수는 기기 안의 채집 기록에만 있다
-  for(const kind of ['campfire','mushroom_lamp']){
+  // 주운 것으로 만든 가구(2026-12-06)와 밭에서 거둔 것으로 만든 것(2026-12-16). 규칙은 종류만 본다. 만든 수는 기기 안의 채집 기록과 농사 기록에만 있다
+  for(const kind of ['campfire','mushroom_lamp','turnip_basket','berry_basket','sunflower_vase']){
     next=apply(s,OWNER,put('tree','5','9_9',kind));
     await yes(writeRoom(owner,next),'만든 가구 배치: '+kind); s=next;
     await no(writeRoom(owner,{...s,revision:s.revision+1,items:{...s.items,tree:{...s.items.tree,'5':{...s.items.tree['5'],made:1}}},

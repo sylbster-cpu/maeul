@@ -143,6 +143,7 @@ jobs:
           run_tour forest 390 844 test/forest.mjs yes / 720
           run_tour gather 390 844 test/gather.mjs yes
           run_tour found 390 844 test/found.mjs yes
+          run_tour farm-place 390 844 test/farm-place.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes
           run_tour hud 360 640 test/hud.mjs yes
           run_tour hud-build 360 640 test/hud-build.mjs yes

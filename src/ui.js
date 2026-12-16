@@ -1,6 +1,7 @@
 // 화면 틀: 모드 전환, 가구 목록, 고르는 보기(바닥재, 벽지, 겉모습), 안내 문구. 규칙과 3D 는 다루지 않는다.
 import { PARTS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, LEVELS, MAX_LEVEL } from './parts.js';
 import { foundShort } from './gathering.js';
+import { madeShort } from './farm-goods.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
@@ -100,6 +101,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     top: addGroup('올려놓는 소품', 'both', 'props'),
     // 숲에서 주운 것 (4단계, 2026-11-25 사용자 결정). 가진 만큼만 놓는다. 이름 옆에 더 놓을 수 있는 수를 적는다(setFound)
     found: addGroup('숲에서 주운 것', 'both', 'props'),
+    // 밭에서 거둔 것으로 만든 것 (11단계, 2026-12-16 사용자 결정). 만든 만큼만 놓는다(setMade)
+    made: addGroup('거둔 것으로 만든 것', 'both', 'props'),
     wall: addGroup('벽에 거는 것', 'main', 'wall'),
   };
   for (const [id, part] of Object.entries(PARTS)) {
@@ -107,8 +110,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 고르면 목록을 접고 놓을 차례가 된다(이어서 여러 개 놓을 수 있다). 화환은 만들기 창이 먼저 뜬다
     b.addEventListener('click', () => { on.tool(id); setSheet(false); });
     // 주운 것은 이름 아래에 남은 수를 한 줄 더 적는다(setFound)
-    if (part.found) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
-    (part.found ? rows.found : rows[part.layer] || rows.furniture).appendChild(b);
+    if (part.found || part.made) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
+    (part.found ? rows.found : part.made ? rows.made : rows[part.layer] || rows.furniture).appendChild(b);
     toolButtons.set(id, b);
   }
 
@@ -315,6 +318,19 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 주운 것 버튼: 이름 아래에 남은 수를 적고, 0 이면 흐리게 한다. 0 은 "아직 없음"과 "다 놓음"을 가른다.
     // 가진 수·놓인 수는 그 버튼을 골랐을 때 안내 줄에 적는다(input.js, gathering.js foundHint).
     // 전에는 "솔방울 ×2"(더 놓을 수 있는 수)만 보이고 가진 수는 휴대폰에서 뜨지 않는 title 에만 있었다
+    // 만든 것 버튼: 주운 것과 같은 모양으로 남은 수를 적는다(farm-goods.js madeCounts)
+    setMade(counts) {
+      for (const [id, part] of Object.entries(PARTS)) {
+        if (!part.made) continue;
+        const b = toolButtons.get(id);
+        const c = counts[part.made] || { owned: 0, placed: 0, available: 0 };
+        const short = madeShort(c);
+        b.querySelector('.tool-count').textContent = short;
+        b.classList.toggle('empty', c.available === 0);
+        b.title = `만든 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
+        b.setAttribute('aria-label', `${part.label}, ${short}, 만든 것 ${c.owned}개`);
+      }
+    },
     setFound(counts) {
       for (const [id, part] of Object.entries(PARTS)) {
         if (!part.found) continue;

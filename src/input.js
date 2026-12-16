@@ -4,6 +4,7 @@ import { PARTS, LEVELS, MAX_LEVEL, DEFAULT_WREATH } from './parts.js';
 import { cellKey, clearCommands, layerOf, seatSpots } from './state.js';
 import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
+import { madeCounts, madeHint } from './farm-goods.js';
 
 const KEY_HINTS = {
   walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 안으로 들어갑니다.',
@@ -33,7 +34,7 @@ const TOUCH_HINTS = {
   carryWreath: '옮길 자리를 누릅니다. 모양 고치기 버튼으로 모양을 바꿀 수 있습니다.',
 };
 
-export function createInput({ canvas, view, store, history, character, ui, audio, haptics = null, travel, fishing = null, gathering = null, wreathUI = null, hintMemory = null, readOnly = false }) {
+export function createInput({ canvas, view, store, history, character, ui, audio, haptics = null, travel, fishing = null, gathering = null, wreathUI = null, hintMemory = null, readOnly = false, farmState = () => null }) {
   // look: 화환 도구로 걸 모양(만들기 창에서 고른 것)
   const s = { mode: 'walk', tool: 'select', rot: 0, drag: null, carry: null, pointer: null, press: null, lastPlaced: null, look: null };
   const isWreath = (partId) => !!PARTS[partId]?.wreath;
@@ -66,6 +67,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     // 주운 것을 골랐으면 가진 수·놓인 수·더 놓을 수 있는 수를 알린다(2026-11-26 사용자 결정 "가진 수 고쳐요")
     const kind = PARTS[s.tool]?.found;
     if (kind && gathering) return foundHint(kind, foundCounts(store.state, gathering.store.state)[kind]);
+    // 만든 것을 골랐으면 만든 수·놓인 수·더 놓을 수 있는 수를 알린다. farmState: 농사 기록을 돌려주는 함수(main.js)
+    const made = PARTS[s.tool]?.made;
+    if (made) return madeHint(made, madeCounts(store.state, farmState())[made]);
     return hints[toolKind()] || '';
   }
   function syncUI() {
@@ -428,7 +432,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   const areaOf = (part) => { const p = PARTS[part]; return p?.size ? p.size[0] * p.size[1] : p?.span || 1; };
   const pitchFor = (area) => Math.min(1.2, Math.max(0.78, 1.24 - 0.075 * area));
   // 주운 것을 고른 채 놓거나 치우거나 되돌리면, 또는 다른 탭에서 더 주우면 안내 줄의 수를 고친다
-  const refreshFoundHint = () => { if (s.mode === 'build' && !s.carry && PARTS[s.tool]?.found) ui.setHint(hintFor()); };
+  const refreshFoundHint = () => { if (s.mode === 'build' && !s.carry && (PARTS[s.tool]?.found || PARTS[s.tool]?.made)) ui.setHint(hintFor()); };
   gathering?.subscribe?.(refreshFoundHint);
   store.subscribe((cmd, meta) => {
     if (cmd.type === 'replace') { syncUI(); return; }
@@ -457,6 +461,8 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   return {
     state: s, setMode, setTool, rotate, refresh, undo, redo, syncUI,
     cancelCarry() { cancel(); syncUI(); refresh(); },
+    // 만든 수가 바뀌면(작업대에서 만듦) 안내 줄의 수를 고친다
+    refreshCounts: refreshFoundHint,
     // 들고 있는 화환의 모양을 고친다. 화환은 제자리에 두고 만들기 창을 연다. "다 됐어요"일 때만 setLook 하나로 남긴다(되돌리기 가능)
     editWreath() {
       if (!s.carry || !isWreath(s.carry.part) || !wreathUI) return;

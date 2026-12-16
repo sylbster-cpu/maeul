@@ -5,6 +5,7 @@ import { inWater } from './fishing.js';
 import { inCommons, areaAt, AREA_LABELS } from './commons.js';
 import { todaysDiscoverySite, koreaDay, forestCue, onTrail, trailNearest, trailPoint, TRAIL_CHASE_S, TRAIL_LENGTH } from './forest.js';
 import { SPECIAL_ID, checkFoundCommands, foundCounts } from './gathering.js';
+import { checkMadeCommands, madeCounts } from './farm-goods.js';
 import { createGathering } from './gathering-play.js';
 import { createState, createStore, houseRect } from './state.js';
 import { createView } from './view.js';
@@ -418,7 +419,12 @@ async function start(saved = {}) {
   });
   // 숲에서 주운 것은 가진 만큼만 놓는다. 새로 놓을 때만 보고, 되돌리기·다시 하기는 막지 않는다(gathering.js checkFoundCommands)
   let gathering = null;
-  const history = createHistory(store, { guard: (cmds) => (gathering ? checkFoundCommands(store.state, gathering.store.state, cmds) : { ok: true }) }); // 처음 놓인 가구는 기록에 넣지 않는다
+  // 밭에서 거둔 것으로 만든 것도 만든 만큼만 놓는다(farm-goods.js checkMadeCommands). farm 은 아래에서 만들어진다
+  const farmRecord = () => farm?.store?.state || null;
+  const history = createHistory(store, { guard: (cmds) => {
+    const found = gathering ? checkFoundCommands(store.state, gathering.store.state, cmds) : { ok: true };
+    return found.ok ? checkMadeCommands(store.state, farmRecord(), cmds) : found;
+  } }); // 처음 놓인 가구는 기록에 넣지 않는다
   // 낚시. 기록은 이 브라우저에 집과 따로 저장한다. 친구 집을 구경하는 중에도 내 낚시 기록에 남는다
   const pondView = createPondView({ view, figure: character.figure });
   const fishing = createFishing({
@@ -434,7 +440,7 @@ async function start(saved = {}) {
   gathering.subscribe(showFound);
   showFound();
   fishingUI = createFishingUI({ fishing, gathering, store, guest, toast: (message) => ui.toast(message) });
-  input = createInput({ canvas, view, store, history, character, ui, audio, haptics, travel, fishing, gathering, wreathUI, hintMemory, readOnly: guest });
+  input = createInput({ canvas, view, store, history, character, ui, audio, haptics, travel, fishing, gathering, wreathUI, hintMemory, readOnly: guest, farmState: farmRecord });
   history.subscribe((status) => ui.setHistory(status));
   ui.setHistory(history.status());
   if (!guest && handed?.mode === 'build') input.setMode('build');
@@ -559,6 +565,9 @@ async function start(saved = {}) {
   if(farm.loadProblem)ui.toast(farm.loadProblem,'error');
   fishingUI.setTab('farm',(body)=>farm.bookTab(body)); // 수첩의 농사 칸
   farm.subscribe(()=>fishingUI.refresh('farm'));
+  // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
+  const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord()));
+  store.subscribe(showMade);farm.subscribe(()=>{showMade();input.refreshCounts();});showMade();
   fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};

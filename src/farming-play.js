@@ -136,7 +136,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'make', item });
     busy = false;
     sync(true);
-    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다.${unsavedNote(r)}` } : r;
+    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.${unsavedNote(r)}` } : r;
   }
   const goods = Object.freeze({
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,

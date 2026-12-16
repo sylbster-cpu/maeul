@@ -254,6 +254,7 @@ test('남은 시간 글: 분은 올려 세고, 한 시간부터는 시간과 분
 });
 
 test('규칙 쪽 농사 파일은 three.js 를 부르지 않는다', async () => {
+  // farm-goods.js 는 test/farm-goods.test.mjs 가 본다
   const { readFileSync } = await import('node:fs');
   for (const name of ['farming.js', 'farming-ui.js', 'farming-play.js']) {
     const text = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
