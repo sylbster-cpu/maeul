@@ -1,3 +1,4 @@
+import { paceTrail, settledRender } from './helpers/settled-render.mjs';
 // 숲 공터에서 서쪽으로 길게 이어지는 숲길과 그 끝의 공동 쉼터 집 (2026-12-01 사용자 결정, 코드 Claude).
 // 쉼터 화면은 가짜 쪽으로 대신 응답한다.
 //   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/trail.mjs
@@ -43,6 +44,7 @@ export default async function trailTour(page, { out, logs }) {
     await page.goto('about:blank');
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    await paceTrail(page);
     await g(() => {
       window.__toasts = [];
       const t = document.getElementById('toast');
@@ -53,13 +55,8 @@ export default async function trailTour(page, { out, logs }) {
     await page.waitForTimeout(300);
   };
   const toastsSeen = () => g(() => window.__toasts.join(' / '));
-  // 화면 갈무리는 기록용이다. CI 의 세로 화면 집 앞에서 page.screenshot 이 30초 안에 끝나지 않은 적이 있어(원인 미확인),
-  // 찍기 전에 2초 동안 그린 화면 수를 찍어 두고, 15초 안에 못 받으면 건너뛴다. 화면이 정말 멈췄다면 다음 검사들이 실패한다
-  const shot = async (name) => {
-    const fps = await g(() => new Promise((done) => { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else done(n / 2); }; requestAnimationFrame(step); }));
-    console.log(`진행  화면 갈무리 ${name} ${JSON.stringify({ fps })}`);
-    await page.screenshot({ path: `${out}-${name}.png`, timeout: 15000 }).catch((e) => console.log(`진행  화면 갈무리 ${name} 건너뜀 ${e.message.split('\n')[0]}`));
-  };
+  const shot = name => settledRender(page, name, () =>
+    page.screenshot({ path: `${out}-${name}.png`, timeout: 15000 }));
   const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
   const untilStopped = () => page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 90000 });
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos } }));
@@ -357,7 +354,8 @@ export default async function trailTour(page, { out, logs }) {
   await untilStopped();
   await frames(20);
   say('걷는 중 꾸미기로 바꾸면 쉼터로 가지 않는다', onVillage());
-  await page.tap('#mode-walk');
+  await settledRender(page, '걷기 전환', () => page.tap('#mode-walk'));
+  await page.waitForFunction(() => window.__game.input.state.mode === 'walk');
   await place(near.x, near.z);
   await frames(30);
   await tapHouse();
