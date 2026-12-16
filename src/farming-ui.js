@@ -1,7 +1,7 @@
 // 수첩의 농사 칸 (11단계, 2026-12-16). 주워 본 씨앗과 길러 본 작물만 적는다.
 // 작물이 모두 몇 가지인지, 씨앗이 어디에 언제 놓이는지는 알려 주지 않는다(채집 칸과 같은 원칙).
 // three.js 를 부르지 않는다. 기록은 읽기만 한다.
-import { CROPS, CROP_ORDER, PLOTS, seedCount, cropCount, plotGrowth } from './farming.js';
+import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth } from './farming.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
 // 남은 시간을 읽기 쉬운 말로. 1분이 안 남으면 "곧"
@@ -21,15 +21,22 @@ export function drawFarmTab(body, state, now, note = null) {
   const list = el('ul'); list.id = 'farm-list'; list.className = 'log-list';
   for (const id of shown) {
     const crop = CROPS[id], row = el('li'); row.dataset.kind = id;
-    const own = el('span', `씨앗 ${seedCount(state, id)}개 · 거둔 것 ${cropCount(state, id)}${crop.unit}`);
+    // 가진 것은 거둔 수에서 만드는 데 쓴 수를 뺀 것이다(farming.js cropLeft)
+    const own = el('span', `씨앗 ${seedCount(state, id)}개 · 가진 것 ${cropLeft(state, id)}${crop.unit}`);
     row.append(el('strong', crop.label), own);
     const mine = growth.filter((g) => g?.crop === id), ripe = mine.filter((g) => g.ripe).length, growing = mine.filter((g) => !g.ripe);
     if (mine.length) {
       const soon = growing.length ? Math.min(...growing.map((g) => g.left)) : 0;
       row.append(el('small', [ripe ? `거둘 수 있는 칸 ${ripe}칸` : '', growing.length ? `자라는 칸 ${growing.length}칸(${leftText(soon)} 뒤에 거둠)` : ''].filter(Boolean).join(' · ')));
     }
-    const first = state.crops[id]?.first;
-    if (first) row.append(el('small', `처음 거둔 날 ${dayText(first)}`));
+    const first = state.crops[id]?.first, spent = cropCount(state, id) - cropLeft(state, id);
+    if (first) row.append(el('small', `거둔 것 ${cropCount(state, id)}${crop.unit}${spent > 0 ? ` · 만드는 데 쓴 것 ${spent}${crop.unit}` : ''} · 처음 거둔 날 ${dayText(first)}`));
+    list.append(row);
+  }
+  // 거둔 것으로 만든 것(광장 작업대). 만들어 본 것만 적는다
+  for (const id of MAKE_ORDER.filter((item) => madeCount(state, item))) {
+    const row = el('li'); row.dataset.made = id;
+    row.append(el('strong', MAKES[id].label), el('span', `만든 것 ${madeCount(state, id)}개`));
     list.append(row);
   }
   const planted = growth.filter(Boolean).length;

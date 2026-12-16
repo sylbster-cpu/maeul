@@ -16,6 +16,14 @@ export const CROPS = Object.freeze({
 export const CROP_ORDER = Object.freeze(Object.keys(CROPS));
 export const growMs = (crop) => CROPS[crop].minutes * 60000;
 
+// 거둔 것으로 만드는 것(2026-12-16, 사용자 결정의 "수확 → 제작"). cost: 드는 작물과 수. 드는 수를 바꾸려면 판을 올리고 옛 기록을 옮긴다
+export const MAKES = Object.freeze({
+  turnip_basket: Object.freeze({ label: '순무 바구니', cost: Object.freeze({ turnip: 3 }) }),
+  berry_basket: Object.freeze({ label: '딸기 바구니', cost: Object.freeze({ strawberry: 2 }) }),
+  sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
+});
+export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
+
 // ---- 자리 ----
 // 밭: 초원 북쪽 가운데, 바위 터와 작은 나무 군락 사이. 흙 칸 여섯(앞줄 셋, 뒷줄 셋). 칸 위로 걸어 다닐 수 있다.
 // stand 는 심거나 거둘 때 서는 자리다: 앞줄은 칸의 남쪽, 뒷줄은 북쪽
@@ -63,13 +71,38 @@ export function findSeed(day, id) {
 
 // ---- 농사 기록 ----
 // state = { version, seeds: { 작물: 가진 씨앗 수 }, plots: [null | { crop, at: 심은 때(ms) }] (밭 칸 수만큼),
-//           crops: { 작물: { count: 거둔 수, first: 처음 거둔 날 } }, day: 씨앗 주운 자리를 적은 날 | null, picked: [그날 주운 씨앗의 id] }
-// 0 인 씨앗은 적지 않는다. picked 는 날이 바뀌면 비운 것으로 본다(pickedOn)
-export const FARM_VERSION = 1;
-export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [] }; }
+//           crops: { 작물: { count: 거둔 수, first: 처음 거둔 날 } }, day: 씨앗 주운 자리를 적은 날 | null, picked: [그날 주운 씨앗의 id],
+//           made: { 만든 것: 만든 수 } }
+// 0 인 씨앗과 0 인 만든 것은 적지 않는다. picked 는 날이 바뀌면 비운 것으로 본다(pickedOn).
+// 거둔 수(count)는 지금까지 거둔 수이고 만들어도 줄지 않는다. 만드는 데 쓴 수는 만든 수에서 셈한다(makeSpend)
+// 2판(2026-12-16): 만든 수(made)가 생겼다. 1판 기록은 made 를 비운 2판이다
+export const FARM_VERSION = 2;
+export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const seedCount = (state, crop) => state.seeds?.[crop] || 0;
 export const cropCount = (state, crop) => state.crops?.[crop]?.count || 0;
+export const madeCount = (state, item) => state.made?.[item] || 0;
+// 만든 수({ 만든 것: 수 })에 든 작물의 수
+export function makeSpend(made) {
+  const out = {};
+  for (const [item, n] of Object.entries(made && typeof made === 'object' && !Array.isArray(made) ? made : {})) {
+    if (!Object.prototype.hasOwnProperty.call(MAKES, item)) continue;
+    for (const [crop, need] of Object.entries(MAKES[item].cost)) out[crop] = (out[crop] || 0) + need * n;
+  }
+  return out;
+}
+// 가진 작물 수 (거둔 수 − 만드는 데 쓴 수)
+export const cropLeft = (state, crop) => Math.max(0, cropCount(state, crop) - (makeSpend(state.made)[crop] || 0));
+// 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다
+export function makeCheck(state, item) {
+  if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return { ok: false, reason: '만들 수 없는 것입니다' };
+  for (const [crop, need] of Object.entries(MAKES[item].cost)) {
+    const have = cropLeft(state, crop);
+    if (have < need) return { ok: false, reason: `${CROPS[crop].label} ${need}${CROPS[crop].unit}가 필요합니다 (가진 것 ${have}${CROPS[crop].unit})` };
+  }
+  return { ok: true };
+}
+export const makeCostText = (item) => Object.entries(MAKES[item].cost).map(([crop, n]) => `${CROPS[crop].label} ${n}${CROPS[crop].unit}`).join(', ');
 
 const knownCrop = (crop) => typeof crop === 'string' && Object.prototype.hasOwnProperty.call(CROPS, crop);
 const plainMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -80,6 +113,10 @@ const plotFits = (p) => p === null || (plainMap(p) && Object.keys(p).length === 
 const plotsFit = (list) => Array.isArray(list) && list.length === PLOTS.length && list.every(plotFits);
 const cropEntryFits = (e) => plainMap(e) && Object.keys(e).length === 2 && Number.isSafeInteger(e.count) && e.count >= 1 && validDay(e.first);
 const cropsFit = (map) => plainMap(map) && Object.entries(map).every(([k, e]) => knownCrop(k) && cropEntryFits(e));
+const knownMake = (item) => typeof item === 'string' && Object.prototype.hasOwnProperty.call(MAKES, item);
+// 만든 수가 맞는가: 아는 것이고 1 이상이며, 드는 작물이 거둔 수를 넘지 않는다
+const madeFits = (made, crops) => plainMap(made) && Object.entries(made).every(([k, n]) => knownMake(k) && Number.isSafeInteger(n) && n >= 1)
+  && Object.entries(makeSpend(made)).every(([crop, n]) => n <= (crops?.[crop]?.count || 0));
 function pickedFits(day, picked) {
   if (day === null) return Array.isArray(picked) && picked.length === 0;
   if (!validDay(day) || !Array.isArray(picked)) return false;
@@ -118,9 +155,15 @@ export function validate(state, cmd) {
       if (cmd.at - plot.at < growMs(plot.crop)) return { ok: false, reason: '아직 다 자라지 않았습니다' };
       return { ok: true };
     }
+    case 'make': {
+      // 명령에는 만들 것만 있다. 드는 수는 규칙(MAKES)이 정한다
+      const check = makeCheck(state, cmd.item);
+      return check.ok ? { ok: true } : { ok: false, reason: check.reason };
+    }
     case 'setFarm':
       if (!seedsFit(cmd.seeds) || !plotsFit(cmd.plots) || !cropsFit(cmd.crops)) return { ok: false, reason: '농사 기록이 맞지 않습니다' };
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '씨앗 주운 자리 기록이 맞지 않습니다' };
+      if (!madeFits(cmd.made, cmd.crops)) return { ok: false, reason: '만든 것의 기록이 맞지 않습니다' };
       return { ok: true };
     default:
       return { ok: false, reason: '모르는 명령입니다' };
@@ -129,7 +172,7 @@ export function validate(state, cmd) {
 
 // 명령을 적용한 새 상태를 돌려준다. 받은 상태는 고치지 않는다
 export function apply(state, cmd) {
-  const seeds = { ...state.seeds }, crops = { ...state.crops };
+  const seeds = { ...state.seeds }, crops = { ...state.crops }, made = { ...(state.made || {}) };
   let plots = state.plots.map((p) => (p ? { ...p } : null));
   let { day, picked } = state;
   if (cmd.type === 'pickSeed') {
@@ -145,17 +188,19 @@ export function apply(state, cmd) {
     const was = crops[crop];
     crops[crop] = was ? { count: was.count + 1, first: was.first } : { count: 1, first: cmd.day };
     plots[cmd.plot] = null;
+  } else if (cmd.type === 'make') {
+    made[cmd.item] = (made[cmd.item] || 0) + 1;
   } else if (cmd.type === 'setFarm') {
     return { ...state, seeds: { ...cmd.seeds }, plots: cmd.plots.map((p) => (p ? { ...p } : null)),
-      crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked] };
+      crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked], made: { ...cmd.made } };
   }
-  return { ...state, seeds, plots, crops, day, picked };
+  return { ...state, seeds, plots, crops, day, picked, made };
 }
 
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
 export function inverseOf(state) {
   return { type: 'setFarm', seeds: { ...state.seeds }, plots: state.plots.map((p) => (p ? { ...p } : null)),
-    crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked] };
+    crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked], made: { ...(state.made || {}) } };
 }
 
 export function createFarmStore(initial = createFarmState()) {
@@ -182,10 +227,12 @@ export function createFarmStore(initial = createFarmState()) {
 // ---- 저장 ----
 export const FARM_KEY = 'maeul:farming';
 // 형식을 바꾸면 FARM_VERSION 을 올리고 여기에 변환을 더한다. MIGRATIONS[1] 은 1판을 2판으로 바꾼다
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  1: (data) => ({ ...data, version: 2, made: {} }),
+};
 
 export function serializeFarm(state) {
-  return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked });
+  return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked, made: state.made || {} });
 }
 
 // 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 그것만 걸러 내고 나머지는 남긴다
@@ -219,8 +266,17 @@ function readFarm(text) {
     dropped += Math.max(1, picked.length - known.length);
     if (validDay(day)) picked = known; else { day = null; picked = []; }
   }
+  // 만든 수: 모르는 것과 맞지 않는 수는 빼고, 거둔 수로 감당되는 만큼만 남긴다(거둔 수 항목이 걸러졌을 수 있다)
+  const made = {}, used = {};
+  for (const item of MAKE_ORDER) {
+    let n = plainMap(data.made) && Number.isSafeInteger(data.made[item]) && data.made[item] >= 1 ? data.made[item] : 0;
+    for (const [crop, need] of Object.entries(MAKES[item].cost)) n = Math.min(n, Math.floor(((crops[crop]?.count || 0) - (used[crop] || 0)) / need));
+    if (n > 0) { made[item] = n; for (const [crop, need] of Object.entries(MAKES[item].cost)) used[crop] = (used[crop] || 0) + need * n; }
+    if (n !== (plainMap(data.made) ? data.made[item] ?? 0 : 0)) dropped++;
+  }
+  if (plainMap(data.made)) dropped += Object.keys(data.made).filter((k) => !knownMake(k)).length; else if (data.made != null) dropped++;
   const store = createFarmStore();
-  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked });
+  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked, made });
   if (!result.ok) return { ok: false, reason: result.reason };
   return { ok: true, state: store.state, dropped };
 }

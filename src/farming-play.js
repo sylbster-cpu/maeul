@@ -4,6 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, plotGrowth,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -43,7 +44,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   // 친구 집을 구경하는 동안에는 빈 밭만 보이고 줍거나 심지 않는다(내 밭은 내 마을에 있다)
   if (guest) {
     art.setPlots([]); art.setSeeds([]); art.update(0, true);
-    return { store, loadProblem, update() { art.update(0, character.place === 'yard' && dist(character.pos, FARM) < NEAR_FARM); }, action() {}, bookTab, subscribe() { return () => {}; }, get focused() { return false; } };
+    return { store, loadProblem, update() { art.update(0, character.place === 'yard' && dist(character.pos, FARM) < NEAR_FARM); }, action() {}, bookTab, goods: null, subscribe() { return () => {}; }, get focused() { return false; } };
   }
 
   let { day, slot } = kstSlot(now());
@@ -128,6 +129,20 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     sync(true);
   }
 
+  // 거둔 것으로 만든다(광장 작업대, village-life.js). 결과를 약속으로 돌려준다. 저장하지 못하면 만들지 않은 것이다
+  async function make(item) {
+    if (busy || !canUse()) return { ok: false, reason: '지금은 만들 수 없습니다' };
+    busy = true;
+    const r = await record({ type: 'make', item });
+    busy = false;
+    sync(true);
+    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다.${unsavedNote(r)}` } : r;
+  }
+  const goods = Object.freeze({
+    items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
+    check: (item) => makeCheck(store.state, item), made: (item) => madeCount(store.state, item), make,
+  });
+
   // 고른 칸 앞에 섰을 때
   function arrive() {
     intent = false;
@@ -198,7 +213,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   }
 
   return {
-    store, loadProblem, update, action, bookTab,
+    store, loadProblem, update, action, bookTab, goods,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // 밭 칸 앞에 서서 단추 줄을 쓰는 중인가. 그동안 초원의 곤충 단추는 숨긴다(village-life.js)
     get focused() { return focused; },

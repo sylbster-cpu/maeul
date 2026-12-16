@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
   FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth,
+  MAKES, MAKE_ORDER, madeCount, makeSpend, cropLeft, makeCheck, makeCostText,
   validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
 } from '../src/farming.js';
 import { MEADOW, COMMON_PATHS, COMMON_PATH_HALF, nearCommonSolid, inCommons, HABITATS } from '../src/commons.js';
@@ -37,8 +38,8 @@ const reached = (() => {
 function withSeeds(crop, n) {
   let state = createFarmState();
   const seeds = { [crop]: n };
-  assert.ok(validate(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [] }).ok);
-  state = apply(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [] });
+  assert.ok(validate(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [], made: {} }).ok);
+  state = apply(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [], made: {} });
   return state;
 }
 
@@ -172,7 +173,7 @@ test('되돌리기: 줍기·심기·거두기 모두 반대 명령으로 그 전
 });
 
 test('setFarm: 맞지 않는 기록은 받지 않는다', () => {
-  const state = createFarmState(), base = { type: 'setFarm', seeds: {}, plots: state.plots, crops: {}, day: null, picked: [] };
+  const state = createFarmState(), base = { type: 'setFarm', seeds: {}, plots: state.plots, crops: {}, day: null, picked: [], made: {} };
   assert.ok(validate(state, base).ok);
   for (const bad of [
     { seeds: { turnip: 0 } }, { seeds: { corn: 1 } }, { seeds: { turnip: 1.5 } }, { seeds: [] },
@@ -258,4 +259,83 @@ test('규칙 쪽 농사 파일은 three.js 를 부르지 않는다', async () =>
     const text = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
     assert.ok(!/from '\.\/three\.js'|from 'three'/.test(text), name);
   }
+});
+
+// 거둔 수가 n 인 상태
+function withCrops(counts, made = {}) {
+  const base = createFarmState();
+  const crops = Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, { count: n, first: DAY }]));
+  const cmd = { type: 'setFarm', seeds: {}, plots: base.plots, crops, day: null, picked: [], made };
+  assert.ok(validate(base, cmd).ok);
+  return apply(base, cmd);
+}
+
+test('만들기: 드는 작물은 지금 있는 작물이고, 모자라면 만들 수 없다', () => {
+  assert.ok(MAKE_ORDER.length >= 3);
+  for (const item of MAKE_ORDER) {
+    const cost = Object.entries(MAKES[item].cost);
+    assert.ok(cost.length >= 1 && cost.every(([crop, n]) => CROP_ORDER.includes(crop) && Number.isInteger(n) && n >= 1), item);
+    assert.ok(MAKES[item].label && makeCostText(item).includes(CROPS[cost[0][0]].label));
+  }
+  const empty = createFarmState();
+  assert.equal(validate(empty, { type: 'make', item: 'turnip_basket' }).ok, false);
+  assert.equal(validate(empty, { type: 'make', item: 'cake' }).ok, false);
+  assert.match(makeCheck(withCrops({ turnip: 2 }), 'turnip_basket').reason, /순무 3개가 필요합니다 \(가진 것 2개\)/);
+});
+
+test('만들기: 만든 수가 늘고 가진 작물이 준다. 거둔 수는 그대로다. 되돌리면 전과 같다', () => {
+  const before = withCrops({ turnip: 7, sunflower: 1 });
+  assert.ok(validate(before, { type: 'make', item: 'turnip_basket' }).ok);
+  const back = inverseOf(before, { type: 'make', item: 'turnip_basket' });
+  const once = apply(before, { type: 'make', item: 'turnip_basket' });
+  assert.equal(madeCount(once, 'turnip_basket'), 1);
+  assert.equal(cropCount(once, 'turnip'), 7);
+  assert.equal(cropLeft(once, 'turnip'), 4);
+  assert.deepEqual(before.made, {}); // 받은 상태는 고치지 않는다
+  const twice = apply(once, { type: 'make', item: 'turnip_basket' });
+  assert.equal(cropLeft(twice, 'turnip'), 1);
+  assert.equal(validate(twice, { type: 'make', item: 'turnip_basket' }).ok, false);
+  assert.deepEqual(makeSpend(twice.made), { turnip: 6 });
+  assert.ok(validate(twice, { type: 'make', item: 'sunflower_vase' }).ok);
+  assert.ok(validate(once, back).ok);
+  assert.deepEqual(apply(once, back), before);
+});
+
+test('만들기 기록: 거둔 수보다 많이 쓴 기록은 받지 않는다', () => {
+  const state = createFarmState();
+  const cmd = (made, crops) => ({ type: 'setFarm', seeds: {}, plots: state.plots, crops, day: null, picked: [], made });
+  const two = { turnip: { count: 5, first: DAY } };
+  assert.ok(validate(state, cmd({ turnip_basket: 1 }, two)).ok);
+  assert.equal(validate(state, cmd({ turnip_basket: 2 }, two)).ok, false);
+  assert.equal(validate(state, cmd({ cake: 1 }, two)).ok, false);
+  assert.equal(validate(state, cmd({ turnip_basket: 0 }, two)).ok, false);
+  assert.equal(validate(state, cmd(undefined, two)).ok, false);
+});
+
+test('저장: 1판 기록은 만든 것이 빈 2판으로 읽힌다. 2판은 만든 수가 남는다', () => {
+  const v1 = parseFarm(JSON.stringify({ format: 'farm-log', version: 1, seeds: { turnip: 2 }, plots: PLOTS.map(() => null), crops: { turnip: { count: 4, first: DAY } }, day: null, picked: [] }));
+  assert.ok(v1.ok);
+  assert.equal(v1.dropped, 0);
+  assert.equal(v1.state.version, FARM_VERSION);
+  assert.deepEqual(v1.state.made, {});
+  assert.equal(cropCount(v1.state, 'turnip'), 4);
+  assert.equal(seedCount(v1.state, 'turnip'), 2);
+  const made = apply(v1.state, { type: 'make', item: 'turnip_basket' });
+  const again = parseFarm(serializeFarm(made));
+  assert.ok(again.ok);
+  assert.equal(again.dropped, 0);
+  assert.deepEqual(again.state, made);
+});
+
+test('저장: 맞지 않는 만든 수는 거둔 수로 감당되는 만큼만 남긴다', () => {
+  const text = JSON.stringify({ format: 'farm-log', version: 2, seeds: {}, plots: PLOTS.map(() => null),
+    crops: { turnip: { count: 4, first: DAY } }, day: null, picked: [], made: { turnip_basket: 3, cake: 2, sunflower_vase: 1 } });
+  const r = parseFarm(text);
+  assert.ok(r.ok);
+  assert.deepEqual(r.state.made, { turnip_basket: 1 });
+  assert.ok(r.dropped >= 3);
+  const none = parseFarm(JSON.stringify({ format: 'farm-log', version: 2, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: 'x' }));
+  assert.ok(none.ok);
+  assert.deepEqual(none.state.made, {});
+  assert.equal(none.dropped, 1);
 });

@@ -5,7 +5,7 @@ import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
 
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmFocus=()=>false}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmFocus=()=>false,farmGoods=()=>null}){
   const art=createLifeView(view.outside,calm);
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
@@ -87,6 +87,18 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
       if(dialog.open)craftPanel();
     });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
+    // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다
+    const goods=farmGoods();if(!goods)return;
+    body.append(el('p','밭에서 거둔 것으로도 만들 수 있습니다. 만든 것은 수첩의 농사 칸에 적힙니다.'));
+    for(const id of goods.items){const check=goods.check(id);const b=btn(goods.label(id)+' · '+goods.costText(id),async()=>{
+      if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+      craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
+      let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
+      craftBusy=false;
+      if(result.ok)ui.toast(result.text);
+      else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
+      if(dialog.open)craftPanel();
+    });b.dataset.make=id;b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+goods.made(id)+'개':check.reason));body.append(b);}
   }
   function stage(){if(!canUse())return;goMusic();}
   function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}

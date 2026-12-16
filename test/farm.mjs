@@ -9,8 +9,10 @@
 // 7. 새로 열어도 기록과 자라는 작물이 남는다
 // 8. 씨앗이 없으면 빈 칸 앞에서 심을 씨앗이 없다고 알린다
 // 9. 저장하지 못하면 줍지 못했다고 알리고, 곁에 서 있어도 되풀이해 줍지 않는다
-// 10. 친구 집을 구경하는 동안에는 씨앗이 놓이지 않고 밭 칸을 눌러도 아무 일이 없다. 수첩의 농사 칸은 내 기록을 보여 준다
+// 10. 광장 작업대에서 거둔 것으로 만든다. 가진 작물이 줄고 거둔 수는 그대로다. 모자라면 단추가 잠기고 까닭이 적힌다. 수첩에 만든 것이 적힌다
+// 11. 친구 집을 구경하는 동안에는 씨앗이 놓이지 않고 밭 칸을 눌러도 아무 일이 없다. 수첩의 농사 칸은 내 기록을 보여 준다
 import { CROPS, PLOTS, SLOT_SEEDS, FARM_KEY, growMs } from '../src/farming.js';
+import { FACILITIES } from '../src/village-life-rules.js';
 
 export default async function farmTour(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`);
@@ -209,7 +211,63 @@ export default async function farmTour(page, { out, logs }) {
   f = await farm();
   say('떠났다 다시 오면 줍는다', f.picked.includes(s4.id) && total(f.seeds) === 1, { 씨앗: f.seeds });
 
-  // 10. 친구 집 구경 중
+  // 10. 광장 작업대에서 거둔 것으로 만든다. 거둔 수를 기록에 적어 두고 새로 연다(순무 3, 딸기 1, 해바라기 1). 끝나면 기록을 되돌린다
+  const farmBefore = await g((key) => localStorage.getItem(key), FARM_KEY);
+  await g((key) => {
+    const data = JSON.parse(localStorage.getItem(key));
+    data.crops = { turnip: { count: 3, first: '2026-12-16' }, strawberry: { count: 1, first: '2026-12-16' }, sunflower: { count: 1, first: '2026-12-16' } };
+    data.made = {};
+    localStorage.setItem(key, JSON.stringify(data));
+  }, FARM_KEY);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await setup(T0 + 6 * 3600000);
+  // 집은 내용만 견준다(작업대 창을 열 때 집을 저장하며 서 있는 자리가 함께 적힌다)
+  const homeBefore = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'house-lab-web:fishing', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
+  await place(FACILITIES.work.stand.x, FACILITIES.work.stand.z); await frames(20);
+  await page.locator('.life-actions:not(.farm-actions) button', { hasText: '만들기' }).tap(); await frames(4);
+  const bench = () => g(() => {
+    const d = document.getElementById('village-life-panel');
+    const fonts = [...d.querySelectorAll('h2, p, button, small')].map((e) => parseFloat(getComputedStyle(e).fontSize));
+    return { open: d.open, minFont: Math.min(...fonts), overflow: d.scrollWidth - d.clientWidth,
+      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.textContent, disabled: b.disabled, h: b.getBoundingClientRect().height })) };
+  });
+  let w = await bench();
+  const byId = (id) => w.makes.find((m) => m.id === id) || {};
+  say('작업대에 거둔 것으로 만드는 단추 셋이 있고 누를 크기다', w.open && w.makes.length === 3 && w.makes.every((m) => m.h >= 44) && byId('turnip_basket').text.includes('순무 바구니 · 순무 3개') && !byId('turnip_basket').disabled && !byId('sunflower_vase').disabled, w.makes);
+  say('작물이 모자라면 단추가 잠기고 까닭이 적힌다', byId('berry_basket').disabled === true && byId('berry_basket').text.includes('딸기 2개가 필요합니다 (가진 것 1개)'), byId('berry_basket'));
+  say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
+  await page.screenshot({ path: `${out}-5-bench.png` });
+  await page.locator('button[data-make=turnip_basket]').tap();
+  await page.waitForFunction(() => window.__game.farm.store.state.made.turnip_basket === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  w = await bench();
+  const afterMake = await g((key) => { const s = window.__game.farm.store.state, saved = JSON.parse(localStorage.getItem(key)); return { made: s.made, turnip: s.crops.turnip, savedMade: saved.made, version: saved.version }; }, FARM_KEY);
+  say('순무 바구니를 만들면 만든 수가 저장되고 거둔 수는 그대로다', afterMake.made.turnip_basket === 1 && afterMake.turnip.count === 3 && afterMake.savedMade.turnip_basket === 1 && afterMake.version === 2 && (await toasts()).includes('순무 바구니를 만들었습니다'), { ...afterMake, 알림: (await toasts()).slice(-60) });
+  say('만든 뒤에는 작물이 모자라 단추가 잠기고 만든 수가 적힌다', byId('turnip_basket').disabled === true && byId('turnip_basket').text.includes('가진 것 0개') && w.open, byId('turnip_basket'));
+  await page.locator('button[data-make=sunflower_vase]').tap();
+  await page.waitForFunction(() => window.__game.farm.store.state.made.sunflower_vase === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  say('해바라기 화병도 만들어지고 알림의 조사가 맞다', (await g(() => window.__game.farm.store.state.made.sunflower_vase)) === 1 && (await toasts()).includes('해바라기 화병을 만들었습니다'), (await toasts()).slice(-60));
+  const homeAfter = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'house-lab-web:fishing', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
+  say('만들어도 집과 채집·낚시·곤충 기록은 바뀌지 않는다', homeAfter === homeBefore);
+  await page.locator('#village-life-panel .life-close').tap(); await frames(3);
+  await page.locator('#fish-log').tap(); await frames(3);
+  await page.locator('#log-tab-farm').tap(); await frames(3);
+  const madeRows = await g(() => ({ made: [...document.querySelectorAll('#log-farm li[data-made]')].map((li) => li.textContent), turnip: document.querySelector('#log-farm li[data-kind=turnip]')?.textContent || '' }));
+  say('수첩에 만든 것과 쓴 작물이 적힌다', madeRows.made.length === 2 && madeRows.made[0].includes('순무 바구니') && madeRows.made[0].includes('만든 것 1개') && madeRows.turnip.includes('가진 것 0개') && madeRows.turnip.includes('거둔 것 3개') && madeRows.turnip.includes('만드는 데 쓴 것 3개'), madeRows);
+  b = await book();
+  say('만든 것이 적힌 농사 칸도 글자가 12px 이상이고 넘치지 않는다', b.minFont >= 12 && b.overflow <= 0, { 가장작은글자: b.minFont, 넘침: b.overflow });
+  await page.screenshot({ path: `${out}-6-book-made.png` });
+  await page.locator('#fish-close').tap(); await frames(3);
+  await g(([key, text]) => localStorage.setItem(key, text), [FARM_KEY, farmBefore]);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await setup(T0 + 6 * 3600000);
+  await frames(20);
+  f = await farm();
+
+  // 11. 친구 집 구경 중
   const mine = await g((key) => localStorage.getItem(key), FARM_KEY);
   const link = await g(async () => {
     const { makeShareLink, PUBLIC_SHARE_URL } = await import('./src/share.js');
