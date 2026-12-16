@@ -4,6 +4,7 @@ import {
   CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
   FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth,
   MAKES, MAKE_ORDER, madeCount, makeSpend, cropLeft, makeCheck, makeCostText,
+  SHARE_LIMIT, shareKey, shareCrop, shareCheck, sharedOn,
   validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
 } from '../src/farming.js';
 import { MEADOW, COMMON_PATHS, COMMON_PATH_HALF, nearCommonSolid, inCommons, HABITATS } from '../src/commons.js';
@@ -313,7 +314,7 @@ test('만들기 기록: 거둔 수보다 많이 쓴 기록은 받지 않는다',
   assert.equal(validate(state, cmd(undefined, two)).ok, false);
 });
 
-test('저장: 1판 기록은 만든 것이 빈 2판으로 읽힌다. 2판은 만든 수가 남는다', () => {
+test('저장: 1판 기록은 만든 것이 빈 기록으로 읽힌다. 2판은 만든 수가 남는다', () => {
   const v1 = parseFarm(JSON.stringify({ format: 'farm-log', version: 1, seeds: { turnip: 2 }, plots: PLOTS.map(() => null), crops: { turnip: { count: 4, first: DAY } }, day: null, picked: [] }));
   assert.ok(v1.ok);
   assert.equal(v1.dropped, 0);
@@ -339,4 +340,106 @@ test('저장: 맞지 않는 만든 수는 거둔 수로 감당되는 만큼만 �
   assert.ok(none.ok);
   assert.deepEqual(none.state.made, {});
   assert.equal(none.dropped, 1);
+});
+
+// ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
+const ROOM = 'Room0000000000000001';
+test('나눔: 받는 씨앗은 그것을 만드는 데 든 작물의 씨앗이고, 만들지 않는 것에서는 받지 못한다', () => {
+  assert.deepEqual(MAKE_ORDER.map(shareCrop), ['turnip', 'strawberry', 'sunflower']);
+  for (const item of MAKE_ORDER) assert.ok(CROPS[shareCrop(item)]);
+  assert.equal(shareCrop('stool'), null);
+  assert.equal(shareCrop('toString'), null);
+  const key = shareKey(ROOM, 'wind', '2');
+  assert.equal(shareCheck(createFarmState(), DAY, key, 'stool').ok, false);
+  assert.equal(shareCheck(createFarmState(), DAY, key, 'berry_basket').crop, 'strawberry');
+});
+test('나눔: 씨앗이 하나 늘고 받은 표시가 남는다. 같은 바구니에서는 그날 다시 받지 못한다. 되돌리면 전과 같다', () => {
+  const store = createFarmStore();
+  const before = JSON.stringify(store.state), key = shareKey(ROOM, 'wind', '2');
+  const done = store.dispatch({ type: 'takeShare', day: DAY, key, item: 'turnip_basket' });
+  assert.equal(done.ok, true);
+  assert.equal(seedCount(store.state, 'turnip'), 1);
+  assert.deepEqual(sharedOn(store.state, DAY), [key]);
+  // 거둔 수, 만든 수, 밭, 주운 자리는 그대로다
+  assert.deepEqual([store.state.crops, store.state.made, store.state.day, store.state.picked], [{}, {}, null, []]);
+  const again = store.dispatch({ type: 'takeShare', day: DAY, key, item: 'turnip_basket' });
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /내일 다시/);
+  assert.equal(shareCheck(store.state, DAY, key, 'turnip_basket').again, true);
+  // 다른 바구니(다른 칸, 다른 표식, 다른 쉼터)에서는 받는다
+  assert.equal(store.can({ type: 'takeShare', day: DAY, key: shareKey(ROOM, 'wind', '3'), item: 'turnip_basket' }).ok, true);
+  assert.equal(store.can({ type: 'takeShare', day: DAY, key: shareKey(ROOM, 'moon', '2'), item: 'sunflower_vase' }).ok, true);
+  assert.equal(store.can({ type: 'takeShare', day: DAY, key: shareKey('Room0000000000000002', 'wind', '2'), item: 'turnip_basket' }).ok, true);
+  assert.equal(store.dispatch(done.inverse).ok, true);
+  assert.equal(JSON.stringify(store.state), before);
+});
+test('나눔: 날이 바뀌면 같은 바구니에서 다시 받고, 그날의 표시만 남는다', () => {
+  const store = createFarmStore(), key = shareKey(ROOM, 'star', '0');
+  assert.equal(store.dispatch({ type: 'takeShare', day: DAY, key, item: 'sunflower_vase' }).ok, true);
+  assert.equal(store.dispatch({ type: 'takeShare', day: DAY, key: shareKey(ROOM, 'star', '1'), item: 'sunflower_vase' }).ok, true);
+  assert.equal(store.dispatch({ type: 'takeShare', day: '2026-12-17', key, item: 'sunflower_vase' }).ok, true);
+  assert.equal(seedCount(store.state, 'sunflower'), 3);
+  assert.equal(store.state.shareDay, '2026-12-17');
+  assert.deepEqual(store.state.shares, [key]);
+  assert.deepEqual(sharedOn(store.state, DAY), []);
+});
+test('나눔: 하루에 정한 번수까지만 받는다', () => {
+  const store = createFarmStore();
+  const keys = ['tree', 'wind', 'star', 'moon'].flatMap((mark) => ['0', '1'].map((slot) => shareKey(ROOM, mark, slot)));
+  assert.ok(keys.length > SHARE_LIMIT);
+  for (const key of keys.slice(0, SHARE_LIMIT)) assert.equal(store.dispatch({ type: 'takeShare', day: DAY, key, item: 'berry_basket' }).ok, true);
+  const over = store.dispatch({ type: 'takeShare', day: DAY, key: keys[SHARE_LIMIT], item: 'berry_basket' });
+  assert.equal(over.ok, false);
+  assert.match(over.reason, new RegExp(`${SHARE_LIMIT}번`));
+  assert.equal(shareCheck(store.state, DAY, keys[SHARE_LIMIT], 'berry_basket').full, true);
+  assert.equal(seedCount(store.state, 'strawberry'), SHARE_LIMIT);
+  assert.equal(store.can({ type: 'takeShare', day: '2026-12-17', key: keys[SHARE_LIMIT], item: 'berry_basket' }).ok, true);
+});
+test('나눔: 맞지 않는 날짜, 바구니, 종류는 받지 않는다', () => {
+  const state = createFarmState(), key = shareKey(ROOM, 'wind', '2');
+  const bad = [
+    { day: '어제', key, item: 'turnip_basket' }, { day: DAY, key: 'wind:2', item: 'turnip_basket' },
+    { day: DAY, key: shareKey(ROOM, 'sun', '2'), item: 'turnip_basket' }, { day: DAY, key: shareKey(ROOM, 'wind', '6'), item: 'turnip_basket' },
+    { day: DAY, key: shareKey('짧은방', 'wind', '2'), item: 'turnip_basket' }, { day: DAY, key: 7, item: 'turnip_basket' },
+    { day: DAY, key, item: 'campfire' }, { day: DAY, key },
+  ];
+  for (const cmd of bad) assert.equal(validate(state, { type: 'takeShare', ...cmd }).ok, false, JSON.stringify(cmd));
+  // setFarm 도 맞지 않는 표시는 받지 않는다
+  const base = { type: 'setFarm', seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {} };
+  assert.equal(validate(state, base).ok, true); // 표시가 없으면 비운 것으로 본다
+  assert.equal(validate(state, { ...base, shareDay: DAY, shares: [key] }).ok, true);
+  assert.equal(validate(state, { ...base, shareDay: null, shares: [key] }).ok, false);
+  assert.equal(validate(state, { ...base, shareDay: DAY, shares: [key, key] }).ok, false);
+  assert.equal(validate(state, { ...base, shareDay: DAY, shares: ['x'] }).ok, false);
+  assert.equal(validate(state, { ...base, shareDay: DAY, shares: Array.from({ length: SHARE_LIMIT + 1 }, (_, i) => shareKey(ROOM, ['tree', 'wind'][i % 2], String(i % 6))) }).ok, false);
+});
+test('저장: 2판 기록은 나눠 받은 표시가 빈 기록으로 읽히고 나머지는 그대로다. 3판은 표시가 남는다', () => {
+  const v2 = parseFarm(JSON.stringify({ format: 'farm-log', version: 2, seeds: { turnip: 2 }, plots: PLOTS.map((_, i) => (i === 1 ? { crop: 'turnip', at: T0 } : null)),
+    crops: { turnip: { count: 4, first: DAY } }, day: null, picked: [], made: { turnip_basket: 1 } }));
+  assert.equal(v2.ok, true);
+  assert.equal(v2.dropped, 0);
+  assert.equal(v2.state.version, FARM_VERSION);
+  assert.deepEqual([v2.state.shareDay, v2.state.shares], [null, []]);
+  assert.deepEqual([v2.state.seeds, v2.state.made, v2.state.crops.turnip.count, v2.state.plots[1]], [{ turnip: 2 }, { turnip_basket: 1 }, 4, { crop: 'turnip', at: T0 }]);
+  const store = createFarmStore(v2.state), key = shareKey(ROOM, 'moon', '5');
+  assert.equal(store.dispatch({ type: 'takeShare', day: DAY, key, item: 'turnip_basket' }).ok, true);
+  const back = parseFarm(serializeFarm(store.state));
+  assert.equal(back.ok, true);
+  assert.equal(back.dropped, 0);
+  assert.deepEqual(back.state, store.state);
+  assert.deepEqual(sharedOn(back.state, DAY), [key]);
+});
+test('저장: 맞지 않는 나눠 받은 표시는 그것만 걸러 낸다', () => {
+  const key = shareKey(ROOM, 'tree', '0');
+  const text = (extra) => JSON.stringify({ format: 'farm-log', version: 3, seeds: { turnip: 1 }, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, ...extra });
+  const mixed = parseFarm(text({ shareDay: DAY, shares: [key, 'x', key, 5] }));
+  assert.equal(mixed.ok, true);
+  assert.ok(mixed.dropped > 0);
+  assert.deepEqual([mixed.state.shareDay, mixed.state.shares, mixed.state.seeds], [DAY, [key], { turnip: 1 }]);
+  const noDay = parseFarm(text({ shareDay: '어제', shares: [key] }));
+  assert.equal(noDay.ok, true);
+  assert.deepEqual([noDay.state.shareDay, noDay.state.shares, noDay.state.seeds], [null, [], { turnip: 1 }]);
+  const odd = parseFarm(text({ shareDay: DAY, shares: 'x' }));
+  assert.equal(odd.ok, true);
+  assert.deepEqual([odd.state.shareDay, odd.state.shares], [DAY, []]);
 });

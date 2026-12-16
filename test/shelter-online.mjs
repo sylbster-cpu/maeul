@@ -68,6 +68,7 @@ export default async function onlineShelter(page,{out,logs}){
     const save=s=>{localStorage.setItem(key,JSON.stringify(s));receiver?.(s);return s;};
     window.__mockShelter={
       friendPlace(){const s=get();return save(apply(s,B,{type:'place',mark:'wind',slot:'1',piece:{kind:'plant',cell:'5_6',rot:0}}));},
+      friendRemove(slot){const s=get(),p=s.items.wind[slot];return save(apply(s,B,{type:'remove',mark:'wind',slot,expect:p}));},
       friendMove(cell){const s=get(),p=s.items.wind['1'];return save(apply(s,B,{type:'move',mark:'wind',slot:'1',expect:p,piece:{...p,cell}}));},
       offline(){status?.(false);},online(){status?.(true);}
     };
@@ -230,11 +231,47 @@ export default async function onlineShelter(page,{out,logs}){
   await page.tap('#join-room');await waitGame();
   say('친구 참여 시 별도 표식과 기존 배치 유지',await page.evaluate(()=>window.__shelter.state.members.wind==='guestBb987654321'&&!!window.__shelter.state.items.tree['0']));
   await page.tap('#build');await page.tap('#kind-lamp');await place('5_5');
-  await page.waitForFunction(()=>!!window.__shelter.state.items.wind['0']);await page.tap('#done');
+  await page.waitForFunction(()=>!!window.__shelter.state.items.wind['0']);
+  // 나눔 바구니(2026-12-16): 친구가 만들어 둔 순무 바구니를 쉼터에 놓는다. 이 시험의 두 브라우저는 저장소를 함께 쓰므로 농사 기록도 같다
+  const farmBefore=await page.evaluate(()=>localStorage.getItem('maeul:farming'));
+  await page.evaluate(()=>localStorage.setItem('maeul:farming',JSON.stringify({format:'farm-log',version:3,seeds:{},plots:[null,null,null,null,null,null],
+    crops:{turnip:{count:3,first:'2026-12-16'}},day:null,picked:[],made:{turnip_basket:1},shareDay:null,shares:[]})));
+  await page.tap('#catalog');await page.tap('#kind-turnip_basket');await place('7_5');
+  await page.waitForFunction(()=>window.__shelter.state.items.wind['1']?.kind==='turnip_basket');await page.tap('#done');
+  {const p=await page.evaluate(()=>window.__shelter.view.projectItem('wind','1'));await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>document.getElementById('message').textContent.startsWith('내 순무 바구니'));
+  say('내가 놓은 바구니에는 씨앗 표시가 뜨지 않고, 누르면 친구가 나눠 받는다고 알린다',await page.evaluate(()=>
+    window.__shelter.view.shareMarks.length===0&&document.getElementById('message').textContent==='내 순무 바구니 · 친구가 누르면 씨앗을 나눠 받습니다'&&
+    !JSON.parse(localStorage.getItem('maeul:farming')).seeds.turnip));
   await page.waitForTimeout(250);
   await go('/shelter.html#room='+ID);await waitGame();
   say('개설자 재접속 시 친구 가구 유지',await page.evaluate(()=>!!window.__shelter.state.items.wind['0']));
   say('지난 방문 이후 변화 표시',await page.evaluate(()=>window.__shelter.view.highlighted>0));
+  // 친구(바람)가 놓은 바구니에서 씨앗을 나눠 받는다. 쉼터 서버에는 아무것도 쓰지 않고 이 브라우저의 농사 기록에만 적는다
+  await page.waitForFunction(()=>window.__shelter.view.shareMarks.join()==='wind-1');
+  const shareBefore=await page.evaluate(()=>({server:localStorage.getItem('test:shelter:server'),message:document.getElementById('message').textContent,
+    tag:document.querySelector('.share-tag')?.textContent,gather:localStorage.getItem('maeul:gathering'),house:localStorage.getItem('house-lab-web:save')}));
+  say('친구가 놓은 바구니 위에 씨앗 표시가 뜬다',shareBefore.tag==='씨앗',JSON.stringify({tag:shareBefore.tag,message:shareBefore.message}));
+  {const p=await page.evaluate(()=>window.__shelter.view.projectItem('wind','1'));await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>window.__shelter.view.shareMarks.length===0);
+  const shared=await page.evaluate(()=>({farm:JSON.parse(localStorage.getItem('maeul:farming')),server:localStorage.getItem('test:shelter:server'),
+    message:document.getElementById('message').textContent,mode:window.__shelter.mode,busy:window.__shelter.busy,
+    gather:localStorage.getItem('maeul:gathering'),house:localStorage.getItem('house-lab-web:save')}));
+  say('친구 바구니를 누르면 씨앗을 나눠 받아 농사 기록에 적는다',shared.message==='바람의 순무 바구니에서 순무 씨앗을 나눠 받았습니다 · 초원의 밭에 심을 수 있습니다'&&
+    shared.farm.seeds.turnip===1&&shared.farm.shares.length===1&&shared.farm.shares[0]===ID+':wind:1'&&shared.farm.made.turnip_basket===1&&shared.farm.crops.turnip.count===3&&
+    shared.mode==='walk',JSON.stringify(shared.farm)+' '+shared.message);
+  say('나눠 받아도 쉼터 서버 문서와 집·채집 기록은 바뀌지 않는다',shared.server===shareBefore.server&&shared.gather===shareBefore.gather&&shared.house===shareBefore.house&&!shared.busy);
+  {const p=await page.evaluate(()=>window.__shelter.view.projectItem('wind','1'));await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>document.getElementById('message').textContent.includes('내일'));
+  say('같은 바구니에서는 그날 다시 받지 못한다',await page.evaluate(()=>document.getElementById('message').textContent==='바람의 순무 바구니 · 오늘은 여기서 씨앗을 받았습니다 · 내일 다시 받을 수 있습니다'&&
+    JSON.parse(localStorage.getItem('maeul:farming')).seeds.turnip===1));
+  // 친구의 등불처럼 씨앗을 나눠 주지 않는 가구는 전처럼 이름만 알린다
+  {const p=await page.evaluate(()=>window.__shelter.view.projectItem('wind','0'));await page.touchscreen.tap(p.x,p.y);}
+  await page.waitForFunction(()=>{const text=document.getElementById('message').textContent;return text.startsWith('바람의 ')&&!text.includes('바구니')&&!text.includes('씨앗');});
+  await page.evaluate(text=>{if(text===null)localStorage.removeItem('maeul:farming');else localStorage.setItem('maeul:farming',text);},farmBefore);
+  // 뒤의 시험이 친구의 둘째 칸을 쓰므로 친구가 바구니를 치운 것으로 한다
+  await page.evaluate(()=>window.__mockShelter.friendRemove('1'));
+  await page.waitForFunction(()=>!window.__shelter.state.items.wind['1']&&!window.__shelter.busy);
   // 함께 걷기와 손인사(8단계). 자리 문서는 가구 문서와 따로 오간다
   await page.waitForFunction(()=>window.__mockPresence.docs().tree?.data.session===window.__shelter.together.session);
   say('입장하면 내 자리를 서버에 알린다',await page.evaluate(()=>{

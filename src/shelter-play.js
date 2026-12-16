@@ -51,6 +51,35 @@ const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
 // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
 const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
 let removeAsked=null;
+// 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병을 걷기 화면에서 누르면 씨앗을 나눠 받는다.
+// 받은 표시는 이 기기의 농사 기록에만 적는다(shelter-craft.js). 쉼터 서버에는 아무것도 보내지 않는다.
+// 조작 체험에는 쉼터 번호가 없어 정한 값을 쓴다
+const room=id||'0'.repeat(20);
+const sharePiece=(m,slot,p)=>({room,mark:m,slot,kind:p.kind});
+let sharing=false;
+// 지금 씨앗을 나눠 받을 수 있는 친구 바구니들. 걷기 화면에서만 표시한다
+function openShares(){
+  if(mode!=='walk'||!mark||!crafting?.shareOpen)return [];
+  const list=[];
+  for(const [m,slots] of Object.entries(state.items)){
+    if(m===mark)continue;
+    for(const [slot,p] of Object.entries(slots))if(crafting.shares(p.kind))list.push(sharePiece(m,slot,p));
+  }
+  return list.length?crafting.shareOpen(list):[];
+}
+const syncShares=()=>{view?.setShareMarks?.(openShares());};
+async function takeShare(item,p){
+  const who=MARK_LABELS[item.mark]+'의 '+label(p.kind);
+  if(sharing)return;
+  sharing=true;
+  let got;
+  try{got=await crafting.takeShare(sharePiece(item.mark,item.slot,p));}catch{got={ok:false,reason:'받은 씨앗을 저장하지 못했습니다 · 다시 해 주세요'};}
+  sharing=false;
+  syncShares();
+  if(mode!=='walk')return;
+  if(got.ok)message(who+'에서 '+got.label+'을 나눠 받았습니다 · 초원의 밭에 심을 수 있습니다'+(crafting.trial?' (체험)':''));
+  else message(got.again?who+' · '+got.reason:got.reason);
+}
 let ghostUntil=0; // 이 시각 전에 오는 첫 click 은 목록을 띄운 누름의 것이다(아래 start 의 click 듣기)
 const button=(id,text,fn,{primary=false,disabled=false}={})=>{
   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=text;b.disabled=disabled;
@@ -96,7 +125,7 @@ function showSheet(show){
   sheet=show;$('sheet').hidden=!show;$('sheet-backdrop').hidden=!show;
 }
 function setMode(next){
-  mode=next;view.buildMode(next!=='walk');view.select(selected);renderBar();
+  mode=next;view.buildMode(next!=='walk');view.select(selected);renderBar();syncShares();
 }
 // 말하기 단추와 입력 칸. 입력 칸은 화면 위쪽에 둔다(아래쪽은 휴대폰 글자판이 가린다)
 function syncTalk(){
@@ -214,7 +243,7 @@ function setState(next,origin){
   // 표시하지 않은 채 아래 remember()로 본 판이 되면 그 변화는 끝내 표시되지 않는다.
   const changed=changedFriendPieces(prev,state,uid);
   if(changed.length)view.addHighlights(changed);
-  view.buildMode(mode!=='walk');renderBar();remember();
+  view.buildMode(mode!=='walk');renderBar();remember();syncShares();
 }
 async function command(cmd){
   if(!canEdit())return false;
@@ -299,7 +328,11 @@ async function handleHit(hit){
   if(mode==='walk'){
     if(hit.item){
       const p=state.items[hit.item.mark]?.[hit.item.slot];if(!p)return;
-      message(MARK_LABELS[hit.item.mark]+'의 '+label(p.kind));
+      if(crafting?.shares?.(p.kind)){
+        // 밭에서 거둔 것으로 만든 것: 내 것은 친구에게 씨앗을 나눠 주고, 친구 것에서는 내가 나눠 받는다
+        if(hit.item.mark===mark)message('내 '+label(p.kind)+' · 친구가 누르면 씨앗을 나눠 받습니다');
+        else await takeShare(hit.item,p);
+      }else message(MARK_LABELS[hit.item.mark]+'의 '+label(p.kind));
     }else if(cell){
       const [x,z]=cell.split('_').map(Number);view.walkTo(x+0.5,z+0.5);message(walkHint);
       // 실제로 걸어갈 끝 자리만 친구에게 알린다(막힌 칸을 눌렀으면 가장 가까운 빈 칸). 걷지 않게 됐으면 멈춘 자리를 알린다
@@ -456,6 +489,10 @@ async function start(){
     $('talk').addEventListener('submit',sendTalk);
     $('lobby').hidden=true;$('owned').hidden=false;$('actions').hidden=false;
     renderBar();message(walkHint);$('loading').hidden=true;remember();
+    // 나눠 받을 수 있는 친구 바구니가 있으면 표시하고 한 번 알린다. 다른 화면에서 돌아오면 다시 살핀다(날이 바뀌었거나 마을에서 받았을 수 있다)
+    syncShares();
+    if(view.shareMarks.length)notice('친구의 바구니를 누르면 씨앗을 나눠 받습니다');
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncShares();});
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,
       get together(){return together;},get tool(){return tool;},crafting};
     if(!service)window.__shelterPreview=debug;

@@ -11,7 +11,7 @@
 // 9. 저장하지 못하면 줍지 못했다고 알리고, 곁에 서 있어도 되풀이해 줍지 않는다
 // 10. 광장 작업대에서 거둔 것으로 만든다. 가진 작물이 줄고 거둔 수는 그대로다. 모자라면 단추가 잠기고 까닭이 적힌다. 수첩에 만든 것이 적힌다
 // 11. 친구 집을 구경하는 동안에는 씨앗이 놓이지 않고 밭 칸을 눌러도 아무 일이 없다. 수첩의 농사 칸은 내 기록을 보여 준다
-import { CROPS, PLOTS, SLOT_SEEDS, FARM_KEY, growMs } from '../src/farming.js';
+import { CROPS, PLOTS, SLOT_SEEDS, FARM_KEY, FARM_VERSION, growMs } from '../src/farming.js';
 import { FACILITIES } from '../src/village-life-rules.js';
 
 export default async function farmTour(page, { out, logs }) {
@@ -243,7 +243,7 @@ export default async function farmTour(page, { out, logs }) {
   await frames(6);
   w = await bench();
   const afterMake = await g((key) => { const s = window.__game.farm.store.state, saved = JSON.parse(localStorage.getItem(key)); return { made: s.made, turnip: s.crops.turnip, savedMade: saved.made, version: saved.version }; }, FARM_KEY);
-  say('순무 바구니를 만들면 만든 수가 저장되고 거둔 수는 그대로다', afterMake.made.turnip_basket === 1 && afterMake.turnip.count === 3 && afterMake.savedMade.turnip_basket === 1 && afterMake.version === 2 && (await toasts()).includes('순무 바구니를 만들었습니다'), { ...afterMake, 알림: (await toasts()).slice(-60) });
+  say('순무 바구니를 만들면 만든 수가 저장되고 거둔 수는 그대로다', afterMake.made.turnip_basket === 1 && afterMake.turnip.count === 3 && afterMake.savedMade.turnip_basket === 1 && afterMake.version === FARM_VERSION && (await toasts()).includes('순무 바구니를 만들었습니다'), { ...afterMake, 알림: (await toasts()).slice(-60) });
   say('만든 뒤에는 작물이 모자라 단추가 잠기고 만든 수가 적힌다', byId('turnip_basket').disabled === true && byId('turnip_basket').text.includes('가진 것 0개') && w.open, byId('turnip_basket'));
   await page.locator('button[data-make=sunflower_vase]').tap();
   await page.waitForFunction(() => window.__game.farm.store.state.made.sunflower_vase === 1, null, { timeout: 30000 }).catch(() => {});
@@ -259,6 +259,28 @@ export default async function farmTour(page, { out, logs }) {
   b = await book();
   say('만든 것이 적힌 농사 칸도 글자가 12px 이상이고 넘치지 않는다', b.minFont >= 12 && b.overflow <= 0, { 가장작은글자: b.minFont, 넘침: b.overflow });
   await page.screenshot({ path: `${out}-6-book-made.png` });
+  // 나눔 바구니(2026-12-16): 만든 것 줄에 쉼터에 놓으면 친구가 씨앗을 나눠 받는다고 적는다. 쉼터에서 나눠 받은 씨앗과 그 수가 수첩에 보인다
+  say('만든 것 줄에 쉼터에 놓으면 친구가 씨앗을 나눠 받는다고 적고, 아직 받은 것이 없으면 받은 수는 적지 않는다',
+    madeRows.made.every((text) => text.includes('공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다')) && !(await g(() => document.getElementById('farm-shared'))), madeRows.made);
+  await page.locator('#fish-close').tap(); await frames(3);
+  // 쉼터 화면이 쓰는 것과 같은 길(shelter-craft.js)로 이 브라우저의 농사 기록에 나눠 받는다. 시각은 게임 시계와 맞춘다
+  const seedsBefore = await g((key) => JSON.parse(localStorage.getItem(key)).seeds, FARM_KEY);
+  const took = await g(async () => {
+    const { createCrafting } = await import('./src/shelter-craft.js');
+    const crafting = createCrafting({ storage: localStorage, now: () => new Date(window.__farmNow) });
+    const piece = (slot, kind) => ({ room: 'Room0000000000000001', mark: 'wind', slot, kind });
+    return [await crafting.takeShare(piece('2', 'berry_basket')), await crafting.takeShare(piece('3', 'sunflower_vase')), await crafting.takeShare(piece('2', 'berry_basket'))];
+  });
+  const seedsAfter = await g((key) => JSON.parse(localStorage.getItem(key)).seeds, FARM_KEY);
+  say('쉼터에서 나눠 받으면 이 브라우저의 농사 기록에 씨앗이 는다(같은 바구니는 한 번만)', took[0].ok && took[1].ok && !took[2].ok &&
+    (seedsAfter.strawberry || 0) === (seedsBefore.strawberry || 0) + 1 && (seedsAfter.sunflower || 0) === (seedsBefore.sunflower || 0) + 1, { 받음: took, 전: seedsBefore, 뒤: seedsAfter });
+  await page.locator('#fish-log').tap(); await frames(3);
+  await page.locator('#log-tab-farm').tap(); await frames(3);
+  b = await book();
+  const sharedLine = await g(() => document.getElementById('farm-shared')?.textContent || '');
+  say('수첩의 농사 칸에 오늘 나눠 받은 수와 받은 씨앗이 보이고 넘치지 않는다', sharedLine === '오늘 공동 쉼터의 친구 바구니에서 씨앗을 2번 나눠 받았습니다.' &&
+    b.rows.some((r) => r.kind === 'strawberry' && r.text.includes(`씨앗 ${seedsAfter.strawberry}개`)) && b.minFont >= 12 && b.overflow <= 0, { 줄: sharedLine, 칸: b.rows });
+  await page.screenshot({ path: `${out}-7-book-shared.png` });
   await page.locator('#fish-close').tap(); await frames(3);
   await g(([key, text]) => localStorage.setItem(key, text), [FARM_KEY, farmBefore]);
   await page.reload();

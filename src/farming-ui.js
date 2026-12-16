@@ -1,7 +1,8 @@
 // 수첩의 농사 칸 (11단계, 2026-12-16). 주워 본 씨앗과 길러 본 작물만 적는다.
 // 작물이 모두 몇 가지인지, 씨앗이 어디에 언제 놓이는지는 알려 주지 않는다(채집 칸과 같은 원칙).
 // three.js 를 부르지 않는다. 기록은 읽기만 한다.
-import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth } from './farming.js';
+import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth, sharedOn } from './farming.js';
+import { kstSlot } from './gathering.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
 // 남은 시간을 읽기 쉬운 말로. 1분이 안 남으면 "곧"
@@ -36,12 +37,17 @@ export function drawFarmTab(body, state, now, note = null) {
   // 거둔 것으로 만든 것(광장 작업대). 만들어 본 것만 적는다
   for (const id of MAKE_ORDER.filter((item) => madeCount(state, item))) {
     const row = el('li'); row.dataset.made = id;
-    row.append(el('strong', MAKES[id].label), el('span', `만든 것 ${madeCount(state, id)}개`));
+    row.append(el('strong', MAKES[id].label), el('span', `만든 것 ${madeCount(state, id)}개`),
+      el('small', '공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다'));
     list.append(row);
   }
+  // 오늘 친구 바구니에서 나눠 받은 수(공동 쉼터, 한국 시각으로 하루). 받은 날에만 적는다
+  const shared = sharedOn(state, kstSlot(new Date(now)).day).length;
   const planted = growth.filter(Boolean).length;
   const summary = el('p', shown.length ? `초원 북쪽 밭 ${PLOTS.length}칸 가운데 ${planted}칸에 심었습니다. 심은 것은 게임을 닫아도 자랍니다.`
     : '아직 주운 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 북쪽 밭에 심어 보세요.');
   summary.id = 'farm-summary';
-  body.replaceChildren(...(note ? [el('p', note)] : []), list, summary);
+  const share = shared ? el('p', `오늘 공동 쉼터의 친구 바구니에서 씨앗을 ${shared}번 나눠 받았습니다.`) : null;
+  if (share) share.id = 'farm-shared';
+  body.replaceChildren(...(note ? [el('p', note)] : []), list, summary, ...(share ? [share] : []));
 }
