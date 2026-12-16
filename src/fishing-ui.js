@@ -15,6 +15,7 @@ const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `
 export function createFishingUI({ fishing, gathering = null, store = null, guest = false, toast = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const layer = $('fish-layer');
+  const panel = layer.querySelector('.share-panel');
   const list = $('fish-list');
   const button = $('fish-log');
 
@@ -79,15 +80,20 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주운 것이 여기에 모입니다.';
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
-  const TABS = ['gather', 'fish'];
+  // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
+  // page.html 에 log-tab-이름 단추와 log-이름 칸을 둔다. 옛 화면 파일에는 곤충 칸이 없으므로 있는 칸만 쓴다
+  const TABS = ['gather', 'fish', 'insect'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
   let tab = 'gather';
+  let insectTab = null; // (칸) => void
   function showTab(next) {
-    tab = next;
+    tab = TABS.includes(next) ? next : 'gather';
     for (const name of TABS) {
       $(`log-tab-${name}`).setAttribute('aria-pressed', String(tab === name));
       $(`log-${name}`).hidden = tab !== name;
     }
-    if (tab === 'gather') renderGather(); else render();
+    panel.dataset.tab = tab; // 곤충 칸은 길어서 닫기를 아래에 붙여 둔다(insect-book-ui.js)
+    panel.scrollTop = 0;
+    if (tab === 'gather') renderGather(); else if (tab === 'fish') render(); else if (insectTab) insectTab($('log-insect'));
   }
   for (const name of TABS) $(`log-tab-${name}`).addEventListener('click', () => showTab(name));
   // 낚시하는 동안(물가로 걸어가는 때부터 결과를 보일 때까지)에는 열지 않는다. 열면 찌를 못 보고 놓친다.
@@ -112,7 +118,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
   gathering?.subscribe(() => { if (!layer.hidden) renderGather(); }); // 주웠을 때, 그리고 3시간마다 새로 놓일 때
   store?.subscribe(() => { if (!layer.hidden) renderGather(); });
   sync();
-  return { open, close, showTab, sync, get tab() { return tab; }, get isOpen() { return !layer.hidden; } };
+  return { open, close, showTab, sync, setInsectTab(draw) { insectTab = draw; }, get tab() { return tab; }, get isOpen() { return !layer.hidden; } };
 }
 
 // 낚은 순간 화면 가운데에 크게 뜨는 카드. 누르는 것을 막지 않는다

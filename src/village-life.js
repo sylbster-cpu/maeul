@@ -11,7 +11,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
-  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},get sneak(){return false;}};}
+  // 친구 집을 구경하는 동안에도 수첩의 곤충 칸은 내 기록을 읽어 보여 준다(bookTab 은 읽기만 한다. GPT 검토 2026-12-16: 빠뜨려서 곤충 칸에서 예외가 났다)
+  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},bookTab,get sneak(){return false;}};}
   view.setLifeTargets(art.targets);
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};
@@ -62,14 +63,14 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
     body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
   }
-  // 곤충 도감(2026-12-14): 서식처 넷 아래 그림 카드, 만난 종을 누르면 상세. 읽기만 한다
-  function notebook(){
+  // 곤충 도감(2026-12-14): 서식처 넷 아래 그림 카드, 만난 종을 누르면 상세. 읽기만 한다.
+  // 2026-12-16 사용자 결정으로 메뉴의 따로 된 창에서 수첩의 곤충 칸으로 옮겼다. body 는 수첩이 건네는 칸이다(fishing-ui.js)
+  function bookTab(body){
     // 다른 탭에서 잡은 것이 있으면 보이게 저장된 기록을 다시 읽는다. 읽지 못하면(깨진 원문, 읽기 거부) 들고 있던 기록을 그대로 보이되
     // 그렇다고 알린다(GPT 검토 2026-12-15: 알리지 않으면 옛 기록을 지금 기록처럼 보인다). 저장은 건드리지 않고 bookWritable 도 바꾸지 않는다:
     // 쓸 수 있는지는 잡을 때 잠금 안에서 다시 읽어 정한다. 이번 접속의 기록만 들고 있을 때(bookWritable=false)는 읽지 않는다(덮지 않는다)
     let stale=false;
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
-    const body=panel('곤충 도감','초원에서 관찰하고 놓아준 곤충입니다. 이 브라우저에만 저장됩니다.','book');if(!body)return;
     showInsectBook(body,bookPages(book),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   function craftPanel(){
@@ -89,8 +90,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function stage(){if(!canUse())return;goMusic();}
   function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}
-  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),bookButton=btn('곤충 도감',notebook),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
-  for(const b of [guideButton,lookButton,bookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
+  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
+  for(const b of [guideButton,lookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
   function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,Math.random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,Math.random()),face:Math.random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
   // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
@@ -179,5 +180,5 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active);
   }
-  return {update,action,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};
+  return {update,action,bookTab,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};
 }

@@ -90,7 +90,12 @@ export default async function accountHomeTour(first, { logs }) {
     const login = page.locator('#account-home-login');
     await page.locator('#account-home-login:visible, #account-home-controls:visible').first().waitFor();
     if (await login.isVisible()) await login.tap();
-    await page.locator('#account-home-controls').waitFor({state:'visible'});
+    // 2026-12-16 CI 에서 한 번 30초를 넘겼다(같은 코드가 앞뒤 실행에서는 통과). 다음에 또 넘기면 무엇을 기다리다 멈췄는지 남긴다
+    await page.locator('#account-home-controls').waitFor({state:'visible'}).catch(async error => {
+      const seen = await page.evaluate(() => { const b = document.getElementById('account-home-login'); return { 안내: document.getElementById('account-home-status')?.textContent, 로그인단추: b ? { 숨김: b.hidden, 꺼짐: b.disabled } : null, 로그인됨: localStorage.getItem('test:account') }; }).catch(() => null);
+      console.log('[진단] 계정 집 창이 열리지 않음 ' + JSON.stringify(seen));
+      throw error;
+    });
   };
   const click = (page,id) => page.locator('#account-home-'+id).tap();
   const message = (page,part) => page.waitForFunction(text => document.getElementById('account-home-status').textContent.includes(text),part);

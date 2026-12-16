@@ -1,4 +1,4 @@
-// 곤충 도감 화면(2026-12-14 Claude). village-life.js 의 창 안에 그림 카드 목록과 한 종의 상세를 그린다.
+// 곤충 도감 화면(2026-12-14 Claude). 수첩의 곤충 칸(2026-12-16 부터. 전에는 village-life.js 의 따로 된 창) 안에 그림 카드 목록과 한 종의 상세를 그린다.
 // 받은 자료(bookPages 의 결과)를 보여 주기만 한다. 수첩 기록을 고치거나 저장하지 않는다.
 import { drawInsectPortrait } from './insect-art.js';
 
@@ -8,20 +8,20 @@ function style() {
   if (styled) return; styled = true;
   const css = el('style');
   css.textContent = `
-  .bug-book h3{font-size:15px;margin:12px 0 6px}
+  .bug-book{margin-bottom:12px}.bug-book h3{font-size:15px;margin:12px 0 6px}.share-panel .bug-book p{font-size:14px}
   .bug-book .bug-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .life-panel .bug-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;margin:0;padding:6px;border-radius:14px;border:1px solid #c7a77d;background:#fffdf6;color:#49392c;font-size:14px;text-align:center;box-sizing:border-box}
+  .bug-book .bug-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;margin:0;padding:6px;border-radius:14px;border:1px solid #c7a77d;background:#fffdf6;color:#49392c;font-size:14px;text-align:center;box-sizing:border-box}
   .bug-book .bug-pic{display:block;width:100%;height:auto;aspect-ratio:4/3;border-radius:10px}
   .bug-book .bug-unknown{border-style:dashed;background:#f3ead8;color:#6b5a48;aspect-ratio:auto}
   .bug-book .bug-mark{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;border-radius:10px;background:#eadfca;font-size:34px;font-weight:bold;color:#a08a6c}
   .bug-book .bug-detail{display:flex;flex-direction:column;gap:10px}
   .bug-book .bug-detail .bug-pic{max-width:320px;margin:0 auto}
   .bug-book dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;line-height:1.45}
-  .bug-book dt{color:#6b5a48;white-space:nowrap}.bug-book dd{margin:0}
-  .life-panel .bug-back{width:auto;padding:0 14px;text-align:center}
-  .life-panel[data-panel=book] .life-close{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 10px 2px #fff7e8,0 10px 0 6px #fff7e8}
+  .bug-book dt{color:var(--ink-soft,#6b5a48);white-space:nowrap}.bug-book dd{margin:0}
+  .bug-book .bug-back{min-height:44px;padding:0 14px}
+  .share-panel[data-tab=insect] #fish-close{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 10px 2px var(--panel),0 18px 0 6px var(--panel)}
   @media (orientation:landscape) and (max-height:520px){
-    .life-panel[data-panel=book]{width:min(92vw,660px);max-height:calc(100dvh - 64px)}
+    .share-panel[data-tab=insect]{width:min(660px,100%)}
     .bug-book .bug-groups{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
     .bug-book .bug-detail{flex-direction:row;align-items:flex-start}
     .bug-book .bug-detail .bug-pic{width:42%;max-width:240px;margin:0}
@@ -40,9 +40,9 @@ function picture(id, w) {
 export function showInsectBook(body, pages, notice = null) {
   style();
   body.classList.add('bug-book');
-  const top = () => { const d = body.closest('dialog'); if (d) d.scrollTop = 0; };
+  const top = () => { const d = body.closest('.share-panel, dialog'); if (d) d.scrollTop = 0; };
   function list(focusId = null) {
-    body.replaceChildren();
+    body.replaceChildren(el('p', '초원에서 관찰하고 놓아준 곤충입니다.'));
     if (notice) body.append(el('p', notice));
     const groups = el('div', null, 'bug-groups');
     let focus = null;

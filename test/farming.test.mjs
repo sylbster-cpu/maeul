@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
+  FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth,
+  validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
+} from '../src/farming.js';
+import { MEADOW, COMMON_PATHS, COMMON_PATH_HALF, nearCommonSolid, inCommons, HABITATS } from '../src/commons.js';
+import { BUG_SPOTS, BUG_WANDER, BUG_BEHAVIOR, INSECTS } from '../src/village-life-rules.js';
+
+const DAY = '2026-12-16', T0 = 1797400000000;
+const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, m }; };
+const pathDistance = (x, z) => Math.min(...COMMON_PATHS.flatMap((line) => line.slice(1).map(([bx, bz], i) => {
+  const [ax, az] = line[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+})));
+// 곤충 자리마다 그 서식처의 곤충이 알아채는 가장 먼 거리(경계 범위 + 돌아다니는 폭)
+const bugSpots = Object.entries(BUG_SPOTS).flatMap(([habitat, list]) => {
+  const reach = Math.max(...INSECTS.filter((q) => q.habitat === habitat).map((q) => BUG_BEHAVIOR[q.kind].radius)) + BUG_WANDER.x;
+  return list.map((s) => ({ ...s, reach }));
+});
+// 길찾기와 같은 판정(걷는 땅이고 막힌 것에서 0.34 떨어짐)으로 초원 한가운데에서 닿는 반 칸 격자를 구한다
+const standable = (x, z) => inCommons(x, z) && !nearCommonSolid(x, z, 0.34);
+const reached = (() => {
+  const key = (x, z) => `${Math.round(x * 2)},${Math.round(z * 2)}`, seen = new Set([key(46, -28)]), queue = [[46, -28]];
+  while (queue.length) {
+    const [x, z] = queue.pop();
+    for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 26 || nx > 66 || nz < -42 || nz > -14 || seen.has(key(nx, nz)) || !standable(nx, nz)) continue;
+      seen.add(key(nx, nz)); queue.push([nx, nz]);
+    }
+  }
+  return (p, within) => [...seen].some((k) => { const [a, b] = k.split(',').map(Number); return Math.hypot(a / 2 - p.x, b / 2 - p.z) <= within; });
+})();
+// 씨앗을 n 개 가진 상태
+function withSeeds(crop, n) {
+  let state = createFarmState();
+  const seeds = { [crop]: n };
+  assert.ok(validate(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [] }).ok);
+  state = apply(state, { type: 'setFarm', seeds, plots: state.plots, crops: {}, day: null, picked: [] });
+  return state;
+}
+
+test('밭: 초원 안에 있고 막힌 것·흙길·곤충 자리와 겹치지 않는다', () => {
+  assert.equal(PLOTS.length, 6);
+  const half = PLOT_SIZE / 2;
+  for (const p of PLOTS) {
+    for (const [x, z] of [[p.x - half, p.z - half], [p.x + half, p.z + half], [p.stand.x, p.stand.z]]) {
+      assert.ok(x > MEADOW.x0 + 1 && x < MEADOW.x1 - 1 && z > MEADOW.z0 + 1 && z < MEADOW.z1 - 1, `초원 안: ${x}, ${z}`);
+      assert.ok(!nearCommonSolid(x, z, 0.4), `막힌 것과 떨어짐: ${x}, ${z}`);
+      assert.ok(pathDistance(x, z) > COMMON_PATH_HALF + 0.5, `흙길과 떨어짐: ${x}, ${z}`);
+    }
+    // 밭에서 일하는 동안 곤충이 놀라 달아나지 않게, 곤충이 돌아다니는 범위 밖이다
+    for (const b of bugSpots) assert.ok(Math.hypot(p.stand.x - b.x, p.stand.z - b.z) > b.reach, `곤충 자리와 떨어짐: ${p.stand.x}, ${p.stand.z} ↔ ${b.x}, ${b.z}`);
+    assert.ok(Math.abs(p.x - FARM.x) < FARM.w / 2 && Math.abs(p.z - FARM.z) < FARM.d / 2);
+  }
+  // 칸끼리 겹치지 않는다
+  for (const a of PLOTS) for (const b of PLOTS) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= PLOT_SIZE || Math.abs(a.z - b.z) >= PLOT_SIZE);
+  // 서식처(둥근 터)와 겹치지 않는다
+  for (const h of Object.values(HABITATS)) assert.ok(Math.hypot(FARM.x - h.x, FARM.z - h.z) > h.r + FARM.w / 2);
+});
+
+test('밭: 설 자리는 초원 한가운데에서 걸어서 닿는다', () => {
+  for (const p of PLOTS) { assert.ok(standable(p.stand.x, p.stand.z)); assert.ok(reached(p.stand, 0.4), `닿음: ${p.stand.x}, ${p.stand.z}`); }
+});
+
+test('씨앗 자리: 초원 안, 막힌 것·흙길·밭·곤충 자리에서 떨어져 있고 걸어서 닿는다', () => {
+  assert.equal(SEED_SPOTS.length, 10);
+  for (const s of SEED_SPOTS) {
+    assert.ok(s.x > MEADOW.x0 + 1 && s.x < MEADOW.x1 - 1 && s.z > MEADOW.z0 + 1 && s.z < MEADOW.z1 - 1, `초원 안: ${s.x}, ${s.z}`);
+    assert.ok(!nearCommonSolid(s.x, s.z, 0.8), `막힌 것과 떨어짐: ${s.x}, ${s.z}`);
+    assert.ok(pathDistance(s.x, s.z) > COMMON_PATH_HALF + 0.4, `흙길과 떨어짐: ${s.x}, ${s.z}`);
+    assert.ok(Math.abs(s.x - FARM.x) > FARM.w / 2 + 0.3 || Math.abs(s.z - FARM.z) > FARM.d / 2 + 0.3, `밭 밖: ${s.x}, ${s.z}`);
+    // 씨앗은 곤충이 돌아다니는 길 위에 놓이지 않는다(주우러 가다 곤충이 달아나는 것은 괜찮다)
+    for (const b of bugSpots) assert.ok(Math.hypot(s.x - b.x, s.z - b.z) > BUG_WANDER.x + 1.6, `곤충 자리와 떨어짐: ${s.x}, ${s.z}`);
+    assert.ok(reached(s, 0.8), `닿음: ${s.x}, ${s.z}`);
+  }
+  for (const a of SEED_SPOTS) for (const b of SEED_SPOTS) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2.5);
+});
+
+test('씨앗: 같은 날·시간대면 같은 넷이 놓이고, 시간대가 바뀌면 id 가 다르다', () => {
+  const a = seedsForDay(DAY, 2), b = seedsForDay(DAY, 2), c = seedsForDay(DAY, 3);
+  assert.equal(a, b);
+  assert.equal(a.length, SLOT_SEEDS);
+  assert.equal(new Set(a.map((s) => s.id)).size, SLOT_SEEDS);
+  for (const s of a) { assert.match(s.id, /^2:m\d+$/); assert.ok(CROP_ORDER.includes(s.crop)); assert.deepEqual(findSeed(DAY, s.id), s); }
+  assert.ok(c.every((s) => s.id.startsWith('3:')));
+  assert.equal(findSeed(DAY, '2:m99'), null);
+  assert.equal(findSeed(DAY, '9:m0'), null);
+  assert.equal(findSeed('2026-13-40', a[0].id), null);
+  assert.throws(() => seedsForDay('어제', 0));
+  assert.throws(() => seedsForDay(DAY, 8));
+});
+
+test('씨앗: 한 달 동안 세 작물이 모두 나오고 흔한 것이 더 많이 나온다', () => {
+  const seen = Object.fromEntries(CROP_ORDER.map((c) => [c, 0]));
+  for (let d = 1; d <= 30; d++) for (let slot = 0; slot < 8; slot++) for (const s of seedsForDay(`2026-11-${String(d).padStart(2, '0')}`, slot)) seen[s.crop]++;
+  assert.ok(seen.turnip > seen.strawberry && seen.strawberry > seen.sunflower && seen.sunflower > 60, JSON.stringify(seen));
+});
+
+test('씨앗 줍기: 씨앗이 하나 늘고 같은 자리를 두 번 줍지 못한다. 날이 바뀌면 주운 자리가 비워진다', () => {
+  const store = createFarmStore();
+  const [first, second] = seedsForDay(DAY, 0);
+  assert.ok(store.dispatch({ type: 'pickSeed', day: DAY, id: first.id }).ok);
+  assert.equal(seedCount(store.state, first.crop), 1);
+  assert.deepEqual(pickedOn(store.state, DAY), [first.id]);
+  assert.equal(store.dispatch({ type: 'pickSeed', day: DAY, id: first.id }).reason, '이미 주웠습니다');
+  assert.equal(store.dispatch({ type: 'pickSeed', day: DAY, id: '0:m77' }).ok, false);
+  assert.ok(store.dispatch({ type: 'pickSeed', day: DAY, id: second.id }).ok);
+  const next = '2026-12-17', other = seedsForDay(next, 0)[0];
+  assert.ok(store.dispatch({ type: 'pickSeed', day: next, id: other.id }).ok);
+  assert.deepEqual(store.state.picked, [other.id]);
+  assert.equal(store.state.day, next);
+  assert.equal(CROP_ORDER.reduce((n, c) => n + seedCount(store.state, c), 0), 3);
+});
+
+test('심기: 씨앗이 하나 줄고 그 칸에 심긴다. 씨앗이 없거나 이미 심은 칸이면 안 된다', () => {
+  let state = withSeeds('turnip', 2);
+  assert.equal(validate(state, { type: 'plant', plot: 0, crop: 'strawberry', at: T0 }).reason, '딸기 씨앗이 없습니다');
+  assert.equal(validate(state, { type: 'plant', plot: 6, crop: 'turnip', at: T0 }).ok, false);
+  assert.equal(validate(state, { type: 'plant', plot: 0, crop: 'turnip', at: 0 }).ok, false);
+  assert.equal(validate(state, { type: 'plant', plot: 0, crop: 'corn', at: T0 }).ok, false);
+  const before = state;
+  state = apply(state, { type: 'plant', plot: 0, crop: 'turnip', at: T0 });
+  assert.deepEqual(state.plots[0], { crop: 'turnip', at: T0 });
+  assert.equal(seedCount(state, 'turnip'), 1);
+  assert.equal(before.plots[0], null, '받은 상태는 고치지 않는다');
+  assert.equal(validate(state, { type: 'plant', plot: 0, crop: 'turnip', at: T0 }).reason, '이미 심은 칸입니다');
+  state = apply(state, { type: 'plant', plot: 3, crop: 'turnip', at: T0 });
+  assert.deepEqual(state.seeds, {}, '0 인 씨앗은 적지 않는다');
+});
+
+test('자람: 실제 시간이 흐르면 단계가 오르고 다 자라야 거둘 수 있다', () => {
+  const plot = { crop: 'turnip', at: T0 }, total = growMs('turnip');
+  assert.equal(total, CROPS.turnip.minutes * 60000);
+  assert.equal(plotGrowth(null, T0), null);
+  assert.deepEqual(plotGrowth(plot, T0), { crop: 'turnip', stage: 0, ripe: false, left: total });
+  assert.equal(plotGrowth(plot, T0 + total * 0.4).stage, 1);
+  assert.equal(plotGrowth(plot, T0 + total * 0.7).stage, 2);
+  assert.equal(plotGrowth(plot, T0 + total - 1).ripe, false);
+  assert.deepEqual(plotGrowth(plot, T0 + total), { crop: 'turnip', stage: 3, ripe: true, left: 0 });
+  assert.equal(plotGrowth(plot, T0 - 5000).stage, 0, '시계를 되돌려도 음수가 되지 않는다');
+  assert.ok(growMs('turnip') < growMs('strawberry') && growMs('strawberry') < growMs('sunflower'));
+});
+
+test('거두기: 다 자란 칸만 거둔다. 거둔 수가 늘고 칸이 빈다', () => {
+  let state = apply(withSeeds('turnip', 2), { type: 'plant', plot: 1, crop: 'turnip', at: T0 });
+  const ripeAt = T0 + growMs('turnip');
+  assert.equal(validate(state, { type: 'harvest', plot: 1, at: ripeAt - 1, day: DAY }).reason, '아직 다 자라지 않았습니다');
+  assert.equal(validate(state, { type: 'harvest', plot: 2, at: ripeAt, day: DAY }).reason, '심은 것이 없습니다');
+  assert.equal(validate(state, { type: 'harvest', plot: 1, at: ripeAt, day: '어제' }).ok, false);
+  state = apply(state, { type: 'harvest', plot: 1, at: ripeAt, day: DAY });
+  assert.equal(state.plots[1], null);
+  assert.deepEqual(state.crops.turnip, { count: 1, first: DAY });
+  state = apply(state, { type: 'plant', plot: 1, crop: 'turnip', at: ripeAt });
+  state = apply(state, { type: 'harvest', plot: 1, at: ripeAt + growMs('turnip'), day: '2026-12-17' });
+  assert.deepEqual(state.crops.turnip, { count: 2, first: DAY }, '처음 거둔 날은 그대로다');
+  assert.equal(cropCount(state, 'turnip'), 2);
+  assert.equal(cropCount(state, 'sunflower'), 0);
+});
+
+test('되돌리기: 줍기·심기·거두기 모두 반대 명령으로 그 전의 기록이 된다', () => {
+  const store = createFarmStore();
+  const seed = seedsForDay(DAY, 1)[0];
+  const steps = [{ type: 'pickSeed', day: DAY, id: seed.id }, { type: 'plant', plot: 4, crop: seed.crop, at: T0 }, { type: 'harvest', plot: 4, at: T0 + growMs(seed.crop), day: DAY }];
+  const undo = [], shots = [];
+  for (const cmd of steps) { shots.push(JSON.stringify(store.state)); const r = store.dispatch(cmd); assert.ok(r.ok, r.reason); undo.push(r.inverse); }
+  assert.equal(cropCount(store.state, seed.crop), 1);
+  while (undo.length) { assert.ok(store.dispatch(undo.pop()).ok); assert.equal(JSON.stringify(store.state), shots.pop()); }
+  assert.deepEqual(inverseOf(createFarmState()).type, 'setFarm');
+});
+
+test('setFarm: 맞지 않는 기록은 받지 않는다', () => {
+  const state = createFarmState(), base = { type: 'setFarm', seeds: {}, plots: state.plots, crops: {}, day: null, picked: [] };
+  assert.ok(validate(state, base).ok);
+  for (const bad of [
+    { seeds: { turnip: 0 } }, { seeds: { corn: 1 } }, { seeds: { turnip: 1.5 } }, { seeds: [] },
+    { plots: [] }, { plots: [...state.plots, null] }, { plots: state.plots.map((p, i) => (i ? p : { crop: 'turnip' })) },
+    { plots: state.plots.map((p, i) => (i ? p : { crop: 'turnip', at: -1 })) }, { plots: state.plots.map((p, i) => (i ? p : { crop: 'turnip', at: T0, extra: 1 })) },
+    { crops: { turnip: { count: 0, first: DAY } } }, { crops: { turnip: { count: 1, first: '어제' } } }, { crops: { corn: { count: 1, first: DAY } } },
+    { day: DAY, picked: ['0:m99'] }, { day: null, picked: ['0:m0'] }, { day: DAY, picked: 'x' },
+  ]) assert.equal(validate(state, { ...base, ...bad }).ok, false, JSON.stringify(bad));
+  assert.equal(validate(state, { type: 'water' }).reason, '모르는 명령입니다');
+  assert.equal(validate(state, null).ok, false);
+});
+
+test('저장: 적었다가 되읽으면 같은 기록이다', () => {
+  const store = createFarmStore();
+  const [a, b] = seedsForDay(DAY, 5);
+  store.dispatch({ type: 'pickSeed', day: DAY, id: a.id }); store.dispatch({ type: 'pickSeed', day: DAY, id: b.id });
+  store.dispatch({ type: 'plant', plot: 2, crop: a.crop, at: T0 });
+  const back = parseFarm(serializeFarm(store.state));
+  assert.ok(back.ok); assert.equal(back.dropped, 0);
+  assert.deepEqual(back.state, store.state);
+  assert.equal(back.state.version, FARM_VERSION);
+});
+
+test('저장: 맞지 않는 항목만 걸러 내고 나머지는 남긴다', () => {
+  const good = seedsForDay(DAY, 0)[0].id;
+  const text = JSON.stringify({ format: 'farm-log', version: 1, seeds: { turnip: 2, corn: 5, sunflower: -1 },
+    plots: [{ crop: 'turnip', at: T0 }, { crop: 'corn', at: T0 }, null, 'x', null, null, { crop: 'turnip', at: T0 }],
+    crops: { strawberry: { count: 3, first: DAY }, turnip: { count: 'many', first: DAY } }, day: DAY, picked: [good, '0:m99', good] });
+  const r = parseFarm(text);
+  assert.ok(r.ok);
+  assert.deepEqual(r.state.seeds, { turnip: 2 });
+  assert.deepEqual(r.state.plots, [{ crop: 'turnip', at: T0 }, null, null, null, null, null]);
+  assert.deepEqual(r.state.crops, { strawberry: { count: 3, first: DAY } });
+  assert.deepEqual(r.state.picked, [good]);
+  assert.ok(r.dropped >= 6, String(r.dropped));
+  const noDay = parseFarm(JSON.stringify({ format: 'farm-log', version: 1, seeds: { turnip: 1 }, plots: [], crops: {}, day: '어제', picked: ['0:m0'] }));
+  assert.ok(noDay.ok); assert.equal(noDay.state.day, null); assert.deepEqual(noDay.state.picked, []); assert.equal(seedCount(noDay.state, 'turnip'), 1);
+});
+
+test('저장: 읽을 수 없는 글자, 다른 형식, 더 새로운 판', () => {
+  assert.equal(parseFarm('{깨진').ok, false);
+  assert.equal(parseFarm('null').ok, false);
+  assert.equal(parseFarm(JSON.stringify({ format: 'gather-log', version: 1 })).ok, false);
+  const newer = parseFarm(JSON.stringify({ format: 'farm-log', version: FARM_VERSION + 1, seeds: {}, plots: [], crops: {}, day: null, picked: [] }));
+  assert.equal(newer.ok, false); assert.equal(newer.newer, true);
+});
+
+test('저장기: 처음에는 빈 기록, 깨진 기록은 옆에 남기고, 더 새로운 판은 덮지 않는다', () => {
+  const storage = memory(), saver = createFarmSaver(storage);
+  assert.equal(FARM_KEY, 'maeul:farming');
+  assert.deepEqual(saver.load().state, createFarmState());
+  const state = withSeeds('sunflower', 3);
+  assert.ok(saver.save(state));
+  assert.deepEqual(saver.load().state, state);
+  storage.setItem(FARM_KEY, '{깨진');
+  assert.equal(saver.load().ok, false);
+  assert.equal(storage.getItem(`${FARM_KEY}:broken`), '{깨진');
+  const newer = JSON.stringify({ format: 'farm-log', version: FARM_VERSION + 1 });
+  storage.setItem(FARM_KEY, newer);
+  assert.equal(saver.load().newer, true);
+  assert.equal(saver.save(state), false);
+  assert.equal(storage.getItem(FARM_KEY), newer);
+  assert.ok(saver.newerStored());
+  assert.equal(createFarmSaver(null).load(), null);
+  assert.equal(createFarmSaver(null).save(state), false);
+});
