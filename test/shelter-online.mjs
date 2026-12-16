@@ -102,13 +102,16 @@ export default async function onlineShelter(page,{out,logs}){
       }
     };}};}
   `;
-  await page.context().route('**/src/shelter-presence-service.js',route=>route.fulfill({body:presenceMock,contentType:'text/javascript'}));
-  await page.context().route('**/src/online.js',async route=>{
-    if(new URL(route.request().frame().url()).pathname.endsWith('/shelter.html')){
-      await route.fulfill({body:authMock,contentType:'text/javascript'});
-    }else await route.continue();
-  });
-  await page.context().route('**/src/shelter-service.js',route=>route.fulfill({body:serviceMock,contentType:'text/javascript'}));
+  async function mockServices(context){
+    await context.route('**/src/shelter-presence-service.js',route=>route.fulfill({body:presenceMock,contentType:'text/javascript'}));
+    await context.route('**/src/online.js',async route=>{
+      if(new URL(route.request().frame().url()).pathname.endsWith('/shelter.html')){
+        await route.fulfill({body:authMock,contentType:'text/javascript'});
+      }else await route.continue();
+    });
+    await context.route('**/src/shelter-service.js',route=>route.fulfill({body:serviceMock,contentType:'text/javascript'}));
+  }
+  await mockServices(page.context());
   const origin=new URL(page.url()).origin;
   const go=async path=>{await page.goto(origin+path);await page.waitForFunction(()=>window.__ready===true);};
   const waitGame=()=>page.waitForFunction(()=>window.__shelter&&!window.__shelter.busy);
@@ -243,6 +246,73 @@ export default async function onlineShelter(page,{out,logs}){
   say('내가 놓은 바구니에는 씨앗 표시가 뜨지 않고, 누르면 친구가 나눠 받는다고 알린다',await page.evaluate(()=>
     window.__shelter.view.shareMarks.length===0&&document.getElementById('message').textContent==='내 순무 바구니 · 친구가 누르면 씨앗을 나눠 받습니다'&&
     !JSON.parse(localStorage.getItem('maeul:farming')).seeds.turnip));
+  // 이 시험에서만 별도 브라우저 저장소를 쓴다. 친구가 놓은 뒤의 쉼터 문서만 복사한다.
+  // 운영 Firebase의 동시 동기화가 아니라 기기별 농사 기록과 재접속을 검증한다.
+  const source=await page.evaluate(()=>({
+    room:localStorage.getItem('test:shelter:server'),
+    farm:localStorage.getItem('maeul:farming')
+  }));
+  const receiver=await page.context().browser().newContext({
+    viewport:page.viewportSize(),isMobile:true,hasTouch:true
+  });
+  try {
+    await mockServices(receiver);
+    await receiver.route(/^https?:\/\//,route=>{
+      if(new URL(route.request().url()).origin===origin)return route.fallback();
+      return route.abort();
+    });
+    const other=await receiver.newPage();
+    await other.goto(origin+'/shelter.html?preview=1');
+    await other.evaluate(room=>{
+      localStorage.setItem('test:shelter:server',room);
+      localStorage.setItem('test:shelter:auth:main','ownerAa123456789');
+    },source.room);
+    await other.goto(origin+'/shelter.html#room='+ID);
+    await other.waitForFunction(()=>window.__shelter?.view.shareMarks.join()==='wind-1');
+    const readFarm=()=>other.evaluate(()=>JSON.parse(localStorage.getItem('maeul:farming')));
+    say('받는 브라우저에 친구의 제작 기록이 복사되지 않는다',!(await readFarm())?.made?.turnip_basket);
+    const tapBasket=async()=>{
+      const p=await other.evaluate(()=>window.__shelter.view.projectItem('wind','1'));
+      await other.touchscreen.tap(p.x,p.y);
+    };
+    await tapBasket();
+    await other.waitForFunction(()=>window.__shelter.view.shareMarks.length===0);
+    const received=await readFarm();
+    say('받은 씨앗 한 개와 나눔 표시만 내 기록에 남는다',
+      received?.seeds.turnip===1&&received.shares.join()===ID+':wind:1'&&
+      !received.made.turnip_basket&&!received.crops.turnip);
+    await other.reload();
+    await other.waitForFunction(()=>window.__shelter&&!window.__shelter.busy);
+    await tapBasket();
+    await other.waitForFunction(()=>document.getElementById('message').textContent.includes('오늘은 여기서'));
+    say('쉼터 재접속 후 같은 바구니를 눌러도 씨앗이 늘지 않는다',
+      (await readFarm()).seeds.turnip===1&&await other.evaluate(()=>window.__shelter.view.shareMarks.length===0));
+    await other.tap('a.back');
+    await other.waitForFunction(()=>window.__game?.farm);
+    await other.evaluate(async()=>{
+      const {PLOTS}=await import('./src/farming.js');
+      const {x,z}=PLOTS[1].stand;
+      const game=window.__game;
+      game.character.setPlace('yard',x,z,0);
+      game.view.snapFocus(x,z);
+      game.farm.action('life:plot:1');
+    });
+    await other.tap('.farm-actions [data-crop="turnip"]');
+    await other.waitForFunction(()=>window.__game.farm.store.state.plots[1]?.crop==='turnip');
+    const planted=await readFarm();
+    await other.reload();
+    await other.waitForFunction(()=>window.__game?.farm);
+    const restored=await other.evaluate(()=>window.__game.farm.store.state);
+    say('나눠 받은 씨앗을 심고 다시 열면 심은 시각과 수령 표시가 보존된다',
+      !restored.seeds.turnip&&restored.plots[1]?.crop==='turnip'&&restored.plots[1].at===planted.plots[1].at&&
+      restored.shares.join()===ID+':wind:1');
+    say('받기와 심기로 친구 농사 기록이나 양쪽 쉼터 문서가 바뀌지 않는다',
+      await page.evaluate(({room,farm})=>localStorage.getItem('maeul:farming')===farm&&
+        localStorage.getItem('test:shelter:server')===room,source)&&
+      await other.evaluate(room=>localStorage.getItem('test:shelter:server')===room,source.room));
+  } finally {
+    await receiver.close();
+  }
   await page.waitForTimeout(250);
   await go('/shelter.html#room='+ID);await waitGame();
   say('개설자 재접속 시 친구 가구 유지',await page.evaluate(()=>!!window.__shelter.state.items.wind['0']));
