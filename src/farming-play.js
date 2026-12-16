@@ -1,0 +1,210 @@
+// 초원의 밭에서 농사짓는 흐름 (11단계 "공동생활 알파", 2026-12-16 사용자 결정).
+// 씨앗 주머니에 다가가면 줍는다. 밭 칸을 누르면 그 앞으로 걸어가, 빈 칸이면 심을 씨앗을 고르고 다 자란 칸이면 거둔다.
+// 기록은 farming.js 의 명령으로만 바꾸고(AGENTS.md 규칙 4), 집 저장·낚시·채집 기록과 다른 열쇠(maeul:farming)에 둔다.
+// three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
+import {
+  CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, plotGrowth,
+  createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
+} from './farming.js';
+import { kstSlot } from './gathering.js';
+import { areaAt } from './commons.js';
+import { drawFarmTab, leftText } from './farming-ui.js';
+
+const REACH = 0.9; // 서는 자리에 이만큼 가까우면 그 칸 앞에 선 것으로 본다
+const LEAVE = 1.5; // 서는 자리에서 이만큼 멀어지면 고른 칸을 푼다
+const NEAR_FARM = 36; // 밭에서 이만큼 안에 있을 때만 그린다
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// 받침이 있으면 '을', 없으면 '를'
+const closed = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code <= 11171 && code % 28 > 0; };
+const eul = (word) => (closed(word) ? '을' : '를');
+const iga = (word) => (closed(word) ? '이' : '가');
+const WHY = {
+  none: '기록되지 않았습니다',
+  newer: '더 새로운 판의 농사 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요',
+  full: '농사 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요',
+};
+
+export function createFarming({ character, view, input, ui, art, storage, fishing = null, guest = false, canUse = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
+  let now = clock;
+  const saver = createFarmSaver(storage);
+  const first = saver.load();
+  const store = createFarmStore(first?.ok ? first.state : createFarmState());
+  const loadProblem = first?.newer ? '더 새로운 판에서 저장한 농사 기록이 있어, 이 화면에서는 농사 기록을 저장하지 않습니다. 새로 고쳐 주세요'
+    : first && !first.ok ? `${first.reason}. 새 기록으로 시작합니다`
+    : first?.dropped ? `농사 기록 가운데 ${first.dropped}개는 맞지 않아 빼고 불러왔습니다` : '';
+  const ms = () => now().getTime();
+  // 수첩의 농사 칸. 친구 집을 구경하는 동안에도 내 기록을 읽어 보여 준다(읽기만 한다)
+  function bookTab(body) {
+    // 다른 탭에서 심거나 거둔 것이 보이게 저장된 기록을 다시 읽는다. 여기서는 들고 있는 기록을 바꾸지 않는다(바꾸는 것은 명령을 적을 때다)
+    const latest = saver.load();
+    const note = latest && !latest.ok && saver.available ? '저장된 농사 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.' : null;
+    drawFarmTab(body, latest?.ok ? latest.state : store.state, ms(), note);
+  }
+  // 친구 집을 구경하는 동안에는 빈 밭만 보이고 줍거나 심지 않는다(내 밭은 내 마을에 있다)
+  if (guest) {
+    art.setPlots([]); art.setSeeds([]); art.update(0, true);
+    return { store, loadProblem, update() { art.update(0, character.place === 'yard' && dist(character.pos, FARM) < NEAR_FARM); }, action() {}, bookTab, subscribe() { return () => {}; }, get focused() { return false; } };
+  }
+
+  let { day, slot } = kstSlot(now());
+  let time = 0, checkT = 9, drawT = 9, selected = null, intent = false, busy = false, sign = '', actionSign = null;
+  const pending = new Set(), failed = new Set();
+  const listeners = new Set();
+  const emit = () => { for (const fn of listeners) fn(); };
+
+  const seedsLeft = () => { const done = pickedOn(store.state, day); return seedsForDay(day, slot).filter((s) => !done.includes(s.id) && !pending.has(s.id)); };
+  const growth = () => store.state.plots.map((p) => plotGrowth(p, ms()));
+  // 그림과 수첩을 지금 기록에 맞춘다. 자란 정도나 남은 분이 바뀐 때만 알린다
+  function sync(force = false) {
+    const list = growth();
+    art.setPlots(list); art.setSeeds(seedsLeft()); art.select(selected);
+    const next = list.map((g) => (g ? `${g.crop}${g.stage}${Math.ceil(g.left / 60000)}` : '-')).join('|');
+    if (next !== sign || force) { sign = next; actionSign = null; emit(); }
+  }
+  store.subscribe(() => sync(true));
+  sync(true);
+
+  // 다른 탭이 저장한 기록을 먼저 읽고 명령을 더한다. 웹 잠금이 있으면 탭끼리 차례를 지킨다(채집 기록과 같다).
+  // 저장소가 있는데 쓰지 못했으면 명령 전으로 되돌린다. 저장소가 아예 없는 브라우저에서는 이번 접속 동안만 남는다
+  function record(cmd) {
+    const run = () => {
+      const latest = saver.load();
+      if (latest?.ok) store.replace(latest.state);
+      const before = store.state;
+      const r = store.dispatch(cmd);
+      if (!r.ok) return { ok: false, reason: r.reason };
+      const saved = saver.save(store.state);
+      if (!saved && saver.available) { store.replace(before); return { ok: false, reason: saver.newerStored() ? WHY.newer : WHY.full }; }
+      return { ok: true, saved };
+    };
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+    if (locks?.request) return locks.request(FARM_KEY, run).catch(() => run());
+    return Promise.resolve(run());
+  }
+  const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => { if (event.key === FARM_KEY) reload(); });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) reload(); });
+  }
+  const unsavedNote = (r) => (r.saved === false ? ' (이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다)' : '');
+
+  function pickSeed(s) {
+    const label = CROPS[s.crop].label;
+    // 처음 주운 씨앗이면 어디에 심는지 알려 준다
+    const fresh = !CROP_ORDER.some((id) => seedCount(store.state, id) || cropCount(store.state, id)) && !store.state.plots.some(Boolean);
+    pending.add(s.id); sync();
+    character.bow?.(); sound?.('pick'); haptics?.pulse(8);
+    record({ type: 'pickSeed', day, id: s.id }).then((r) => {
+      pending.delete(s.id);
+      if (r.ok) ui.toast(`${label} 씨앗을 주웠습니다.${fresh ? ' 초원 북쪽의 밭에 심어 보세요.' : ''}${unsavedNote(r)}`);
+      else if (r.reason !== '이미 주웠습니다') { failed.add(s.id); ui.toast(r.reason, 'error'); }
+      sync(true);
+    });
+  }
+  async function plant(index, crop) {
+    if (busy || !canUse()) return;
+    busy = true;
+    const r = await record({ type: 'plant', plot: index, crop, at: ms() });
+    busy = false;
+    if (r.ok) {
+      character.bow?.(); sound?.('pick'); haptics?.pulse(8);
+      ui.toast(`${CROPS[crop].label} 씨앗을 심었습니다. ${leftText(CROPS[crop].minutes * 60000)} 뒤에 거둘 수 있습니다. 게임을 닫아도 자랍니다.${unsavedNote(r)}`);
+    } else ui.toast(r.reason, 'error');
+    sync(true);
+  }
+  async function harvest(index) {
+    if (busy || !canUse()) return;
+    const plot = store.state.plots[index];
+    if (!plot) return;
+    busy = true;
+    const was = cropCount(store.state, plot.crop);
+    const r = await record({ type: 'harvest', plot: index, at: ms(), day: kstSlot(now()).day });
+    busy = false;
+    if (r.ok) {
+      const { label, unit } = CROPS[plot.crop];
+      character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
+      ui.toast(`${label}${eul(label)} 거두었습니다.${was ? ` 모두 ${was + 1}${unit} 거두었습니다.` : ` 처음 거둔 ${label}입니다.`}${unsavedNote(r)}`);
+    } else ui.toast(r.reason, 'error');
+    sync(true);
+  }
+
+  // 고른 칸 앞에 섰을 때
+  function arrive() {
+    intent = false;
+    const index = selected, g = growth()[index];
+    character.face?.(PLOTS[index].x, PLOTS[index].z);
+    if (!g) { if (!CROP_ORDER.some((id) => seedCount(store.state, id))) ui.toast('심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요'); }
+    else if (g.ripe) harvest(index);
+    else { const { label } = CROPS[g.crop]; ui.toast(`${label}${iga(label)} 자라고 있습니다. ${leftText(g.left)} 뒤에 거둘 수 있습니다`); }
+    actionSign = null;
+  }
+  // 밭 칸을 눌렀다(input.js → main.js). 그 칸 앞으로 걸어간다
+  function action(key) {
+    if (!canUse() || character.place !== 'yard') return;
+    const index = Number(key.split(':')[2]);
+    if (!PLOTS[index]) return;
+    const stand = PLOTS[index].stand;
+    selected = index; art.select(selected); actionSign = null;
+    if (dist(character.pos, stand) < REACH && !character.walking) { arrive(); return; }
+    input?.setMode?.('walk');
+    const moved = character.goTo(stand.x, stand.z);
+    if (character.routeBlocked) { selected = null; art.select(null); ui.toast('밭까지 이어진 길을 찾지 못했습니다', 'error'); return; }
+    intent = true;
+    if (moved) view.showMarker?.(stand.x, stand.z);
+  }
+
+  // 밭 앞에서 쓰는 단추 줄. 바뀐 때만 다시 그린다
+  const el = (text, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', onClick); return b; };
+  const actions = document.createElement('div'); actions.className = 'life-actions farm-actions'; actions.hidden = true;
+  document.querySelector('.bottom .dock')?.before(actions);
+  let focused = false;
+  function drawActions(active) {
+    focused = active && selected !== null && !character.walking && dist(character.pos, PLOTS[selected].stand) < REACH;
+    const g = focused ? growth()[selected] : null;
+    const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
+    const next = !focused ? '' : [selected, busy, g ? `${g.crop}${g.ripe}${leftText(g.left)}` : seeds.map((id) => id + seedCount(store.state, id)).join(',')].join('|');
+    if (next === actionSign) return;
+    actionSign = next; actions.replaceChildren(); actions.hidden = !focused;
+    if (!focused) return;
+    const index = selected;
+    if (!g && !seeds.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
+    else if (!g) for (const id of seeds) { const b = el(`${CROPS[id].label} 심기 · 씨앗 ${seedCount(store.state, id)}개`, () => plant(index, id)); b.dataset.crop = id; b.disabled = busy; actions.append(b); }
+    else if (g.ripe) { const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index)); b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b); }
+    else { const b = el(`${CROPS[g.crop].label} · ${leftText(g.left)} 남음`, () => ui.toast('다 자라면 거둘 수 있습니다. 게임을 닫아도 자랍니다')); b.dataset.act = 'wait'; actions.append(b); }
+  }
+
+  function update(dt) {
+    time += dt; checkT += dt; drawT += dt;
+    if (checkT >= 5) { checkT = 0; const at = kstSlot(now()); if (at.day !== day || at.slot !== slot) { ({ day, slot } = at); failed.clear(); sync(true); } }
+    if (drawT >= 0.5) { drawT = 0; sync(); }
+    const p = character.pos, yard = character.place === 'yard';
+    const active = canUse() && yard && input.state.mode === 'walk' && (!fishing || fishing.phase === 'idle');
+    if (canUse() && yard && areaAt(p.x, p.z) === 'meadow') {
+      for (const s of seedsLeft()) {
+        const d = dist(p, s);
+        if (failed.has(s.id)) { if (d > SEED_RADIUS + 0.5) failed.delete(s.id); continue; }
+        if (d < SEED_RADIUS) pickSeed(s);
+      }
+    }
+    if (selected !== null) {
+      // 걸어가는 중이면 기다린다. 멈췄는데 그 칸 앞이 아니면(다른 곳을 눌렀다) 고른 것을 푼다. 닿은 뒤에는 멀어지면 푼다
+      const d = dist(p, PLOTS[selected].stand);
+      const drop = !active || (intent ? !character.walking && d >= REACH : d > LEAVE);
+      if (drop) { selected = null; intent = false; art.select(null); actionSign = null; }
+      else if (intent && !character.walking) arrive();
+    }
+    drawActions(active);
+    art.update(time, yard && dist(p, FARM) < NEAR_FARM);
+  }
+
+  return {
+    store, loadProblem, update, action, bookTab,
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    // 밭 칸 앞에 서서 단추 줄을 쓰는 중인가. 그동안 초원의 곤충 단추는 숨긴다(village-life.js)
+    get focused() { return focused; },
+    // 자동 시험이 읽는다
+    setClock(fn) { now = fn || clock; checkT = 9; drawT = 9; },
+    get day() { return day; }, get slot() { return slot; }, get seedsLeft() { return seedsLeft(); }, get selected() { return selected; },
+    get growth() { return growth(); },
+  };
+}

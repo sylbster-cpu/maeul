@@ -5,7 +5,7 @@ import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
 
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmFocus=()=>false}){
   const art=createLifeView(view.outside,calm);
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
@@ -142,7 +142,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     }
   }
   function drawActions(area,active){
-    const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow';
+    // 밭 칸 앞에서 심거나 거두는 동안에는 곤충 단추를 숨긴다(단추 줄이 두 줄이 되지 않게. farming-play.js)
+    const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow'&&!farmFocus();
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
     const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';

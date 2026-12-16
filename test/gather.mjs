@@ -140,7 +140,7 @@ export default async function gatherTour(page, { out, logs }) {
   }));
   const label = { pinecone: '솔방울', mushroom: '작은 버섯', feather: '새 깃털' }[f.kind];
   say('수첩 버튼은 "수첩"이고, 칸은 채집·낚시·곤충 셋이며 처음 열면 채집 칸이 먼저 보인다',
-    first.open && first.gather && !first.fish && first.label === '수첩' && first.tabs.join() === '채집,낚시,곤충' && !first.owned, JSON.stringify(first));
+    first.open && first.gather && !first.fish && first.label === '수첩' && first.tabs.join() === '채집,낚시,곤충,농사' && !first.owned, JSON.stringify(first));
   say('채집 칸 한 줄에 가진 수·놓은 수·더 놓을 수 있는 수·가장 큰 크기·처음 주운 날이 함께 보인다',
     !gatherTab.fish && gatherTab.gather && gatherTab.pressed === 'true' && gatherTab.rows.join() === label && gatherTab.owned === '가진 것 1개' &&
     ['집에 놓은 것 0개', '더 놓을 수 있는 것 1개', `가장 큰 것 ${f.size}cm`, '처음 주운 날'].every((t) => gatherTab.row.includes(t)),

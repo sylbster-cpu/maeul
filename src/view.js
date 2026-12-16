@@ -1024,6 +1024,7 @@ export function createView({ canvas, assets, store }) {
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     commons, // 광장과 초원 (src/commons-view.js)
     setLifeTargets(targets){lifeTargets=targets;},
+    addLifeTargets(targets){lifeTargets=[...lifeTargets,...targets];}, // 밭 칸(farming-view.js)
     setQuality(next){
       quality=next==='light'?'light':'standard';
       renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));

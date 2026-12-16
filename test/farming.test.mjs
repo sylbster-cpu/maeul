@@ -239,3 +239,23 @@ test('저장기: 처음에는 빈 기록, 깨진 기록은 옆에 남기고, 더
   assert.equal(createFarmSaver(null).load(), null);
   assert.equal(createFarmSaver(null).save(state), false);
 });
+
+test('남은 시간 글: 분은 올려 세고, 한 시간부터는 시간과 분으로 적는다', async () => {
+  const { leftText } = await import('../src/farming-ui.js');
+  assert.equal(leftText(0), '곧');
+  assert.equal(leftText(1), '1분');
+  assert.equal(leftText(60000), '1분');
+  assert.equal(leftText(60001), '2분');
+  assert.equal(leftText(growMs('turnip')), '10분');
+  assert.equal(leftText(growMs('strawberry')), '1시간');
+  assert.equal(leftText(growMs('strawberry') + 1), '1시간 1분');
+  assert.equal(leftText(growMs('sunflower')), '3시간');
+});
+
+test('규칙 쪽 농사 파일은 three.js 를 부르지 않는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const name of ['farming.js', 'farming-ui.js', 'farming-play.js']) {
+    const text = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
+    assert.ok(!/from '\.\/three\.js'|from 'three'/.test(text), name);
+  }
+});
