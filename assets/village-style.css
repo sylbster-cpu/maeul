@@ -25,3 +25,12 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 #app .key.active{box-shadow:inset 0 0 0 2px #c19a56}
 #app #draft,#app .song{background-image:linear-gradient(150deg,#ffffff38,#ffffff00)}
 @media(prefers-reduced-motion:reduce){button,a.back{transition:none!important}}
+
+/* 작은 화면에서도 씨앗 세 종류의 수량과 재배 시간을 한 줄에서 비교한다. */
+.life-actions.farm-actions:has([data-crop]) { width:min(100%,390px); flex-wrap:nowrap; gap:4px }
+.life-actions.farm-actions button[data-crop] {
+  flex:1; min-width:0; padding:6px 1px; border-top:4px solid #9c77ae; font-weight:bold;
+}
+.life-actions.farm-actions button[data-crop=strawberry] { border-top-color:#d9544e }
+.life-actions.farm-actions button[data-crop=sunflower] { border-top-color:#e9ac23 }
+.farm-actions small { display:block; margin-top:3px; font:normal 12px/1.25 system-ui; word-break:keep-all }

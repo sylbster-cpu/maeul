@@ -443,3 +443,13 @@ test('저장: 맞지 않는 나눠 받은 표시는 그것만 걸러 낸다', ()
   assert.equal(odd.ok, true);
   assert.deepEqual([odd.state.shareDay, odd.state.shares], [DAY, []]);
 });
+
+test('모든 작물은 30초 뒤 싹이 나며 원래 수확 시각은 그대로다', () => {
+  for (const crop of CROP_ORDER) {
+    const p = { crop, at: T0 };
+    assert.equal(plotGrowth(p, T0 + 29999).stage, 0);
+    assert.equal(plotGrowth(p, T0 + 30000).stage, 1);
+    assert.equal(plotGrowth(p, T0 + growMs(crop) - 1).ripe, false);
+    assert.equal(plotGrowth(p, T0 + growMs(crop)).ripe, true);
+  }
+});

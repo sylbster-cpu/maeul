@@ -12,6 +12,7 @@
 // 10. 광장 작업대에서 거둔 것으로 만든다. 가진 작물이 줄고 거둔 수는 그대로다. 모자라면 단추가 잠기고 까닭이 적힌다. 수첩에 만든 것이 적힌다
 // 11. 친구 집을 구경하는 동안에는 씨앗이 놓이지 않고 밭 칸을 눌러도 아무 일이 없다. 수첩의 농사 칸은 내 기록을 보여 준다
 import { CROPS, PLOTS, SLOT_SEEDS, FARM_KEY, FARM_VERSION, growMs } from '../src/farming.js';
+import { leftText } from '../src/farming-ui.js';
 import { FACILITIES } from '../src/village-life-rules.js';
 
 export default async function farmTour(page, { out, logs }) {
@@ -93,7 +94,7 @@ export default async function farmTour(page, { out, logs }) {
   f = await farm();
   const pos = await g(() => ({ ...window.__game.character.pos }));
   say('밭 칸을 누르면 그 칸 앞에 서고 칸이 골라진다', f.selected === 1 && f.art.chosen === 1 && Math.hypot(pos.x - PLOTS[1].stand.x, pos.z - PLOTS[1].stand.z) < 0.9, { 고른칸: f.selected, 자리: pos });
-  say('가진 씨앗의 심기 단추가 뜬다', f.farmBar && !f.farmBar.hidden && f.farmBar.text.length === 1 && f.farmBar.text[0] === `${CROPS[s1.crop].label} 심기 · 씨앗 1개`, f.farmBar);
+  say('가진 씨앗의 심기 단추가 뜬다', f.farmBar && !f.farmBar.hidden && f.farmBar.text.length === 1 && f.farmBar.text[0] === `${CROPS[s1.crop].label} 심기씨앗 1개 · ${leftText(growMs(s1.crop))}`, f.farmBar);
   say('밭 앞에서는 곤충 단추가 숨는다', !!f.lifeBar && (f.lifeBar.hidden || !f.lifeBar.text.some((t) => t.includes('살금살금'))), f.lifeBar);
   const size = await g(() => { const b = document.querySelector('.farm-actions button').getBoundingClientRect(); return { h: b.height, right: b.right, vw: window.innerWidth }; });
   say('심기 단추는 손가락으로 누를 크기이고 화면 안에 있다', size.h >= 44 && size.right <= size.vw, size);

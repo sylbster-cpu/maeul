@@ -158,7 +158,7 @@ export function plotGrowth(plot, now) {
   if (!plot) return null;
   const total = growMs(plot.crop), passed = Math.max(0, now - plot.at);
   const ripe = passed >= total;
-  return { crop: plot.crop, stage: ripe ? 3 : Math.min(2, Math.floor((passed / total) * 3)), ripe, left: Math.max(0, total - passed) };
+  return { crop: plot.crop, stage: ripe ? 3 : passed >= total * 2 / 3 ? 2 : passed >= 30000 ? 1 : 0, ripe, left: Math.max(0, total - passed) };
 }
 
 export function validate(state, cmd) {
