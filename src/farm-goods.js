@@ -1,0 +1,75 @@
+// 밭에서 거둔 것으로 만든 것을 집에 놓기 (11단계, 2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기").
+// 가진 수는 농사 기록의 만든 수(farming.js madeCount)다. 놓을 수 있는 수는 "만든 수 − 이 집에 놓인 수"로 센다.
+// 놓아도 농사 기록은 줄지 않는다. 치우면 다시 놓을 수 있다. 집과 공동 쉼터는 따로 센다: 만든 수만큼 집에도, 쉼터에도 놓을 수 있다
+// (집 화면은 쉼터 서버에 놓인 것을 알지 못한다. 두 곳을 합쳐 세려면 농사 기록이나 집 저장에 쉼터의 일을 적어야 해서 하지 않았다).
+// 주운 것(gathering.js checkFoundCommands)과 같이 이 제한은 놓는 사람의 새 조작(history.js guard)에서만 본다. 되돌리기·다시 하기,
+// 불러오기·공유 링크·친구 집 구경은 막지 않는다. 그래서 만든 것보다 많이 놓인 집은 그대로 두고 더 놓지만 못하게 한다.
+// three.js 를 부르지 않는다. 기록은 읽기만 한다.
+import { PARTS, MADE_PARTS } from './parts.js';
+import { madeCount } from './farming.js';
+import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
+
+const madeKind = (part) => (typeof part === 'string' && Object.prototype.hasOwnProperty.call(PARTS, part) ? PARTS[part].made || null : null);
+const zero = () => Object.fromEntries(MADE_PARTS.map((k) => [k, 0]));
+// 조사: 받침 있는 말 뒤에는 "을"·"이", 없는 말 뒤에는 "를"·"가"
+const closed = (word) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 !== 0;
+const eul = (word) => (closed(word) ? '을' : '를');
+const iga = (word) => (closed(word) ? '이' : '가');
+
+// 집 전체(마당과 방)에 놓인 만든 것의 수
+export function placedMade(house) {
+  const out = zero();
+  for (const space of Object.values(house?.spaces || {})) {
+    for (const obj of Object.values(space?.objects || {})) { const k = madeKind(obj?.part); if (k) out[k]++; }
+  }
+  return out;
+}
+// 종류마다 만든 수·놓인 수·더 놓을 수 있는 수. 꾸미기 목록과 안내 줄이 함께 쓴다. farm: 농사 기록(없으면 만든 것이 없다고 본다)
+export function madeCounts(house, farm) {
+  const placed = placedMade(house);
+  return Object.fromEntries(MADE_PARTS.map((k) => { const owned = farm ? madeCount(farm, k) : 0; return [k, { owned, placed: placed[k], available: Math.max(0, owned - placed[k]) }]; }));
+}
+// 꾸미기 목록의 버튼 아래 줄
+export function madeShort({ owned, available }) {
+  if (owned === 0) return '아직 없음';
+  return available === 0 ? '다 놓음' : `남은 ${available}개`;
+}
+// 그 버튼을 골랐을 때 안내 줄
+export function madeHint(kind, { owned, placed, available }) {
+  const label = PARTS[kind].label;
+  if (owned === 0) {
+    return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 밭에서 거둔 것으로 광장 작업대에서 만들면 놓을 수 있습니다.`
+      : `이 집에 ${label} ${placed}개가 놓여 있지만 만든 것은 없습니다. 광장 작업대에서 만들면 더 놓을 수 있습니다.`;
+  }
+  if (placed === 0) return `만든 ${label} ${owned}개를 놓을 수 있습니다.`;
+  if (placed > owned) return `놓인 ${label} ${placed}개가 만든 ${owned}개보다 많습니다. 더 놓으려면 광장 작업대에서 더 만들어야 합니다.`;
+  if (available === 0) return `만든 ${label} ${owned}개를 모두 놓았습니다. 놓인 것을 치우면 다시 놓을 수 있습니다.`;
+  return `만든 ${label} ${owned}개 가운데 ${placed}개를 놓았습니다. ${available}개 더 놓을 수 있습니다.`;
+}
+// 새 조작으로 보낼 명령들이 만든 것보다 많이 놓게 되지 않는가. 집의 복사본에 명령을 차례대로 집 규칙으로 적용해 보고 그 결과를 센다
+// (gathering.js checkFoundCommands 와 같은 방식). 처음부터 만든 것보다 많이 놓인 집은 그보다 늘리지만 않으면 된다
+export function checkMadeCommands(house, farm, cmds) {
+  const list = Array.isArray(cmds) ? cmds : [];
+  if (!house?.spaces) return { ok: true };
+  if (!list.some((c) => c?.type === 'placeObject' && madeKind(c.part))) return { ok: true };
+  const start = placedMade(house);
+  const trial = JSON.parse(JSON.stringify(house)); // 집 상태는 글자로 저장되는 데이터뿐이다
+  let derived = houseDerive(trial);
+  for (const cmd of list) {
+    if (!houseValidate(trial, derived, cmd).ok) continue;
+    houseApply(trial, derived, cmd);
+    derived = houseDerive(trial);
+  }
+  const count = placedMade(trial);
+  for (const k of MADE_PARTS) {
+    const owned = farm ? madeCount(farm, k) : 0;
+    if (count[k] <= owned || count[k] <= start[k]) continue;
+    const label = PARTS[k].label;
+    return {
+      ok: false,
+      reason: owned === 0 ? `${label}${eul(label)} 아직 만든 적이 없습니다. 광장 작업대에서 만들어 오세요`
+        : `${label}${eul(label)} 더 놓으려면 광장 작업대에서 더 만들어야 합니다 (만든 것 ${owned}개, 놓인 것 ${start[k]}개)`,
+    };
+  }
+  return { ok: true };
+}

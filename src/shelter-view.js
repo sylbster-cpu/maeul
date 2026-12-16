@@ -4,6 +4,7 @@ import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
 import { roundedRockGeometry } from './nature-art.js';
 import { partOf } from './parts.js';
 import { buildCrafted } from './craft-model.js';
+import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
 import { pixelRatio, browserQuality } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
@@ -110,7 +111,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const gridGeo=new THREE.BufferGeometry();gridGeo.setAttribute('position',new THREE.Float32BufferAttribute(gridPoints,3));
   const grid=new THREE.LineSegments(gridGeo,new THREE.LineBasicMaterial({color:0x52734f,transparent:true,opacity:0.35}));grid.visible=false;scene.add(grid);
   const objects=new THREE.Group();scene.add(objects);
-  const craftedNodes=[];
+  const craftedNodes=[],madeNodes=[]; // 코드로 그린 가구. 다시 그릴 때 버린다
   const rings=new THREE.Group();scene.add(rings);
   const ringGeo=new THREE.RingGeometry(0.36,0.43,32);
   // 새로 놓인 물건은 바닥의 넓은 고리와 위쪽의 작은 빛으로 잠깐 알아볼 수 있게 한다.
@@ -348,10 +349,14 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     // 코드로 그린 가구(주운 것으로 만든 것)는 다시 그릴 때 기하와 재질을 버린다
     for(const node of craftedNodes)node.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
     craftedNodes.length=0;
+    for(const node of madeNodes)node.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+    madeNodes.length=0;
     objects.clear();rings.clear();nodes.clear();
     for(const [mark,slots] of Object.entries(state.items))for(const [slot,p] of Object.entries(slots)){
       const [x,z]=p.cell.split('_').map(Number),part=partOf(p.kind);
-      const group=new THREE.Group(),model=part.crafted?buildCrafted(p.kind):assets.mesh(part.model);
+      // 만든 가구는 코드로 그린다: 주운 것으로 만든 것(craft-model.js)과 밭에서 거둔 것으로 만든 것(farm-model.js)
+      const group=new THREE.Group(),model=part.crafted?buildCrafted(p.kind):part.made?buildMade(part.made):assets.mesh(part.model);
+      if(part.made)madeNodes.push(model);
       if(part.crafted){craftedNodes.push(model);if(calm)model.userData.tick?.(0);}
       model.scale.setScalar(part.scale||1);model.position.set(...(part.offset||[0,0,0]));
       group.position.set(x+0.5,0,z+0.5);group.rotation.y=p.rot*Math.PI/2;group.userData={mark,slot};
@@ -530,7 +535,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       sit:f.character.sitting,sitAmount:f.character.sitAmount,target:f.target,tag:f.tag?!f.tag.hidden:false,
       say:f.bubble&&!f.bubble.hidden?f.bubble.textContent:null}));},
     // 코드로 그린 가구의 수 (자동 시험이 읽는다)
-    get craftedCount(){return craftedNodes.length;},
+    get craftedCount(){return craftedNodes.length;},get madeCount(){return madeNodes.length;},
     get craftedPulse(){return craftedNodes.map(node=>node.userData.pulse?.()??0);},
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},

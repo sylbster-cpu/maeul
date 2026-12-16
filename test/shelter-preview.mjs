@@ -269,12 +269,16 @@ export default async function shelterPreview(page,{out,logs}){
   const biggestStep=Math.max(...frames.slice(1).map((point,i)=>moved(point,frames[i])));
   say('화면을 밀고 걷기 시작해도 카메라가 한 프레임에 튀지 않는다',
     excursion>55&&biggestStep<48,JSON.stringify({excursion,biggestStep}));
-  // 주운 것으로 만들기(2026-12-06 사용자 결정 "재료를 써서 만듦"). 체험 화면은 내 채집 기록 대신 체험용 재료(솔방울 5, 작은 버섯 3)를 쓴다
+  // 주운 것으로 만들기(2026-12-06 사용자 결정 "재료를 써서 만듦"). 체험 화면은 내 채집 기록 대신 체험용 재료(솔방울 5, 작은 버섯 3)를 쓴다.
+  // 밭에서 거둔 것으로 만드는 셋(2026-12-16)도 목록에 있다. 체험용으로 거둔 것은 순무 3, 딸기 1, 해바라기 1
   const slotsBefore=Object.keys((await read()).state.items.tree).length;
   await page.tap('#build');
   const craftList=await g(()=>({buttons:[...document.querySelectorAll('#choices button')].map(b=>[b.id,b.textContent,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44]),
+    small:[...document.querySelectorAll('#choices button small')].map(s=>[s.textContent,s.scrollWidth<=s.clientWidth+1]), // 드는 것 줄이 말줄임표로 잘리지 않는지
     sheet:document.getElementById('sheet').getBoundingClientRect().toJSON(),stage:document.getElementById('stage').getBoundingClientRect().toJSON()}));
-  say('가구 목록에 만드는 가구 둘이 드는 것과 함께 보이고, 목록이 무대 안에 들어가며 글자가 잘리지 않는다',craftList.buttons.length===6&&craftList.buttons.every(b=>b[2]&&b[3])&&
+  say('가구 목록에 만드는 가구 다섯이 드는 것과 함께 보이고, 목록이 무대 안에 들어가며 글자가 잘리지 않는다',craftList.buttons.length===9&&craftList.buttons.every(b=>b[2]&&b[3])&&
+    craftList.buttons.some(b=>b[0]==='kind-turnip_basket'&&b[1]==='순무 바구니만들기 · 순무 3개')&&
+    craftList.buttons.some(b=>b[0]==='kind-sunflower_vase'&&b[1]==='해바라기 화병만들기 · 해바라기 1송이')&&craftList.small.every(s=>s[1])&&
     craftList.buttons.some(b=>b[0]==='kind-campfire'&&b[1]==='모닥불만들기 · 솔방울 4개')&&
     craftList.buttons.some(b=>b[0]==='kind-mushroom_lamp'&&b[1]==='버섯 등불만들기 · 작은 버섯 3개')&&
     craftList.sheet.top>=craftList.stage.top&&craftList.sheet.bottom<=craftList.stage.bottom+1,JSON.stringify(craftList));
@@ -316,6 +320,28 @@ export default async function shelterPreview(page,{out,logs}){
   await tap('8_1');
   await page.waitForFunction(()=>{const c=window.__shelterPreview.view.character;return !c.walking&&Math.hypot(c.pos.x-8.5,c.pos.z-1.5)<0.3;},null,{timeout:20000});
   say('모닥불 칸은 지나가지 않고 돌아서 걷는다',await g(()=>!window.__shelterPreview.view.character.routeBlocked));
+  // 밭에서 거둔 것으로 만든 것(2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기"). 조사가 이름에 맞는지도 본다
+  const treeBefore=Object.keys((await read()).state.items.tree).length;
+  await page.tap('#build');
+  await page.tap('#kind-berry_basket');
+  say('거둔 것이 모자라면 무엇이 모자란지 알리고 만들기 버튼을 내지 않는다',await g(()=>
+    document.getElementById('craft-text').textContent==='딸기 2개가 필요합니다 (가진 것 1개) · 밭에서 거둘 수 있습니다'&&!document.getElementById('craft-make')));
+  await page.tap('#craft-back');
+  await page.tap('#kind-turnip_basket');
+  say('순무 바구니를 만들기 전에 드는 것을 적는다',await g(()=>document.getElementById('craft-text').textContent==='순무 3개를 써서 순무 바구니를 만듭니다 (체험용 재료)'));
+  await page.tap('#craft-make');
+  await page.waitForFunction(()=>window.__shelterPreview.tool==='turnip_basket');
+  say('순무 바구니를 만들면 놓을 차례가 된다',await g(()=>window.__shelterPreview.crafting.made('turnip_basket')===1&&
+    document.getElementById('message').textContent==='순무 바구니를 만들었습니다 · 놓을 빈 칸을 누르세요'));
+  await settle('9_4');await tap('9_4');
+  await page.waitForFunction(n=>Object.keys(window.__shelterPreview.state.items.tree).length===n+1,treeBefore);
+  say('만든 순무 바구니가 놓이고 그려진다',await g(()=>Object.values(window.__shelterPreview.state.items.tree).some(p=>p.kind==='turnip_basket'&&p.cell==='9_4')&&
+    window.__shelterPreview.view.madeCount===1&&window.__shelterPreview.view.craftedCount===2&&window.__shelterPreview.tool===null&&
+    document.getElementById('message').textContent==='순무 바구니를 놓았습니다 · 완료하거나 다른 가구를 고르세요'));
+  await page.tap('#catalog');
+  say('만든 것을 다 놓으면 목록은 만들기로 돌아가고, 체험용 순무가 없어 더 만들지 못한다',await g(()=>
+    document.getElementById('kind-turnip_basket').textContent==='순무 바구니만들기 · 순무 3개'&&!window.__shelterPreview.crafting.check('turnip_basket').ok));
+  await page.tap('#sheet-close');await page.tap('#done');
   await page.screenshot({path:out+'-5-crafted.png'});
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));

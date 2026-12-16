@@ -111,6 +111,12 @@ export const PARTS = {
   found_pinecone: { label: '솔방울', size: [1, 1], found: 'pinecone', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.7, 0.24] } },
   found_mushroom: { label: '작은 버섯', size: [1, 1], found: 'mushroom', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.55, 0.24] } },
   found_feather: { label: '새 깃털', size: [1, 1], found: 'feather', bounds: { min: [-0.45, 0, -0.12], max: [0.45, 0.2, 0.12] } },
+  // 밭에서 거둔 것으로 만든 것 (11단계, 2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기"). 바닥 한 칸에 놓는다. 코드로 그린다(farm-model.js).
+  // made 는 농사 기록의 만든 것(farming.js MAKES 의 이름, 부품 이름과 같다). 만든 수만큼만 놓는다. 주운 것처럼 그 제한은 놓는 사람의 조작에서만 본다(farm-goods.js).
+  // 같은 이름이 공동 쉼터의 가구 종류이기도 하다(shelter-state.js SHELTER_KINDS). scale 은 그릴 때의 배율
+  turnip_basket: { label: '순무 바구니', size: [1, 1], made: 'turnip_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
+  berry_basket: { label: '딸기 바구니', size: [1, 1], made: 'berry_basket', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.5, 0.3] } },
+  sunflower_vase: { label: '해바라기 화병', size: [1, 1], made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
@@ -123,6 +129,8 @@ export const SHELTER_PARTS = Object.freeze({
 // 집의 부품이든 쉼터에서 만든 가구든 그 정보를 돌려준다(쉼터의 걷기 충돌과 그리기가 쓴다)
 export const partOf = (id) => (Object.prototype.hasOwnProperty.call(PARTS, id) ? PARTS[id]
   : Object.prototype.hasOwnProperty.call(SHELTER_PARTS, id) ? SHELTER_PARTS[id] : undefined);
+// 밭에서 거둔 것으로 만든 것의 부품 이름들
+export const MADE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.made).map(([id]) => id));
 // 주운 것의 종류 → 놓는 부품
 export const FOUND_PARTS = Object.freeze(Object.fromEntries(Object.entries(PARTS).filter(([, p]) => p.found).map(([id, p]) => [p.found, id])));
 

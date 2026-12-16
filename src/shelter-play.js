@@ -40,7 +40,10 @@ const notice=text=>{
 const used=()=>Object.keys(state.items[mark]||{}).length;
 const ownPiece=()=>selected&&state.items[mark]?.[selected.slot];
 const label=kind=>partOf(kind).label;
-// 주운 것으로 만들어야 놓는 가구(모닥불, 버섯 등불). 만든 수는 기기 안의 채집 기록에 있다
+// 조사: 받침 있는 말 뒤에는 "을"·"은", 없는 말 뒤에는 "를"·"는"(순무 바구니를, 모닥불을)
+const closed=word=>(word.charCodeAt(word.length-1)-0xac00)%28!==0;
+const eul=kind=>label(kind)+(closed(label(kind))?'을':'를'),eun=kind=>label(kind)+(closed(label(kind))?'은':'는');
+// 만들어야 놓는 가구(주운 것으로 만드는 모닥불·버섯 등불, 밭에서 거둔 것으로 만드는 바구니·화병). 만든 수는 기기 안의 채집 기록과 농사 기록에 있다
 const crafted=kind=>SHELTER_CRAFTED.includes(kind);
 const placedMine=kind=>Object.values(state.items[mark]||{}).filter(p=>p.kind===kind).length;
 // 만든 것 가운데 아직 이 쉼터에 놓지 않은 수
@@ -48,6 +51,7 @@ const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
 // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
 const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
 let removeAsked=null;
+let ghostUntil=0; // 이 시각 전에 오는 첫 click 은 목록을 띄운 누름의 것이다(아래 start 의 click 듣기)
 const button=(id,text,fn,{primary=false,disabled=false}={})=>{
   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=text;b.disabled=disabled;
   if(primary)b.classList.add('primary');
@@ -71,7 +75,7 @@ function renderChoices(){
 function openCraft(kind){
   const can=crafting?crafting.check(kind):{ok:false,reason:'이 화면에서는 만들 수 없습니다'};
   $('choices').hidden=true;$('craft').hidden=false;
-  $('craft-text').textContent=can.ok?crafting.costText(kind)+'를 써서 '+label(kind)+'을 만듭니다'+(crafting.trial?' (체험용 재료)':''):can.reason;
+  $('craft-text').textContent=can.ok?crafting.costText(kind)+'를 써서 '+eul(kind)+' 만듭니다'+(crafting.trial?' (체험용 재료)':''):can.reason;
   $('craft-actions').replaceChildren(
     button('craft-back','돌아가기',renderChoices),
     ...(can.ok?[button('craft-make','만들기',async()=>{
@@ -84,7 +88,7 @@ function openCraft(kind){
       const here=make.isConnected&&sheet;
       if(!made.ok){if(here){$('craft-text').textContent=made.reason;make.remove();$('craft-back').disabled=false;}else message(made.reason);return;}
       if(here)pickTool(kind);
-      message(label(kind)+'을 만들었습니다'+(here?' · 놓을 빈 칸을 누르세요':' · 가구 목록에서 골라 놓으세요'));
+      message(eul(kind)+' 만들었습니다'+(here?' · 놓을 빈 칸을 누르세요':' · 가구 목록에서 골라 놓으세요'));
     },{primary:true})]:[]));
 }
 function showSheet(show){
@@ -281,7 +285,7 @@ function renderBar(){
       }
       if(await command({type:'remove',mark,slot:selected.slot,expect:p})){
         clearSelection();setMode('place');
-        message('내 가구를 치웠습니다'+(crafted(p.kind)&&spare(p.kind)>0?' · 만든 '+label(p.kind)+'은 다시 놓을 수 있습니다':''));
+        message('내 가구를 치웠습니다'+(crafted(p.kind)&&spare(p.kind)>0?' · 만든 '+eun(p.kind)+' 다시 놓을 수 있습니다':''));
       }
     },{disabled:!canEdit()});
     add('done','완료',finish,{primary:true});
@@ -320,7 +324,7 @@ async function handleHit(hit){
   }
   if(hit.item||state.cells[cell]){choose(hit.item||state.cells[cell]);return;}
   if(mode==='edit'){clearSelection();setMode('place');}
-  if(!tool){showSheet(true);return;}
+  if(!tool){ghostUntil=performance.now()+600;showSheet(true);return;}
   if(!validCell(cell)){message('입구는 비워 둡니다');return;}
   const slot=SLOTS.find(s=>!state.items[mark][s]);
   if(slot===undefined){message('한 사람은 가구를 6개까지 놓을 수 있습니다');return;}
@@ -330,15 +334,15 @@ async function handleHit(hit){
   }
   // 만든 가구는 만든 수만큼만 놓는다(이 기기의 채집 기록으로 센다)
   if(crafted(tool)&&spare(tool)<=0){
-    const name=label(tool);tool=null;renderBar();
-    message('만든 '+name+'을 모두 놓았습니다 · 가구 목록에서 더 만들 수 있습니다');return;
+    const name=eul(tool);tool=null;renderBar();
+    message('만든 '+name+' 모두 놓았습니다 · 가구 목록에서 더 만들 수 있습니다');return;
   }
   const placedKind=tool;
   if(await command(place(mark,slot,tool,cell,rot))){
     if(crafted(placedKind)&&spare(placedKind)<=0){
       if(tool===placedKind)tool=null;
-      renderBar();message(label(placedKind)+'을 놓았습니다 · 완료하거나 다른 가구를 고르세요');
-    }else message(label(placedKind)+'을 놓았습니다 · 이어 놓거나 완료하세요');
+      renderBar();message(eul(placedKind)+' 놓았습니다 · 완료하거나 다른 가구를 고르세요');
+    }else message(eul(placedKind)+' 놓았습니다 · 이어 놓거나 완료하세요');
   }
 }
 async function start(){
@@ -357,6 +361,13 @@ async function start(){
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     renderChoices();
+    // 빈 칸을 눌러 목록이 뜨면, 그 누름에 뒤따르는 click 이 방금 뜬 목록에 떨어진다(손가락 자리에 단추가 있으면 그 가구가 골라진다.
+    // 가구가 아홉으로 늘어 목록이 화면 가운데까지 올라오면서 드러났다. 2026-12-16). 목록을 띄운 누름의 click 하나만 삼킨다
+    document.addEventListener('click',e=>{
+      if(performance.now()>=ghostUntil)return;
+      ghostUntil=0;
+      if(e.target instanceof Element&&e.target.closest('#sheet,#sheet-backdrop')){e.stopPropagation();e.preventDefault();}
+    },true);
     $('sheet-close').addEventListener('click',()=>showSheet(false));
     $('sheet-backdrop').addEventListener('click',()=>showSheet(false));
     const canvas=$('shelter-canvas');let down=null;
