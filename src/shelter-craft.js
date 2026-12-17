@@ -6,11 +6,11 @@
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병에서 씨앗을 나눠 받는다. 농사 기록의 명령(takeShare)으로 적고,
 // 이것도 쉼터 서버에는 아무것도 보내지 않는다(놓은 사람은 누가 받았는지 모른다)
 import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot } from './gathering.js';
-import { MAKES, MAKE_ORDER, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
+import { MAKES, SHELTER_MAKES, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
   CROPS, shareKey, shareCheck } from './farming.js';
 import { parse as parseHouse, SAVE_KEY } from './save.js';
 
-const farmItem = (item) => Object.prototype.hasOwnProperty.call(MAKES, item);
+const farmItem = (item) => SHELTER_MAKES.includes(item); // 쉼터에 놓는 것만(집에만 놓는 것은 여기서 만들지 않는다)
 // 잠금 안에서 한 번에 읽고 저장한다. 잠금이 없거나 얻지 못하면 잠금 없이 한다(이미 했으면 다시 하지 않는다)
 function locked(key, work, failed) {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
@@ -120,7 +120,7 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
   return {
     trial: !!trialStore,
     items: Object.keys(CRAFT), // 주운 것으로 만드는 것(광장 작업대의 목록). 거둔 것으로 만드는 것은 farmItems
-    farmItems: MAKE_ORDER,
+    farmItems: SHELTER_MAKES,
     costText: (item) => (farmItem(item) ? makeCostText(item) : craftCostText(item)),
     // 이 기기에서 만든 수
     made(item) {

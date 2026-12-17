@@ -235,7 +235,8 @@ export default async function farmTour(page, { out, logs }) {
   });
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
-  say('작업대에 거둔 것으로 만드는 단추 셋이 있고 누를 크기다', w.open && w.makes.length === 3 && w.makes.every((m) => m.h >= 44) && byId('turnip_basket').text.includes('순무 바구니 · 순무 3개') && !byId('turnip_basket').disabled && !byId('sunflower_vase').disabled, w.makes);
+  say('작업대에 거둔 것으로 만드는 단추 넷이 있고 누를 크기다', w.open && w.makes.length === 4 && w.makes.every((m) => m.h >= 44) && byId('turnip_basket').text.includes('순무 바구니 · 순무 3개') && !byId('turnip_basket').disabled && !byId('sunflower_vase').disabled, w.makes);
+  say('낚은 고등어가 없으면 조림 단추가 잠기고 까닭이 적힌다(test/farm-fish.mjs 가 만드는 데까지 본다)', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리)'), byId('mackerel_stew'));
   say('작물이 모자라면 단추가 잠기고 까닭이 적힌다', byId('berry_basket').disabled === true && byId('berry_basket').text.includes('딸기 2개가 필요합니다 (가진 것 1개)'), byId('berry_basket'));
   say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
   await page.screenshot({ path: `${out}-5-bench.png` });

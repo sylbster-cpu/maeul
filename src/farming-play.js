@@ -4,7 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -133,18 +133,21 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     sync(true);
   }
 
+  // 낚은 수(물고기가 드는 것을 만들 때 본다). 낚시 기록은 읽기만 한다. 낚시가 없는 화면에서는 낚은 것이 없다고 본다
+  const caught = () => caughtFrom(fishing?.store?.state?.log);
   // 거둔 것으로 만든다(광장 작업대, village-life.js). 결과를 약속으로 돌려준다. 저장하지 못하면 만들지 않은 것이다
   async function make(item) {
     if (busy || !canUse()) return { ok: false, reason: '지금은 만들 수 없습니다' };
     busy = true;
-    const r = await record({ type: 'make', item });
+    const r = await record(MAKES[item]?.fish ? { type: 'make', item, caught: caught() } : { type: 'make', item });
     busy = false;
     sync(true);
-    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.${unsavedNote(r)}` } : r;
+    const where = MAKES[item]?.homeOnly ? '집 꾸미기의 소품 목록에서 놓을 수 있습니다.' : '집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.';
+    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. ${where}${unsavedNote(r)}` } : r;
   }
   const goods = Object.freeze({
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
-    check: (item) => makeCheck(store.state, item), made: (item) => madeCount(store.state, item), make,
+    check: (item) => makeCheck(store.state, item, caught()), made: (item) => madeCount(store.state, item), make,
   });
 
   // 고른 칸 앞에 섰을 때

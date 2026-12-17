@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { placedMade, madeCounts, madeShort, madeHint, checkMadeCommands } from '../src/farm-goods.js';
-import { MAKES, MAKE_ORDER, createFarmState } from '../src/farming.js';
+import { MAKES, MAKE_ORDER, SHELTER_MAKES, createFarmState } from '../src/farming.js';
 import { PARTS, MADE_PARTS } from '../src/parts.js';
 import { createState, createStore } from '../src/state.js';
 import { createHistory } from '../src/history.js';
@@ -15,14 +15,16 @@ const farm = (made) => ({ ...createFarmState(), made });
 const place = (id, part, x, y = 1, space = 'yard') => ({ type: 'placeObject', id, space, part, x, y, rot: 0 });
 const houseWith = (...cmds) => { const store = createStore(createState()); for (const c of cmds) assert.ok(store.dispatch(c).ok, JSON.stringify(c)); return store; };
 
-test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고, 그림과 쉼터 가구 종류가 있다', () => {
+test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고 그림이 있다. 집에만 놓는 것은 쉼터 가구 종류에 없다', () => {
   assert.deepEqual([...MADE_PARTS], [...MAKE_ORDER]);
   assert.deepEqual([...MADE_MODELS], [...MAKE_ORDER]);
   for (const id of MAKE_ORDER) {
     assert.equal(PARTS[id].made, id);
     assert.equal(PARTS[id].label, MAKES[id].label);
-    assert.ok(SHELTER_KINDS.includes(id));
+    assert.equal(SHELTER_KINDS.includes(id), !MAKES[id].homeOnly, id);
   }
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), ['mackerel_stew']);
+  assert.deepEqual([...SHELTER_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase']);
 });
 test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 보지 않는다). 저장하고 되읽어도 남는다', () => {
   const store = houseWith(place('a', 'turnip_basket', 1), place('b', 'sunflower_vase', 2));
@@ -30,7 +32,7 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   assert.ok(again.ok);
   assert.equal(again.dropped, 0);
   assert.equal(again.state.spaces.yard.objects.a.part, 'turnip_basket');
-  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1 });
+  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0 });
 });
 test('놓을 수 있는 수는 만든 수에서 이 집에 놓인 수를 뺀 것이다', () => {
   const store = houseWith(place('a', 'turnip_basket', 1), place('b', 'turnip_basket', 2));

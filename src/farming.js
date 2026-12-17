@@ -6,6 +6,7 @@
 // 기록은 집 저장·공유 링크·Firebase·채집 기록과 섞지 않고 따로 둔다(maeul:farming). three.js 를 부르지 않는다.
 import { seededRandom } from './forest.js';
 import { validDay, SLOT_HOURS } from './gathering.js';
+import { FISH, WATERS } from './fishing.js'; // 물고기의 이름과 사는 물만 읽는다. 낚시 기록은 바꾸지 않는다
 
 // minutes: 심어서 거둘 수 있을 때까지의 실제 시간(분). weight: 씨앗이 놓일 때 그 종류가 나오는 비중
 export const CROPS = Object.freeze({
@@ -17,12 +18,17 @@ export const CROP_ORDER = Object.freeze(Object.keys(CROPS));
 export const growMs = (crop) => CROPS[crop].minutes * 60000;
 
 // 거둔 것으로 만드는 것(2026-12-16, 사용자 결정의 "수확 → 제작"). cost: 드는 작물과 수. 드는 수를 바꾸려면 판을 올리고 옛 기록을 옮긴다
+// fish: 함께 드는 낚은 물고기와 수(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 낚은 수는 낚시 기록에 있고 이 규칙은 그것을 건네받아 읽기만 한다.
+// homeOnly: 집에만 놓는다. 공동 쉼터의 가구 종류(shelter-state.js SHELTER_KINDS, firestore.rules 의 목록)에 없다(서버 규칙을 바꾸지 않으려고)
 export const MAKES = Object.freeze({
   turnip_basket: Object.freeze({ label: '순무 바구니', cost: Object.freeze({ turnip: 3 }) }),
   berry_basket: Object.freeze({ label: '딸기 바구니', cost: Object.freeze({ strawberry: 2 }) }),
   sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
+  mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), homeOnly: true }),
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
+// 공동 쉼터에도 놓는 것(쉼터의 가구 종류이고, 놓으면 친구가 씨앗을 나눠 받는다)
+export const SHELTER_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[item].homeOnly));
 
 // ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
 // 친구가 공동 쉼터에 놓은 바구니·화병에서 씨앗을 나눠 받는다. 받는 것은 그것을 만드는 데 든 작물의 씨앗 하나다.
@@ -32,7 +38,7 @@ export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 export const SHARE_LIMIT = 6;
 const SHARE_KEY = /^[A-Za-z0-9]{20}:(tree|wind|star|moon):[0-5]$/;
 export const shareKey = (room, mark, slot) => `${room}:${mark}:${slot}`;
-export const shareCrop = (item) => (Object.prototype.hasOwnProperty.call(MAKES, item) ? Object.keys(MAKES[item].cost)[0] : null);
+export const shareCrop = (item) => (SHELTER_MAKES.includes(item) ? Object.keys(MAKES[item].cost)[0] : null);
 
 // ---- 자리 ----
 // 밭: 초원 북쪽 가운데, 바위 터와 작은 나무 군락 사이. 흙 칸 여섯(앞줄 셋, 뒷줄 셋). 칸 위로 걸어 다닐 수 있다.
@@ -87,7 +93,8 @@ export function findSeed(day, id) {
 // 거둔 수(count)는 지금까지 거둔 수이고 만들어도 줄지 않는다. 만드는 데 쓴 수는 만든 수에서 셈한다(makeSpend)
 // 2판(2026-12-16): 만든 수(made)가 생겼다. 1판 기록은 made 를 비운 2판이다
 // 3판(2026-12-16): 나눠 받은 표시(shareDay, shares)가 생겼다. 2판 기록은 그것을 비운 3판이다. shares 도 날이 바뀌면 비운 것으로 본다(sharedOn)
-export const FARM_VERSION = 3;
+// 4판(2026-12-17): 만드는 것이 하나 늘었다(고등어 조림). 기록의 모양은 같다. 3판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
+export const FARM_VERSION = 4;
 export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [] }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
@@ -105,16 +112,42 @@ export function makeSpend(made) {
 }
 // 가진 작물 수 (거둔 수 − 만드는 데 쓴 수)
 export const cropLeft = (state, crop) => Math.max(0, cropCount(state, crop) - (makeSpend(state.made)[crop] || 0));
-// 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다
-export function makeCheck(state, item) {
+// 만든 수({ 만든 것: 수 })에 든 물고기의 수
+export function fishSpend(made) {
+  const out = {};
+  for (const [item, n] of Object.entries(made && typeof made === 'object' && !Array.isArray(made) ? made : {})) {
+    if (!Object.prototype.hasOwnProperty.call(MAKES, item)) continue;
+    for (const [fish, need] of Object.entries(MAKES[item].fish || {})) out[fish] = (out[fish] || 0) + need * n;
+  }
+  return out;
+}
+// 낚시 기록(fishing.js 의 log)에서 물고기마다 낚은 수만 뽑는다. 만들기 명령에 실어 보낸다
+export function caughtFrom(log) {
+  const out = {};
+  for (const [fish, entry] of Object.entries(log && typeof log === 'object' && !Array.isArray(log) ? log : {})) {
+    if (Object.prototype.hasOwnProperty.call(FISH, fish) && Number.isSafeInteger(entry?.count) && entry.count >= 1) out[fish] = entry.count;
+  }
+  return out;
+}
+// 가진 물고기 수 (낚은 수 − 만드는 데 쓴 수). caught: { 물고기: 낚은 수 }. 낚은 수는 만들어도 줄지 않는다(낚시 기록은 그대로다)
+export const fishLeft = (state, caught, fish) => Math.max(0, (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) - (fishSpend(state.made)[fish] || 0));
+// 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다. caught 는 물고기가 드는 것을 만들 때만 본다
+export function makeCheck(state, item, caught = null) {
   if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return { ok: false, reason: '만들 수 없는 것입니다' };
   for (const [crop, need] of Object.entries(MAKES[item].cost)) {
     const have = cropLeft(state, crop);
     if (have < need) return { ok: false, reason: `${CROPS[crop].label} ${need}${CROPS[crop].unit}가 필요합니다 (가진 것 ${have}${CROPS[crop].unit})` };
   }
+  for (const [fish, need] of Object.entries(MAKES[item].fish || {})) {
+    const have = fishLeft(state, caught, fish);
+    if (have < need) return { ok: false, reason: `${FISH[fish].label} ${need}마리가 필요합니다 (가진 것 ${have}마리) · ${WATERS[FISH[fish].water].label}에서 낚습니다` };
+  }
   return { ok: true };
 }
-export const makeCostText = (item) => Object.entries(MAKES[item].cost).map(([crop, n]) => `${CROPS[crop].label} ${n}${CROPS[crop].unit}`).join(', ');
+export const makeCostText = (item) => [
+  ...Object.entries(MAKES[item].cost).map(([crop, n]) => `${CROPS[crop].label} ${n}${CROPS[crop].unit}`),
+  ...Object.entries(MAKES[item].fish || {}).map(([fish, n]) => `${FISH[fish].label} ${n}마리`),
+].join(', ');
 
 // 그 바구니에서 지금 나눠 받을 수 있는가. 받을 수 있으면 받을 씨앗의 종류(crop)도 알린다
 export function shareCheck(state, day, key, item) {
@@ -138,7 +171,9 @@ const plotsFit = (list) => Array.isArray(list) && list.length === PLOTS.length &
 const cropEntryFits = (e) => plainMap(e) && Object.keys(e).length === 2 && Number.isSafeInteger(e.count) && e.count >= 1 && validDay(e.first);
 const cropsFit = (map) => plainMap(map) && Object.entries(map).every(([k, e]) => knownCrop(k) && cropEntryFits(e));
 const knownMake = (item) => typeof item === 'string' && Object.prototype.hasOwnProperty.call(MAKES, item);
-// 만든 수가 맞는가: 아는 것이고 1 이상이며, 드는 작물이 거둔 수를 넘지 않는다
+const caughtFits = (map) => plainMap(map) && Object.entries(map).every(([k, n]) => Object.prototype.hasOwnProperty.call(FISH, k) && Number.isSafeInteger(n) && n >= 0);
+// 만든 수가 맞는가: 아는 것이고 1 이상이며, 드는 작물이 거둔 수를 넘지 않는다.
+// 드는 물고기는 여기서 보지 않는다. 낚은 수는 낚시 기록에 있어 이 기록만으로는 알 수 없다(만들 때의 명령에서만 본다)
 const madeFits = (made, crops) => plainMap(made) && Object.entries(made).every(([k, n]) => knownMake(k) && Number.isSafeInteger(n) && n >= 1)
   && Object.entries(makeSpend(made)).every(([crop, n]) => n <= (crops?.[crop]?.count || 0));
 function sharesFit(day, shares) {
@@ -185,8 +220,9 @@ export function validate(state, cmd) {
       return { ok: true };
     }
     case 'make': {
-      // 명령에는 만들 것만 있다. 드는 수는 규칙(MAKES)이 정한다
-      const check = makeCheck(state, cmd.item);
+      // 명령에는 만들 것과, 물고기가 드는 것이면 낚은 수(caught: { 물고기: 수 }, caughtFrom)가 있다. 드는 수는 규칙(MAKES)이 정한다
+      if (cmd.caught != null && !caughtFits(cmd.caught)) return { ok: false, reason: '낚은 수가 맞지 않습니다' };
+      const check = makeCheck(state, cmd.item, cmd.caught ?? null);
       return check.ok ? { ok: true } : { ok: false, reason: check.reason };
     }
     case 'takeShare': {
@@ -274,6 +310,7 @@ export const FARM_KEY = 'maeul:farming';
 const MIGRATIONS = {
   1: (data) => ({ ...data, version: 2, made: {} }),
   2: (data) => ({ ...data, version: 3, shareDay: null, shares: [] }),
+  3: (data) => ({ ...data, version: 4 }), // 기록의 모양은 같다. 새로 만드는 것을 받아들이게 될 뿐이다
 };
 
 export function serializeFarm(state) {

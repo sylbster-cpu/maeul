@@ -1,0 +1,173 @@
+// 낚시와 농사 잇기(2026-12-17 사용자 결정)의 확인: 광장 작업대에서 낚은 고등어와 거둔 순무로 고등어 조림을 만들어 집에 놓는다.
+//   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/farm-fish.mjs
+// 1. 작업대에 조림 단추가 있고, 고등어를 낚은 적이 없으면 잠기고 어디서 낚는지 적힌다
+// 2. 고등어를 낚은 기록이 생기면 단추가 열린다. 만들면 농사 기록(4판)에만 적히고 낚시 기록·집은 바뀌지 않는다
+// 3. 만든 뒤에는 가진 고등어가 줄어 다시 잠긴다. 남은 순무로 바구니는 만들 수 있다
+// 4. 수첩의 농사 칸에 만든 조림과 쓴 순무가 적힌다. 낚시 칸의 고등어 낚은 수는 그대로다
+// 5. 꾸미기 소품 탭에 조림이 그림과 함께 보이고 마당에 놓인다. 새로 열어도 남는다
+import { uiClick } from './helpers/menu.mjs';
+import { FARM_KEY, FARM_VERSION } from '../src/farming.js';
+import { FISHING_KEY } from '../src/fishing.js';
+import { FACILITIES } from '../src/village-life-rules.js';
+
+export default async function farmFishTour(page, { out, logs }) {
+  const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`);
+  const g = (fn, arg) => page.evaluate(fn, arg);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  const cdp = await page.context().newCDPSession(page);
+  const tap = async (x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(x), y: Math.round(y), id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
+  const groundTap = async (x, z) => {
+    let p = await g(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]);
+    for (let i = 0; i < 40; i++) {
+      await frames(4);
+      const q = await g(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]);
+      const still = Math.hypot(q.x - p.x, q.y - p.y) < 0.5;
+      p = q;
+      if (still) break;
+    }
+    await tap(p.x, p.y);
+    await frames(3);
+  };
+  const watchToasts = () => g(() => {
+    window.__toasts = [];
+    const toast = document.getElementById('toast');
+    new MutationObserver(() => { if (!toast.hidden && toast.textContent) window.__toasts.push(toast.textContent); }).observe(toast, { childList: true, characterData: true, subtree: true, attributes: true });
+  });
+  const toasts = () => g(() => window.__toasts.join(' / '));
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const fishText = (log) => JSON.stringify({ format: 'fishing-log', version: 2, log });
+  const goby = { best: 12.5, first: '2026-12-16', count: 3 };
+  const stored = (key) => g((k) => localStorage.getItem(k), key);
+  const farmSaved = async () => JSON.parse(await stored(FARM_KEY));
+
+  // 순무 5개를 거둔 3판 농사 기록과, 망둥어만 낚은 낚시 기록으로 시작한다
+  await g(([farmKey, farm, fishKey, fish]) => { localStorage.setItem(farmKey, farm); localStorage.setItem(fishKey, fish); }, [FARM_KEY,
+    JSON.stringify({ format: 'farm-log', version: 3, seeds: {}, plots: [null, null, null, null, null, null], crops: { turnip: { count: 5, first: '2026-12-16' } }, day: null, picked: [], made: {}, shareDay: null, shares: [] }),
+    FISHING_KEY, fishText({ goby })]);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  await watchToasts();
+  const home = await g(() => ({ x: window.__game.character.pos.x, z: window.__game.character.pos.z }));
+
+  // 1. 작업대
+  const openBench = async () => {
+    await place(FACILITIES.work.stand.x, FACILITIES.work.stand.z); await frames(20);
+    await page.locator('.life-actions:not(.farm-actions) button', { hasText: '만들기' }).tap(); await frames(4);
+  };
+  const closeBench = async () => { await page.locator('#village-life-panel .life-close').tap(); await frames(3); };
+  const bench = () => g(() => {
+    const d = document.getElementById('village-life-panel');
+    const fonts = [...d.querySelectorAll('h2, p, button, small')].map((e) => parseFloat(getComputedStyle(e).fontSize));
+    return { open: d.open, minFont: Math.min(...fonts), overflow: d.scrollWidth - d.clientWidth, text: d.textContent,
+      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.textContent, disabled: b.disabled, h: b.getBoundingClientRect().height })) };
+  });
+  await openBench();
+  let w = await bench();
+  const byId = (id) => w.makes.find((m) => m.id === id) || {};
+  say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 4 && w.makes[3].id === 'mackerel_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
+  say('고등어를 낚은 적이 없으면 잠기고 어디서 낚는지 적힌다', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다'), byId('mackerel_stew'));
+  say('작업대 안내에 낚은 물고기가 드는 것은 집에만 놓는다고 적혀 있다', w.text.includes('낚은 물고기가 함께 드는 것은 집에만 놓습니다'));
+  say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
+  await page.screenshot({ path: `${out}-1-locked.png` });
+  await closeBench();
+
+  // 2. 고등어를 한 마리 낚은 기록이 생긴다(다른 탭에서 낚은 것처럼 저장하고 알린다)
+  const withMackerel = fishText({ goby, mackerel: { best: 31.5, first: '2026-12-17', count: 1 } });
+  await g(([key, text]) => { localStorage.setItem(key, text); window.dispatchEvent(new StorageEvent('storage', { key })); }, [FISHING_KEY, withMackerel]);
+  await frames(3);
+  const before = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
+  await openBench();
+  w = await bench();
+  say('고등어를 낚으면 조림 단추가 열린다', byId('mackerel_stew').disabled === false && byId('mackerel_stew').text.includes('만든 것 0개'), byId('mackerel_stew'));
+  await page.locator('button[data-make=mackerel_stew]').tap();
+  await page.waitForFunction(() => window.__game.farm.store.state.made.mackerel_stew === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  w = await bench();
+  const saved = await farmSaved();
+  say('조림을 만들면 농사 기록 4판에 만든 수가 적히고 거둔 수는 그대로다', saved.version === FARM_VERSION && saved.version === 4 && saved.made.mackerel_stew === 1 && saved.crops.turnip.count === 5 && !('caught' in saved),
+    { 판: saved.version, 만든것: saved.made, 순무: saved.crops.turnip });
+  say('알림이 집 꾸미기에서 놓는다고 알린다(쉼터는 말하지 않는다)', (await toasts()).includes('고등어 조림을 만들었습니다. 집 꾸미기의 소품 목록에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
+  say('만들어도 낚시 기록은 글자 하나 바뀌지 않는다', (await stored(FISHING_KEY)) === withMackerel);
+  const after = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
+  say('만들어도 집과 채집·곤충 기록은 바뀌지 않는다', after === before);
+
+  // 3. 가진 고등어가 줄어 다시 잠긴다. 남은 순무 3개로 바구니는 만들 수 있다
+  say('만든 뒤에는 가진 고등어가 0마리라 다시 잠긴다', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리)'), byId('mackerel_stew'));
+  say('남은 순무 3개로 순무 바구니는 만들 수 있다', byId('turnip_basket').disabled === false, byId('turnip_basket'));
+  await page.screenshot({ path: `${out}-2-made.png` });
+  await closeBench();
+
+  // 4. 수첩
+  await page.locator('#fish-log').tap(); await frames(3);
+  await page.locator('#log-tab-farm').tap(); await frames(3);
+  const rows = await g(() => ({ made: [...document.querySelectorAll('#log-farm li[data-made]')].map((li) => li.textContent), turnip: document.querySelector('#log-farm li[data-kind=turnip]')?.textContent || '',
+    overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
+  say('수첩 농사 칸에 만든 조림과 쓴 순무가 적힌다', rows.made.length === 1 && rows.made[0].includes('고등어 조림') && rows.made[0].includes('만든 것 1개') && rows.made[0].includes('집 꾸미기의 소품 목록에서 놓을 수 있습니다')
+    && rows.turnip.includes('가진 것 3개') && rows.turnip.includes('만드는 데 쓴 것 2개') && rows.overflow <= 0, rows);
+  await page.screenshot({ path: `${out}-3-book.png` });
+  await page.locator('#log-tab-fish').tap(); await frames(3);
+  const fishRow = await g(() => [...document.querySelectorAll('#fish-list li')].map((li) => li.textContent).find((text) => text.includes('고등어')) || '');
+  say('수첩 낚시 칸의 고등어 낚은 수는 그대로 1마리다', fishRow.includes('바다 · 1마리'), fishRow);
+  await page.locator('#fish-close').tap(); await frames(3);
+
+  // 5. 집에 놓는다
+  await place(home.x, home.z); await frames(20);
+  await page.click('#mode-build');
+  await uiClick(page, '#tab-props');
+  const tile = () => g(() => {
+    const b = document.getElementById('tool-mackerel_stew');
+    if (!b) return null;
+    const group = b.closest('.tool-group');
+    return { label: b.querySelector('.tool-label').textContent, count: b.querySelector('.tool-count')?.textContent || '', empty: b.classList.contains('empty'), img: !!b.querySelector('img'),
+      group: group?.querySelector('.tool-group-name')?.textContent || '', hidden: !!group?.hidden };
+  });
+  let t = await tile();
+  say('소품 탭에 조림이 그림과 함께 보이고 남은 수가 적힌다', t && !t.hidden && t.img && t.label === '고등어 조림' && t.count === '남은 1개' && !t.empty && t.group.includes('거둔 것으로 만든 것'), t);
+  await page.screenshot({ path: `${out}-4-list.png` });
+  await uiClick(page, '#tool-mackerel_stew');
+  const hint = await g(() => document.getElementById('hint')?.textContent || '');
+  say('고르면 안내 줄이 만든 수를 알린다', hint === '만든 고등어 조림 1개를 놓을 수 있습니다.', hint);
+  const cells = await g(() => {
+    const { store, view, character } = window.__game;
+    const list = [], c = character.pos;
+    // 화면 안이고 단추나 목록에 가리지 않은 칸만 고른다(가로 화면에서는 목록이 놓이는 자리가 다르다)
+    const free = (p) => p.x > 30 && p.x < innerWidth - 30 && p.y > 60 && p.y < innerHeight - 30 && document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS';
+    for (let r = 2; r < 7 && list.length < 2; r++) {
+      for (let dx = -r; dx <= r && list.length < 2; dx++) {
+        for (const dz of [r, -r]) {
+          const x = Math.floor(c.x) + dx, y = Math.floor(c.z) + dz;
+          const ok = store.can({ type: 'placeObject', space: 'yard', id: '-', part: 'chair', x, y, rot: 0 }).ok;
+          const p = view.screenPoint(x + 0.5, y + 0.5);
+          if (ok && free(p) && !list.some((q) => Math.abs(q.x - x) < 2 && Math.abs(q.y - y) < 2)) list.push({ x, y });
+          if (list.length >= 2) break;
+        }
+      }
+    }
+    return list;
+  });
+  const placed = () => g(() => Object.values(window.__game.store.state.spaces.yard.objects).filter((o) => o.part === 'mackerel_stew').length);
+  await groundTap(cells[0].x + 0.5, cells[0].y + 0.5);
+  t = await tile();
+  const drawn = await g(() => { let n = 0; window.__game.view.outside?.traverse?.((o) => { if (o.name === 'Made:mackerel_stew') n++; }); return n; });
+  say('마당에 조림이 놓이고 목록이 다 놓음으로 바뀐다', (await placed()) === 1 && t.count === '다 놓음', { 놓인수: await placed(), 목록: t.count, 그려진것: drawn });
+  await page.screenshot({ path: `${out}-5-placed.png` });
+  await groundTap(cells[1].x + 0.5, cells[1].y + 0.5);
+  say('만든 것보다 많이는 놓이지 않는다', (await placed()) === 1, await placed());
+  const farmAfterPlace = await farmSaved();
+  say('놓아도 농사 기록은 바뀌지 않는다', JSON.stringify(farmAfterPlace) === JSON.stringify(saved));
+
+  // 새로 열어도 남는다
+  await g(() => window.__game.saveNow());
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  const kept = { placed: await placed(), made: await g(() => window.__game.farm.store.state.made), check: await g(() => window.__game.farm.goods.check('mackerel_stew')) };
+  say('새로 열어도 놓인 조림과 만든 수가 그대로이고, 고등어는 쓴 것으로 남는다', kept.placed === 1 && kept.made.mackerel_stew === 1 && kept.check.ok === false && kept.check.reason.includes('가진 것 0마리'), kept);
+  say('쪽 오류가 없다', errors.length === 0, errors);
+}
