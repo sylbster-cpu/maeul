@@ -1,4 +1,4 @@
-// 거둔 것으로 만든 것(순무 바구니, 딸기 바구니, 해바라기 화병)의 모양(2026-12-16). 모델 파일 없이 코드로 그린다. 앞면은 +Z 를 본다.
+// 거둔 것으로 만든 것(순무 바구니, 딸기 바구니, 해바라기 화병, 고등어 조림)의 모양(2026-12-16, 조림은 12-17). 모델 파일 없이 코드로 그린다. 앞면은 +Z 를 본다.
 // 부를 때마다 새 기하와 재질을 만든다. 버리는 쪽이 dispose 한다. 크기 1 일 때 한 칸(1×1) 안에 든다
 import * as THREE from './three.js';
 
@@ -78,7 +78,43 @@ function sunflowerVase() {
   return g;
 }
 
-const BUILD = { turnip_basket: turnipBasket, berry_basket: berryBasket, sunflower_vase: sunflowerVase };
+// 고등어 조림(2026-12-17): 작은 소반 위의 뚝배기. 붉은 국물에 고등어 두 토막과 순무 세 조각, 파
+function mackerelStew() {
+  const g = new THREE.Group();
+  // 소반: 둥근 상판과 짧은 다리 넷
+  g.add(at(solid(new THREE.CylinderGeometry(0.31, 0.29, 0.03, 16), 0x9a6f40), 0, 0.165, 0));
+  for (const [x, z] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
+    g.add(at(solid(new THREE.CylinderGeometry(0.026, 0.02, 0.15, 6), 0x8e6338), x, 0.075, z));
+  }
+  // 뚝배기와 테, 양쪽 손잡이
+  g.add(at(solid(new THREE.CylinderGeometry(0.2, 0.15, 0.11, 14), 0x3d332d, { roughness: 0.7 }), 0, 0.235, 0));
+  const rim = solid(new THREE.TorusGeometry(0.2, 0.018, 5, 18), 0x2f2723, { roughness: 0.7 });
+  rim.rotation.x = Math.PI / 2; g.add(at(rim, 0, 0.29, 0));
+  for (const s of [-1, 1]) g.add(at(solid(new THREE.BoxGeometry(0.06, 0.025, 0.08), 0x2f2723, { roughness: 0.7 }), s * 0.235, 0.27, 0));
+  // 국물
+  g.add(at(solid(new THREE.CylinderGeometry(0.186, 0.186, 0.012, 14), 0xb5482e, { roughness: 0.4 }), 0, 0.288, 0));
+  // 고등어 토막: 푸른 등과 흰 배
+  for (const [x, z, turn] of [[-0.055, 0.05, 0.5], [0.06, -0.045, -0.7]]) {
+    const piece = new THREE.Group(); piece.position.set(x, 0.303, z); piece.rotation.y = turn; g.add(piece);
+    const back = solid(new THREE.SphereGeometry(1, 10, 7), 0x4f7f95, { roughness: 0.5 });
+    back.scale.set(0.085, 0.03, 0.042); piece.add(back);
+    const belly = solid(new THREE.SphereGeometry(1, 8, 6), 0xdfe4e6, { roughness: 0.5 });
+    belly.scale.set(0.075, 0.022, 0.03); piece.add(at(belly, 0, -0.004, 0.02));
+  }
+  // 순무 조각: 흰 몸에 보랏빛 윗동
+  for (const [x, z, r] of [[0.085, 0.075, 0.042], [-0.1, -0.06, 0.045], [-0.01, -0.115, 0.038]]) {
+    g.add(at(solid(new THREE.SphereGeometry(r, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xf3ece0), x, 0.29, z));
+    g.add(at(solid(new THREE.SphereGeometry(r * 0.55, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0xb48cc9), x, 0.29 + r * 0.62, z));
+  }
+  // 파
+  for (const [x, z, turn] of [[0.0, 0.12, 0.3], [0.12, 0.0, 1.2], [-0.12, 0.04, 2.0], [0.02, 0.0, 0.9]]) {
+    const leek = solid(new THREE.CylinderGeometry(0.011, 0.011, 0.05, 5), 0x6fae58);
+    leek.rotation.set(Math.PI / 2, 0, turn); g.add(at(leek, x, 0.3, z));
+  }
+  return g;
+}
+
+const BUILD = { turnip_basket: turnipBasket, berry_basket: berryBasket, sunflower_vase: sunflowerVase, mackerel_stew: mackerelStew };
 // item: farming.js MAKES 의 이름. 모르는 것이면 빈 묶음을 돌려준다
 export function buildMade(item) {
   const g = BUILD[item] ? BUILD[item]() : new THREE.Group();
