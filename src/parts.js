@@ -117,7 +117,7 @@ export const PARTS = {
   turnip_basket: { label: '순무 바구니', size: [1, 1], made: 'turnip_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
   berry_basket: { label: '딸기 바구니', size: [1, 1], made: 'berry_basket', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.5, 0.3] } },
   sunflower_vase: { label: '해바라기 화병', size: [1, 1], made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
-  // 낚은 고등어와 거둔 순무로 만든다(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 집에만 놓는다(쉼터의 가구 종류가 아니다. farming.js MAKES 의 homeOnly)
+  // 낚은 고등어와 거둔 순무로 만든다(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 12-19 부터 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다. farming.js MAKES 의 noShare)
   mackerel_stew: { label: '고등어 조림', size: [1, 1], made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
 };
 export const EXTRA_MODELS = [];

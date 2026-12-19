@@ -4,7 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -19,6 +19,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const closed = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code <= 11171 && code % 28 > 0; };
 const eul = (word) => (closed(word) ? '을' : '를');
 const iga = (word) => (closed(word) ? '이' : '가');
+const ina = (word) => (closed(word) ? '이나' : '나');
 const WHY = {
   none: '기록되지 않았습니다',
   newer: '더 새로운 판의 농사 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요',
@@ -125,9 +126,11 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       const { label, unit } = CROPS[plot.crop];
       character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
       art.celebrate?.(index, plot.crop);
-      const item = MAKE_ORDER.find((id) => MAKES[id].cost[plot.crop]);
-      const left = MAKES[item].cost[plot.crop] - cropLeft(store.state, plot.crop);
-      const tip = left > 0 ? `${MAKES[item].label}까지 ${left}${unit} 더 필요해요.` : `광장 작업대에서 ${MAKES[item].label}${eul(MAKES[item].label)} 만들 수 있어요.`;
+      // 낚아 둔 물고기까지 쳐서, 지금 만들 수 있는 것을 모두 알린다(farming.js harvestHint)
+      const hint = harvestHint(store.state, plot.crop, caught());
+      const names = hint.ready.map((id) => MAKES[id].label);
+      const tip = names.length ? `광장 작업대에서 ${names.slice(0, -1).map((name) => `${name}${ina(name)} `).join('')}${names.at(-1)}${eul(names.at(-1))} 만들 수 있어요.`
+        : hint.near ? `${MAKES[hint.near.item].label}까지 ${hint.near.left}${unit} 더 필요해요.` : '';
       ui.toast(`${label}${eul(label)} 거두었습니다.${was ? ` 모두 ${was + 1}${unit} 거두었습니다.` : ` 처음 거둔 ${label}입니다.`} ${tip}${unsavedNote(r)}`);
     } else ui.toast(r.reason, 'error');
     sync(true);
@@ -142,9 +145,20 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record(MAKES[item]?.fish ? { type: 'make', item, caught: caught() } : { type: 'make', item });
     busy = false;
     sync(true);
-    const where = MAKES[item]?.homeOnly ? '집 꾸미기의 소품 목록에서 놓을 수 있습니다.' : '집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.';
-    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. ${where}${unsavedNote(r)}` } : r;
+    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.${unsavedNote(r)}` } : r;
   }
+  // 낚은 물고기로 만들 것이 생겼을 때 알린다(2026-12-19 사용자 결정 "조림 보완"). 그 물고기가 드는 수를 막 채운 때만 알려, 낚을 때마다 되풀이하지 않는다.
+  // 낚는 연출(끌어올리기, 낚은 카드)이 끝난 뒤에 띄운다(update 가 낚시가 쉬는 때를 본다)
+  let fishTip = null;
+  function tipFor(fish) {
+    const item = MAKE_ORDER.find((id) => MAKES[id].fish?.[fish]);
+    if (!item || fishLeft(store.state, caught(), fish) !== MAKES[item].fish[fish]) return null;
+    const { label } = MAKES[item];
+    const short = Object.entries(MAKES[item].cost).map(([crop, need]) => [crop, need - cropLeft(store.state, crop)]).find(([, n]) => n > 0);
+    return short ? `${label}${eul(label)} 만들려면 ${CROPS[short[0]].label} ${short[1]}${CROPS[short[0]].unit}가 더 필요해요. 초원의 밭에서 길러 보세요.`
+      : `광장 작업대에서 ${label}${eul(label)} 만들 수 있어요.`;
+  }
+  fishing?.store?.subscribe?.((cmd) => { if (cmd?.type === 'recordCatch') fishTip = { fish: cmd.fish }; });
   const goods = Object.freeze({
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
     check: (item) => makeCheck(store.state, item, caught()), made: (item) => madeCount(store.state, item), make,
@@ -216,6 +230,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
 
   function update(dt) {
     time += dt; checkT += dt; drawT += dt;
+    if (fishTip && fishing.phase === 'idle') { const text = tipFor(fishTip.fish); fishTip = null; if (text && canUse()) ui.toast(text); }
     if (checkT >= 5) { checkT = 0; const at = kstSlot(now()); if (at.day !== day || at.slot !== slot) { ({ day, slot } = at); failed.clear(); sync(true); } }
     if (drawT >= 0.5) { drawT = 0; sync(); }
     const p = character.pos, yard = character.place === 'yard';

@@ -60,7 +60,7 @@ export default async function onlineShelter(page,{out,logs}){
     export async function getOnlineConnection(){return {auth,authSdk,db:{},api:accountApi};}
   `;
   const serviceMock=`
-    import {createShelter,apply} from './shelter-state.js';
+    import {createShelter,apply,readShelter} from './shelter-state.js';
     const A='ownerAa123456789',B='guestBb987654321',ID='AbCdEf0123456789GhIj';
     const key='test:shelter:server';
     let receiver=null, status=null;
@@ -70,7 +70,12 @@ export default async function onlineShelter(page,{out,logs}){
       friendPlace(){const s=get();return save(apply(s,B,{type:'place',mark:'wind',slot:'1',piece:{kind:'plant',cell:'5_6',rot:0}}));},
       friendRemove(slot){const s=get(),p=s.items.wind[slot];return save(apply(s,B,{type:'remove',mark:'wind',slot,expect:p}));},
       friendMove(cell){const s=get(),p=s.items.wind['1'];return save(apply(s,B,{type:'move',mark:'wind',slot:'1',expect:p,piece:{...p,cell}}));},
-      offline(){status?.(false);},online(){status?.(true);}
+      offline(){status?.(false);},online(){status?.(true);},
+      // 새 판의 화면이 놓은, 이 화면이 모르는 가구가 든 문서가 온다. 실제 서비스처럼 읽다 난 오류를 상태로 넘긴다(shelter-service.js watch)
+      newerDoc(){const s=get(),next={...s,revision:s.revision+1,items:{...s.items,wind:{...s.items.wind,'5':{kind:'honey_jar',cell:'9_9',rot:0}}},
+        cells:{...s.cells,'9_9':{mark:'wind',slot:'5'}},change:{type:'place',mark:'wind',slot:'5',from:'',to:'9_9'}};
+        try{readShelter(next);}catch(error){status?.(false,error);return error.code;}return 'read';},
+      sameDoc(){receiver?.(get());status?.(true);}
     };
     export function createShelterService({uid}){return {
       uid,newId:()=>ID,async create(id){return {id,state:localStorage.getItem(key)?get():save(createShelter(A))};},
@@ -149,7 +154,8 @@ export default async function onlineShelter(page,{out,logs}){
     log:{pinecone:{best:5,first:'2026-12-01',count:5}},day:null,picked:[]})));
   await page.tap('#build');
   const craftList=await page.evaluate(()=>[...document.querySelectorAll('#choices button')].map(b=>[b.id,b.textContent,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44]));
-  say('가구 목록에 만드는 가구 다섯이 드는 것과 함께 보이고 글자가 잘리지 않는다',craftList.length===9&&
+  say('가구 목록에 만드는 가구 여섯이 드는 것과 함께 보이고 글자가 잘리지 않는다',craftList.length===10&&
+    craftList.some(b=>b[0]==='kind-mackerel_stew'&&b[1]==='고등어 조림만들기 · 순무 2개, 고등어 1마리')&&
     craftList.some(b=>b[0]==='kind-berry_basket'&&b[1]==='딸기 바구니만들기 · 딸기 2개')&&craftList.every(b=>b[2]&&b[3])&&
     craftList.some(b=>b[0]==='kind-campfire'&&b[1]==='모닥불만들기 · 솔방울 4개')&&
     craftList.some(b=>b[0]==='kind-mushroom_lamp'&&b[1]==='버섯 등불만들기 · 작은 버섯 3개'),JSON.stringify(craftList));
@@ -499,6 +505,15 @@ export default async function onlineShelter(page,{out,logs}){
   say('연결이 끊기면 꾸미기 차단',await page.locator('#build').isDisabled());
   await page.evaluate(()=>window.__mockShelter.online());
   say('다시 연결되면 꾸미기 가능',!(await page.locator('#build').isDisabled()));
+  // 새 판에서 늘어난 가구가 놓인 문서를 옛 화면이 받으면 새로 고치라고 알린다(2026-12-19 GPT 지적의 뒤처리)
+  const newerCode=await page.evaluate(()=>window.__mockShelter.newerDoc());
+  const newerSeen=await page.evaluate(()=>({sub:document.getElementById('sub').textContent,message:document.getElementById('message').textContent,
+    build:document.getElementById('build').disabled,pieces:Object.keys(window.__shelter.state.items.wind)}));
+  say('모르는 새 가구가 든 문서를 받으면 새로 고치라고 알리고 꾸미기를 막는다',newerCode==='shelter-newer'&&newerSeen.sub==='공동 쉼터 · 새로 고침 필요'&&
+    newerSeen.message==='이 화면이 모르는 새 가구가 쉼터에 있습니다. 화면을 새로 고쳐 주세요'&&newerSeen.build&&!newerSeen.pieces.includes('5'),{newerCode,...newerSeen});
+  await page.evaluate(()=>window.__mockShelter.sameDoc());
+  say('읽을 수 있는 문서가 다시 오면 안내가 걷히고 꾸미기 가능',await page.evaluate(()=>document.getElementById('sub').textContent.startsWith('공동 쉼터 · ')&&
+    !document.getElementById('sub').textContent.includes('새로 고침')&&!document.getElementById('build').disabled));
   const received=await page.evaluate(()=>{
     window.__shelter.view.walkTo(7.5,0.5);
     window.__mockShelter.friendPlace();
