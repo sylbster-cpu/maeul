@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
   FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth,
-  MAKES, MAKE_ORDER, SHARE_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom,
+  MAKES, MAKE_ORDER, SHARE_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom, harvestHint,
   SHARE_LIMIT, shareKey, shareCrop, shareCheck, sharedOn,
   validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
 } from '../src/farming.js';
@@ -382,6 +382,35 @@ test('조림: 만들면 순무와 고등어가 함께 준다. 낚은 수 자체�
   // 낚시 기록이 줄어도(다른 기기, 지운 기록) 가진 수는 0 아래로 가지 않는다
   assert.equal(fishLeft(twice, {}, 'mackerel'), 0);
   assert.equal(fishLeft(twice, null, 'mackerel'), 0);
+});
+test('수확 안내: 고등어와 순무를 얻는 순서가 어느 쪽이든 마지막 재료를 얻으면 조림을 알린다', () => {
+  const fish = { mackerel: 1 };
+  // 고등어를 먼저 낚고 순무를 하나씩 거둔다
+  assert.deepEqual(harvestHint(withCrops({ turnip: 1 }), 'turnip', fish), { ready: [], near: { item: 'mackerel_stew', left: 1 } });
+  assert.deepEqual(harvestHint(withCrops({ turnip: 2 }), 'turnip', fish), { ready: ['mackerel_stew'] });
+  // 둘 다 만들 수 있으면 둘 다 알린다(차례는 만들기 목록의 차례)
+  assert.deepEqual(harvestHint(withCrops({ turnip: 3 }), 'turnip', fish), { ready: ['turnip_basket', 'mackerel_stew'] });
+  // 고등어가 없으면 전과 같이 바구니만 본다
+  assert.deepEqual(harvestHint(withCrops({ turnip: 1 }), 'turnip'), { ready: [], near: { item: 'turnip_basket', left: 2 } });
+  assert.deepEqual(harvestHint(withCrops({ turnip: 2 }), 'turnip', {}), { ready: [], near: { item: 'turnip_basket', left: 1 } });
+  assert.deepEqual(harvestHint(withCrops({ turnip: 3 }), 'turnip', { goby: 4 }), { ready: ['turnip_basket'] });
+  // 물고기가 들지 않는 작물은 그대로다
+  assert.deepEqual(harvestHint(withCrops({ strawberry: 1 }), 'strawberry', fish), { ready: [], near: { item: 'berry_basket', left: 1 } });
+  assert.deepEqual(harvestHint(withCrops({ sunflower: 1 }), 'sunflower', fish), { ready: ['sunflower_vase'] });
+});
+test('수확 안내: 이미 조림에 쓴 순무와 고등어는 세지 않는다. 다시 채우면 다시 알린다', () => {
+  // 조림을 한 번 만든 뒤(순무 2개와 고등어 1마리를 씀)
+  const once = apply(withCrops({ turnip: 2 }), { type: 'make', item: 'mackerel_stew', caught: { mackerel: 1 } });
+  assert.deepEqual(harvestHint(once, 'turnip', { mackerel: 1 }), { ready: [], near: { item: 'turnip_basket', left: 3 } }, '고등어를 다 썼으면 조림을 알리지 않는다');
+  assert.deepEqual(harvestHint(once, 'turnip', { mackerel: 2 }), { ready: [], near: { item: 'mackerel_stew', left: 2 } }, '한 마리 더 낚아 두었으면 조림이 가깝다');
+  // 순무 4개를 거둔 기록에서 조림을 한 번 만들면 순무 2개가 남는다
+  const more = apply(withCrops({ turnip: 4 }), { type: 'make', item: 'mackerel_stew', caught: { mackerel: 1 } });
+  assert.deepEqual(harvestHint(more, 'turnip', { mackerel: 2 }), { ready: ['mackerel_stew'] });
+  assert.deepEqual(harvestHint(more, 'turnip', { mackerel: 1 }), { ready: [], near: { item: 'turnip_basket', left: 1 } });
+  // 두 번 만든 뒤에도 같다
+  const twice = apply(more, { type: 'make', item: 'mackerel_stew', caught: { mackerel: 2 } });
+  assert.deepEqual(harvestHint(twice, 'turnip', { mackerel: 3 }), { ready: [], near: { item: 'mackerel_stew', left: 2 } });
+  assert.deepEqual(harvestHint(apply(withCrops({ turnip: 6 }), { type: 'make', item: 'mackerel_stew', caught: { mackerel: 3 } }), 'turnip', { mackerel: 3 }), { ready: ['turnip_basket', 'mackerel_stew'] });
 });
 test('조림: 낚시 기록에서 낚은 수만 뽑는다. 모르는 물고기와 틀린 수는 뺀다', () => {
   assert.deepEqual(caughtFrom({ mackerel: { best: 30, first: DAY, count: 2 }, goby: { best: 9, first: DAY, count: 1 }, shark: { count: 4 }, carp: { count: 0 }, porgy: { count: 'x' } }), { mackerel: 2, goby: 1 });

@@ -19,7 +19,7 @@ export async function mountShelter({ uid, initial, previous = null, service = nu
 const place=(m,slot,kind,cell,rot=0)=>({type:'place',mark:m,slot,piece:{kind,cell,rot}});
 let state=initial,mark=memberMark(initial,uid);
 if(!mark)throw new Error('쉼터에 먼저 참여해 주세요');
-let view, session=null, mode='walk',tool=null,rot=0,selected=null,sheet=false,busy=false,connected=true;
+let view, session=null, mode='walk',tool=null,rot=0,selected=null,sheet=false,busy=false,connected=true,problem='';
 let rememberFrame=0,slowTimer=0;
 let together=null,startedAt=0;
 // 함께 걷기가 꺼졌는가(자리 읽기·쓰기가 거절됨). 가구 연결과 따로 본다
@@ -282,7 +282,7 @@ function renderHead(){
   const company=together?.present.map(m=>MARK_LABELS[m])??[];
   // 함께 있는 친구가 있으면 "연결됨" 자리에 이름을 적는다(좁은 화면에서 한 줄에 들어가게)
   const withFriends=company.length?company.slice(0,-1).map(name=>name+', ').join('')+withWord(company[company.length-1])+' 함께':'';
-  $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||(togetherOff?'친구 보기 꺼짐':'연결됨')):'공동 쉼터 · 연결 확인 필요')
+  $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||(togetherOff?'친구 보기 꺼짐':'연결됨')):problem?'공동 쉼터 · 새로 고침 필요':'공동 쉼터 · 연결 확인 필요')
     :'조작 체험 · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
 }
 function renderBar(){
@@ -292,7 +292,7 @@ function renderBar(){
   if(mode==='walk'){
     add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
     if(service){
-      add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message('서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
+      add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
     }
   }else if(mode==='place'){
@@ -434,9 +434,12 @@ async function start(){
       session=createShelterSession({service,id,initial:state,onState:setState,onStatus:status=>{
         if(status.busy&&!busy){slowTimer=setTimeout(()=>message('서버의 저장 응답을 기다리고 있습니다. 같은 조작을 다시 보내지 않습니다.'),8000);}
         if(!status.busy){clearTimeout(slowTimer);slowTimer=0;}
-        busy=status.busy;connected=status.connected;
+        // 새 판에서 늘어난 가구가 놓여 이 화면이 읽지 못하면 새로 고치라고 한 번 알린다
+        const told=!!status.problem&&status.problem!==problem;
+        busy=status.busy;connected=status.connected;problem=status.problem||'';
         if(!connected&&!busy){showSheet(false);clearSelection();mode='walk';view.buildMode(false);}
         renderBar();
+        if(told)message(problem);
       }});
       document.addEventListener('visibilitychange',()=>{
         session.setActive(!document.hidden);

@@ -4,7 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -19,6 +19,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const closed = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return code >= 0 && code <= 11171 && code % 28 > 0; };
 const eul = (word) => (closed(word) ? '을' : '를');
 const iga = (word) => (closed(word) ? '이' : '가');
+const ina = (word) => (closed(word) ? '이나' : '나');
 const WHY = {
   none: '기록되지 않았습니다',
   newer: '더 새로운 판의 농사 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요',
@@ -125,9 +126,11 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       const { label, unit } = CROPS[plot.crop];
       character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
       art.celebrate?.(index, plot.crop);
-      const item = MAKE_ORDER.find((id) => MAKES[id].cost[plot.crop]);
-      const left = MAKES[item].cost[plot.crop] - cropLeft(store.state, plot.crop);
-      const tip = left > 0 ? `${MAKES[item].label}까지 ${left}${unit} 더 필요해요.` : `광장 작업대에서 ${MAKES[item].label}${eul(MAKES[item].label)} 만들 수 있어요.`;
+      // 낚아 둔 물고기까지 쳐서, 지금 만들 수 있는 것을 모두 알린다(farming.js harvestHint)
+      const hint = harvestHint(store.state, plot.crop, caught());
+      const names = hint.ready.map((id) => MAKES[id].label);
+      const tip = names.length ? `광장 작업대에서 ${names.slice(0, -1).map((name) => `${name}${ina(name)} `).join('')}${names.at(-1)}${eul(names.at(-1))} 만들 수 있어요.`
+        : hint.near ? `${MAKES[hint.near.item].label}까지 ${hint.near.left}${unit} 더 필요해요.` : '';
       ui.toast(`${label}${eul(label)} 거두었습니다.${was ? ` 모두 ${was + 1}${unit} 거두었습니다.` : ` 처음 거둔 ${label}입니다.`} ${tip}${unsavedNote(r)}`);
     } else ui.toast(r.reason, 'error');
     sync(true);

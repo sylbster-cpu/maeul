@@ -29,6 +29,12 @@ const markFits = (v) => MARKS.includes(v);
 const slotFits = (v) => SLOTS.includes(v);
 const validPiece = (p) => keys(p, ['kind', 'cell', 'rot']) && SHELTER_KINDS.includes(p.kind) &&
   validCell(p.cell) && Number.isInteger(p.rot) && p.rot >= 0 && p.rot < 4;
+// 모양은 맞는데 이 화면이 모르는 종류의 가구. 새 판에서 가구 종류가 늘어난 뒤 옛 화면이 그 문서를 읽을 때다(2026-12-19 GPT 지적).
+// 읽지 못하는 것은 전과 같다(모르는 가구를 그리거나 덮어쓰지 않는다). 까닭을 가려 새로 고치라고 알릴 뿐이다
+const newerPiece = (p) => keys(p, ['kind', 'cell', 'rot']) && typeof p.kind === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(p.kind) &&
+  !SHELTER_KINDS.includes(p.kind) && validCell(p.cell) && Number.isInteger(p.rot) && p.rot >= 0 && p.rot < 4;
+export const SHELTER_NEWER = '이 화면이 모르는 새 가구가 쉼터에 있습니다. 화면을 새로 고쳐 주세요';
+export const SHELTER_NEWER_CODE = 'shelter-newer';
 const samePiece = (a, b) => validPiece(a) && validPiece(b) && a.kind === b.kind && a.cell === b.cell && a.rot === b.rot;
 const change = (type, mark, slot = '', from = '', to = '') => ({ type, mark, slot, from, to });
 const failed = (reason) => ({ ok: false, reason });
@@ -46,6 +52,7 @@ export function readShelter(data) {
   if (!map(data)) throw new Error('쉼터 정보를 읽을 수 없습니다');
   const { updatedAt, ...s } = data;
   const bad = () => { throw new Error('쉼터 정보가 맞지 않습니다'); };
+  const newer = () => { throw Object.assign(new Error(SHELTER_NEWER), { code: SHELTER_NEWER_CODE }); };
   if (!keys(s, ['version','ownerUid','members','items','cells','revision','change']) ||
       s.version !== SHELTER_VERSION || !uidFits(s.ownerUid) ||
       !map(s.members) || !map(s.items) || !map(s.cells) ||
@@ -59,6 +66,7 @@ export function readShelter(data) {
   for (const mark of marks) {
     if (!map(s.items[mark])) bad();
     for (const [slot, p] of Object.entries(s.items[mark])) {
+      if (slotFits(slot) && newerPiece(p)) newer();
       if (!slotFits(slot) || !validPiece(p) || cells.has(p.cell)) bad();
       const pointer = s.cells[p.cell];
       if (!keys(pointer, ['mark','slot']) || pointer.mark !== mark || pointer.slot !== slot) bad();

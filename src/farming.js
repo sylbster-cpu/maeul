@@ -144,6 +144,22 @@ export function makeCheck(state, item, caught = null) {
   }
   return { ok: true };
 }
+// 작물을 거둔 뒤에 알릴 것(2026-12-19 GPT 지적: 고등어를 먼저 낚고 순무를 나중에 채우면 조림을 알리지 못했다).
+// 그 작물이 드는 것 가운데 지금 만들 수 있는 것을 모두 돌려준다(ready). 바구니와 조림을 둘 다 만들 수 있으면 둘 다 알려 고를 수 있게 한다.
+// 하나도 없으면 가장 가까운 것 하나와 모자란 수를 돌려준다(near). 다른 재료(물고기, 다른 작물)까지 모자란 것은 뒤로 미룬다.
+// 이미 만드는 데 쓴 작물과 물고기는 세지 않는다(cropLeft, fishLeft)
+export function harvestHint(state, crop, caught = null) {
+  const using = MAKE_ORDER.filter((item) => MAKES[item].cost[crop]);
+  const ready = using.filter((item) => makeCheck(state, item, caught).ok);
+  if (ready.length) return { ready };
+  const have = cropLeft(state, crop);
+  const others = (item) => Object.entries(MAKES[item].cost).some(([c, n]) => c !== crop && cropLeft(state, c) < n)
+    || Object.entries(MAKES[item].fish || {}).some(([f, n]) => fishLeft(state, caught, f) < n);
+  const near = using.map((item, order) => ({ item, left: MAKES[item].cost[crop] - have, far: others(item), order }))
+    .filter((x) => x.left > 0)
+    .sort((a, b) => (a.far - b.far) || (a.left - b.left) || (a.order - b.order))[0];
+  return near ? { ready: [], near: { item: near.item, left: near.left } } : { ready: [] };
+}
 export const makeCostText = (item) => [
   ...Object.entries(MAKES[item].cost).map(([crop, n]) => `${CROPS[crop].label} ${n}${CROPS[crop].unit}`),
   ...Object.entries(MAKES[item].fish || {}).map(([fish, n]) => `${FISH[fish].label} ${n}마리`),

@@ -25,7 +25,8 @@ try {
   // test/village-life.test.mjs 는 여기의 village-life-preview.test.mjs, test/motion.test.mjs 는 여기의 motion.test.mjs 와 같다
   const twins = ['village-life.test.mjs', 'motion.test.mjs'];
   // PR #99: 운영판에만 있는 종별 3D 모형/그림판은 퇴역 예정인 체험판에 옮기지 않는다.
-  const productionOnly = ['insect-model.test.mjs'];
+  // 2026-12-19: 옛 화면이 모르는 새 가구를 만났을 때의 안내(shelter-state.js SHELTER_NEWER)도 운영판에만 있다.
+  const productionOnly = ['insect-model.test.mjs', 'shelter-newer.test.mjs'];
   // 목록에 없어도, 체험판 src 에 없는 파일을 불러오는 시험(운영에만 있는 코드의 시험)은 빌리지 않는다. 운영에 새 파일과 그 시험이
   // 생길 때마다 체험판 CI 가 "모듈을 찾을 수 없음"으로 실패하던 것을 막는다(2026-12-16, PR #99 의 첫 smoke 실패)
   const needs = (f) => [...fs.readFileSync(path.join(root, 'test', f), 'utf8').matchAll(/from\s+['"]\.\.\/src\/([^'"]+)['"]/g)].map((m) => m[1]);

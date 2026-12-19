@@ -7,7 +7,7 @@
 // 5. 꾸미기 소품 탭에 조림이 그림과 함께 보이고 마당에 놓인다. 새로 열어도 남는다
 // 6. 고등어를 낚아 조림에 드는 수를 막 채웠을 때만 만들 수 있다고 알린다(2026-12-19 사용자 결정 "조림 보완")
 import { uiClick } from './helpers/menu.mjs';
-import { FARM_KEY, FARM_VERSION } from '../src/farming.js';
+import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { FACILITIES } from '../src/village-life-rules.js';
 
@@ -185,5 +185,35 @@ export default async function farmFishTour(page, { out, logs }) {
   await watchToasts();
   await catchFish('mackerel', 30);
   say('이미 넉넉하면 낚을 때마다 되풀이해 알리지 않는다', !(await toasts()).includes('조림'), await toasts());
+
+  // 7. 고등어를 먼저 낚고 순무를 나중에 채우는 순서(2026-12-19 GPT 지적: 거둘 때의 안내가 바구니만 보았다).
+  // 고등어 한 마리를 낚아 둔 기록과 다 자란 순무 세 칸으로 시작해 하나씩 거둔다
+  await g(([farmKey, farm, fishKey, fish]) => { localStorage.setItem(farmKey, farm); localStorage.setItem(fishKey, fish); }, [FARM_KEY,
+    JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: {}, plots: [{ crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, null, null, null], crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [] }),
+    FISHING_KEY, fishText({ mackerel: { best: 31.5, first: '2026-12-17', count: 1 } })]);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  const harvestPlot = async (index) => {
+    await watchToasts();
+    await place(PLOTS[index].stand.x, PLOTS[index].stand.z + (PLOTS[index].stand.z > PLOTS[index].z ? 1.2 : -1.2)); await frames(12);
+    await groundTap(PLOTS[index].x, PLOTS[index].z);
+    await page.waitForFunction((i) => !window.__game.farm.store.state.plots[i], index, { timeout: 90000 });
+    await frames(6);
+    return toasts();
+  };
+  const first = await harvestPlot(0);
+  say('고등어를 낚아 둔 채 순무를 하나 거두면 조림까지 모자란 수를 알린다', first.includes('고등어 조림까지 1개 더 필요해요.') && !first.includes('바구니'), first);
+  const second = await harvestPlot(1);
+  say('둘째 순무를 거두면 조림을 만들 수 있다고 알린다', second.includes('광장 작업대에서 고등어 조림을 만들 수 있어요.') && !second.includes('바구니'), second);
+  const third = await harvestPlot(2);
+  say('셋째 순무를 거두면 바구니와 조림을 함께 알린다', third.includes('광장 작업대에서 순무 바구니나 고등어 조림을 만들 수 있어요.'), third);
+  const box = await g(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(); return { hidden: t.hidden, left: r.left, right: r.right, vw: window.innerWidth, font: parseFloat(getComputedStyle(t).fontSize) }; });
+  say('긴 안내도 화면 안에 들어간다', box.hidden || (box.left >= 0 && box.right <= box.vw && box.font >= 12), box);
+  await page.screenshot({ path: `${out}-7-harvest-tip.png` });
+  await openBench();
+  w = await bench();
+  say('그 뒤 작업대에서 바구니와 조림 단추가 모두 열려 있다', byId('turnip_basket').disabled === false && byId('mackerel_stew').disabled === false, w.makes);
+  await closeBench();
   say('쪽 오류가 없다', errors.length === 0, errors);
 }
