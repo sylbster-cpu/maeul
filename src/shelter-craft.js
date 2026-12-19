@@ -6,11 +6,12 @@
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병에서 씨앗을 나눠 받는다. 농사 기록의 명령(takeShare)으로 적고,
 // 이것도 쉼터 서버에는 아무것도 보내지 않는다(놓은 사람은 누가 받았는지 모른다)
 import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot } from './gathering.js';
-import { MAKES, SHELTER_MAKES, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
-  CROPS, shareKey, shareCheck } from './farming.js';
+import { MAKES, MAKE_ORDER, SHARE_MAKES, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
+  CROPS, shareKey, shareCheck, caughtFrom } from './farming.js';
+import { createFishingSaver } from './fishing.js'; // 낚은 수를 읽기만 한다(고등어 조림)
 import { parse as parseHouse, SAVE_KEY } from './save.js';
 
-const farmItem = (item) => SHELTER_MAKES.includes(item); // 쉼터에 놓는 것만(집에만 놓는 것은 여기서 만들지 않는다)
+const farmItem = (item) => Object.prototype.hasOwnProperty.call(MAKES, item);
 // 잠금 안에서 한 번에 읽고 저장한다. 잠금이 없거나 얻지 못하면 잠금 없이 한다(이미 했으면 다시 하지 않는다)
 function locked(key, work, failed) {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
@@ -21,10 +22,18 @@ function locked(key, work, failed) {
 }
 
 // storage: 기기 저장소(없으면 만들 수 없다). trial: { 종류: 수 } 를 주면 저장소 대신 체험용 재료로 만든다(조작 체험 화면).
-// trialCrops: { 작물: 수 } 는 체험용으로 거둔 것(trial 과 함께 줄 때만 쓴다). now: 지금 시각(나눠 받은 날을 한국 시각으로 센다)
-export function createCrafting({ storage = null, trial = null, trialCrops = null, now = () => new Date() } = {}) {
+// trialCrops: { 작물: 수 } 는 체험용으로 거둔 것, trialFish: { 물고기: 수 } 는 체험용으로 낚은 것(trial 과 함께 줄 때만 쓴다).
+// now: 지금 시각(나눠 받은 날을 한국 시각으로 센다)
+export function createCrafting({ storage = null, trial = null, trialCrops = null, trialFish = null, now = () => new Date() } = {}) {
   const saver = trial ? null : createGatherSaver(storage);
   const farmSaver = trial ? null : createFarmSaver(storage);
+  const fishSaver = trial ? null : createFishingSaver(storage);
+  // 낚은 수({ 물고기: 수 }). 낚시 기록은 읽기만 한다. 읽지 못하면 낚은 것이 없다고 본다(만들지 못할 뿐 기록은 건드리지 않는다)
+  function readCaught() {
+    if (trial) return caughtFrom(Object.fromEntries(Object.entries(trialFish || {}).map(([fish, count]) => [fish, { count }])));
+    const result = fishSaver?.available ? fishSaver.load() : null;
+    return result?.ok ? caughtFrom(result.state.log) : {};
+  }
   let trialFarm = null;
   if (trial) {
     trialFarm = createFarmStore({ ...createFarmState(), crops: Object.fromEntries(Object.entries(trialCrops || {}).map(([crop, count]) => [crop, { count, first: '2026-12-16' }])) });
@@ -41,14 +50,16 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
   function farmCheck(item) {
     const r = readFarm();
     if (!r.ok) return { ok: false, reason: r.reason, lack: {} };
-    const can = makeCheck(r.state, item);
-    return can.ok ? { ok: true, lack: {}, state: r.state } : { ok: false, reason: `${can.reason} · 밭에서 거둘 수 있습니다`, lack: {} };
+    const caught = MAKES[item].fish ? readCaught() : null;
+    const can = makeCheck(r.state, item, caught);
+    // 물고기가 모자랄 때의 까닭에는 어디서 낚는지가 이미 적혀 있다
+    return can.ok ? { ok: true, lack: {}, state: r.state, caught } : { ok: false, reason: can.lack === 'fish' ? can.reason : `${can.reason} · 밭에서 거둘 수 있습니다`, lack: {} };
   }
   function farmMakeNow(item) {
     const can = farmCheck(item);
     if (!can.ok) return { ok: false, reason: can.reason, lack: can.lack };
     const store = trialFarm || createFarmStore(can.state);
-    const done = store.dispatch({ type: 'make', item });
+    const done = store.dispatch(can.caught ? { type: 'make', item, caught: can.caught } : { type: 'make', item });
     if (!done.ok) return done;
     if (farmSaver && !farmSaver.save(store.state)) return { ok: false, reason: '만든 것을 저장하지 못했습니다 · 다시 해 주세요' };
     return { ok: true, made: farmMadeCount(store.state, item) };
@@ -120,7 +131,7 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
   return {
     trial: !!trialStore,
     items: Object.keys(CRAFT), // 주운 것으로 만드는 것(광장 작업대의 목록). 거둔 것으로 만드는 것은 farmItems
-    farmItems: SHELTER_MAKES,
+    farmItems: MAKE_ORDER,
     costText: (item) => (farmItem(item) ? makeCostText(item) : craftCostText(item)),
     // 이 기기에서 만든 수
     made(item) {
@@ -128,7 +139,7 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
       const r = read(); return r.ok ? madeCount(r.state, item) : 0;
     },
     // 지금 만들 수 있는가
-    check(item) { const { state, ...can } = farmItem(item) ? farmCheck(item) : checkNow(item); return can; },
+    check(item) { const { state, caught, ...can } = farmItem(item) ? farmCheck(item) : checkNow(item); return can; },
     // 만든다. 결과를 약속(Promise)으로 돌려준다. 저장하지 못하면 만들지 않은 것이다.
     // 줍기(gathering-play.js 의 record)와 같은 웹 잠금 안에서 읽고 저장한다. 다른 탭의 줍기와 차례를 지켜, 그사이에 주운 것을
     // 덮어쓰지 않는다(2026-12-07 GPT 검토). 웹 잠금이 없는 브라우저에서는 잠금 없이 한 번에 읽고 저장한다(그 틈은 남는다)
@@ -139,8 +150,8 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
       if (trialStore) return Promise.resolve(craftNow(item));
       return locked(GATHER_KEY, () => craftNow(item), failed);
     },
-    // 씨앗을 나눠 주는 가구인가(밭에서 거둔 것으로 만든 것)
-    shares: (kind) => farmItem(kind),
+    // 씨앗을 나눠 주는 가구인가(밭에서 거둔 것으로 만든 바구니와 화병. 조림은 나눠 주지 않는다)
+    shares: (kind) => SHARE_MAKES.includes(kind),
     // 그 바구니에서 지금 나눠 받을 수 있는가
     shareCheck: (piece) => shareNow(piece, false),
     // 여러 바구니 가운데 지금 나눠 받을 수 있는 것만 고른다(기록을 한 번만 읽는다)

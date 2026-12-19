@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
   FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth,
-  MAKES, MAKE_ORDER, SHELTER_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom,
+  MAKES, MAKE_ORDER, SHARE_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom,
   SHARE_LIMIT, shareKey, shareCrop, shareCheck, sharedOn,
   validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
 } from '../src/farming.js';
@@ -344,7 +344,8 @@ test('저장: 맞지 않는 만든 수는 거둔 수로 감당되는 만큼만 �
 
 // ---- 낚시와 농사 잇기 (2026-12-17 사용자 결정): 낚은 물고기가 함께 드는 것 ----
 test('조림: 순무 2개와 낚은 고등어 1마리가 든다. 고등어가 모자라면 어디서 낚는지 알린다', () => {
-  assert.deepEqual([MAKES.mackerel_stew.cost, MAKES.mackerel_stew.fish, MAKES.mackerel_stew.homeOnly], [{ turnip: 2 }, { mackerel: 1 }, true]);
+  assert.deepEqual([MAKES.mackerel_stew.cost, MAKES.mackerel_stew.fish, MAKES.mackerel_stew.noShare], [{ turnip: 2 }, { mackerel: 1 }, true]);
+  assert.deepEqual([makeCheck(withCrops({ turnip: 1 }), 'mackerel_stew', { mackerel: 1 }).lack, makeCheck(withCrops({ turnip: 2 }), 'mackerel_stew').lack], ['crop', 'fish']);
   assert.equal(makeCostText('mackerel_stew'), '순무 2개, 고등어 1마리');
   assert.equal(makeCostText('turnip_basket'), '순무 3개');
   const state = withCrops({ turnip: 2 });
@@ -407,9 +408,9 @@ test('저장: 3판 기록은 4판으로 그대로 읽힌다. 만든 조림은 �
 // ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
 const ROOM = 'Room0000000000000001';
 test('나눔: 받는 씨앗은 그것을 만드는 데 든 작물의 씨앗이고, 만들지 않는 것에서는 받지 못한다', () => {
-  assert.deepEqual(SHELTER_MAKES.map(shareCrop), ['turnip', 'strawberry', 'sunflower']);
-  for (const item of SHELTER_MAKES) assert.ok(CROPS[shareCrop(item)]);
-  assert.equal(shareCrop('mackerel_stew'), null, '집에만 놓는 것에서는 받지 않는다');
+  assert.deepEqual(SHARE_MAKES.map(shareCrop), ['turnip', 'strawberry', 'sunflower']);
+  for (const item of SHARE_MAKES) assert.ok(CROPS[shareCrop(item)]);
+  assert.equal(shareCrop('mackerel_stew'), null, '조림에서는 씨앗을 받지 않는다');
   assert.equal(validate(createFarmState(), { type: 'takeShare', day: DAY, key: shareKey(ROOM, 'wind', '2'), item: 'mackerel_stew' }).ok, false);
   assert.equal(shareCrop('stool'), null);
   assert.equal(shareCrop('toString'), null);

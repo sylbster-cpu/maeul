@@ -5,6 +5,7 @@
 // 3. 만든 뒤에는 가진 고등어가 줄어 다시 잠긴다. 남은 순무로 바구니는 만들 수 있다
 // 4. 수첩의 농사 칸에 만든 조림과 쓴 순무가 적힌다. 낚시 칸의 고등어 낚은 수는 그대로다
 // 5. 꾸미기 소품 탭에 조림이 그림과 함께 보이고 마당에 놓인다. 새로 열어도 남는다
+// 6. 고등어를 낚아 조림에 드는 수를 막 채웠을 때만 만들 수 있다고 알린다(2026-12-19 사용자 결정 "조림 보완")
 import { uiClick } from './helpers/menu.mjs';
 import { FARM_KEY, FARM_VERSION } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
@@ -72,10 +73,17 @@ export default async function farmFishTour(page, { out, logs }) {
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
   say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 4 && w.makes[3].id === 'mackerel_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
   say('고등어를 낚은 적이 없으면 잠기고 어디서 낚는지 적힌다', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다'), byId('mackerel_stew'));
-  say('작업대 안내에 낚은 물고기가 드는 것은 집에만 놓는다고 적혀 있다', w.text.includes('낚은 물고기가 함께 드는 것은 집에만 놓습니다'));
+  say('작업대 안내가 만든 것을 집과 공동 쉼터에 놓는다고 알린다', w.text.includes('만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다') && !w.text.includes('집에만'));
   say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
   await page.screenshot({ path: `${out}-1-locked.png` });
   await closeBench();
+
+  // 6-가. 낚았을 때의 안내. 낚시 규칙의 명령으로 낚은 것을 적는다(낚는 연출 없이 기록만). 조림에 들지 않는 물고기는 알리지 않는다
+  const catchFish = async (fish, size) => { await g(([f, s]) => window.__game.fishing.store.dispatch({ type: 'recordCatch', fish: f, size: s, day: '2026-12-17' }), [fish, size]); await frames(6); };
+  await catchFish('goby', 12);
+  say('조림에 들지 않는 물고기를 낚으면 알리지 않는다', !(await toasts()).includes('조림'), await toasts());
+  await catchFish('mackerel', 31.5);
+  say('고등어를 처음 낚으면 작업대에서 조림을 만들 수 있다고 알린다', (await toasts()).includes('광장 작업대에서 고등어 조림을 만들 수 있어요.'), await toasts());
 
   // 2. 고등어를 한 마리 낚은 기록이 생긴다(다른 탭에서 낚은 것처럼 저장하고 알린다)
   const withMackerel = fishText({ goby, mackerel: { best: 31.5, first: '2026-12-17', count: 1 } });
@@ -92,7 +100,7 @@ export default async function farmFishTour(page, { out, logs }) {
   const saved = await farmSaved();
   say('조림을 만들면 농사 기록 4판에 만든 수가 적히고 거둔 수는 그대로다', saved.version === FARM_VERSION && saved.version === 4 && saved.made.mackerel_stew === 1 && saved.crops.turnip.count === 5 && !('caught' in saved),
     { 판: saved.version, 만든것: saved.made, 순무: saved.crops.turnip });
-  say('알림이 집 꾸미기에서 놓는다고 알린다(쉼터는 말하지 않는다)', (await toasts()).includes('고등어 조림을 만들었습니다. 집 꾸미기의 소품 목록에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
+  say('알림이 집 꾸미기나 공동 쉼터에서 놓는다고 알린다', (await toasts()).includes('고등어 조림을 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
   say('만들어도 낚시 기록은 글자 하나 바뀌지 않는다', (await stored(FISHING_KEY)) === withMackerel);
   const after = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
   say('만들어도 집과 채집·곤충 기록은 바뀌지 않는다', after === before);
@@ -108,7 +116,7 @@ export default async function farmFishTour(page, { out, logs }) {
   await page.locator('#log-tab-farm').tap(); await frames(3);
   const rows = await g(() => ({ made: [...document.querySelectorAll('#log-farm li[data-made]')].map((li) => li.textContent), turnip: document.querySelector('#log-farm li[data-kind=turnip]')?.textContent || '',
     overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
-  say('수첩 농사 칸에 만든 조림과 쓴 순무가 적힌다', rows.made.length === 1 && rows.made[0].includes('고등어 조림') && rows.made[0].includes('만든 것 1개') && rows.made[0].includes('집 꾸미기의 소품 목록에서 놓을 수 있습니다')
+  say('수첩 농사 칸에 만든 조림과 쓴 순무가 적힌다', rows.made.length === 1 && rows.made[0].includes('고등어 조림') && rows.made[0].includes('만든 것 1개') && rows.made[0].includes('집 꾸미기와 공동 쉼터에 놓을 수 있습니다')
     && rows.turnip.includes('가진 것 3개') && rows.turnip.includes('만드는 데 쓴 것 2개') && rows.overflow <= 0, rows);
   await page.screenshot({ path: `${out}-3-book.png` });
   await page.locator('#log-tab-fish').tap(); await frames(3);
@@ -169,5 +177,13 @@ export default async function farmFishTour(page, { out, logs }) {
   await page.waitForTimeout(400);
   const kept = { placed: await placed(), made: await g(() => window.__game.farm.store.state.made), check: await g(() => window.__game.farm.goods.check('mackerel_stew')) };
   say('새로 열어도 놓인 조림과 만든 수가 그대로이고, 고등어는 쓴 것으로 남는다', kept.placed === 1 && kept.made.mackerel_stew === 1 && kept.check.ok === false && kept.check.reason.includes('가진 것 0마리'), kept);
+  // 6-나. 조림에 쓴 뒤 다시 낚으면 또 알리고, 이미 넉넉하면 되풀이하지 않는다
+  await watchToasts();
+  await catchFish('mackerel', 30);
+  const again = await toasts();
+  say('조림에 쓴 뒤 다시 한 마리를 낚으면 또 알린다', again.includes('광장 작업대에서 고등어 조림을 만들 수 있어요.'), again);
+  await watchToasts();
+  await catchFish('mackerel', 30);
+  say('이미 넉넉하면 낚을 때마다 되풀이해 알리지 않는다', !(await toasts()).includes('조림'), await toasts());
   say('쪽 오류가 없다', errors.length === 0, errors);
 }

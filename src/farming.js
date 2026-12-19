@@ -19,16 +19,16 @@ export const growMs = (crop) => CROPS[crop].minutes * 60000;
 
 // 거둔 것으로 만드는 것(2026-12-16, 사용자 결정의 "수확 → 제작"). cost: 드는 작물과 수. 드는 수를 바꾸려면 판을 올리고 옛 기록을 옮긴다
 // fish: 함께 드는 낚은 물고기와 수(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 낚은 수는 낚시 기록에 있고 이 규칙은 그것을 건네받아 읽기만 한다.
-// homeOnly: 집에만 놓는다. 공동 쉼터의 가구 종류(shelter-state.js SHELTER_KINDS, firestore.rules 의 목록)에 없다(서버 규칙을 바꾸지 않으려고)
+// noShare: 공동 쉼터에 놓아도 씨앗을 나눠 주지 않는다(조림에는 씨앗이 없다). 넷 모두 집과 공동 쉼터에 놓는다(2026-12-19 사용자 결정 "조림 보완")
 export const MAKES = Object.freeze({
   turnip_basket: Object.freeze({ label: '순무 바구니', cost: Object.freeze({ turnip: 3 }) }),
   berry_basket: Object.freeze({ label: '딸기 바구니', cost: Object.freeze({ strawberry: 2 }) }),
   sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
-  mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), homeOnly: true }),
+  mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), noShare: true }),
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
-// 공동 쉼터에도 놓는 것(쉼터의 가구 종류이고, 놓으면 친구가 씨앗을 나눠 받는다)
-export const SHELTER_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[item].homeOnly));
+// 공동 쉼터에 놓으면 친구가 씨앗을 나눠 받는 것(바구니 둘과 화병)
+export const SHARE_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[item].noShare));
 
 // ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
 // 친구가 공동 쉼터에 놓은 바구니·화병에서 씨앗을 나눠 받는다. 받는 것은 그것을 만드는 데 든 작물의 씨앗 하나다.
@@ -38,7 +38,7 @@ export const SHELTER_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[it
 export const SHARE_LIMIT = 6;
 const SHARE_KEY = /^[A-Za-z0-9]{20}:(tree|wind|star|moon):[0-5]$/;
 export const shareKey = (room, mark, slot) => `${room}:${mark}:${slot}`;
-export const shareCrop = (item) => (SHELTER_MAKES.includes(item) ? Object.keys(MAKES[item].cost)[0] : null);
+export const shareCrop = (item) => (SHARE_MAKES.includes(item) ? Object.keys(MAKES[item].cost)[0] : null);
 
 // ---- 자리 ----
 // 밭: 초원 북쪽 가운데, 바위 터와 작은 나무 군락 사이. 흙 칸 여섯(앞줄 셋, 뒷줄 셋). 칸 위로 걸어 다닐 수 있다.
@@ -131,16 +131,16 @@ export function caughtFrom(log) {
 }
 // 가진 물고기 수 (낚은 수 − 만드는 데 쓴 수). caught: { 물고기: 낚은 수 }. 낚은 수는 만들어도 줄지 않는다(낚시 기록은 그대로다)
 export const fishLeft = (state, caught, fish) => Math.max(0, (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) - (fishSpend(state.made)[fish] || 0));
-// 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다. caught 는 물고기가 드는 것을 만들 때만 본다
+// 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다(lack: 'crop' 작물, 'fish' 물고기). caught 는 물고기가 드는 것을 만들 때만 본다
 export function makeCheck(state, item, caught = null) {
   if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return { ok: false, reason: '만들 수 없는 것입니다' };
   for (const [crop, need] of Object.entries(MAKES[item].cost)) {
     const have = cropLeft(state, crop);
-    if (have < need) return { ok: false, reason: `${CROPS[crop].label} ${need}${CROPS[crop].unit}가 필요합니다 (가진 것 ${have}${CROPS[crop].unit})` };
+    if (have < need) return { ok: false, lack: 'crop', reason: `${CROPS[crop].label} ${need}${CROPS[crop].unit}가 필요합니다 (가진 것 ${have}${CROPS[crop].unit})` };
   }
   for (const [fish, need] of Object.entries(MAKES[item].fish || {})) {
     const have = fishLeft(state, caught, fish);
-    if (have < need) return { ok: false, reason: `${FISH[fish].label} ${need}마리가 필요합니다 (가진 것 ${have}마리) · ${WATERS[FISH[fish].water].label}에서 낚습니다` };
+    if (have < need) return { ok: false, lack: 'fish', reason: `${FISH[fish].label} ${need}마리가 필요합니다 (가진 것 ${have}마리) · ${WATERS[FISH[fish].water].label}에서 낚습니다` };
   }
   return { ok: true };
 }

@@ -38,7 +38,7 @@ export function drawFarmTab(body, state, now, note = null) {
   for (const id of MAKE_ORDER.filter((item) => madeCount(state, item))) {
     const row = el('li'); row.dataset.made = id;
     row.append(el('strong', MAKES[id].label), el('span', `만든 것 ${madeCount(state, id)}개`),
-      el('small', MAKES[id].homeOnly ? '집 꾸미기의 소품 목록에서 놓을 수 있습니다' : '공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다'));
+      el('small', MAKES[id].noShare ? '집 꾸미기와 공동 쉼터에 놓을 수 있습니다' : '공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다'));
     list.append(row);
   }
   // 오늘 친구 바구니에서 나눠 받은 수(공동 쉼터, 한국 시각으로 하루). 받은 날에만 적는다

@@ -294,7 +294,8 @@ export default async function shelterPreview(page,{out,logs}){
   const craftList=await g(()=>({buttons:[...document.querySelectorAll('#choices button')].map(b=>[b.id,b.textContent,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44]),
     small:[...document.querySelectorAll('#choices button small')].map(s=>[s.textContent,s.scrollWidth<=s.clientWidth+1]), // 드는 것 줄이 말줄임표로 잘리지 않는지
     sheet:document.getElementById('sheet').getBoundingClientRect().toJSON(),stage:document.getElementById('stage').getBoundingClientRect().toJSON()}));
-  say('가구 목록에 만드는 가구 다섯이 드는 것과 함께 보이고, 목록이 무대 안에 들어가며 글자가 잘리지 않는다',craftList.buttons.length===9&&craftList.buttons.every(b=>b[2]&&b[3])&&
+  say('가구 목록에 만드는 가구 여섯이 드는 것과 함께 보이고, 목록이 무대 안에 들어가며 글자가 잘리지 않는다',craftList.buttons.length===10&&
+    craftList.buttons.some(b=>b[0]==='kind-mackerel_stew'&&b[1]==='고등어 조림만들기 · 순무 2개, 고등어 1마리')&&craftList.buttons.every(b=>b[2]&&b[3])&&
     craftList.buttons.some(b=>b[0]==='kind-turnip_basket'&&b[1]==='순무 바구니만들기 · 순무 3개')&&
     craftList.buttons.some(b=>b[0]==='kind-sunflower_vase'&&b[1]==='해바라기 화병만들기 · 해바라기 1송이')&&craftList.small.every(s=>s[1])&&
     craftList.buttons.some(b=>b[0]==='kind-campfire'&&b[1]==='모닥불만들기 · 솔방울 4개')&&
@@ -357,8 +358,39 @@ export default async function shelterPreview(page,{out,logs}){
     window.__shelterPreview.view.madeCount===2&&window.__shelterPreview.view.craftedCount===2&&window.__shelterPreview.tool===null&&
     document.getElementById('message').textContent==='순무 바구니를 놓았습니다 · 완료하거나 다른 가구를 고르세요'));
   await page.tap('#catalog');
-  say('만든 것을 다 놓으면 목록은 만들기로 돌아가고, 체험용 순무가 없어 더 만들지 못한다',await g(()=>
+  say('만든 것을 다 놓으면 목록은 만들기로 돌아가고, 체험용 순무가 모자라 더 만들지 못한다',await g(()=>
     document.getElementById('kind-turnip_basket').textContent==='순무 바구니만들기 · 순무 3개'&&!window.__shelterPreview.crafting.check('turnip_basket').ok));
+  // 고등어 조림(2026-12-19 사용자 결정 "조림 보완"): 남은 순무 2개와 체험용 고등어 1마리로 만들어 쉼터에 놓는다. 씨앗은 나눠 주지 않는다
+  // 한 사람이 놓는 가구는 여섯까지라 스툴 하나를 치우고 놓는다
+  await page.tap('#sheet-close');
+  await item('tree','2');await page.tap('#remove');
+  await page.waitForFunction(()=>!window.__shelterPreview.state.items.tree['2']);
+  await page.tap('#catalog');
+  await page.tap('#kind-mackerel_stew');
+  say('고등어 조림을 만들기 전에 드는 순무와 고등어를 적는다',await g(()=>document.getElementById('craft-text').textContent==='순무 2개, 고등어 1마리를 써서 고등어 조림을 만듭니다 (체험용 재료)'),
+    await g(()=>document.getElementById('craft-text').textContent));
+  await page.tap('#craft-make');
+  await page.waitForFunction(()=>window.__shelterPreview.tool==='mackerel_stew');
+  // 빈 칸 가운데 화면에서 단추에 가리지 않은 칸을 고른다(세로와 가로에서 가리는 자리가 다르다)
+  await settle('9_4');
+  const stewCell=await g(()=>['8_4','9_5','8_5','10_4','9_3','8_3','10_5','7_4'].find(c=>{
+    if(window.__shelterPreview.state.cells[c])return false;
+    const p=window.__shelterPreview.view.projectCell(c),el=p&&document.elementFromPoint(p.x,p.y);
+    return !!el&&el.tagName==='CANVAS';
+  }));
+  const stewBefore=await g(()=>Object.keys(window.__shelterPreview.state.items.tree).length);
+  await settle(stewCell);await tap(stewCell);
+  await page.waitForFunction(n=>Object.keys(window.__shelterPreview.state.items.tree).length===n+1,stewBefore);
+  say('만든 고등어 조림이 쉼터에 놓이고 그려진다',await page.evaluate(c=>Object.values(window.__shelterPreview.state.items.tree).some(p=>p.kind==='mackerel_stew'&&p.cell===c)&&
+    window.__shelterPreview.view.madeCount===3&&window.__shelterPreview.crafting.made('mackerel_stew')===1&&
+    document.getElementById('message').textContent==='고등어 조림을 놓았습니다 · 완료하거나 다른 가구를 고르세요',stewCell),
+    await g(()=>[window.__shelterPreview.view.madeCount,document.getElementById('message').textContent]));
+  await page.tap('#catalog');
+  await page.tap('#kind-mackerel_stew');
+  say('체험용 재료를 다 쓰면 모자란 것을 알리고 만들기 버튼을 내지 않는다',await g(()=>
+    document.getElementById('craft-text').textContent==='순무 2개가 필요합니다 (가진 것 0개) · 밭에서 거둘 수 있습니다'&&!document.getElementById('craft-make')),
+    await g(()=>document.getElementById('craft-text').textContent));
+  await page.tap('#craft-back');
   await page.tap('#sheet-close');await page.tap('#done');
   await page.screenshot({path:out+'-5-crafted.png'});
   // 내가 놓은 바구니는 친구에게 나눠 주는 것이다. 눌러도 내 씨앗은 늘지 않고 표시도 뜨지 않는다
@@ -366,6 +398,10 @@ export default async function shelterPreview(page,{out,logs}){
   await item('tree',ownSlot);
   say('내가 놓은 바구니를 누르면 친구가 나눠 받는다고 알린다',await g(()=>document.getElementById('message').textContent==='내 순무 바구니 · 친구가 누르면 씨앗을 나눠 받습니다'&&
     window.__shelterPreview.view.shareMarks.length===0&&window.__shelterPreview.mode==='walk'));
+  const stewSlot=await g(()=>Object.entries(window.__shelterPreview.state.items.tree).find(([,p])=>p.kind==='mackerel_stew')[0]);
+  await item('tree',stewSlot);
+  say('조림은 씨앗을 나눠 주는 것이 아니라 다른 가구처럼 이름만 알린다',await g(()=>document.getElementById('message').textContent.endsWith('의 고등어 조림')&&
+    !document.getElementById('message').textContent.includes('씨앗')&&!window.__shelterPreview.crafting.shares('mackerel_stew')),await g(()=>document.getElementById('message').textContent));
   const after=await g(()=>Object.entries(localStorage).sort());
   say('기존 집과 채집·낚시 저장의 키와 값 모두 미변경',JSON.stringify(after)===JSON.stringify(before.saved));
   await page.screenshot({path:out+'-3-complete.png'});
