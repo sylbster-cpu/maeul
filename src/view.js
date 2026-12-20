@@ -1284,6 +1284,7 @@ export function createView({ canvas, assets, store }) {
       }
       // 그림자를 이번 화면에 다시 그릴지 정한다. 움직임을 재려면 먼저 자리를 셈해 둔다(render 도 다시 셈하지만 값은 같다)
       scene.updateMatrixWorld();
+      if (place === 'yard') beach.clip(renderFrustum);
       if(place==='yard')for(const g of decorationGroups)g.userData.updateVisibleDecoration?.(renderFrustum);
       shadowFrames++;
       const busy = pops.size > 0 || vanishing.length > 0 || !!houseBump || forest.busy;
