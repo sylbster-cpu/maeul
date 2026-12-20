@@ -576,6 +576,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       return true;
     },
     get place() { return place; },
+    // 지나간 지점은 경로에서 빠진다. 멈추거나 다른 경로로 바꾸면 이전 안내를 무효화한다.
+    trackWalk() { const route = path; return () => route === path ? route.length : -1; },
     get walking() { return path.length > 0; },
     get routeBlocked() { return routeBlocked; },
     // 앉은 자리 { id, index }. 올라앉기 시작한 때부터이고, 앉으러 걸어가는 동안은 아니다

@@ -1,3 +1,4 @@
+import { createGuideWalk } from './guide-walk.js';
 import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
@@ -5,7 +6,7 @@ import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
 
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmFocus=()=>false,farmGoods=()=>null}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmGuide=()=>null,farmFocus=()=>false,farmGoods=()=>null}){
   const art=createLifeView(view.outside,calm);
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
@@ -20,6 +21,12 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
   .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
+  .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #52725d;background:#fff9ec;color:#234737;border-radius:17px;pointer-events:auto;max-width:100%;box-sizing:border-box}
+  .guide-walk>div{padding:0 8px;font-size:14px}
+  .guide-walk progress{display:block;width:100%;height:7px;margin-top:4px;accent-color:#42764a}
+  .guide-walk button{min-height:44px;min-width:48px;padding:5px 10px;font-size:14px;border:0;border-radius:12px;background:#315e46;color:#fff}
+  .guide-walk button:last-child{background:#e9e4d4;color:#364737}
+  .float:has(.guide-walk:not([hidden])) .hint{display:none}
   .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:96dvh;padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #d6cbb1;color:#27483b;background:#fffdf7;text-align:center}
@@ -63,6 +70,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
     if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
   }
+  const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,go:walk,destinations:DESTINATIONS});
   // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
   const signs={
     plaza:['분수와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
@@ -84,7 +92,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       const [note,tint,path]=signs[d.id];
       const b=btn('',()=>{
         if(character.place!=='yard')return;
-        close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
+        close();guideWalk.begin(d);
       });
       b.dataset.destination=d.id;b.disabled=!outside;
       const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -213,6 +221,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
   }
   function update(dt){
+    guideWalk.update(input.state.mode==='walk'&&!dialog.open);
     time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
     const active=canUse()&&character.place==='yard'&&input.state.mode==='walk'&&fishing.phase==='idle'&&!dialog.open;
     if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
@@ -237,7 +246,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
         b.alert=nextAlert(b.alert,dt,{distance:d,speed,sneak,front,kind:b.species.kind});if(b.alert>=1)flee(b,fleeReason({distance:d,speed,front,kind:b.species.kind}),d);}
     }
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
-    drawActions(area,active);
+    drawActions(area,active&&!guideWalk.visible);
   }
-  return {update,action,bookTab,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};
+  return {update,action,bookTab,cancelGuide:guideWalk.clear,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get book(){return book;}};
 }
