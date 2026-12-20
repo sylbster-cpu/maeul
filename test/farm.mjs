@@ -168,6 +168,23 @@ export default async function farmTour(page, { out, logs }) {
   let b = await book();
   const expectRows = [...new Set([s1.crop, s2.crop, s3.crop])];
   say('농사 칸에 길러 본 작물만 줄로 보인다', !b.hidden && b.pressed === '농사' && b.rows.length === expectRows.length && expectRows.every((id) => b.rows.some((r) => r.kind === id)), { 줄: b.rows });
+  // 실제 기록은 그대로 두고 수첩만 별도 요소에 그려 씨앗 받기 조건을 확인한다.
+  const hints = await g(async () => {
+    const { drawFarmTab } = await import('./src/farming-ui.js');
+    const { createFarmState } = await import('./src/farming.js');
+    const body = document.createElement('div'), now = Date.now();
+    const state = createFarmState();
+    state.crops.turnip = { count: 1, first: '2026-12-16' };
+    const read = (extra) => {
+      drawFarmTab(body, { ...state, ...extra }, now);
+      return body.querySelector('#farm-seed-hint')?.textContent || '';
+    };
+    return { empty: read({}), full: read({ plots: state.plots.map(() => ({ crop: 'turnip', at: now })) }),
+      spare: read({ seeds: { turnip: 1 } }), spent: read({ seeded: { turnip: 1 } }) };
+  });
+  say('씨앗이 떨어지고 작물이 남으면 빈 칸 여부에 맞게 씨앗 받기를 안내한다',
+    hints.empty.includes('빈 밭 칸에서') && hints.empty.includes('순무 1개') && hints.empty.includes(`씨앗 ${SEED_YIELD}개`)
+    && hints.full.includes('한 칸을 비운 뒤') && !hints.spare && !hints.spent, hints);
   const row3 = b.rows.find((r) => r.kind === s3.crop)?.text || '';
   say('거둔 수와 자라는 칸, 처음 거둔 날이 적힌다', b.rows.some((r) => r.text.includes('거둔 것 1') || r.text.includes('거둔 것 2')) && row3.includes('자라는 칸 1칸') && b.rows.some((r) => r.text.includes('처음 거둔 날 12월 16일')) && b.summary.includes(`${PLOTS.length}칸 가운데 1칸`), { 줄: b.rows, 요약: b.summary });
   say('농사 칸의 글자는 12px 이상이고 가로로 넘치지 않는다', b.minFont >= 12 && b.overflow <= 0, { 가장작은글자: b.minFont, 넘침: b.overflow });
