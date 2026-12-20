@@ -17,7 +17,13 @@ export default async function year(page,{out,logs}){
       if(!panel.open)return {route,error:id};
       if(panel.scrollWidth>panel.clientWidth+1)return {route,error:'width'};
       for(const a of actions)click('[data-act="'+a+'"]');
+      if(['hive','cave','boat'].includes(id)){
+        if(panel.querySelector('[data-act]')||!panel.textContent.includes('다음 계절'))return {error:id+' 횟수 제한'};
+      }
       click('footer button');
+      const menuItem=panel.querySelector('[data-site="'+id+'"]');
+      if(id==='fair'&&!panel.querySelector('[data-site="hive"]').textContent.includes('2회'))return {error:'계절 전환'};
+      if(id==='hive'&&!menuItem.textContent.includes('이번 계절 완료'))return {error:'완료 표시'};
     }
     panel.close();
     travel.lifeAction('life:year:market');

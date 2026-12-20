@@ -5,7 +5,7 @@
 // 기존 바깥(parts.js OUTDOOR: 마당과 둘레, 연못, 바닷가)과 숲길은 그대로다. 걷는 범위는 상자 하나로 넓히지 않고
 // 기존 바깥 + 광장 + 초원 + 잇는 길의 합집합으로 둔다(GPT 2026-12-09: 상자만 넓히면 빈 땅까지 걸어 들어간다).
 // 좌표는 구체안의 초기값이다. 길찾기와 카메라를 보고 조금 고칠 수 있다.
-import { sites } from './year-rules.js';
+import { sites, SITE_RADIUS } from './year-sites.js';
 import { OUTDOOR, TREES, TREE_RADIUS } from './parts.js';
 import { FACILITIES } from './village-life-rules.js';
 
@@ -59,7 +59,7 @@ export const SIGNPOSTS = Object.freeze([
 
 // 지나가지 못하는 둥근 것 [x, z, 반지름]
 export const COMMON_SOLIDS = Object.freeze([
-  ...Object.entries(sites).filter(([id])=>id!=='boat').map(([, [,x,z]])=>[x,z,1.12]),
+  ...Object.entries(sites).filter(([id])=>id!=='boat').map(([, [,x,z]])=>[x,z,SITE_RADIUS]),
   [FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r],
   ...Object.values(FACILITIES).map(p=>[p.x,p.z,p.r]),
   ...BENCHES.map(([x, z]) => [x, z, 0.75]),
@@ -101,7 +101,7 @@ export const COMMON_PATH_HALF = 0.85;
 export function yearArrival(p){
   if(!p)return p;
   for(const [id,[,x,z]] of Object.entries(sites)){
-    if(id!=='boat'&&Math.hypot(p.x-x,p.z-z)<1.46)return {x,z:z+2};
+    if(id!=='boat'&&Math.hypot(p.x-x,p.z-z)<SITE_RADIUS+0.34)return {x,z:z+2};
   }
   return p;
 }

@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import { sites } from './year-rules.js';
+import { sites } from './year-sites.js';
 
 // 작은 부품은 색을 꼭짓점에 입혀 장소별로 한 번에 그린다.
 export function yearView(view, calm, guest){

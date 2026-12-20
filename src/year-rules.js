@@ -1,14 +1,12 @@
 // 사계절 체험. 기존 수첩에서 읽어 온 발견 여부 외에는 다른 활동의 상태에 접근하지 않는다.
-export const sites = {
-  orchard: ['사과밭', 60, -24, '사과 따기'],
-  hive: ['꽃밭 양봉장', 37, -20, '벌꿀 모으기'],
-  ranch: ['구름 목장', 42, -19, '양털 깎기'],
-  market: ['느티 장터', 3, -26, '주민 심부름과 거래'],
-  shop: ['햇살 공방', 21, -29, '간식과 장비 만들기'],
-  cave: ['달빛 동굴', 35, -38, '수정 찾기'],
-  boat: ['조개섬 나루', 18, 32, '배 타고 진주 찾기'],
-  fair: ['사계절 마당', 8, -20, '축제와 계절 넘기기'],
-};
+import { sites } from './year-sites.js';
+export { sites };
+const yields={orchard:'apple',hive:'honey',ranch:'wool'};
+export function remaining(s,site){
+  if(Object.hasOwn(yields,site))return 2-(s.picked[site]||0);
+  if(site==='boat'||site==='cave')return s.returned.includes(site)?0:1;
+  return null;
+}
 export const names = {apple:'사과', honey:'꿀', wool:'양털', crystal:'수정', pearl:'진주', pie:'꿀사과 파이', cloth:'담요', lamp:'조개등', coin:'잎전'};
 export const seasons = ['봄','여름','가을','겨울'];
 export const fairs = ['꽃나들이','바다 음악회','달맞이 잔치','첫눈 등불제'];
@@ -24,7 +22,7 @@ export const motifs = [[0,2,3,2],[3,1,2,3,0],[2,1,0,1,3,2],[0,3,2,1,2,3,0]];
 export const request = ['pie','lamp','pie','cloth'];
 export const inventory = bag => Object.entries(bag).filter(([,v])=>v).map(([k,v])=>names[k]+' '+v).join(' · ');
 export function startYear(){
-  return {turn:0, bag:{coin:4}, cared:[], friends:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
+  return {turn:0, bag:{coin:4}, cared:[], picked:{}, returned:[], friends:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
 }
 export function calendar(s){
   const i=s.turn%4;
@@ -37,11 +35,12 @@ export function choices(s,site,records={}){
     const missing=Object.keys(cost).filter(k=>(s.bag[k]||0)<cost[k]);
     out.push({id,label,cost,gain,change,note,missing});
   }
-  const crop={orchard:'apple',hive:'honey',ranch:'wool'}[site];
+  if(remaining(s,site)===0)return out;
+  const crop=yields[site];
   if(crop){
     const ready=s.cared.includes(site);
     const n=1+Number(ready)+Number(crop===peak[i])+Number(s.tools.includes('basket'));
-    add('pick',sites[site][3],{},{[crop]:n},t=>{t.cared=t.cared.filter(k=>k!==site);});
+    add('pick',sites[site][3],{},{[crop]:n},t=>{t.picked[site]=(t.picked[site]||0)+1;t.cared=t.cared.filter(k=>k!==site);});
     if(!ready)add('care',{orchard:'가지 다듬기',hive:'밀원 꽃 심기',ranch:'양털 빗기'}[site],{},{},
       t=>t.cared.push(site),'다음에 한 개 더 얻어요');
   }
@@ -63,13 +62,17 @@ export function choices(s,site,records={}){
     add('cloth','담요 짜기',{wool:3},{cloth:1});
     add('lamp','조개등 엮기',{pearl:1,crystal:1},{lamp:1});
     for(const [id,label,cost,note] of [
-      ['basket','채집 바구니',{wool:2,coin:6},'밭과 목장, 양봉장에서 수확량 +1'],
+      ['basket','채집 바구니',{wool:2,coin:6},'사과밭과 목장, 양봉장에서 수확량 +1'],
       ['rope','탐험 밧줄',{cloth:1,coin:4},'탐험마다 체력 +2'],
     ])if(!s.tools.includes(id))add(id,label,cost,{},t=>t.tools.push(id),note);
   }
   if(site==='cave'||site==='boat'){
     const sea=site==='boat', gem=sea?'pearl':'crystal', trip=s.trips[site];
-    const end=t=>{delete t.trips[site];};
+    // 빈손으로 출발을 취소하면 기회를 잃지 않는다. 보물을 받은 계절에만 횟수를 센다.
+    const end=t=>{
+      if(trip.loot)t.returned.push(site);
+      delete t.trips[site];
+    };
     if(!trip){
       const hp=s.tools.includes('rope')?5:3;
       add('start',sea?'돛 올리기':'등불 켜기',{},{},t=>{t.trips[site]={hp,n:0,loot:0};},'체력 '+hp+'로 출발');
@@ -106,7 +109,7 @@ export function choices(s,site,records={}){
         t.last=year+'년 차 · 축제 '+t.stamps.length+'회 · '+(t.stamps.map(k=>fairs[k]).join(', ')||'조용한 한 해');
         t.stamps=[];
       }
-      t.turn++;t.note=0;t.played=false;t.lit=false;t.held=false;t.helped=false;
+      t.picked={};t.returned=[];t.turn++;t.note=0;t.played=false;t.lit=false;t.held=false;t.helped=false;
     },s.held?'물건과 친밀도는 유지돼요':'이번 축제를 건너뛰어요');
   }
   return out;

@@ -3,7 +3,8 @@ import {createStore} from '../src/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startYear, calendar, sites, apply, inverseOf, motifs, choices } from '../src/year-rules.js';
-import { yearArrival, nearCommonSolid, inCommons } from '../src/commons.js';
+import { SITE_RADIUS } from '../src/year-sites.js';
+import { COMMON_PATHS, COMMON_PATH_HALF, yearArrival, nearCommonSolid, inCommons } from '../src/commons.js';
 import { SEED_SPOTS } from '../src/farming.js';
 
 function run(){
@@ -62,7 +63,7 @@ test('동굴과 섬의 체력과 전리품은 독립적이며 귀환할 때 한 
 });
 test('밧줄과 간식을 이용한 탐험도 세 구간에서 끝난다',()=>{
   const g=run();
-  for(let i=0;i<3;i++)g.act('ranch','pick');
+  g.act('ranch','care');g.act('ranch','pick');g.act('ranch','pick');
   g.act('shop','cloth');g.act('shop','rope');g.act('hive','pick');g.act('orchard','pick');g.act('shop','pie');
   g.act('cave','start');assert.equal(g.state.trips.cave.hp,5);
   for(const a of ['deep','eat','deep','easy'])g.act('cave',a);
@@ -100,4 +101,32 @@ test('동굴과 나루에서 출발할 때 분수, 나무와 팻말에 걸리지
     assert.equal(left(),0,to);
     assert.ok(Math.hypot(c.pos.x-tx,c.pos.z-target)<.85,to);
   }
+});
+
+test('모든 시설이 길의 꼭짓점뿐 아니라 구간 전체에서 흙길과 몸 반지름을 비운다',()=>{
+  for(const [id,[,x,z]] of Object.entries(sites)){
+    for(const line of COMMON_PATHS)for(let j=1;j<line.length;j++){
+      const [a,b]=line[j-1], dx=line[j][0]-a, dz=line[j][1]-b;
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+      assert.ok(Math.hypot(x-a-t*dx,z-b-t*dz)>SITE_RADIUS+.34+COMMON_PATH_HALF,id);
+    }
+  }
+});
+test('사과 따기 100번을 눌러도 두 번만 팔 수 있고 장소별로 새 계절에 다시 열린다',()=>{
+  const g=run();
+  g.act('orchard','pick');g.act('orchard','pick');
+  for(let i=2;i<100;i++)g.refuse('orchard','pick');
+  g.refuse('orchard','care');g.act('market','sell-apple');g.act('market','sell-apple');
+  g.refuse('market','sell-apple');assert.equal(g.state.bag.coin,8);
+  g.act('hive','pick');g.act('ranch','pick');g.act('fair','next');
+  g.act('orchard','care');g.act('orchard','pick');assert.equal(g.state.bag.apple,2);
+});
+test('빈손 귀환은 다시 출발할 수 있고 탐험 보상은 장소마다 귀환 계절에 한 번이다',()=>{
+  const g=run();
+  for(const id of ['start','end','start','easy','easy','easy','end'])g.act('cave',id);
+  for(let i=0;i<19;i++)g.refuse('cave','start');
+  assert.equal(g.state.bag.coin,7);assert.equal(g.state.bag.crystal,3);
+  g.act('boat','start');g.act('boat','easy');g.act('fair','next');
+  g.act('boat','end');g.refuse('boat','start');g.refuse('boat','end');
+  assert.equal(g.state.bag.pearl,1);g.act('cave','start');
 });

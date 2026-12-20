@@ -1,6 +1,6 @@
 import { createKalimbaAudio } from './music-audio.js';
 import { NOTES } from './music-state.js';
-import {motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
+import {remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
 import {yearView} from './year-view.js';
 
 function el(tag,text,cls){
@@ -90,14 +90,25 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     if(!id){
       for(const [key,[label,,,about]] of Object.entries(sites)){
         const b=button(label,()=>go(key));b.dataset.site=key;
-        b.append(el('small',s.trips[key]?'탐험 이어가기':about));grid.append(b);
+        const left=remaining(s,key);
+        const detail=left===0?'이번 계절 완료':s.trips[key]?'탐험 이어가기':left===null?about:about+' · '+left+'회';
+        b.append(el('small',detail));grid.append(b);
       }
       body.append(grid,el('p','장소를 고르면 그곳까지 걸어가요. 사계절 마당에서 계절을 바꿀 수 있어요.'));
       if(s.last)body.append(el('p',s.last,'news'));
     }else{
-      if(id==='fair')body.append(el('p',calendar(s).title+'  ·  올해 축제 '+s.stamps.length+'/4회. 네 번 모두 열면 새해에 잎전 20개를 받아요.'));
+      if(id==='fair')body.append(el('p','계절이 바뀌면 수확과 탐험 기회가 새로 생겨요. 진행 중인 탐험은 이어갈 수 있어요.'),el('p',calendar(s).title+'  ·  올해 축제 '+s.stamps.length+'/4회. 네 번 모두 열면 새해에 잎전 20개를 받아요.'));
       if(id==='market')body.append(el('p',neighbor+'와 친밀도 '+(s.friends[neighbor]||0)+' · 수확, 낚시, 채집 기록이 있으면 첫 선물을 받아요.'));
       if(id==='shop'&&s.tools.length)body.append(el('p','사용 중  '+s.tools.map(k=>k==='rope'?'밧줄':'바구니').join(' · ')));
+      const left=remaining(s,id);
+      if(left===0){
+        body.append(el('p','이번 계절에는 여기서 할 일을 마쳤어요. 다음 계절에 다시 만나요.','road'));
+        grid.append(button('사계절 마당으로 걷기',()=>go('fair')),button('장터로 걷기',()=>go('market')));
+      }else if(left!==null){
+        const hint=id==='boat'||id==='cave'?'한 계절에 한 번 보물을 가져올 수 있어요. 빈손으로 돌아오면 다시 출발할 수 있어요.':
+          seasons[i]+' 수확 기회 '+left+'회 남음 · '+(s.cared.includes(id)?'돌봄 완료, 이번 수확량 +1':'먼저 돌보면 하나 더 얻어요.');
+        body.append(el('p',hint,'road'));
+      }
       const trip=s.trips[id];
       if(trip){
         const {hp,n,loot}=trip;
