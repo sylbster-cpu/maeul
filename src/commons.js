@@ -6,7 +6,7 @@
 // 기존 바깥 + 광장 + 초원 + 잇는 길의 합집합으로 둔다(GPT 2026-12-09: 상자만 넓히면 빈 땅까지 걸어 들어간다).
 // 좌표는 구체안의 초기값이다. 길찾기와 카메라를 보고 조금 고칠 수 있다.
 import { sites } from './year-rules.js';
-import { OUTDOOR } from './parts.js';
+import { OUTDOOR, TREES, TREE_RADIUS } from './parts.js';
 import { FACILITIES } from './village-life-rules.js';
 
 const rect = (x0, z0, x1, z1) => Object.freeze({ x0, z0, x1, z1 });
@@ -69,7 +69,7 @@ export const COMMON_SOLIDS = Object.freeze([
   ...SIGNPOSTS.map(([x, z]) => [x, z, 0.18]),
 ].map(Object.freeze));
 // (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지
-export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => Math.hypot(x - sx, z - sz) < sr + r);
+export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => (x-sx)**2 + (z-sz)**2 < (sr+r)**2);
 
 // ---- 벤치에 앉는 자리(2026-12-13 Claude, 사용자 결정 "벤치 앉기") ----
 // 벤치 가운데 한 자리씩. y 는 앉는 면의 높이다(commons-view.js 의 앉는 판 윗면 0.45 + 0.05).
@@ -104,4 +104,15 @@ export function yearArrival(p){
     if(id!=='boat'&&Math.hypot(p.x-x,p.z-z)<1.46)return {x,z:z+2};
   }
   return p;
+}
+
+// 점 간격보다 짧게 분수나 팻말을 스치는 지름길도 제외한다.
+const obstacles = [...COMMON_SOLIDS,...TREES.map(([x,z])=>[x,z,TREE_RADIUS])];
+export function crossesRoundSolid(ax,az,bx,bz,r){
+  const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+  if(!len2)return false;
+  return obstacles.some(([x,z,s])=>{
+    const t=((x-ax)*dx+(z-az)*dz)/len2;
+    return t>0 && t<1 && (ax+t*dx-x)**2+(az+t*dz-z)**2 < (s+r)**2;
+  });
 }

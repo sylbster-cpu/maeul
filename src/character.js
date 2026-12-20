@@ -4,7 +4,7 @@ import { partOf, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } fr
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
-import { inCommons, nearCommonSolid } from './commons.js';
+import { inCommons, crossesRoundSolid, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 import { buildVillager } from './villager-art.js';
 import { applyVillagerMotion, gaitPose } from './villager-motion.js';
@@ -227,7 +227,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   });
 
   // 나무줄기에 r 만큼 가까운지 (마당에서만)
-  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
+  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => (x-tx)**2+(z-tz)**2 < (TREE_RADIUS+r)**2);
 
   function blocked(x, z, r = RADIUS) {
     if (place === 'yard') {
@@ -253,6 +253,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   }
 
   function clearLine(ax, az, bx, bz) {
+    if(place==='yard' && crossesRoundSolid(ax,az,bx,bz,RADIUS))return false;
     const dist = Math.hypot(bx - ax, bz - az);
     const steps = Math.ceil(dist / 0.15);
     for (let i = 1; i <= steps; i++) {

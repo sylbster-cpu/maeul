@@ -25,6 +25,6 @@ export default async function year(page,{out,logs}){
     view.snapFocus(c.pos.x,c.pos.z);
     return {route,turn:y.state.turn,open:panel.open,bag:y.state.bag};
   });
-  logs.push(JSON.stringify(result));assert.equal(result.bag.coin,17);assert.equal(result.turn,1);assert.equal(result.open,false);
+  logs.push(JSON.stringify(result));assert.ok(!result.error,result.error);assert.equal(result.bag.coin,17);assert.equal(result.turn,1);assert.equal(result.open,false);
   await page.screenshot({path:out+'-fair.png'});
 }

@@ -1,3 +1,5 @@
+import {createCharacter} from '../src/character.js';
+import {createStore} from '../src/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startYear, calendar, sites, apply, inverseOf, motifs, choices } from '../src/year-rules.js';
@@ -80,4 +82,22 @@ test('네 축제와 가락을 모두 마치면 연말 보상과 기록을 남기
   assert.equal(calendar(g.state).year,2);assert.equal(g.state.bag.coin,68);
   assert.match(g.state.last,/축제 4회/);assert.deepEqual(g.state.stamps,[]);
   g.act('fair','next');assert.equal(g.state.bag.coin,68);
+});
+
+test('동굴과 나루에서 출발할 때 분수, 나무와 팻말에 걸리지 않는다',t=>{
+  const old=globalThis.window;
+  globalThis.window={location:{search:'?villager=0'},matchMedia:()=>({matches:true})};
+  t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old;});
+  const c=createCharacter({view:{scene:{add(){}}},store:createStore(),start:{x:12,z:12.6}});
+  // 목적지와 실제 멈춘 칸의 중심이 다를 수 있다. 세 번째는 공방에서 동굴을 들른 뒤의 자리다.
+  const routes=[[35,-36,'market'],[18,29.8,'fair'],[34.5,-35.5,'boat']];
+  for(const [x,z,to] of routes){
+    const [,tx,tz]=sites[to], target=to==='boat'?29.8:tz+2;
+    c.setPlace('yard',x,z,0);
+    assert.ok(c.goTo(tx,target));
+    const left=c.trackWalk();
+    for(let i=0;c.walking&&i<2400;i++)c.update(1/60);
+    assert.equal(left(),0,to);
+    assert.ok(Math.hypot(c.pos.x-tx,c.pos.z-target)<.85,to);
+  }
 });
