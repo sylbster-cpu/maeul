@@ -97,12 +97,12 @@ export function choices(s,site,records={}){
         if(hp>=risk)add('deep',deep+' 탐색',{},{},step(risk,4),'체력 −'+risk+' · '+names[gem]+' +4');
         // 두 번째 구간을 쉬어 가면 보물 하나를 포기하고 마지막 길을 선택할 여력을 얻는다.
         if(n===1&&hp<plan.maxHp){
-          const recovered=Math.min(2,plan.maxHp-hp);
-          add('rest',sea?'해변에서 쉬기':'지하 샘에서 쉬기',{},{},step(-recovered,0),'이 구간의 보물 없이 체력 +'+recovered);
+          const recovered=Math.min(3,plan.maxHp-hp);
+          add('rest',sea?'해변에서 쉬기':'지하 샘에서 쉬기',{},{},step(-recovered,0),'체력 +'+recovered+' · 보물 0');
         }
         if(hp<=2&&hp<plan.maxHp){
           const recovered=Math.min(3,plan.maxHp-hp);
-          add('eat','파이 먹기',{pie:1},{},t=>{t.trips[site].hp+=recovered;},'체력 +'+recovered+' · 구간은 그대로');
+          add('eat','파이 먹기',{pie:1},{},t=>{t.trips[site].hp+=recovered;},'체력 +'+recovered+' · 구간 유지');
         }
       }
       add('end',n===3?'탐험 마치기':'돌아오기',{},loot?{[gem]:loot,...(n===3?{coin:3}:{})}:{},end);

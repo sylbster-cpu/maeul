@@ -139,8 +139,8 @@ test('동굴과 섬은 출발 전 세 갈림길을 보고, 두 번째 구간에�
   g.act('cave','deep');
   assert.equal(g.state.trips.cave.hp,0);
   g.act('cave','rest');
-  assert.deepEqual([g.state.trips.cave.n,g.state.trips.cave.hp,g.state.trips.cave.loot],[2,2,4]);
-  g.refuse('cave','rest');g.refuse('cave','deep');g.act('cave','easy');g.act('cave','end');
+  assert.deepEqual([g.state.trips.cave.n,g.state.trips.cave.hp,g.state.trips.cave.loot],[2,3,4]);
+  g.refuse('cave','rest');g.act('cave','easy');g.act('cave','end');
   assert.equal(g.state.bag.crystal,5);assert.equal(g.state.bag.coin,7);
   g.refuse('cave','start');
 
@@ -163,4 +163,17 @@ test('파이는 출발 최대 체력까지만 회복하고 구간과 보물은 �
   g.act('cave','start');g.act('cave','easy');g.act('cave','eat');
   assert.deepEqual([g.state.trips.cave.hp,g.state.trips.cave.n,g.state.trips.cave.loot],[3,1,1]);
   assert.equal(g.state.bag.pie,0);g.refuse('cave','eat');
+});
+
+test('낮은 체력에서 휴식은 파이를 보존하고 최대 보물은 파이가 더 많이 얻는다',()=>{
+  function explore(actions){
+    const g=run();g.act('orchard','pick');g.act('hive','pick');g.act('shop','pie');
+    g.act('cave','start');for(const a of actions)g.act('cave',a);
+    return g.state.bag;
+  }
+  const rested=explore(['deep','rest','deep','end']);
+  const fed=explore(['deep','eat','deep','easy','end']);
+  assert.deepEqual([rested.crystal,rested.pie,fed.crystal,fed.pie],[8,1,9,0]);
+  // 장터 판매가: 수정 4, 파이 7. 휴식은 보물 하나를 포기해도 꾸러미 가치를 높인다.
+  assert.ok(rested.crystal*4+rested.pie*7>fed.crystal*4+fed.pie*7);
 });

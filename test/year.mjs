@@ -57,4 +57,47 @@ export default async function year(page,{out,logs}){
   assert.equal(await page.evaluate(()=>__game.year.state.bag.crystal),9);
   assert.equal(await page.evaluate(()=>__game.year.state.bag.coin),20);
   logs.push('동굴 경로 예고, 휴식, 두 번째 계절 귀환 터치 통과');
+
+  // 가을 동굴: 세로 작은 화면 두 종류와 가로 화면에서 자동 스크롤 없이 모든 단추가 온전히 보인다.
+  const original=page.viewportSize();
+  const go=async(id,x,z)=>{
+    await page.evaluate(([id,x,z])=>{
+      const {character,year,view}=window.__game;
+      const panel=document.querySelector('#year-panel');if(panel.open)panel.close();
+      character.setPlace('yard',x,z,0);view.snapFocus(x,z);year.go(id);
+    },[id,x,z]);
+  };
+  await go('fair',8,-18);
+  await page.tap('#year-panel [data-act=next]');
+  await go('cave',35,-36);
+  const sizes=[[320,568],[360,640],[844,390]];
+  const visibleActions=async(width,height,expected)=>{
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const result=await page.evaluate(()=>{
+      const body=document.querySelector('#year-panel section'), r=body.getBoundingClientRect();
+      const buttons=[...body.querySelectorAll('[data-act]')].map(b=>{
+        const q=b.getBoundingClientRect();
+        return {id:b.dataset.act,h:q.height,inside:q.top>=Math.max(0,r.top)-1&&q.bottom<=Math.min(innerHeight,r.bottom)+1&&q.left>=Math.max(0,r.left)-1&&q.right<=Math.min(innerWidth,r.right)+1};
+      });
+      return {scroll:body.scrollTop,buttons};
+    });
+    logs.push(JSON.stringify({width,height,...result}));
+    assert.equal(result.scroll,0);
+    assert.equal(result.buttons.length,expected);
+    assert.ok(result.buttons.every(b=>b.inside&&b.h>=44),JSON.stringify(result));
+  };
+  for(const [w,h] of sizes)await visibleActions(w,h,1);
+  await page.tap('#year-panel [data-act=start]');
+  await page.tap('#year-panel [data-act=easy]');
+  for(const [w,h] of sizes){
+    await visibleActions(w,h,5);
+    await page.screenshot({path:out+'-actions-'+w+'x'+h+'.png'});
+  }
+  await page.tap('#year-panel [data-act=rest]');
+  assert.equal(await page.locator('#year-panel .health .full').count(),3);
+  await page.tap('#year-panel [data-act=deep]');
+  await page.tap('#year-panel [data-act=end]');
+  await page.setViewportSize(original);
+  logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }

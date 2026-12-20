@@ -17,7 +17,7 @@ const style=`
  width:min(440px,94vw);max-height:88dvh;border-radius:22px;box-shadow:0 14px 40px #253b3644;font:600 15px/1.5 system-ui,sans-serif;word-break:keep-all}
 #year-panel::backdrop{background:#1c333c66}
 #year-panel[open]{display:flex;flex-direction:column}
-#year-panel header,#year-panel footer{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;gap:6px}
+#year-panel header,#year-panel footer{flex:none;display:flex;align-items:center;justify-content:space-between;padding:9px 14px;gap:6px}
 #year-panel header{background:var(--sky);color:#283f39}
 #year-panel h2{font-size:21px;margin:0;color:inherit}
 #year-panel section{overflow:auto;overscroll-behavior:contain;padding:12px 14px;min-height:0}
@@ -35,6 +35,19 @@ const style=`
 #year-panel header button{min-width:46px;text-align:center}
 #year-panel .expedition{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
 #year-panel .expedition h3{font-size:15px;margin:0 0 7px}
+#year-panel .expedition-summary{background:#e1eed7;border-radius:10px;padding:6px 9px;margin-bottom:8px}
+#year-panel .expedition-summary small{font-size:12px}
+#year-panel .expedition-summary .health{margin:4px 0 0}
+#year-panel .expedition-actions{margin-bottom:9px}
+#year-panel .expedition-actions button{font-size:14px;padding:6px 8px;line-height:1.25}
+#year-panel .expedition-actions small{font-size:12px;line-height:1.25}
+#year-panel .expedition-actions [data-act=end]{background:#e7f0df;border-color:#b6c9a8}
+#year-panel .expedition-actions [data-act=start]{grid-column:1/-1;background:#e7f0df;border-color:#b6c9a8}
+#year-panel .expedition-more{margin:0 0 6px}
+@media(min-width:560px) and (max-height:470px){
+  #year-panel .expedition-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #year-panel .expedition-actions button{min-height:44px;padding:5px 8px}
+}
 #year-panel .health{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:5px 0 10px}
 #year-panel .health span{height:9px;border-radius:4px;background:#c6ccba}
 #year-panel .health .full{background:#39795a}
@@ -90,9 +103,9 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     title.append(el('small',year+'년 차  /  '+seasons[i]+'  ·  잎전 '+s.bag.coin),heading);
     head.append(title,button('닫기',()=>dialog.close()));
     dialog.style.setProperty('--sky',['#f8d9d6','#bee7df','#f9d6a1','#d1e6f6'][i]);
-    if(notice){
-      const status=el('p',notice,'news');status.setAttribute('role','status');body.append(status);
-    }
+    const plan=expedition(s,id), exploring=plan&&remaining(s,id)!==0;
+    const status=notice?el('p',notice,'news'):null;
+    if(status){status.setAttribute('role','status');if(!exploring)body.append(status);}
     if(!id||id==='market'){
       body.append(el('p',neighbor+'  “'+message+'”'+(s.helped?'':'  부탁 물품은 '+names[request[i]]+'예요.')));
       body.append(el('p',names[wanted]+' 값이 올랐어요. '+(s.held?'축제를 마쳤어요.':'축제에도 두 개가 필요해요.')));
@@ -115,20 +128,23 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       if(left===0){
         body.append(el('p','이번 계절에는 여기서 할 일을 마쳤어요. 다음 계절에 다시 만나요.','road'));
         grid.append(button('사계절 마당으로 걷기',()=>go('fair')),button('장터로 걷기',()=>go('market')));
-      }else if(left!==null){
-        const hint=id==='boat'||id==='cave'?'한 계절에 한 번 보물을 가져올 수 있어요. 빈손으로 돌아오면 다시 출발할 수 있어요.':
-          seasons[i]+' 수확 기회 '+left+'회 남음 · '+(s.cared.includes(id)?'돌봄 완료, 이번 수확량 +1':'먼저 돌보면 하나 더 얻어요.');
+      }else if(left!==null&&!exploring){
+        const hint=seasons[i]+' 수확 기회 '+left+'회 남음 · '+(s.cared.includes(id)?'돌봄 완료, 이번 수확량 +1':'먼저 돌보면 하나 더 얻어요.');
         body.append(el('p',hint,'road'));
       }
-      const trip=s.trips[id], plan=expedition(s,id);
+      const trip=s.trips[id];
+      let details=null;
       if(plan&&left!==0){
         const hp=trip?.hp??plan.maxHp,n=trip?.n??0,loot=trip?.loot??0;
         const block=el('div',null,'expedition');
+        const summary=el('div',null,'expedition-summary');
         block.append(el('h3',seasons[plan.season]+'의 '+(id==='boat'?'섬 물길':'동굴 길')));
         const health=el('div',null,'health');health.style.gridTemplateColumns='repeat('+plan.maxHp+',minmax(0,1fr))';
         health.setAttribute('aria-hidden','true');
         for(let j=0;j<plan.maxHp;j++)health.append(el('span',null,j<hp?'full':''));
-        block.append(el('small','체력 '+hp+'/'+plan.maxHp+'  ·  '+(id==='boat'?'진주 ':'수정 ')+loot),health);
+        summary.append(el('small',(trip?'구간 '+n+'/3':'출발 준비')+' · 체력 '+hp+'/'+plan.maxHp+' · '+(id==='boat'?'진주 ':'수정 ')+loot),health);
+        body.append(summary);
+        grid.className='tiles expedition-actions';
         const road=el('div',null,'route');
         plan.steps.forEach((step,index)=>{
           const item=el('div',null,index<n?'done':index===n?'active':'');
@@ -137,9 +153,9 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
             el('small',step.safe+' −1'),el('small',step.deep+' −'+step.risk));
           road.append(item);
         });
-        block.append(road,el('small','안전한 길은 보물 1개, 깊은 길은 4개. 두 번째 구간은 보물 대신 쉬어 갈 수 있어요.'));
-        body.append(block);
-        if(trip)body.append(el('p',n===3?'세 구간을 모두 지났어요. 돌아가면 보물과 잎전 3개를 받아요.':'돌아오면 찾은 보물을 챙겨요. 세 구간을 모두 지나면 잎전 3개를 더 받아요.'));
+        block.append(road,el('small','안전한 길은 보물 1개, 깊은 길은 4개. 두 번째 구간에서 쉬면 파이를 남기고 체력을 최대 3 회복해요.'));
+        details=block;
+        block.append(el('p',trip?(n===3?'세 구간을 모두 지났어요. 돌아가면 보물과 잎전 3개를 받아요.':'돌아오면 찾은 보물을 챙겨요. 세 구간을 모두 지나면 잎전 3개를 더 받아요.'):'한 계절에 보물을 한 번 가져올 수 있어요. 빈손으로 돌아오면 다시 출발할 수 있어요.'));
       }
       if(id==='fair'&&s.held&&!s.played){
         const score=motifs[i].map((n,j)=>j<(s.note||0)?'✓':NOTES[n].label).join('  ');
@@ -171,8 +187,15 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
         grid.append(b);
       }
       body.append(grid);
+      if(exploring){
+        body.append(el('small','↓ 전체 경로와 탐험 안내','expedition-more'));
+        if(status)body.append(status);
+        body.append(details);
+      }
     }
-    foot.append(el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요'));
+    const bag=el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요');
+    if(exploring){body.append(bag);foot.append(el('small','탐험 중 · 파이 '+(s.bag.pie||0)+'개'));}
+    else foot.append(bag);
     if(id)foot.append(button('장소 목록',()=>show()));
     else foot.append(el('small','이 화면을 떠나면 사계절 기록이 사라져요'));
     dialog.replaceChildren(head,body,foot);
