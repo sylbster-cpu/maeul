@@ -98,7 +98,7 @@ export default async function farmFishTour(page, { out, logs }) {
   await frames(6);
   w = await bench();
   const saved = await farmSaved();
-  say('조림을 만들면 농사 기록 4판에 만든 수가 적히고 거둔 수는 그대로다', saved.version === FARM_VERSION && saved.version === 4 && saved.made.mackerel_stew === 1 && saved.crops.turnip.count === 5 && !('caught' in saved),
+  say('조림을 만들면 농사 기록에 만든 수가 적히고 거둔 수는 그대로다', saved.version === FARM_VERSION && saved.made.mackerel_stew === 1 && saved.crops.turnip.count === 5 && !('caught' in saved),
     { 판: saved.version, 만든것: saved.made, 순무: saved.crops.turnip });
   say('알림이 집 꾸미기나 공동 쉼터에서 놓는다고 알린다', (await toasts()).includes('고등어 조림을 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
   say('만들어도 낚시 기록은 글자 하나 바뀌지 않는다', (await stored(FISHING_KEY)) === withMackerel);

@@ -1,7 +1,7 @@
 // 수첩의 농사 칸 (11단계, 2026-12-16). 주워 본 씨앗과 길러 본 작물만 적는다.
 // 작물이 모두 몇 가지인지, 씨앗이 어디에 언제 놓이는지는 알려 주지 않는다(채집 칸과 같은 원칙).
 // three.js 를 부르지 않는다. 기록은 읽기만 한다.
-import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth, sharedOn } from './farming.js';
+import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth, sharedOn, makeSpend, seededCount } from './farming.js';
 import { kstSlot } from './gathering.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
@@ -22,7 +22,7 @@ export function drawFarmTab(body, state, now, note = null) {
   const list = el('ul'); list.id = 'farm-list'; list.className = 'log-list';
   for (const id of shown) {
     const crop = CROPS[id], row = el('li'); row.dataset.kind = id;
-    // 가진 것은 거둔 수에서 만드는 데 쓴 수를 뺀 것이다(farming.js cropLeft)
+    // 가진 것은 거둔 수에서 만드는 데 쓴 수와 씨앗으로 돌린 수를 뺀 것이다(farming.js cropLeft)
     const own = el('span', `씨앗 ${seedCount(state, id)}개 · 가진 것 ${cropLeft(state, id)}${crop.unit}`);
     row.append(el('strong', crop.label), own);
     const mine = growth.filter((g) => g?.crop === id), ripe = mine.filter((g) => g.ripe).length, growing = mine.filter((g) => !g.ripe);
@@ -30,8 +30,8 @@ export function drawFarmTab(body, state, now, note = null) {
       const soon = growing.length ? Math.min(...growing.map((g) => g.left)) : 0;
       row.append(el('small', [ripe ? `거둘 수 있는 칸 ${ripe}칸` : '', growing.length ? `자라는 칸 ${growing.length}칸(${leftText(soon)} 뒤에 거둠)` : ''].filter(Boolean).join(' · ')));
     }
-    const first = state.crops[id]?.first, spent = cropCount(state, id) - cropLeft(state, id);
-    if (first) row.append(el('small', `거둔 것 ${cropCount(state, id)}${crop.unit}${spent > 0 ? ` · 만드는 데 쓴 것 ${spent}${crop.unit}` : ''} · 처음 거둔 날 ${dayText(first)}`));
+    const first = state.crops[id]?.first, spent = makeSpend(state.made)[id] || 0, back = seededCount(state, id);
+    if (first) row.append(el('small', `거둔 것 ${cropCount(state, id)}${crop.unit}${spent > 0 ? ` · 만드는 데 쓴 것 ${spent}${crop.unit}` : ''}${back > 0 ? ` · 씨앗으로 돌린 것 ${back}${crop.unit}` : ''} · 처음 거둔 날 ${dayText(first)}`));
     list.append(row);
   }
   // 거둔 것으로 만든 것(광장 작업대). 만들어 본 것만 적는다
