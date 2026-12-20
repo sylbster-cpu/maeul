@@ -111,6 +111,11 @@ export default async function farmTour(page, { out, logs }) {
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction((key) => window.__game.farmArt.state.plots[1] === key, `${s1.crop}:1`, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('시간의 절반이 지나면 싹이 나고 아직 거둘 수 없다', f.art.plots[1] === `${s1.crop}:1` && !f.farmBar.text.some((t) => t.includes('거두기')), { 그림: f.art.plots[1], 단추: f.farmBar.text });
+  const bar = await g(() => {
+    const b = document.querySelector('.farm-actions [data-act=wait]');
+    return b && [b.style.getPropertyValue('--grown'), getComputedStyle(b, '::after').backgroundImage];
+  });
+  say('절반 자란 작물은 남은 시간 아래 막대도 절반이다', bar?.[0] === '50%' && bar[1].includes('linear-gradient'), bar);
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction(() => document.querySelector('.farm-actions [data-act=harvest]'), null, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('다 자라면 그림이 바뀌고 거두기 단추가 뜬다', f.art.plots[1] === `${s1.crop}:3` && f.farmBar.text[0] === `${CROPS[s1.crop].label} 거두기`, { 그림: f.art.plots[1], 단추: f.farmBar.text });
