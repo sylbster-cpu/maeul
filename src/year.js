@@ -1,0 +1,150 @@
+import { createKalimbaAudio } from './music-audio.js';
+import { NOTES } from './music-state.js';
+import {motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
+import {yearView} from './year-view.js';
+
+function el(tag,text,cls){
+  const n=document.createElement(tag);
+  if(text)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+}
+function button(label,fn){
+  const b=el('button',label);b.type='button';b.onclick=fn;return b;
+}
+const style=`
+#year-panel{box-sizing:border-box;padding:0;border:2px solid #725838;background:#fff9e9;color:#483920;
+ width:min(440px,94vw);max-height:88dvh;border-radius:22px;box-shadow:0 14px 40px #253b3644;font:600 15px/1.5 system-ui,sans-serif;word-break:keep-all}
+#year-panel::backdrop{background:#1c333c66}
+#year-panel[open]{display:flex;flex-direction:column}
+#year-panel header,#year-panel footer{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;gap:6px}
+#year-panel header{background:var(--sky);color:#283f39}
+#year-panel h2{font-size:21px;margin:0;color:inherit}
+#year-panel section{overflow:auto;overscroll-behavior:contain;padding:12px 14px;min-height:0}
+#year-panel p{font-size:14px;margin:0 0 9px;color:inherit}
+#year-panel small{display:block;font-size:13px;line-height:1.45;font-weight:600;color:#62553e;white-space:normal}
+#year-panel .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#year-panel button{min-height:44px;height:auto;padding:8px;border:1px solid #d5c3a2;border-radius:13px;color:#403420;background:#fffefa;
+ font:700 15px/1.4 system-ui,sans-serif;display:block;text-align:left;white-space:normal;box-shadow:0 2px 0 #d7c9ac;touch-action:manipulation}
+#year-panel button:enabled:hover{background:#ffefb9}
+#year-panel button:disabled{opacity:1;background:#eeeadd;color:#6c6557;box-shadow:none}
+#year-panel .news{background:#f6e8bc;border-radius:12px;padding:9px 12px}
+#year-panel footer{border-top:1px solid #e1d5b9}
+#year-panel footer button{flex-shrink:0;text-align:center;background:#285b4c;color:white}
+#year-panel footer button:enabled:hover{background:#376455}
+#year-panel header button{min-width:46px;text-align:center}
+#year-panel .road{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
+@media(max-height:470px){#year-panel{max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
+`;
+export function createYear({life,audio,view,character,travel,input,ui,fishing,gathering,farm,calm,guest,canUse}){
+  const art=yearView(view,calm,guest);
+  let state=startYear();
+  art.sync(state);
+  if(guest)return {update:art.update};
+  const instrument=createKalimbaAudio();
+  const menu=document.getElementById('menu'),toggle=document.getElementById('menu-toggle');
+  const dialog=el('dialog');dialog.id='year-panel';dialog.setAttribute('aria-labelledby','year-title');
+  dialog.addEventListener('close',()=>instrument.stop());
+  document.head.append(el('style',style));document.body.append(dialog);
+  function records(){
+    const any=log=>Object.values(log||{}).some(row=>row.count>0);
+    return {farm:any(farm.store.state.crops),fish:any(fishing.store.state.log),forest:any(gathering.store.state.log)};
+  }
+  const usable=()=>canUse()&&character.place==='yard';
+  function stop(){
+    if(!menu.hidden)toggle.click();
+    travel.cancel();fishing.cancel();character.stop();
+  }
+  const entry=button('마을 사계절',()=>{
+    if(!usable()){ui.toast('집 밖에서 마을 사계절을 열어 주세요');return;}
+    stop();input.setMode('walk');show();
+  });
+  entry.id='year-open';
+  menu.insertBefore(entry,document.getElementById('menu-build'));
+  function go(id){
+    if(!usable()||!Object.hasOwn(sites,id))return;
+    if(dialog.open)dialog.close();
+    stop();input.setMode('walk');
+    const [label,x,z]=sites[id], target=id==='boat'?29.8:z+2;
+    if(Math.hypot(character.pos.x-x,character.pos.z-target)<.85){show(id);return;}
+    life.guideTo({id:'year-'+id,label,x,z:target,arrive(){
+      if(usable()&&!document.querySelector('dialog[open]')&&menu.hidden)show(id);
+    }});
+  }
+  function show(id='',notice=''){
+    if(!usable())return;
+    const s=state,{year,i,neighbor,message,wanted}=calendar(s);
+    const head=el('header'),title=el('div'),body=el('section'),foot=el('footer');
+    const heading=el('h2',id?sites[id][0]:'마을 사계절');heading.id='year-title';
+    title.append(el('small',year+'년 차  /  '+seasons[i]+'  ·  잎전 '+s.bag.coin),heading);
+    head.append(title,button('닫기',()=>dialog.close()));
+    dialog.style.setProperty('--sky',['#f8d9d6','#bee7df','#f9d6a1','#d1e6f6'][i]);
+    if(notice){
+      const status=el('p',notice,'news');status.setAttribute('role','status');body.append(status);
+    }
+    if(!id||id==='market'){
+      body.append(el('p',neighbor+'  “'+message+'”'+(s.helped?'':'  부탁 물품은 '+names[request[i]]+'예요.')));
+      body.append(el('p',names[wanted]+' 값이 올랐어요. '+(s.held?'축제를 마쳤어요.':'축제에도 두 개가 필요해요.')));
+    }
+    const grid=el('div',null,'tiles');
+    if(!id){
+      for(const [key,[label,,,about]] of Object.entries(sites)){
+        const b=button(label,()=>go(key));b.dataset.site=key;
+        b.append(el('small',s.trips[key]?'탐험 이어가기':about));grid.append(b);
+      }
+      body.append(grid,el('p','장소를 고르면 그곳까지 걸어가요. 사계절 마당에서 계절을 바꿀 수 있어요.'));
+      if(s.last)body.append(el('p',s.last,'news'));
+    }else{
+      if(id==='fair')body.append(el('p',calendar(s).title+'  ·  올해 축제 '+s.stamps.length+'/4회. 네 번 모두 열면 새해에 잎전 20개를 받아요.'));
+      if(id==='market')body.append(el('p',neighbor+'와 친밀도 '+(s.friends[neighbor]||0)+' · 수확, 낚시, 채집 기록이 있으면 첫 선물을 받아요.'));
+      if(id==='shop'&&s.tools.length)body.append(el('p','사용 중  '+s.tools.map(k=>k==='rope'?'밧줄':'바구니').join(' · ')));
+      const trip=s.trips[id];
+      if(trip){
+        const {hp,n,loot}=trip;
+        body.append(el('div',['출발','첫 갈림길','두 번째 갈림길','도착'][n]+'  '+n+'/3  ·  체력 '+hp+'  ·  '+(id==='boat'?'진주 ':'수정 ')+loot,'road'));
+        body.append(el('p','돌아오면 보물을 챙겨요. 세 구간을 모두 지나면 잎전 3개를 더 받아요.'));
+      }
+      if(id==='fair'&&s.held&&!s.played){
+        const score=motifs[i].map((n,j)=>j<(s.note||0)?'✓':NOTES[n].label).join('  ');
+        body.append(el('p','순서대로 연주하면 잎전 5개를 받아요. 틀리면 처음부터 다시 연주해요.'),el('div',score,'road'));
+        if(!audio.muted)body.append(button('가락 듣기',()=>instrument.play(motifs[i].map((n,j)=>[j*400,n]))));
+      }
+      if(id==='fair'&&s.played)body.append(el('p','연주를 마쳤어요. 마당에 등불이 켜졌어요.'));
+      for(const a of choices(s,id,records())){
+        const b=button(a.label,()=>{
+          if(!usable()||!dialog.open||state!==s||!b.isConnected)return;
+          const next=apply(s,{site:id,id:a.id},records());
+          if(next===s)return;
+          state=next;art.sync(next);
+          const gain=inventory(a.gain);
+          if(a.id.startsWith('note-')){
+            instrument.stop();
+            if(!audio.muted)instrument.note(Number(a.id.slice(-1)));
+            show(id,next.played?'연주 성공 · 잎전 +5':next.note?'좋아요!':'다시 첫 음부터 시작해요');
+            return;
+          }
+          instrument.stop();
+          show(id,a.id==='next'?(calendar(next).i===0?next.last+' · ':'')+seasons[calendar(next).i]+'이 왔어요'+(gain?' · +'+gain:''):a.label+' 완료'+(gain?' · +'+gain:''));
+        });
+        b.dataset.act=a.id;
+        const cost=inventory(a.cost),gain=inventory(a.gain);
+        if(cost||gain)b.append(el('small',(cost?'−'+cost:'')+(cost&&gain?' → ':'')+(gain?'+'+gain:'')));
+        if(a.note)b.append(el('small',a.note));
+        if(a.missing.length){b.disabled=true;b.append(el('small',a.missing.map(k=>names[k]).join(', ')+' 부족'));}
+        grid.append(b);
+      }
+      body.append(grid);
+    }
+    foot.append(el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요'));
+    if(id)foot.append(button('장소 목록',()=>show()));
+    else foot.append(el('small','이 화면을 떠나면 사계절 기록이 사라져요'));
+    dialog.replaceChildren(head,body,foot);
+    if(!dialog.open)dialog.showModal();
+    body.scrollTop=0;
+  }
+  function update(dt){
+    art.update(dt);
+    if(dialog.open&&!usable())dialog.close();
+  }
+  return {go,update,get state(){return state;}};
+}
