@@ -29,6 +29,18 @@ export function calendar(s){
   return {i,year:1+Math.floor(s.turn/4), title:seasons[i]+' '+fairs[i],wanted:peak[i],
     neighbor:villagers[i][0], message:villagers[i][s.helped?2:1]};
 }
+// 출발한 계절의 물길과 지형을 기억한다. 계절을 넘겨도 탐험 도중 경로가 바뀌지 않는다.
+const routes = {
+  cave: [['이끼 길','좁은 갱도'],['지하 샘','수정 벼랑'],['빛나는 출구','깊은 수정굴']],
+  boat: [['잔잔한 여울','바깥 물살'],['조개 해변','깊은 암초'],['바닷길','푸른 잠수굴']],
+};
+export function expedition(s,site){
+  if(!Object.hasOwn(routes,site))return null;
+  const trip=s.trips[site], season=trip?.season??calendar(s).i;
+  const maxHp=trip?.maxHp??(s.tools.includes('rope')?5:3);
+  const steps=routes[site].map(([safe,deep],n)=>({safe,deep,risk:(n+season+Number(site==='boat'))%2===0?3:2}));
+  return {maxHp,season,steps};
+}
 export function choices(s,site,records={}){
   const {i,neighbor,year}=calendar(s), out=[];
   function add(id,label,cost,gain,change=()=>{},note=''){
@@ -67,24 +79,31 @@ export function choices(s,site,records={}){
     ])if(!s.tools.includes(id))add(id,label,cost,{},t=>t.tools.push(id),note);
   }
   if(site==='cave'||site==='boat'){
-    const sea=site==='boat', gem=sea?'pearl':'crystal', trip=s.trips[site];
+    const sea=site==='boat', gem=sea?'pearl':'crystal', trip=s.trips[site], plan=expedition(s,site);
     // 빈손으로 출발을 취소하면 기회를 잃지 않는다. 보물을 받은 계절에만 횟수를 센다.
     const end=t=>{
       if(trip.loot)t.returned.push(site);
       delete t.trips[site];
     };
     if(!trip){
-      const hp=s.tools.includes('rope')?5:3;
-      add('start',sea?'돛 올리기':'등불 켜기',{},{},t=>{t.trips[site]={hp,n:0,loot:0};},'체력 '+hp+'로 출발');
+      const hp=plan.maxHp;
+      add('start',sea?'돛 올리기':'등불 켜기',{},{},t=>{t.trips[site]={hp,n:0,loot:0,maxHp:hp,season:plan.season};},'체력 '+hp+'로 출발');
     }else{
       const {hp,n,loot}=trip;
-      const rough=(n+i+Number(sea))%2===0;
-      const step=(risk,reward)=>t=>{t.trips[site]={hp:hp-risk,n:n+1,loot:loot+reward};};
+      const step=(risk,reward)=>t=>{t.trips[site]={...trip,hp:hp-risk,n:n+1,loot:loot+reward};};
       if(n<3){
-        if(hp>=1)add('easy',sea?'여울을 따라가기':'바위틈 살피기',{},{},step(1,1),'체력 −1 · '+names[gem]+' +1');
-        const risk=rough?3:2;
-        if(hp>=risk)add('deep',sea?'깊은 물에 잠수':'아래 굴로 내려가기',{},{},step(risk,4),'체력 −'+risk+' · '+names[gem]+' +4');
-        if(hp<=2)add('eat','파이 먹기',{pie:1},{},t=>{t.trips[site].hp+=3;},'체력 +3');
+        const {safe,deep,risk}=plan.steps[n];
+        if(hp>=1)add('easy',safe+' 살피기',{},{},step(1,1),'체력 −1 · '+names[gem]+' +1');
+        if(hp>=risk)add('deep',deep+' 탐색',{},{},step(risk,4),'체력 −'+risk+' · '+names[gem]+' +4');
+        // 두 번째 구간을 쉬어 가면 보물 하나를 포기하고 마지막 길을 선택할 여력을 얻는다.
+        if(n===1&&hp<plan.maxHp){
+          const recovered=Math.min(2,plan.maxHp-hp);
+          add('rest',sea?'해변에서 쉬기':'지하 샘에서 쉬기',{},{},step(-recovered,0),'이 구간의 보물 없이 체력 +'+recovered);
+        }
+        if(hp<=2&&hp<plan.maxHp){
+          const recovered=Math.min(3,plan.maxHp-hp);
+          add('eat','파이 먹기',{pie:1},{},t=>{t.trips[site].hp+=recovered;},'체력 +'+recovered+' · 구간은 그대로');
+        }
       }
       add('end',n===3?'탐험 마치기':'돌아오기',{},loot?{[gem]:loot,...(n===3?{coin:3}:{})}:{},end);
     }

@@ -2,7 +2,7 @@ import {createCharacter} from '../src/character.js';
 import {createStore} from '../src/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startYear, calendar, sites, apply, inverseOf, motifs, choices } from '../src/year-rules.js';
+import { startYear, calendar, sites, apply, inverseOf, motifs, choices, expedition } from '../src/year-rules.js';
 import { SITE_RADIUS } from '../src/year-sites.js';
 import { COMMON_PATHS, COMMON_PATH_HALF, yearArrival, nearCommonSolid, inCommons } from '../src/commons.js';
 import { SEED_SPOTS } from '../src/farming.js';
@@ -129,4 +129,38 @@ test('빈손 귀환은 다시 출발할 수 있고 탐험 보상은 장소마다
   g.act('boat','start');g.act('boat','easy');g.act('fair','next');
   g.act('boat','end');g.refuse('boat','start');g.refuse('boat','end');
   assert.equal(g.state.bag.pearl,1);g.act('cave','start');
+});
+
+test('동굴과 섬은 출발 전 세 갈림길을 보고, 두 번째 구간에서만 보물을 포기하고 쉬어 간다',()=>{
+  const g=run();
+  assert.deepEqual(expedition(g.state,'cave').steps.map(s=>s.risk),[3,2,3]);
+  assert.deepEqual(expedition(g.state,'boat').steps.map(s=>s.risk),[2,3,2]);
+  g.act('cave','start');g.refuse('cave','rest');
+  g.act('cave','deep');
+  assert.equal(g.state.trips.cave.hp,0);
+  g.act('cave','rest');
+  assert.deepEqual([g.state.trips.cave.n,g.state.trips.cave.hp,g.state.trips.cave.loot],[2,2,4]);
+  g.refuse('cave','rest');g.refuse('cave','deep');g.act('cave','easy');g.act('cave','end');
+  assert.equal(g.state.bag.crystal,5);assert.equal(g.state.bag.coin,7);
+  g.refuse('cave','start');
+
+  g.act('boat','start');g.act('boat','deep');g.act('boat','rest');g.act('boat','deep');g.act('boat','end');
+  assert.equal(g.state.bag.pearl,8);assert.equal(g.state.bag.coin,10);
+});
+test('계절이 바뀌어도 출발할 때 본 길과 최대 체력을 유지한다',()=>{
+  const g=run();g.act('cave','start');g.act('cave','easy');
+  const before=expedition(g.state,'cave');
+  g.act('fair','next');
+  assert.deepEqual(expedition(g.state,'cave'),before);
+  assert.equal(expedition(g.state,'boat').season,1);
+  g.act('cave','rest');assert.equal(g.state.trips.cave.hp,3);
+  g.act('cave','deep');g.act('cave','end');
+  g.refuse('cave','start');
+});
+test('파이는 출발 최대 체력까지만 회복하고 구간과 보물은 바꾸지 않는다',()=>{
+  const g=run();
+  g.act('orchard','pick');g.act('hive','pick');g.act('shop','pie');
+  g.act('cave','start');g.act('cave','easy');g.act('cave','eat');
+  assert.deepEqual([g.state.trips.cave.hp,g.state.trips.cave.n,g.state.trips.cave.loot],[3,1,1]);
+  assert.equal(g.state.bag.pie,0);g.refuse('cave','eat');
 });

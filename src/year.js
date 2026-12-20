@@ -1,6 +1,6 @@
 import { createKalimbaAudio } from './music-audio.js';
 import { NOTES } from './music-state.js';
-import {remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
+import {expedition, remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
 import {yearView} from './year-view.js';
 
 function el(tag,text,cls){
@@ -33,6 +33,17 @@ const style=`
 #year-panel footer button{flex-shrink:0;text-align:center;background:#285b4c;color:white}
 #year-panel footer button:enabled:hover{background:#376455}
 #year-panel header button{min-width:46px;text-align:center}
+#year-panel .expedition{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
+#year-panel .expedition h3{font-size:15px;margin:0 0 7px}
+#year-panel .health{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:5px 0 10px}
+#year-panel .health span{height:9px;border-radius:4px;background:#c6ccba}
+#year-panel .health .full{background:#39795a}
+#year-panel .route{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 6px}
+#year-panel .route>div{border:1px solid #bccab2;border-radius:9px;padding:6px;background:#f8fbef;min-width:0}
+#year-panel .route .active{border:2px solid #39795a;padding:5px;background:#fff9dc}
+#year-panel .route .done{background:#d4e6ca}
+#year-panel .route strong{font-size:12px;display:block}
+#year-panel .route small{font-size:11px;line-height:1.4}
 #year-panel .road{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
 @media(max-height:470px){#year-panel{max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
 `;
@@ -109,11 +120,26 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
           seasons[i]+' 수확 기회 '+left+'회 남음 · '+(s.cared.includes(id)?'돌봄 완료, 이번 수확량 +1':'먼저 돌보면 하나 더 얻어요.');
         body.append(el('p',hint,'road'));
       }
-      const trip=s.trips[id];
-      if(trip){
-        const {hp,n,loot}=trip;
-        body.append(el('div',['출발','첫 갈림길','두 번째 갈림길','도착'][n]+'  '+n+'/3  ·  체력 '+hp+'  ·  '+(id==='boat'?'진주 ':'수정 ')+loot,'road'));
-        body.append(el('p','돌아오면 보물을 챙겨요. 세 구간을 모두 지나면 잎전 3개를 더 받아요.'));
+      const trip=s.trips[id], plan=expedition(s,id);
+      if(plan&&left!==0){
+        const hp=trip?.hp??plan.maxHp,n=trip?.n??0,loot=trip?.loot??0;
+        const block=el('div',null,'expedition');
+        block.append(el('h3',seasons[plan.season]+'의 '+(id==='boat'?'섬 물길':'동굴 길')));
+        const health=el('div',null,'health');health.style.gridTemplateColumns='repeat('+plan.maxHp+',minmax(0,1fr))';
+        health.setAttribute('aria-hidden','true');
+        for(let j=0;j<plan.maxHp;j++)health.append(el('span',null,j<hp?'full':''));
+        block.append(el('small','체력 '+hp+'/'+plan.maxHp+'  ·  '+(id==='boat'?'진주 ':'수정 ')+loot),health);
+        const road=el('div',null,'route');
+        plan.steps.forEach((step,index)=>{
+          const item=el('div',null,index<n?'done':index===n?'active':'');
+          if(index===n)item.setAttribute('aria-current','step');
+          item.append(el('strong',index<n?'✓ 통과':index===n&&trip?'현재 구간':(index+1)+'번째 구간'),
+            el('small',step.safe+' −1'),el('small',step.deep+' −'+step.risk));
+          road.append(item);
+        });
+        block.append(road,el('small','안전한 길은 보물 1개, 깊은 길은 4개. 두 번째 구간은 보물 대신 쉬어 갈 수 있어요.'));
+        body.append(block);
+        if(trip)body.append(el('p',n===3?'세 구간을 모두 지났어요. 돌아가면 보물과 잎전 3개를 받아요.':'돌아오면 찾은 보물을 챙겨요. 세 구간을 모두 지나면 잎전 3개를 더 받아요.'));
       }
       if(id==='fair'&&s.held&&!s.played){
         const score=motifs[i].map((n,j)=>j<(s.note||0)?'✓':NOTES[n].label).join('  ');

@@ -33,4 +33,28 @@ export default async function year(page,{out,logs}){
   });
   logs.push(JSON.stringify(result));assert.ok(!result.error,result.error);assert.equal(result.bag.coin,17);assert.equal(result.turn,1);assert.equal(result.open,false);
   await page.screenshot({path:out+'-fair.png'});
+  // 다음 계절의 동굴: 실제 탐험 단추를 터치해 경로·체력·회복을 검증한다.
+  await page.evaluate(()=>{
+    const {character:c,year:y,life}=window.__game;
+    y.go('cave');
+    for(let i=0;c.walking&&i<4000;i++)c.update(1/60);
+    life.update(.016);y.update(.016);
+  });
+  const route=page.locator('#year-panel .route');
+  await route.waitFor();
+  assert.equal(await route.locator('strong').count(),3);
+  assert.match(await route.textContent(),/좁은 갱도 −2/);
+  await page.tap('#year-panel [data-act=start]');
+  await page.tap('#year-panel [data-act=deep]');
+  assert.equal(await page.locator('#year-panel .health .full').count(),1);
+  await page.tap('#year-panel [data-act=rest]');
+  assert.equal(await page.locator('#year-panel .health .full').count(),3);
+  assert.equal(await route.locator('.done').count(),2);
+  assert.equal(await page.locator('#year-panel [data-act=rest]').count(),0);
+  await page.screenshot({path:out+'-expedition.png'});
+  await page.tap('#year-panel [data-act=deep]');
+  await page.tap('#year-panel [data-act=end]');
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.crystal),9);
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.coin),20);
+  logs.push('동굴 경로 예고, 휴식, 두 번째 계절 귀환 터치 통과');
 }
