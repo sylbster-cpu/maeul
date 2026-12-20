@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createGuideWalk } from '../src/guide-walk.js';
 import { createCharacter } from '../src/character.js';
 import { createStore } from '../src/state.js';
 import { DESTINATIONS } from '../src/village-life-rules.js';
@@ -38,4 +39,42 @@ test('멈추기, 같은 목적지 재선택, 직접 걷기, 장소 이동은 이
     change();
     assert.equal(left(),-1);
   }
+});
+
+test('마을 안내는 도착 전에는 낚시를 시작하지 않고, 경로 변경 뒤에는 이전 단추를 무시한다', t => {
+  const character = walker(t);
+  const previous = globalThis.document;
+  const element = () => ({
+    children: [], setAttribute(){},
+    append(...items){ this.children.push(...items); },
+    replaceChildren(...items){ this.children=items; },
+    addEventListener(event,run){ if (event==='click') this.click=run; }
+  });
+  const root = element();
+  globalThis.document = { createElement:element, querySelector:()=>root };
+  t.after(() => { if (previous===undefined) delete globalThis.document; else globalThis.document=previous; });
+  const casts=[];
+  const guide=createGuideWalk({character,canUse:()=>true,go:d=>character.goTo(d.x,d.z),
+    fishing:{phase:'idle',start:point=>casts.push(point)}});
+  const pond=DESTINATIONS.find(d=>d.id==='pond');
+  function arrive() {
+    guide.begin(pond);
+    for(let i=0; i<2400&&character.walking; i++) character.update(1/60);
+    guide.update(true);
+    const button=root.children[0].children[0];
+    assert.equal(button.textContent,'민물낚시 시작');
+    return button;
+  }
+  const stale=arrive();
+  assert.equal(casts.length,0);
+  character.goTo(12,12.6);
+  stale.click();
+  guide.update(true);
+  assert.equal(guide.visible,false);
+  assert.equal(casts.length,0);
+  const start=arrive();
+  start.click();
+  start.click();
+  assert.equal(casts.length,1);
+  assert.equal(guide.visible,false);
 });
