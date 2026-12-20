@@ -208,6 +208,26 @@ export default async function farmTour(page, { out, logs }) {
   say('씨앗 받기를 누르면 씨앗 둘이 생기고 거둔 수는 그대로이며 기록에 적힌다', f.seeds[s1.crop] === SEED_YIELD && f.crops[s1.crop].count === leftBefore && savedFarm.version === FARM_VERSION && savedFarm.seeded[s1.crop] === 1 && savedFarm.seeds[s1.crop] === SEED_YIELD
     && (await toasts()).includes(`${CROPS[s1.crop].label} 1${CROPS[s1.crop].unit}에서 씨앗 ${SEED_YIELD}개를 받았습니다`), { 씨앗: f.seeds, 거둔것: f.crops, 저장: savedFarm.seeded, 알림: (await toasts()).slice(-70) });
   say('받은 씨앗의 심기 단추가 바로 뜬다', f.farmBar.text.some((t) => t.startsWith(`${CROPS[s1.crop].label} 심기씨앗 ${SEED_YIELD}개`)), f.farmBar.text);
+  // 심기와 씨앗 받기가 함께 뜨는 기록으로 바꿔 배치를 본다(2026-12-20: 한 줄에 섞여 심기 단추 폭이 18px 로 줄던 것을 고침)
+  const mixCrops = Object.keys(CROPS);
+  await g(([key, plantable, backs]) => {
+    const data = JSON.parse(localStorage.getItem(key));
+    window.__farmBefore = JSON.stringify(data);
+    data.seeds = { [plantable]: 1 }; data.seeded = {};
+    for (const crop of backs) data.crops[crop] = { count: (data.crops[crop]?.count || 0) + 3, first: data.crops[crop]?.first || '2026-12-16' };
+    localStorage.setItem(key, JSON.stringify(data)); window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, [FARM_KEY, mixCrops[1], [mixCrops[0], mixCrops[2]]]);
+  await page.waitForFunction(() => document.querySelectorAll('.farm-actions [data-act=seed]').length === 2 && document.querySelectorAll('.farm-actions [data-crop]').length === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  const mixed = await g(() => {
+    const dock = document.querySelector('.bottom .dock').getBoundingClientRect();
+    return [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), top: Math.round(r.top), vw: window.innerWidth, dockTop: Math.round(dock.top) }; });
+  });
+  say('심기와 씨앗 받기가 함께 떠도 단추마다 누를 폭이 있고 화면 안에 있다', mixed.length === 3 && mixed.every((b) => b.w >= 44 && b.h >= 44 && b.h <= 96 && b.left >= 0 && b.right <= b.vw && b.top >= 0 && b.bottom <= b.dockTop + 1), mixed);
+  await page.screenshot({ path: `${out}-8-seed-mixed.png` });
+  await g((key) => { localStorage.setItem(key, window.__farmBefore); window.dispatchEvent(new StorageEvent('storage', { key })); }, FARM_KEY);
+  await page.waitForFunction(() => document.querySelectorAll('.farm-actions [data-crop]').length >= 1 && window.__game.farm.store.state.seeds && !document.querySelector('.farm-actions .farm-break ~ [data-act=seed] ~ [data-act=seed]'), null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
   await farmButton(`${CROPS[s1.crop].label} 심기`).tap();
   await page.waitForFunction(() => !!window.__game.farm.store.state.plots[2], null, { timeout: 30000 });
   await frames(6);

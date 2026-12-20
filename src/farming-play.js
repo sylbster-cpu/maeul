@@ -234,6 +234,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
         b.append(detail);
         b.dataset.crop = id; b.disabled = busy; actions.append(b);
       }
+      // 심기 단추는 한 줄에 나란히 두고(village-style.css), 씨앗 받기는 다음 줄로 내린다. 한 줄에 섞이면 심기 단추가 눌리지 않을 만큼 좁아진다
+      if (seeds.length && backs.length) { const br = document.createElement('i'); br.className = 'farm-break'; actions.append(br); }
       for (const id of backs) {
         const b = el(`${CROPS[id].label} 씨앗 받기`, () => saveSeed(id));
         const detail = document.createElement('small');
