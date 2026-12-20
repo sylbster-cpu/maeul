@@ -111,6 +111,11 @@ export default async function farmTour(page, { out, logs }) {
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction((key) => window.__game.farmArt.state.plots[1] === key, `${s1.crop}:1`, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('시간의 절반이 지나면 싹이 나고 아직 거둘 수 없다', f.art.plots[1] === `${s1.crop}:1` && !f.farmBar.text.some((t) => t.includes('거두기')), { 그림: f.art.plots[1], 단추: f.farmBar.text });
+  const bar = await g(() => {
+    const b = document.querySelector('.farm-actions [data-act=wait]');
+    return b && [b.style.getPropertyValue('--grown'), getComputedStyle(b, '::after').backgroundImage];
+  });
+  say('절반 자란 작물은 남은 시간 아래 막대도 절반이다', bar?.[0] === '50%' && bar[1].includes('linear-gradient'), bar);
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction(() => document.querySelector('.farm-actions [data-act=harvest]'), null, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('다 자라면 그림이 바뀌고 거두기 단추가 뜬다', f.art.plots[1] === `${s1.crop}:3` && f.farmBar.text[0] === `${CROPS[s1.crop].label} 거두기`, { 그림: f.art.plots[1], 단추: f.farmBar.text });
@@ -192,7 +197,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
   await frames(4);
   f = await farm();
-  say('씨앗이 없으면 심을 씨앗이 없다고 알린다', f.farmBar.text.join() === '심을 씨앗이 없어요' && (await toasts()).includes('심을 씨앗이 없습니다'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
+  say('씨앗이 없으면 씨앗 안내와 익은 작물 이동 단추가 함께 뜬다', f.farmBar.text.join() === `심을 씨앗이 없어요,${CROPS[s3.crop].label} 거두러 가기` && (await toasts()).includes('심을 씨앗이 없습니다'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
 
   // 9. 저장하지 못하면 줍지 못한다. 곁에 서 있어도 되풀이하지 않는다
   await g((key) => { const real = Storage.prototype.setItem; window.__realSet = real; window.__failed = 0; Storage.prototype.setItem = function (k, v) { if (k === key) { window.__failed++; throw new Error('가득 참'); } return real.call(this, k, v); }; }, FARM_KEY);
