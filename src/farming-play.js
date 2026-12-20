@@ -169,7 +169,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     intent = false;
     const index = selected, g = growth()[index];
     character.face?.(PLOTS[index].x, PLOTS[index].z);
-    if (!g) { if (!growth().some((v) => v?.ripe) && !CROP_ORDER.some((id) => seedCount(store.state, id))) ui.toast('심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요'); }
+    if (!g) { if (!CROP_ORDER.some((id) => seedCount(store.state, id))) ui.toast('심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요'); }
     else if (g.ripe) harvest(index);
     else { const { label } = CROPS[g.crop]; ui.toast(`${label}${iga(label)} 자라고 있습니다. ${leftText(g.left)} 뒤에 거둘 수 있습니다`); }
     actionSign = null;
@@ -208,7 +208,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const nearest = (match) => PLOTS.map((_, i) => i).filter((i) => match(list[i]))
       .sort((a, b) => dist(character.pos, PLOTS[a].stand) - dist(character.pos, PLOTS[b].stand))[0];
     const ripe = nearest((v) => v?.ripe);
-    if (!g && !seeds.length && ripe == null) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
+    if (!g && !seeds.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
     else if (!g) for (const id of seeds) {
       const b = el(`${CROPS[id].label} 심기`, () => plant(index, id));
       const detail = document.createElement('small');

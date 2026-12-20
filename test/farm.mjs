@@ -197,7 +197,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
   await frames(4);
   f = await farm();
-  say('씨앗이 없으면 심을 씨앗이 없다고 알린다', f.farmBar.text.join() === '심을 씨앗이 없어요' && (await toasts()).includes('심을 씨앗이 없습니다'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
+  say('씨앗이 없으면 씨앗 안내와 익은 작물 이동 단추가 함께 뜬다', f.farmBar.text.join() === `심을 씨앗이 없어요,${CROPS[s3.crop].label} 거두러 가기` && (await toasts()).includes('심을 씨앗이 없습니다'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
 
   // 9. 저장하지 못하면 줍지 못한다. 곁에 서 있어도 되풀이하지 않는다
   await g((key) => { const real = Storage.prototype.setItem; window.__realSet = real; window.__failed = 0; Storage.prototype.setItem = function (k, v) { if (k === key) { window.__failed++; throw new Error('가득 참'); } return real.call(this, k, v); }; }, FARM_KEY);
