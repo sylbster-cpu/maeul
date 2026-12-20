@@ -189,7 +189,7 @@ export default async function farmFishTour(page, { out, logs }) {
   // 7. 고등어를 먼저 낚고 순무를 나중에 채우는 순서(2026-12-19 GPT 지적: 거둘 때의 안내가 바구니만 보았다).
   // 고등어 한 마리를 낚아 둔 기록과 다 자란 순무 세 칸으로 시작해 하나씩 거둔다
   await g(([farmKey, farm, fishKey, fish]) => { localStorage.setItem(farmKey, farm); localStorage.setItem(fishKey, fish); }, [FARM_KEY,
-    JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: {}, plots: [{ crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, null, null, null], crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [] }),
+    JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: { turnip: 1, strawberry: 1, sunflower: 1 }, plots: [{ crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, { crop: 'turnip', at: 1 }, null, null, null], crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [] }),
     FISHING_KEY, fishText({ mackerel: { best: 31.5, first: '2026-12-17', count: 1 } })]);
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
@@ -207,6 +207,12 @@ export default async function farmFishTour(page, { out, logs }) {
   const nextButton = page.locator('.farm-actions [data-act=next-harvest]');
   const size = await nextButton.boundingBox();
   say('수확 뒤 다음 순무로 가는 단추가 보인다', size && size.height >= 44 && size.x >= 0 && size.x + size.width <= page.viewportSize().width, size);
+  const seeds = await g(() => [...document.querySelectorAll('.farm-actions [data-crop]')].map(b => {
+    const r = b.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, width: r.width };
+  }));
+  say('씨앗 세 종류는 같은 줄에 놓이고 이동 단추는 아래에 있다', size && seeds.length === 3 &&
+    seeds.every(r => r.top === seeds[0].top && r.width >= 90 && r.bottom < size.y), seeds);
   await watchToasts();
   await nextButton.tap();
   await page.waitForFunction(() => !window.__game.farm.store.state.plots[1], null, { timeout: 90000 });

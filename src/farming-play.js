@@ -114,6 +114,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     } else ui.toast(r.reason, 'error');
     sync(true);
   }
+  // 수확 단추가 사라진 자리를 연달아 건드려 바로 심거나 다음 칸으로 가지 않게 한다.
+  let guardUntil = 0;
   async function harvest(index) {
     if (busy || !canUse()) return;
     const plot = store.state.plots[index];
@@ -123,6 +125,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'harvest', plot: index, at: ms(), day: kstSlot(now()).day });
     busy = false;
     if (r.ok) {
+      guardUntil = performance.now() + 350;
       const { label, unit } = CROPS[plot.crop];
       character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
       art.celebrate?.(index, plot.crop);
@@ -198,7 +201,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     focused = active && selected !== null && !character.walking && dist(character.pos, PLOTS[selected].stand) < REACH;
     const g = focused ? growth()[selected] : null;
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
-    const next = !focused ? '' : [selected, busy, g ? `${g.crop}${g.ripe}${leftText(g.left)}` : seeds.map((id) => id + seedCount(store.state, id)).join(',')].join('|');
+    const locked = busy || (!g && performance.now() < guardUntil);
+    const next = !focused ? '' : [selected, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}` : seeds.map((id) => id + seedCount(store.state, id)).join(',')].join('|');
     if (next === actionSign) return;
     actionSign = next; actions.replaceChildren(); actions.hidden = !focused;
     if (!focused) return;
@@ -214,7 +218,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       const detail = document.createElement('small');
       detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
       b.append(detail);
-      b.dataset.crop = id; b.disabled = busy; actions.append(b);
+      b.dataset.crop = id; b.disabled = locked; actions.append(b);
     }
     else if (g?.ripe) {
       const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index));
@@ -231,7 +235,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     if (target != null) {
       const go = el(ripe != null ? `${CROPS[list[target].crop].label} 거두러 가기` : '빈 칸으로', () => action(`life:plot:${target}`));
       go.dataset.act = ripe != null ? 'next-harvest' : 'next-empty';
-      go.disabled = busy; actions.append(go);
+      go.disabled = locked; actions.append(go);
     }
   }
 
