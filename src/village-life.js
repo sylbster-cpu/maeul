@@ -31,6 +31,25 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
   .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
+  .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:96dvh;padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
+  .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #d6cbb1;color:#27483b;background:#fffdf7;text-align:center}
+  .guide-places svg{width:36px;height:36px;padding:6px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;border-radius:50%}
+  .guide-places strong{font-size:clamp(12px,3.65vw,15px);line-height:1.4;word-break:keep-all}
+  .guide-places small{color:#536655}
+  .guide-places [aria-current]{background:#e6f1db;border-color:#4c7651}
+  .guide-places span{display:block;color:#35623c;font-size:12px}
+  .life-panel[data-panel=guide] .life-close{background:#335f4b;color:white;border:0}
+  @media(max-height:530px){
+    .life-panel[data-panel=guide]{width:min(96vw,660px);padding:8px}
+    .life-panel[data-panel=guide] h2{font-size:17px;margin:0}
+    .life-panel[data-panel=guide] p{margin:2px 0 6px;font-size:13px}
+    .guide-places button{grid-template-columns:auto auto;gap:0 6px;justify-content:center;align-items:center;padding:4px}
+    .guide-places svg{grid-row:1/3;width:31px;height:31px}
+    .guide-places strong{font-size:14px}
+    .guide-places [aria-current] small{display:none}
+    .life-panel[data-panel=guide] .life-close{margin:6px 0 0}
+  }
   `;document.head.append(css);
   const menu=document.getElementById('menu'),menuToggle=document.getElementById('menu-toggle');
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
@@ -55,12 +74,39 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
     if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
   }
+  // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
+  const signs={
+    plaza:['분수와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
+    stage:['악기 연주','#fbe5c1','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
+    work:['요리와 제작','#fbe5c1','M3 7h18v4H3zM6 11v9m12-9v9M6 16h12M8 4h8'],
+    meadow:['곤충 관찰','#e1edc8','M12 12C0-6-1 14 7 13c-8 8 4 9 5 0 1 9 13 8 5 0 8 1 7-19-5-1Zm0 0V8m0 0L9 4m3 4 3-4'],
+    farm:['심기와 수확','#e1edc8','M12 20v-7Q2 13 3 5q9 0 9 8 0-10 9-10 1 8-9 10M4 21q8-5 16 0'],
+    forest:['버섯과 솔방울','#e1edc8','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
+    shelter:['친구와 나눔','#f8decf','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
+    pond:['민물낚시','#d9eaf3','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
+    beach:['바다낚시','#d9eaf3','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']
+  };
   function guide(){
-    const body=panel('마을 안내','가고 싶은 곳을 고르면 순간이동하지 않고 실제 길을 따라 걸어갑니다.','guide');if(!body)return;
-    for(const d of DESTINATIONS){const b=btn(d.label,()=>{
-      if(character.place!=='yard'){ui.toast('집 밖에서 길을 안내할 수 있습니다');close();return;}
-      close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
-    });b.append(el('small',d.about));body.append(b);}
+    const outside=character.place==='yard';
+    const nearPlace=outside&&DESTINATIONS.find(d=>distance(character.pos,d)<2.1);
+    const body=panel('마을 안내',outside?'갈 곳을 누르면 그곳까지 걸어갑니다.':'집 밖으로 나가면 길을 안내받을 수 있어요.','guide');if(!body)return;
+    body.className='guide-places';
+    for(const d of DESTINATIONS){
+      const [note,tint,path]=signs[d.id];
+      const b=btn('',()=>{
+        if(character.place!=='yard')return;
+        close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
+      });
+      b.dataset.destination=d.id;b.disabled=!outside;
+      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+      const line=document.createElementNS(icon.namespaceURI,'path');
+      line.setAttribute('d',path);icon.append(line);icon.style.background=tint;
+      const title=el('strong',d.label);
+      b.append(icon,title,el('small',note));
+      if(d===nearPlace){b.setAttribute('aria-current','location');title.append(el('span','현재 위치'));}
+      body.append(b);
+    }
   }
   function outfit(){
     const body=panel('주민 꾸미기','내 상의와 머리 색을 고릅니다. 친구 표식 색은 바뀌지 않습니다.','outfit');if(!body)return;
