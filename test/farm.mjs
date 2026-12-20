@@ -11,7 +11,7 @@
 // 9. 저장하지 못하면 줍지 못했다고 알리고, 곁에 서 있어도 되풀이해 줍지 않는다
 // 10. 광장 작업대에서 거둔 것으로 만든다. 가진 작물이 줄고 거둔 수는 그대로다. 모자라면 단추가 잠기고 까닭이 적힌다. 수첩에 만든 것이 적힌다
 // 11. 친구 집을 구경하는 동안에는 씨앗이 놓이지 않고 밭 칸을 눌러도 아무 일이 없다. 수첩의 농사 칸은 내 기록을 보여 준다
-import { CROPS, PLOTS, SLOT_SEEDS, FARM_KEY, FARM_VERSION, growMs } from '../src/farming.js';
+import { CROPS, PLOTS, SLOT_SEEDS, SEED_YIELD, FARM_KEY, FARM_VERSION, growMs } from '../src/farming.js';
 import { leftText } from '../src/farming-ui.js';
 import { FACILITIES } from '../src/village-life-rules.js';
 
@@ -192,7 +192,42 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
   await frames(4);
   f = await farm();
-  say('씨앗이 없으면 심을 씨앗이 없다고 알린다', f.farmBar.text.join() === '심을 씨앗이 없어요' && (await toasts()).includes('심을 씨앗이 없습니다'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
+  // 씨앗은 없고 거둔 것이 둘 있다(s1, s2). 거둔 것 하나를 씨앗으로 돌릴 수 있다(2026-12-20 씨앗 받기)
+  const backCrops = [...new Set([s1.crop, s2.crop])];
+  const backLabels = backCrops.map((id) => `${CROPS[id].label} 씨앗 받기${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`);
+  say('씨앗이 없고 거둔 것이 있으면 씨앗 받기 단추가 뜬다', f.farmBar.text.length === backCrops.length && backLabels.every((t) => f.farmBar.text.includes(t)) && (await toasts()).includes(`거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다`), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
+  const backSize = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, left: r.left, right: r.right, vw: window.innerWidth, font: parseFloat(getComputedStyle(b.querySelector('small') || b).fontSize) }; }));
+  say('씨앗 받기 단추는 누를 크기이고 화면 안에 있다', backSize.length > 0 && backSize.every((b) => b.h >= 44 && b.left >= 0 && b.right <= b.vw && b.font >= 11), backSize);
+  await page.screenshot({ path: `${out}-8-seed-back.png` });
+  const leftBefore = f.crops[s1.crop].count;
+  await page.locator(`.farm-actions button[data-seed=${s1.crop}]`).tap();
+  await page.waitForFunction((crop) => (window.__game.farm.store.state.seeds[crop] || 0) === 2, s1.crop, { timeout: 30000 });
+  await frames(6);
+  f = await farm();
+  const savedFarm = JSON.parse(await g((key) => localStorage.getItem(key), FARM_KEY));
+  say('씨앗 받기를 누르면 씨앗 둘이 생기고 거둔 수는 그대로이며 기록에 적힌다', f.seeds[s1.crop] === SEED_YIELD && f.crops[s1.crop].count === leftBefore && savedFarm.version === FARM_VERSION && savedFarm.seeded[s1.crop] === 1 && savedFarm.seeds[s1.crop] === SEED_YIELD
+    && (await toasts()).includes(`${CROPS[s1.crop].label} 1${CROPS[s1.crop].unit}에서 씨앗 ${SEED_YIELD}개를 받았습니다`), { 씨앗: f.seeds, 거둔것: f.crops, 저장: savedFarm.seeded, 알림: (await toasts()).slice(-70) });
+  say('받은 씨앗의 심기 단추가 바로 뜬다', f.farmBar.text.some((t) => t.startsWith(`${CROPS[s1.crop].label} 심기씨앗 ${SEED_YIELD}개`)), f.farmBar.text);
+  await farmButton(`${CROPS[s1.crop].label} 심기`).tap();
+  await page.waitForFunction(() => !!window.__game.farm.store.state.plots[2], null, { timeout: 30000 });
+  await frames(6);
+  f = await farm();
+  say('받은 씨앗을 심으면 씨앗 하나가 남는다', f.plots[2]?.crop === s1.crop && f.seeds[s1.crop] === SEED_YIELD - 1, { 칸: f.plots[2], 씨앗: f.seeds });
+  // 씨앗도 가진 것도 없는 기록으로 바꾼다(다른 탭에서 저장한 것처럼 적고 알린다): 남은 씨앗을 비우고 거둔 것을 모두 씨앗으로 돌린 것으로 적는다
+  await g((key) => {
+    const data = JSON.parse(localStorage.getItem(key));
+    data.seeds = {}; data.seeded = Object.fromEntries(Object.entries(data.crops).map(([crop, e]) => [crop, e.count]));
+    localStorage.setItem(key, JSON.stringify(data)); window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, FARM_KEY);
+  await frames(6);
+  await place(46, -32.2); await frames(12);
+  const empty = await g(() => window.__game.farm.store.state.plots.findIndex((p) => !p));
+  await g(() => { window.__toasts = []; });
+  await groundTap(PLOTS[empty].x, PLOTS[empty].z);
+  await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
+  await frames(4);
+  f = await farm();
+  say('씨앗도 거둔 것도 없으면 심을 씨앗이 없다고 알린다', f.farmBar.text.join() === '심을 씨앗이 없어요' && (await toasts()).includes('초원에 놓인 씨앗 주머니를 주워 오세요'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60), 씨앗: f.seeds, 거둔것: f.crops });
 
   // 9. 저장하지 못하면 줍지 못한다. 곁에 서 있어도 되풀이하지 않는다
   await g((key) => { const real = Storage.prototype.setItem; window.__realSet = real; window.__failed = 0; Storage.prototype.setItem = function (k, v) { if (k === key) { window.__failed++; throw new Error('가득 참'); } return real.call(this, k, v); }; }, FARM_KEY);
@@ -217,7 +252,7 @@ export default async function farmTour(page, { out, logs }) {
   await g((key) => {
     const data = JSON.parse(localStorage.getItem(key));
     data.crops = { turnip: { count: 3, first: '2026-12-16' }, strawberry: { count: 1, first: '2026-12-16' }, sunflower: { count: 1, first: '2026-12-16' } };
-    data.made = {};
+    data.made = {}; data.seeded = {};
     localStorage.setItem(key, JSON.stringify(data));
   }, FARM_KEY);
   await page.reload();

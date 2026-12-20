@@ -4,7 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -20,6 +20,7 @@ const closed = (word) => { const code = word.charCodeAt(word.length - 1) - 0xac0
 const eul = (word) => (closed(word) ? '을' : '를');
 const iga = (word) => (closed(word) ? '이' : '가');
 const ina = (word) => (closed(word) ? '이나' : '나');
+const eun = (word) => (closed(word) ? '은' : '는');
 const WHY = {
   none: '기록되지 않았습니다',
   newer: '더 새로운 판의 농사 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요',
@@ -114,6 +115,19 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     } else ui.toast(r.reason, 'error');
     sync(true);
   }
+  // 거둔 작물 하나를 씨앗으로 돌린다(farming.js saveSeed). 씨앗 주머니를 기다리지 않고 밭을 이어 갈 수 있다
+  async function saveSeed(crop) {
+    if (busy || !canUse()) return;
+    busy = true;
+    const r = await record({ type: 'saveSeed', crop });
+    busy = false;
+    if (r.ok) {
+      const { label, unit } = CROPS[crop];
+      character.bow?.(); sound?.('pick'); haptics?.pulse(8);
+      ui.toast(`${label} 1${unit}에서 씨앗 ${SEED_YIELD}개를 받았습니다. 남은 ${label}${eun(label)} ${cropLeft(store.state, crop)}${unit}입니다.${unsavedNote(r)}`);
+    } else ui.toast(r.reason, 'error');
+    sync(true);
+  }
   async function harvest(index) {
     if (busy || !canUse()) return;
     const plot = store.state.plots[index];
@@ -169,7 +183,12 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     intent = false;
     const index = selected, g = growth()[index];
     character.face?.(PLOTS[index].x, PLOTS[index].z);
-    if (!g) { if (!CROP_ORDER.some((id) => seedCount(store.state, id))) ui.toast('심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요'); }
+    if (!g) {
+      // 씨앗이 없을 때: 거둔 것이 있으면 씨앗으로 돌릴 수 있다고, 없으면 주워 오라고 알린다
+      if (!CROP_ORDER.some((id) => seedCount(store.state, id))) {
+        ui.toast(CROP_ORDER.some((id) => cropLeft(store.state, id) >= 1) ? `심을 씨앗이 없습니다. 거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다` : '심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요');
+      }
+    }
     else if (g.ripe) harvest(index);
     else { const { label } = CROPS[g.crop]; ui.toast(`${label}${iga(label)} 자라고 있습니다. ${leftText(g.left)} 뒤에 거둘 수 있습니다`); }
     actionSign = null;
@@ -198,18 +217,30 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     focused = active && selected !== null && !character.walking && dist(character.pos, PLOTS[selected].stand) < REACH;
     const g = focused ? growth()[selected] : null;
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
-    const next = !focused ? '' : [selected, busy, g ? `${g.crop}${g.ripe}${leftText(g.left)}` : seeds.map((id) => id + seedCount(store.state, id)).join(',')].join('|');
+    // 씨앗이 떨어진 작물 가운데 거둔 것을 가진 것. 하나를 씨앗으로 돌릴 수 있다
+    const backs = focused && !g ? CROP_ORDER.filter((id) => !seedCount(store.state, id) && cropLeft(store.state, id) >= 1) : [];
+    const next = !focused ? '' : [selected, busy, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
+      : `${seeds.map((id) => id + seedCount(store.state, id)).join(',')}/${backs.map((id) => id + cropLeft(store.state, id)).join(',')}`].join('|');
     if (next === actionSign) return;
     actionSign = next; actions.replaceChildren(); actions.hidden = !focused;
     if (!focused) return;
     const index = selected;
-    if (!g && !seeds.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
-    else if (!g) for (const id of seeds) {
-      const b = el(`${CROPS[id].label} 심기`, () => plant(index, id));
-      const detail = document.createElement('small');
-      detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
-      b.append(detail);
-      b.dataset.crop = id; b.disabled = busy; actions.append(b);
+    if (!g && !seeds.length && !backs.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
+    else if (!g) {
+      for (const id of seeds) {
+        const b = el(`${CROPS[id].label} 심기`, () => plant(index, id));
+        const detail = document.createElement('small');
+        detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
+        b.append(detail);
+        b.dataset.crop = id; b.disabled = busy; actions.append(b);
+      }
+      for (const id of backs) {
+        const b = el(`${CROPS[id].label} 씨앗 받기`, () => saveSeed(id));
+        const detail = document.createElement('small');
+        detail.textContent = `${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`;
+        b.append(detail);
+        b.dataset.act = 'seed'; b.dataset.seed = id; b.disabled = busy; actions.append(b);
+      }
     }
     else if (g.ripe) { const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index)); b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b); }
     else {
@@ -220,7 +251,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       const nearest = (match) => PLOTS.map((_, i) => i).filter((i) => match(list[i]))
         .sort((a, b) => dist(character.pos, PLOTS[a].stand) - dist(character.pos, PLOTS[b].stand))[0];
       const ripe = nearest((v) => v?.ripe);
-      const target = ripe ?? (CROP_ORDER.some((id) => seedCount(store.state, id)) ? nearest((v) => !v) : undefined);
+      // 씨앗이 없어도 거둔 것으로 씨앗을 받을 수 있으면 빈 칸으로 안내한다
+      const target = ripe ?? (CROP_ORDER.some((id) => seedCount(store.state, id) || cropLeft(store.state, id) >= 1) ? nearest((v) => !v) : undefined);
       if (target != null) {
         const go = el(ripe != null ? `${CROPS[list[target].crop].label} 거두러 가기` : '빈 칸으로', () => action(`life:plot:${target}`));
         go.disabled = busy; actions.append(go);
