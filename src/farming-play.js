@@ -3,7 +3,7 @@
 // 기록은 farming.js 의 명령으로만 바꾸고(AGENTS.md 규칙 4), 집 저장·낚시·채집 기록과 다른 열쇠(maeul:farming)에 둔다.
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
-  CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
+  CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, growMs, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
   MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
@@ -115,6 +115,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     } else ui.toast(r.reason, 'error');
     sync(true);
   }
+  // 수확 단추가 사라진 자리를 연달아 건드려 바로 심거나 씨앗으로 돌리거나 다음 칸으로 가지 않게 한다. 씨앗을 받은 직후에도 같다.
+  let guardUntil = 0;
   // 거둔 작물 하나를 씨앗으로 돌린다(farming.js saveSeed). 씨앗 주머니를 기다리지 않고 밭을 이어 갈 수 있다
   async function saveSeed(crop) {
     if (busy || !canUse()) return;
@@ -122,6 +124,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'saveSeed', crop });
     busy = false;
     if (r.ok) {
+      guardUntil = performance.now() + 350;
       const { label, unit } = CROPS[crop];
       character.bow?.(); sound?.('pick'); haptics?.pulse(8);
       ui.toast(`${label} 1${unit}에서 씨앗 ${SEED_YIELD}개를 받았습니다. 남은 ${label}${eun(label)} ${cropLeft(store.state, crop)}${unit}입니다.${unsavedNote(r)}`);
@@ -137,6 +140,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'harvest', plot: index, at: ms(), day: kstSlot(now()).day });
     busy = false;
     if (r.ok) {
+      guardUntil = performance.now() + 350;
       const { label, unit } = CROPS[plot.crop];
       character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
       art.celebrate?.(index, plot.crop);
@@ -219,12 +223,21 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
     // 씨앗이 떨어진 작물 가운데 거둔 것을 가진 것. 하나를 씨앗으로 돌릴 수 있다
     const backs = focused && !g ? CROP_ORDER.filter((id) => !seedCount(store.state, id) && cropLeft(store.state, id) >= 1) : [];
-    const next = !focused ? '' : [selected, busy, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
+    const locked = busy || (!g && performance.now() < guardUntil);
+    const next = !focused ? '' : [selected, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
       : `${seeds.map((id) => id + seedCount(store.state, id)).join(',')}/${backs.map((id) => id + cropLeft(store.state, id)).join(',')}`].join('|');
     if (next === actionSign) return;
     actionSign = next; actions.replaceChildren(); actions.hidden = !focused;
     if (!focused) return;
     const index = selected;
+    // 빈 칸에서도 다음 수확을 이어 간다. 이동은 누른 뒤에만 시작한다.
+    const list = growth();
+    const nearest = (match) => PLOTS.map((_, i) => i).filter((i) => match(list[i]))
+      .sort((a, b) => dist(character.pos, PLOTS[a].stand) - dist(character.pos, PLOTS[b].stand))[0];
+    const ripe = nearest((v) => v?.ripe);
+    // 거둘 칸을 먼저 찾고, 없으면 자라는 칸 앞에서 심을 것(씨앗이나 씨앗으로 돌릴 거둔 것)이 있을 때만 가까운 빈 칸으로 안내한다
+    const target = g?.ripe ? undefined
+      : ripe ?? (g && CROP_ORDER.some((id) => seedCount(store.state, id) || cropLeft(store.state, id) >= 1) ? nearest((v) => !v) : undefined);
     if (!g && !seeds.length && !backs.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
     else if (!g) {
       for (const id of seeds) {
@@ -232,33 +245,33 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
         const detail = document.createElement('small');
         detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
         b.append(detail);
-        b.dataset.crop = id; b.disabled = busy; actions.append(b);
+        b.dataset.crop = id; b.disabled = locked; actions.append(b);
       }
-      // 심기 단추는 한 줄에 나란히 두고(village-style.css), 씨앗 받기는 다음 줄로 내린다. 한 줄에 섞이면 심기 단추가 눌리지 않을 만큼 좁아진다
+      // 심기 단추는 한 줄에 나란히 두고(village-style.css), 씨앗 받기는 다음 줄로 내린다. 한 줄에 섞이면 심기 단추가 눌리지 않을 만큼 좁아진다.
+      // 이동 단추는 스타일(next-harvest 의 flex-basis)이 아랫줄로 내린다
       if (seeds.length && backs.length) { const br = document.createElement('i'); br.className = 'farm-break'; actions.append(br); }
       for (const id of backs) {
         const b = el(`${CROPS[id].label} 씨앗 받기`, () => saveSeed(id));
         const detail = document.createElement('small');
         detail.textContent = `${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`;
         b.append(detail);
-        b.dataset.act = 'seed'; b.dataset.seed = id; b.disabled = busy; actions.append(b);
+        b.dataset.act = 'seed'; b.dataset.seed = id; b.disabled = locked; actions.append(b);
       }
     }
-    else if (g.ripe) { const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index)); b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b); }
-    else {
+    else if (g.ripe) {
+      const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index));
+      b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b);
+    } else {
       const b = el(`${CROPS[g.crop].label} · ${leftText(g.left)} 남음`, () => ui.toast('게임을 닫아도 자랍니다. 다 자라면 황금빛 고리가 생겨요.'));
-      b.dataset.act = 'wait'; actions.append(b);
-      // 거둘 칸을 먼저 찾고, 없으면 씨앗이 있을 때만 가까운 빈 칸으로 안내한다.
-      const list = growth();
-      const nearest = (match) => PLOTS.map((_, i) => i).filter((i) => match(list[i]))
-        .sort((a, b) => dist(character.pos, PLOTS[a].stand) - dist(character.pos, PLOTS[b].stand))[0];
-      const ripe = nearest((v) => v?.ripe);
-      // 씨앗이 없어도 거둔 것으로 씨앗을 받을 수 있으면 빈 칸으로 안내한다
-      const target = ripe ?? (CROP_ORDER.some((id) => seedCount(store.state, id) || cropLeft(store.state, id) >= 1) ? nearest((v) => !v) : undefined);
-      if (target != null) {
-        const go = el(ripe != null ? `${CROPS[list[target].crop].label} 거두러 가기` : '빈 칸으로', () => action(`life:plot:${target}`));
-        go.disabled = busy; actions.append(go);
-      }
+      b.dataset.act = 'wait';
+      const percent = Math.floor(100 * (1 - g.left / growMs(g.crop)));
+      b.style.setProperty('--grown', `${percent}%`);
+      actions.append(b);
+    }
+    if (target != null) {
+      const go = el(ripe != null ? `${CROPS[list[target].crop].label} 거두러 가기` : '빈 칸으로', () => action(`life:plot:${target}`));
+      go.dataset.act = ripe != null ? 'next-harvest' : 'next-empty';
+      go.disabled = locked; actions.append(go);
     }
   }
 

@@ -30,9 +30,12 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 .life-actions.farm-actions:has([data-crop]) { width:min(100%,390px); flex-wrap:wrap; gap:4px }
 /* 심기 단추 줄 뒤에서 줄을 바꾼다. 씨앗 받기처럼 글이 긴 단추는 아랫줄에 둔다(farming-play.js). */
 .farm-actions .farm-break { flex-basis:100%; height:0; margin-top:-4px }
+.life-actions.farm-actions:has([data-crop]) button[data-act=next-harvest] { flex-basis:100% }
 .life-actions.farm-actions button[data-crop] {
   flex:1; min-width:0; padding:6px 1px; border-top:4px solid #9c77ae; font-weight:bold;
 }
 .life-actions.farm-actions button[data-crop=strawberry] { border-top-color:#d9544e }
 .life-actions.farm-actions button[data-crop=sunflower] { border-top-color:#e9ac23 }
 .farm-actions small { display:block; margin-top:3px; font:normal 12px/1.25 system-ui; word-break:keep-all }
+.farm-actions button[data-act=wait]::after{content:"";display:block;height:5px;margin-top:4px;border-radius:4px;background:linear-gradient(to right,#477441 var(--grown),#dfcfad var(--grown))}
+.farm-actions button:is([data-act=harvest],[data-act=next-harvest]){background:#365f3b;color:#fff9e6;border-color:#28492e}

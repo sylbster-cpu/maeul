@@ -111,6 +111,11 @@ export default async function farmTour(page, { out, logs }) {
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction((key) => window.__game.farmArt.state.plots[1] === key, `${s1.crop}:1`, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('시간의 절반이 지나면 싹이 나고 아직 거둘 수 없다', f.art.plots[1] === `${s1.crop}:1` && !f.farmBar.text.some((t) => t.includes('거두기')), { 그림: f.art.plots[1], 단추: f.farmBar.text });
+  const bar = await g(() => {
+    const b = document.querySelector('.farm-actions [data-act=wait]');
+    return b && [b.style.getPropertyValue('--grown'), getComputedStyle(b, '::after').backgroundImage];
+  });
+  say('절반 자란 작물은 남은 시간 아래 막대도 절반이다', bar?.[0] === '50%' && bar[1].includes('linear-gradient'), bar);
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction(() => document.querySelector('.farm-actions [data-act=harvest]'), null, { timeout: 30000 }).catch(() => {});
   f = await farm();
   say('다 자라면 그림이 바뀌고 거두기 단추가 뜬다', f.art.plots[1] === `${s1.crop}:3` && f.farmBar.text[0] === `${CROPS[s1.crop].label} 거두기`, { 그림: f.art.plots[1], 단추: f.farmBar.text });
@@ -194,14 +199,25 @@ export default async function farmTour(page, { out, logs }) {
   f = await farm();
   // 씨앗은 없고 거둔 것이 둘 있다(s1, s2). 거둔 것 하나를 씨앗으로 돌릴 수 있다(2026-12-20 씨앗 받기)
   const backCrops = [...new Set([s1.crop, s2.crop])];
+  // 0번 칸에 다 자란 작물(s3)이 있어 그리로 가는 단추도 함께 뜬다(#111)
+  const goLabel = `${CROPS[s3.crop].label} 거두러 가기`;
   const backLabels = backCrops.map((id) => `${CROPS[id].label} 씨앗 받기${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`);
-  say('씨앗이 없고 거둔 것이 있으면 씨앗 받기 단추가 뜬다', f.farmBar.text.length === backCrops.length && backLabels.every((t) => f.farmBar.text.includes(t)) && (await toasts()).includes(`거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다`), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
+  say('씨앗이 없고 거둔 것이 있으면 씨앗 받기 단추와 익은 칸으로 가는 단추가 뜬다', f.farmBar.text.length === backCrops.length + 1 && backLabels.every((t) => f.farmBar.text.includes(t)) && f.farmBar.text.at(-1) === goLabel && (await toasts()).includes(`거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다`), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
   const backSize = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, left: r.left, right: r.right, vw: window.innerWidth, font: parseFloat(getComputedStyle(b.querySelector('small') || b).fontSize) }; }));
   say('씨앗 받기 단추는 누를 크기이고 화면 안에 있다', backSize.length > 0 && backSize.every((b) => b.h >= 44 && b.left >= 0 && b.right <= b.vw && b.font >= 11), backSize);
   await page.screenshot({ path: `${out}-8-seed-back.png` });
   const leftBefore = f.crops[s1.crop].count;
+  // 씨앗을 받은 직후에는 잠깐(350ms) 단추를 잠가, 두 번 닿은 손가락이 바로 심거나 다른 작물까지 씨앗으로 돌리지 않게 한다.
+  // 시계를 붙잡아 잠긴 동안을 보고, 놓아서 풀리는 것을 본다
+  await g(() => { const real = performance.now.bind(performance), t = real(); window.__realNow = real; performance.now = () => t; });
   await page.locator(`.farm-actions button[data-seed=${s1.crop}]`).tap();
   await page.waitForFunction((crop) => (window.__game.farm.store.state.seeds[crop] || 0) === 2, s1.crop, { timeout: 30000 });
+  await frames(6);
+  const lockedBar = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => [b.textContent, b.disabled]));
+  await g(() => { performance.now = window.__realNow; });
+  await page.waitForFunction(() => [...document.querySelectorAll('.farm-actions button')].every((b) => !b.disabled), null, { timeout: 30000 }).catch(() => {});
+  const openBar = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => [b.textContent, b.disabled]));
+  say('씨앗을 받은 직후에는 단추가 잠겼다가 풀린다', lockedBar.length >= 2 && lockedBar.every(([, off]) => off) && openBar.length === lockedBar.length && openBar.every(([, off]) => !off), { 잠김: lockedBar, 풀림: openBar });
   await frames(6);
   f = await farm();
   const savedFarm = JSON.parse(await g((key) => localStorage.getItem(key), FARM_KEY));
@@ -223,7 +239,7 @@ export default async function farmTour(page, { out, logs }) {
     const dock = document.querySelector('.bottom .dock').getBoundingClientRect();
     return [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), top: Math.round(r.top), vw: window.innerWidth, dockTop: Math.round(dock.top) }; });
   });
-  say('심기와 씨앗 받기가 함께 떠도 단추마다 누를 폭이 있고 화면 안에 있다', mixed.length === 3 && mixed.every((b) => b.w >= 44 && b.h >= 44 && b.h <= 96 && b.left >= 0 && b.right <= b.vw && b.top >= 0 && b.bottom <= b.dockTop + 1), mixed);
+  say('심기, 씨앗 받기, 거두러 가기가 함께 떠도 단추마다 누를 폭이 있고 화면 안에 있다', mixed.length === 4 && mixed.at(-1).text === goLabel && mixed.every((b) => b.w >= 44 && b.h >= 44 && b.h <= 96 && b.left >= 0 && b.right <= b.vw && b.top >= 0 && b.bottom <= b.dockTop + 1), mixed);
   await page.screenshot({ path: `${out}-8-seed-mixed.png` });
   await g((key) => { localStorage.setItem(key, window.__farmBefore); window.dispatchEvent(new StorageEvent('storage', { key })); }, FARM_KEY);
   await page.waitForFunction(() => document.querySelectorAll('.farm-actions [data-crop]').length >= 1 && window.__game.farm.store.state.seeds && !document.querySelector('.farm-actions .farm-break ~ [data-act=seed] ~ [data-act=seed]'), null, { timeout: 30000 }).catch(() => {});
@@ -247,7 +263,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
   await frames(4);
   f = await farm();
-  say('씨앗도 거둔 것도 없으면 심을 씨앗이 없다고 알린다', f.farmBar.text.join() === '심을 씨앗이 없어요' && (await toasts()).includes('초원에 놓인 씨앗 주머니를 주워 오세요'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60), 씨앗: f.seeds, 거둔것: f.crops });
+  say('씨앗도 거둔 것도 없으면 씨앗 안내와 익은 작물 이동 단추가 함께 뜬다', f.farmBar.text.join() === `심을 씨앗이 없어요,${goLabel}` && (await toasts()).includes('초원에 놓인 씨앗 주머니를 주워 오세요'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60), 씨앗: f.seeds, 거둔것: f.crops });
 
   // 9. 저장하지 못하면 줍지 못한다. 곁에 서 있어도 되풀이하지 않는다
   await g((key) => { const real = Storage.prototype.setItem; window.__realSet = real; window.__failed = 0; Storage.prototype.setItem = function (k, v) { if (k === key) { window.__failed++; throw new Error('가득 참'); } return real.call(this, k, v); }; }, FARM_KEY);
