@@ -195,6 +195,45 @@ export default async function year(page,{out,logs}){
     assert.equal(await page.locator('body[data-year-field]').count(),0);
   }
   logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 다섯 화면 크기 및 3D 터치와 빗나감 확인');
+
+  // 현장을 그만둔 뒤에는 같은 손의 끝을 흘려보내되, 다음 손가락부터 걷기와 낚시를 다시 쓸 수 있어야 한다.
+  await go('fair',8,-18);
+  await page.tap('#year-panel [data-act=next]');
+  await go('orchard',60,-22);
+  await page.tap('#year-panel [data-field=open]');
+  await page.waitForFunction(()=>__game.year.fieldActive&&__game.view.closeAmount>.97,null,{timeout:30000});
+  await page.tap('#year-field [data-field=close]');
+  assert.equal(await page.evaluate(()=>__game.year.fieldActive),false);
+  await page.waitForFunction(()=>__game.view.closeAmount<.03,null,{timeout:30000});
+  const walk=await page.evaluate(()=>{
+    const {character,view}=__game;
+    const before=[character.pos.x,character.pos.z];
+    for(let y=100;y<innerHeight-100;y+=24)for(let x=50;x<innerWidth-50;x+=24){
+      if(document.elementFromPoint(x,y)?.id!=='scene'||view.pickFront(x,y))continue;
+      const pt=view.groundPoint(x,y);
+      if(pt&&Math.hypot(pt.x-before[0],pt.z-before[1])>3)return {x,y,before};
+    }
+  });
+  assert.ok(walk);
+  await page.touchscreen.tap(walk.x,walk.y);
+  assert.equal(await page.evaluate(()=>__game.character.walking),true);
+  await page.evaluate(()=>{
+    const c=__game.character;
+    for(let i=0;c.walking&&i<4000;i++)c.update(1/60);
+  });
+  assert.ok(await page.evaluate(before=>Math.hypot(__game.character.pos.x-before[0],__game.character.pos.z-before[1])>1,walk.before));
+  await page.evaluate(()=>{
+    const {character,view}=__game;
+    character.setPlace('yard',24.5,18.5,0);view.snapFocus(24.5,18.5);
+  });
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const water=await page.evaluate(()=>__game.view.screenPoint(27.5,18));
+  assert.ok(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.id==='scene'&&__game.fishing.isWater(__game.view.groundPoint(p.x,p.y)),water));
+  await page.touchscreen.tap(water.x,water.y);
+  assert.notEqual(await page.evaluate(()=>__game.fishing.phase),'idle');
+  await page.evaluate(()=>__game.fishing.cancel());
+  logs.push('현장 종료 뒤 일반 걷기와 연못 낚시 터치 복귀 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }
+
