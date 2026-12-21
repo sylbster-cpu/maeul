@@ -1,11 +1,12 @@
 import * as T from './three.js';
 import { sites } from './year-sites.js';
+import { remaining } from './year-rules.js';
 
 // 작은 부품은 색을 꼭짓점에 입혀 장소별로 한 번에 그린다.
 export function yearView(view, calm, guest){
   const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
   const cube=new T.BoxGeometry(), ball=new T.IcosahedronGeometry(1,0);
-  const shapes={}, wood=0x975637, dark=0x493436, ivory=0xfff2ce, gold=0xffb526, red=0xde4b41, sea=0x329993;
+  const shapes={}, stock={}, wood=0x975637, dark=0x493436, ivory=0xfff2ce, gold=0xffb526, red=0xde4b41, sea=0x329993;
   function build(draw){
     const pos=[],colors=[];
     function part(geo,color,x,y,z,w,h,d,tilt=0){
@@ -33,7 +34,6 @@ export function yearView(view, calm, guest){
           orb(0x5da452,a*.53,2,0,.94,.9,.94);
         }
         orb(0x94bd4d,0,2.65,0,1,1,1);
-        for(let j=0;j<11;j++)orb(red,Math.cos(j*2.4)*(j<7?1.17:.78),j<7?1.94:2.77,Math.sin(j*2.4)*.78,.2,.2,.2);
       }else if(id==='hive'){
         for(const a of [-1,1])box(wood,a*.46,.28,0,.15,.56,.72);
         for(let j=0;j<4;j++)box(j%2?gold:ivory,0,.58+.26*j,0,1.25,.24,.96);
@@ -86,6 +86,27 @@ export function yearView(view, calm, guest){
     mesh.position.set(x,0,z);
     mesh.rotation.y=id==='boat'?Math.PI+.35:.47;
     mesh.userData.special='life:year:'+id;
+    // 두 수확 묶음은 각각 하나의 메시여서 남은 수확량만큼만 표시한다.
+    if(['orchard','hive','ranch'].includes(id)){
+      stock[id]=[0,1].map(group=>{
+        const part=build((box,orb)=>{
+          if(id==='orchard'){
+            for(let j=group;j<12;j+=2)orb(red,Math.cos(j*2.4)*(j<8?1.18:.8),j<8?1.94:2.77,Math.sin(j*2.4)*.84,.2,.2,.2);
+          }else if(id==='hive'){
+            const x=group===0?-.43:.43;
+            box(wood,x,.18,.65,.35,.16,.28);
+            orb(gold,x,.34,.65,.19,.2,.19);box(ivory,x,.52,.65,.26,.09,.26);
+          }else{
+            const x=group===0?-.45:.13;
+            for(let j=0;j<3;j++)orb(0xfffbeb,x+Math.cos(j*2.1)*.16,1.25+Math.sin(j*2.1)*.09,.15,.28,.26,.31);
+          }
+        });
+        part.name='Year-'+id+'-stock-'+group;
+        // Raycaster는 보이지 않는 자식도 검사하므로 수확한 묶음은 직접 맞지 않게 한다.
+        part.raycast=function(raycaster,hits){if(this.visible)T.Mesh.prototype.raycast.call(this,raycaster,hits);};
+        mesh.add(part);return part;
+      });
+    }
     view.outside.add(mesh);shapes[id]=mesh;
   }
   const flags=build((box)=>{
@@ -99,7 +120,10 @@ export function yearView(view, calm, guest){
   cube.dispose();ball.dispose();
   let time=0;
   return {
-    sync(s){flags.visible=s.held;lights.visible=!!(s.lit||s.played);},
+    sync(s){
+      flags.visible=s.held;lights.visible=!!(s.lit||s.played);
+      for(const [id,parts] of Object.entries(stock))parts.forEach((part,index)=>{part.visible=index<remaining(s,id);});
+    },
     update(dt){if(!calm){time+=dt;shapes.boat.position.y=.04*Math.sin(time*2);shapes.boat.rotation.z=.04*Math.cos(time*1.6);}},
   };
 }

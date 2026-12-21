@@ -2,10 +2,12 @@ import {createCharacter} from '../src/character.js';
 import {createStore} from '../src/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startYear, calendar, sites, apply, inverseOf, motifs, choices, expedition } from '../src/year-rules.js';
+import { startYear, calendar, sites, apply, inverseOf, motifs, choices, expedition, careActivity, remaining } from '../src/year-rules.js';
 import { SITE_RADIUS } from '../src/year-sites.js';
 import { COMMON_PATHS, COMMON_PATH_HALF, yearArrival, nearCommonSolid, inCommons } from '../src/commons.js';
 import { SEED_SPOTS } from '../src/farming.js';
+import { Group } from '../src/three.js';
+import { yearView } from '../src/year-view.js';
 
 function run(){
   let s=startYear();
@@ -20,6 +22,7 @@ function run(){
       assert.ok(Object.values(s.bag).every(n=>n>=0));
     },
     refuse(site,id){assert.equal(apply(s,{site,id}),s);},
+    tend(site){for(const tile of careActivity(s,site).tiles)if(tile.need&&!tile.done)this.act(site,tile.id);},
   };
 }
 test('사계절 장소는 씨앗을 가리지 않고 앞에 설 수 있다',()=>{
@@ -46,10 +49,10 @@ test('수첩 선물은 한 번만 받고 없는 물품은 팔지 않는다',()=>
 });
 test('돌보기와 바구니 효과, 시세와 제작 비용',()=>{
   const g=run();
-  g.act('hive','care');g.refuse('hive','care');g.act('hive','pick');
+  g.tend('hive');g.refuse('hive','care-0');g.act('hive','pick');
   assert.equal(g.state.bag.honey,3);
   g.act('market','sell-honey');assert.equal(g.state.bag.coin,8);
-  g.act('ranch','care');g.act('ranch','pick');g.act('shop','basket');
+  g.tend('ranch');g.act('ranch','pick');g.act('shop','basket');
   g.refuse('shop','basket');g.act('ranch','pick');
   assert.equal(g.state.bag.wool,2);assert.equal(g.state.bag.coin,2);
 });
@@ -63,7 +66,7 @@ test('동굴과 섬의 체력과 전리품은 독립적이며 귀환할 때 한 
 });
 test('밧줄과 간식을 이용한 탐험도 세 구간에서 끝난다',()=>{
   const g=run();
-  g.act('ranch','care');g.act('ranch','pick');g.act('ranch','pick');
+  g.tend('ranch');g.act('ranch','pick');g.act('ranch','pick');
   g.act('shop','cloth');g.act('shop','rope');g.act('hive','pick');g.act('orchard','pick');g.act('shop','pie');
   g.act('cave','start');assert.equal(g.state.trips.cave.hp,5);
   for(const a of ['deep','eat','deep','easy'])g.act('cave',a);
@@ -116,10 +119,10 @@ test('사과 따기 100번을 눌러도 두 번만 팔 수 있고 장소별로 �
   const g=run();
   g.act('orchard','pick');g.act('orchard','pick');
   for(let i=2;i<100;i++)g.refuse('orchard','pick');
-  g.refuse('orchard','care');g.act('market','sell-apple');g.act('market','sell-apple');
+  g.refuse('orchard','care-0');g.act('market','sell-apple');g.act('market','sell-apple');
   g.refuse('market','sell-apple');assert.equal(g.state.bag.coin,8);
   g.act('hive','pick');g.act('ranch','pick');g.act('fair','next');
-  g.act('orchard','care');g.act('orchard','pick');assert.equal(g.state.bag.apple,2);
+  g.tend('orchard');g.act('orchard','pick');assert.equal(g.state.bag.apple,2);
 });
 test('빈손 귀환은 다시 출발할 수 있고 탐험 보상은 장소마다 귀환 계절에 한 번이다',()=>{
   const g=run();
@@ -176,4 +179,64 @@ test('낮은 체력에서 휴식은 파이를 보존하고 최대 보물은 파�
   assert.deepEqual([rested.crystal,rested.pie,fed.crystal,fed.pie],[8,1,9,0]);
   // 장터 판매가: 수정 4, 파이 7. 휴식은 보물 하나를 포기해도 꾸러미 가치를 높인다.
   assert.ok(rested.crystal*4+rested.pie*7>fed.crystal*4+fed.pie*7);
+});
+
+
+test('세 생산지의 돌봄 선택은 계절과 수확 차례마다 바뀌며 수확량 상한을 지킨다',()=>{
+  for(const basket of [false,true]){
+    const g=run();
+    if(basket){g.act('ranch','pick');g.act('ranch','pick');g.act('hive','pick');g.act('market','sell-honey');g.act('shop','basket');g.act('fair','next');}
+    for(let turn=0;turn<4;turn++){
+      const peak=['hive','boat','orchard','ranch'][calendar(g.state).i];
+      for(const [site,item] of Object.entries({orchard:'apple',hive:'honey',ranch:'wool'})){
+        const first=careActivity(g.state,site);
+        for(let round=0;round<2;round++){
+          const activity=careActivity(g.state,site), before=g.state.bag[item]||0;
+          assert.equal(activity.required,site==='ranch'?2:1);
+          assert.equal(activity.completed,0);
+          if(round)assert.notDeepEqual(activity.tiles.map(t=>t.kind),first.tiles.map(t=>t.kind));
+          for(const tile of activity.tiles){
+            if(!tile.need){g.refuse(site,tile.id);continue;}
+            g.act(site,tile.id);g.refuse(site,tile.id);
+            assert.equal(g.state.bag[item]||0,before);
+          }
+          assert.ok(careActivity(g.state,site).ready);
+          for(const t of activity.tiles)g.refuse(site,t.id);
+          g.act(site,'pick');
+          assert.equal(g.state.bag[item]-before,2+Number(site===peak)+Number(basket));
+          assert.equal(g.state.careWork[site],undefined);
+        }
+        assert.equal(remaining(g.state,site),0);assert.equal(careActivity(g.state,site),null);
+        for(const id of ['pick','care-0','care-1','care-2'])g.refuse(site,id);
+      }
+      g.act('fair','next');
+    }
+  }
+});
+test('부분 돌봄을 그만둬도 수확 가능하고 미완료 돌봄은 계절을 넘기지 않는다',()=>{
+  const g=run();
+  g.act('ranch',careActivity(g.state,'ranch').tiles.find(t=>t.need).id);
+  assert.equal(careActivity(g.state,'ranch').completed,1);
+  g.act('ranch','pick');assert.equal(g.state.bag.wool,1);
+  assert.equal(careActivity(g.state,'ranch').completed,0);
+  g.act('ranch',careActivity(g.state,'ranch').tiles.find(t=>t.need).id);
+  g.tend('orchard');g.act('fair','next');
+  assert.deepEqual(g.state.careWork,{});assert.deepEqual(g.state.cared,[]);
+  assert.equal(careActivity(g.state,'ranch').completed,0);
+  g.act('orchard','pick');assert.equal(g.state.bag.apple,1);
+});
+test('사과와 꿀단지, 양털 묶음은 수확할 때 감소하고 새 계절에 회복한다',()=>{
+  const outside=new Group(),g=run(), art=yearView({outside,addLifeTargets(){}},true,false);
+  const count=site=>[0,1].filter(i=>outside.getObjectByName('Year-'+site+'-stock-'+i).visible).length;
+  art.sync(g.state);
+  for(const site of ['orchard','hive','ranch']){
+    assert.equal(count(site),2);
+    g.tend(site);art.sync(g.state);assert.equal(count(site),2);
+    for(const left of [1,0]){
+      g.act(site,'pick');art.sync(g.state);assert.equal(count(site),left);
+      assert.ok(outside.getObjectByName('Year-'+site).visible);
+    }
+  }
+  g.act('fair','next');art.sync(g.state);
+  for(const site of ['orchard','hive','ranch'])assert.equal(count(site),2);
 });

@@ -1,6 +1,6 @@
 import { createKalimbaAudio } from './music-audio.js';
 import { NOTES } from './music-state.js';
-import {expedition, remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
+import {careActivity, expedition, remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
 import {yearView} from './year-view.js';
 
 function el(tag,text,cls){
@@ -57,6 +57,16 @@ const style=`
 #year-panel .route .done{background:#d4e6ca}
 #year-panel .route strong{font-size:12px;display:block}
 #year-panel .route small{font-size:11px;line-height:1.4}
+#year-panel .care-board{background:#e5eedb;border-radius:12px;padding:8px;margin-bottom:8px}
+#year-panel .care-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0 0 3px}
+#year-panel .care-heading strong{font-size:14px;color:#285b4c}
+#year-panel .care-board p{margin:0 0 5px;font-size:12px;line-height:1.3}
+#year-panel .care-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#year-panel .care-tiles button{text-align:center;font-size:12px;line-height:1.2;padding:5px 2px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#year-panel .care-tiles [data-done=true]{background:#cde3c5;color:#245a42;border-color:#83a97a}
+#year-panel .care-art{display:grid;place-items:center;height:29px;width:34px;font-size:25px;line-height:1}
+#year-panel .care-pick{grid-template-columns:1fr;margin-bottom:6px}
+#year-panel .care-pick button{text-align:center;padding:5px 8px;font-size:14px}
 #year-panel .road{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
 @media(max-height:470px){#year-panel{max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
 `;
@@ -103,9 +113,9 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     title.append(el('small',year+'년 차  /  '+seasons[i]+'  ·  잎전 '+s.bag.coin),heading);
     head.append(title,button('닫기',()=>dialog.close()));
     dialog.style.setProperty('--sky',['#f8d9d6','#bee7df','#f9d6a1','#d1e6f6'][i]);
-    const plan=expedition(s,id), exploring=plan&&remaining(s,id)!==0;
+    const plan=expedition(s,id), exploring=plan&&remaining(s,id)!==0, care=careActivity(s,id);
     const status=notice?el('p',notice,'news'):null;
-    if(status){status.setAttribute('role','status');if(!exploring)body.append(status);}
+    if(status){status.setAttribute('role','status');if(!exploring&&!care)body.append(status);}
     if(!id||id==='market'){
       body.append(el('p',neighbor+'  “'+message+'”'+(s.helped?'':'  부탁 물품은 '+names[request[i]]+'예요.')));
       body.append(el('p',names[wanted]+' 값이 올랐어요. '+(s.held?'축제를 마쳤어요.':'축제에도 두 개가 필요해요.')));
@@ -128,9 +138,32 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       if(left===0){
         body.append(el('p','이번 계절에는 여기서 할 일을 마쳤어요. 다음 계절에 다시 만나요.','road'));
         grid.append(button('사계절 마당으로 걷기',()=>go('fair')),button('장터로 걷기',()=>go('market')));
-      }else if(left!==null&&!exploring){
-        const hint=seasons[i]+' 수확 기회 '+left+'회 남음 · '+(s.cared.includes(id)?'돌봄 완료, 이번 수확량 +1':'먼저 돌보면 하나 더 얻어요.');
-        body.append(el('p',hint,'road'));
+      }else if(care){
+        const board=el('div',null,'care-board'), heading=el('div',null,'care-heading');
+        heading.append(el('strong',care.title),el('small',care.completed+'/'+care.required+' · 수확 '+left+'회'));
+        board.append(heading);
+        const feedback=notice|| (care.ready?'돌봄 완료! 이번 수확량 +1':care.guide);
+        const instruction=el('p',feedback);instruction.setAttribute('role','status');board.append(instruction);
+        const tiles=el('div',null,'care-tiles');
+        const icons={ripe:'🍎',green:'🍏',golden:'🍎',bee:'🐝',bud:'🌱',flower:'🌼',tangle:'🧶',smooth:'☁️'};
+        for(const tile of care.tiles){
+          const b=button(tile.done?'완료 · '+tile.label:tile.label,()=>{
+            if(!usable()||!dialog.open||state!==s||!b.isConnected||b.disabled)return;
+            const next=apply(s,{site:id,id:tile.id},records());
+            if(next===s){instruction.textContent=care.wrong;return;}
+            state=next;art.sync(next);
+            const updated=careActivity(next,id);
+            show(id,updated.ready?care.done+' 수확량 +1':'좋아요! 남은 곳도 돌봐요.');
+          });
+          b.dataset.care=tile.id;b.dataset.needed=String(tile.need);b.dataset.done=String(tile.done);
+          b.disabled=tile.done||care.ready;
+          const icon=el('span',icons[tile.kind],'care-art');icon.setAttribute('aria-hidden','true');
+          if(tile.kind==='golden')icon.style.filter='hue-rotate(45deg) saturate(.8)';
+          // 아이콘뿐 아니라 언제나 글자로 대상을 구별할 수 있게 한다.
+          b.replaceChildren(icon,el('span',tile.done?'✓ '+tile.label:tile.label));
+          tiles.append(b);
+        }
+        board.append(tiles);body.append(board);grid.className='tiles care-pick';
       }
       const trip=s.trips[id];
       let details=null;
@@ -164,6 +197,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       }
       if(id==='fair'&&s.played)body.append(el('p','연주를 마쳤어요. 마당에 등불이 켜졌어요.'));
       for(const a of choices(s,id,records())){
+        if(a.id.startsWith('care-'))continue;
         const b=button(a.label,()=>{
           if(!usable()||!dialog.open||state!==s||!b.isConnected)return;
           const next=apply(s,{site:id,id:a.id},records());
@@ -195,6 +229,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     }
     const bag=el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요');
     if(exploring){body.append(bag);foot.append(el('small','탐험 중 · 파이 '+(s.bag.pie||0)+'개'));}
+    else if(care){body.append(bag);foot.append(el('small',care.ready?'이번 수확량 +1':'돌봄은 선택이에요'));}
     else foot.append(bag);
     if(id)foot.append(button('장소 목록',()=>show()));
     else foot.append(el('small','이 화면을 떠나면 사계절 기록이 사라져요'));

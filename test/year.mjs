@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {sites} from '../src/year-sites.js';
 export default async function year(page,{out,logs}){
   await page.tap('#menu-toggle');
   await page.tap('#year-open');
@@ -16,7 +17,11 @@ export default async function year(page,{out,logs}){
       route.push([id,c.pos.x,c.pos.z,panel.open]);
       if(!panel.open)return {route,error:id};
       if(panel.scrollWidth>panel.clientWidth+1)return {route,error:'width'};
-      for(const a of actions)click('[data-act="'+a+'"]');
+      for(const a of actions){
+        if(a==='care'){
+          for(let n=0;n<2;n++)click('[data-care][data-needed="true"]:not([disabled])');
+        }else click('[data-act="'+a+'"]');
+      }
       if(['hive','cave','boat'].includes(id)){
         if(panel.querySelector('[data-act]')||!panel.textContent.includes('다음 계절'))return {error:id+' 횟수 제한'};
       }
@@ -76,9 +81,9 @@ export default async function year(page,{out,logs}){
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const result=await page.evaluate(()=>{
       const body=document.querySelector('#year-panel section'), r=body.getBoundingClientRect();
-      const buttons=[...body.querySelectorAll('[data-act]')].map(b=>{
+      const buttons=[...body.querySelectorAll('[data-act], [data-care]')].map(b=>{
         const q=b.getBoundingClientRect();
-        return {id:b.dataset.act,h:q.height,inside:q.top>=Math.max(0,r.top)-1&&q.bottom<=Math.min(innerHeight,r.bottom)+1&&q.left>=Math.max(0,r.left)-1&&q.right<=Math.min(innerWidth,r.right)+1};
+        return {id:b.dataset.act||b.dataset.care,h:q.height,inside:q.top>=Math.max(0,r.top)-1&&q.bottom<=Math.min(innerHeight,r.bottom)+1&&q.left>=Math.max(0,r.left)-1&&q.right<=Math.min(innerWidth,r.right)+1};
       });
       return {scroll:body.scrollTop,buttons};
     });
@@ -98,6 +103,24 @@ export default async function year(page,{out,logs}){
   assert.equal(await page.locator('#year-panel .health .full').count(),3);
   await page.tap('#year-panel [data-act=deep]');
   await page.tap('#year-panel [data-act=end]');
+  // 세 생산지에서 관찰 단추와 기본 수확이 작은 화면에서도 동시에 보인다.
+  for(const id of ['orchard','hive','ranch']){
+    const [,x,z]=sites[id];
+    await go(id,x,z+2);
+    for(const [w,h] of sizes)await visibleActions(w,h,4);
+    const wrong=page.locator('#year-panel [data-care][data-needed=false]');
+    const before=await page.evaluate(()=>JSON.stringify(__game.year.state));
+    await wrong.tap();
+    assert.equal(await page.evaluate(()=>JSON.stringify(__game.year.state)),before);
+    for(let n=0;n<(id==='ranch'?2:1);n++)await page.locator('#year-panel [data-care][data-needed=true]:not([disabled])').first().tap();
+    assert.ok(await page.evaluate(id=>__game.year.state.cared.includes(id),id));
+    for(const [w,h] of sizes)await visibleActions(w,h,4);
+    await page.screenshot({path:out+'-care-'+id+'.png'});
+    await page.tap('#year-panel [data-act=pick]');
+    assert.equal(await page.evaluate(id=>__game.year.state.picked[id],id),1);
+    assert.equal(await page.locator('#year-panel [data-care][disabled]').count(),0);
+  }
+  logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 세 화면 크기 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }

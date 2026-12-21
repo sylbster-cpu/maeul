@@ -2,6 +2,27 @@
 import { sites } from './year-sites.js';
 export { sites };
 const yields={orchard:'apple',hive:'honey',ranch:'wool'};
+// 돌봄은 수확마다 한 번의 보너스다. 시간 제한이나 실패 벌점 없이 관찰하고 누른다.
+const careThemes={
+  orchard:{title:'사과 살펴보기',guide:'잘 익은 사과를 골라 가지를 정돈해요.',wrong:'아직 익지 않은 사과는 나무에 남겨 주세요.',done:'잘 익은 사과를 찾았어요.',tiles:[
+    {kind:'ripe',label:'잘 익은 사과',need:true},{kind:'green',label:'어린 사과',need:false},{kind:'golden',label:'익어 가는 사과',need:false}]},
+  hive:{title:'벌의 꽃길 살피기',guide:'꿀벌이 찾아온 꽃을 골라 돌봐요.',wrong:'벌이 찾아온 꽃을 살펴보세요.',done:'벌이 찾아온 꽃을 돌봤어요.',tiles:[
+    {kind:'bee',label:'벌이 앉은 꽃',need:true},{kind:'bud',label:'꽃봉오리',need:false},{kind:'flower',label:'조용한 꽃',need:false}]},
+  ranch:{title:'양털 빗어 주기',guide:'엉킨 양털 두 곳을 부드럽게 빗어 주세요.',wrong:'이미 가지런한 양털이에요. 엉킨 곳을 빗어 주세요.',done:'양털을 가지런히 빗었어요.',tiles:[
+    {kind:'tangle',label:'엉킨 양털',need:true},{kind:'smooth',label:'가지런한 양털',need:false},{kind:'tangle',label:'엉킨 양털',need:true}]},
+};
+export function careActivity(s,site){
+  if(!Object.hasOwn(careThemes,site)||remaining(s,site)===0)return null;
+  const theme=careThemes[site],ready=s.cared.includes(site),work=s.careWork[site]||[];
+  const round=s.picked[site]||0,shift=(s.turn+round+Object.keys(careThemes).indexOf(site))%3;
+  const tiles=theme.tiles.map((_,index)=>{
+    const tile=theme.tiles[(index+shift)%3];
+    return {...tile,id:'care-'+index,done:tile.need&&(ready||work.includes(index)),index};
+  });
+  const required=tiles.filter(tile=>tile.need).length;
+  return {title:theme.title,guide:theme.guide,wrong:theme.wrong,done:theme.done,ready,tiles,required,
+    completed:tiles.filter(tile=>tile.done).length};
+}
 export function remaining(s,site){
   if(Object.hasOwn(yields,site))return 2-(s.picked[site]||0);
   if(site==='boat'||site==='cave')return s.returned.includes(site)?0:1;
@@ -22,7 +43,7 @@ export const motifs = [[0,2,3,2],[3,1,2,3,0],[2,1,0,1,3,2],[0,3,2,1,2,3,0]];
 export const request = ['pie','lamp','pie','cloth'];
 export const inventory = bag => Object.entries(bag).filter(([,v])=>v).map(([k,v])=>names[k]+' '+v).join(' · ');
 export function startYear(){
-  return {turn:0, bag:{coin:4}, cared:[], picked:{}, returned:[], friends:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
+  return {turn:0, bag:{coin:4}, cared:[], careWork:{}, picked:{}, returned:[], friends:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
 }
 export function calendar(s){
   const i=s.turn%4;
@@ -50,11 +71,19 @@ export function choices(s,site,records={}){
   if(remaining(s,site)===0)return out;
   const crop=yields[site];
   if(crop){
-    const ready=s.cared.includes(site);
-    const n=1+Number(ready)+Number(crop===peak[i])+Number(s.tools.includes('basket'));
-    add('pick',sites[site][3],{},{[crop]:n},t=>{t.picked[site]=(t.picked[site]||0)+1;t.cared=t.cared.filter(k=>k!==site);});
-    if(!ready)add('care',{orchard:'가지 다듬기',hive:'밀원 꽃 심기',ranch:'양털 빗기'}[site],{},{},
-      t=>t.cared.push(site),'다음에 한 개 더 얻어요');
+    const activity=careActivity(s,site);
+    const n=1+Number(activity.ready)+Number(crop===peak[i])+Number(s.tools.includes('basket'));
+    add('pick',sites[site][3],{},{[crop]:n},t=>{
+      t.picked[site]=(t.picked[site]||0)+1;t.cared=t.cared.filter(k=>k!==site);delete t.careWork[site];
+    },activity.ready?'돌봄으로 수확량 +1':'원하면 먼저 돌볼 수 있어요');
+    if(!activity.ready)for(const tile of activity.tiles){
+      if(!tile.need||tile.done)continue;
+      add(tile.id,tile.label,{},{},t=>{
+        const done=[...(t.careWork[site]||[]),tile.index];
+        if(done.length===activity.required){t.cared.push(site);delete t.careWork[site];}
+        else t.careWork[site]=done;
+      });
+    }
   }
   if(site==='market'){
     const item=request[i];
@@ -128,7 +157,7 @@ export function choices(s,site,records={}){
         t.last=year+'년 차 · 축제 '+t.stamps.length+'회 · '+(t.stamps.map(k=>fairs[k]).join(', ')||'조용한 한 해');
         t.stamps=[];
       }
-      t.picked={};t.returned=[];t.turn++;t.note=0;t.played=false;t.lit=false;t.held=false;t.helped=false;
+      t.picked={};t.cared=[];t.careWork={};t.returned=[];t.turn++;t.note=0;t.played=false;t.lit=false;t.held=false;t.helped=false;
     },s.held?'물건과 친밀도는 유지돼요':'이번 축제를 건너뛰어요');
   }
   return out;
