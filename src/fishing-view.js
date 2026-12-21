@@ -103,6 +103,12 @@ export function createPondView({ view, figure }) {
   line.visible = false;
   group.add(line);
 
+  // 물고기를 당기는 동안에만 물 위에 진행 고리를 그린다. 이미 계산한 진행률을 읽는다.
+  const ringSteps=48;
+  const arc=new THREE.RingGeometry(.54,.62,ringSteps,1,Math.PI/2);
+  const reelArc=new THREE.Mesh(arc,new THREE.MeshBasicMaterial({color:0xffedb8,depthWrite:false}));
+  reelArc.rotation.x=-Math.PI/2;reelArc.visible=false;group.add(reelArc);
+
   // ---- 물고기 그림자, 물결, 물방울, 느낌표, 뛰어오르는 물고기 ----
   const disc = new THREE.CircleGeometry(1,56); // 물고기 그림자 전용. 연못 수면의 기하와 분리한다.
   const shadow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x12262d, transparent: true, opacity: 0, depthWrite: false }));
@@ -336,7 +342,7 @@ export function createPondView({ view, figure }) {
     flight = null; swing = null; lift = null; fish = null; flee = null; leap = null; dip = 0; under = false;
     throwTo = null; retract = null; twitch = null; bobber.scale.set(1, 1, 1);
     hushed = false; hushK = 0; freeze = 0; flashT = 0; body = null; fishSquash = null; flapAmp = 0;
-    reeling = null; figure.rotation.x = 0;
+    reeling = null; reelArc.visible=false;line.material.color.setHex(0xfbfbf4);figure.rotation.x = 0;
     brace=0;effort=0;if(slim){const p=rodPose(0);rod.position.set(p.x,p.y,p.z);}
     fishMat.emissive.setHex(0x000000);
     figure.scale.set(1, 1, 1);
@@ -462,7 +468,7 @@ export function createPondView({ view, figure }) {
     // 연출 상태 (자동 시험이 읽는다)
     get fx() {
       return {
-        ...fx, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
+        ...fx, reelSegments:reelArc.visible?arc.drawRange.count/6:0, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
         // 실제 손잡이 축과 손 관절 사이의 오차. 화면 검증용으로만 읽는다.
         rodGrip:slim&&rod.visible?['R','L'].map(n=>{
           const closed=art.bones[art.ids['rodHand'+n]].scale.x>.5;
@@ -586,7 +592,7 @@ export function createPondView({ view, figure }) {
     leapOut(fishId, size, w = weight, onLand = null, { firework = false } = {}) {
       const k = scaleBy(w);
       const from = new THREE.Vector3(shadow.position.x, WATER_Y, shadow.position.z);
-      reeling = null; under = false; shadow.visible = false;
+      reeling = null; reelArc.visible=false;under = false; shadow.visible = false;
       bobber.visible = false; line.visible = false;
       figure.rotation.x = 0;
       leaper.scale.setScalar(fishScale);
@@ -706,6 +712,11 @@ export function createPondView({ view, figure }) {
         spot.z -= Math.sin(reeling.dir) * side;
         placeShadow(spot.x, spot.z, reeling.dir + (calm ? 0 : Math.sin(floatT * 12) * 0.5), reeling.size, 0.62);
         bobber.position.set(spot.x, WATER_Y, spot.z);
+        reelArc.visible=true;
+        reelArc.position.set(spot.x,WATER_Y+.028,spot.z);
+        arc.setDrawRange(0,6*Math.ceil(reeling.p*ringSteps));
+        reelArc.material.color.setHex(reeling.holding?0xffcf56:0xfff9d6);
+        line.material.color.setHex(reeling.holding?0xffdf75:0xfbfbf4);
         if (!calm && Math.random() < dt * (reeling.holding ? 5 : 2)) ripple(spot.x, spot.z, 0.5, 0.6);
       }
       if (flee) {

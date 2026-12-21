@@ -61,13 +61,13 @@ export default async function fishingTour(page, { out, logs }) {
   // 끌어올리는 데 걸린 게임 시간과 그동안 누르고 있던 시간을 잰다. 시작해 두고 일을 일으킨 뒤 받는다
   const startReelProbe = () => g(() => {
     window.__reelProbe = new Promise((done) => {
-      let last = performance.now(), dur = 0, held = 0, seen = false;
+      let last = performance.now(), dur = 0, held = 0, seen = false, segments = 0;
       const begin = performance.now();
       const step = (now) => {
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
         const f = window.__game.fishing;
-        if (f.phase === 'reel') { seen = true; dur += dt; if (f.reeling?.holding) held += dt; }
-        else if (seen) { done({ dur, held, time: null }); return; }
+        if (f.phase === 'reel') { segments=Math.max(segments,f.fx.reelSegments);seen = true; dur += dt; if (f.reeling?.holding) held += dt; }
+        else if (seen) { done({ dur, held, segments, time: null }); return; }
         if (now - begin > 30000) { done({ dur, held, timeout: true }); return; }
         requestAnimationFrame(step);
       };
@@ -129,6 +129,7 @@ export default async function fishingTour(page, { out, logs }) {
   say('낚아채면 끌어올리기가 시작된다', (await phase()) === 'reel', await phase());
   // 톡 누르고 뗐으므로 느리게 끌어올린다. 놓치지는 않는다. 카드는 다 끌어올린 뒤에 뜬다
   const reelTap = await reelProbe();
+  say('릴 진행 고리가 채워지고 낚은 직후 사라진다',reelTap.segments>24&&reelTap.segments<=48&&await g(()=>__game.fishing.fx.reelSegments===0),JSON.stringify(reelTap));
   await waitPhase('result', 10000);
   // 기록은 탭끼리 차례를 지켜(웹 잠금) 조금 뒤에 쓰인다
   await page.waitForFunction(() => window.__game.fishing.store.state.log.medaka?.count === 1, null, { timeout: 3000 }).catch(() => {});

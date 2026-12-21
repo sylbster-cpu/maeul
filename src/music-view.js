@@ -42,6 +42,8 @@ export function createMusicView(canvas){
     const len=.23+(7-i)*.018;
     tines.push(mesh(instrument,new THREE.BoxGeometry(.034,len,.024),metal,(i-3.5)*.058,.14-len/2,.14));
   }
+  const struck=metal.clone();
+  struck.color.setHex(0xffc24d);struck.emissive.setHex(0xc76519);
   const hands=[];
   for(const side of [-1,1]){
     if(art)continue;
@@ -71,11 +73,16 @@ export function createMusicView(canvas){
     const k=Math.max(0,1-age/.19);
     figure.rotation.z=reduced?0:(note<4?1:-1)*k*.025;
     instrument.rotation.x=-.18+(reduced?0:k*.04);
-    for(let i=0;i<8;i++)tines[i].position.z=.14+(i===note&&!reduced?Math.sin(age*65)*k*.026:0);
+    for(let i=0;i<8;i++){
+      tines[i].material=i===note&&k>0?struck:metal;
+      tines[i].position.z=.14+(i===note&&!reduced?Math.sin(age*65)*k*.026:0);
+    }
+    const reach=(side,rest)=>rest+(!reduced&&side===(note<4?-1:1)?k*((note-3.5)*.058-rest)*.68:0);
     if(art){
-      const goal=(s,hit)=>art.root.worldToLocal(instrument.localToWorld(new THREE.Vector3(s*.275,-.10,hit&&!reduced?.06+k*.07:.06)));
+      const goal=(s,hit)=>art.root.worldToLocal(instrument.localToWorld(new THREE.Vector3(reach(s,s*.275),-.10,hit&&!reduced?.06+k*.07:.06)));
       applyVillagerMotion(THREE,art,{carry:{left:goal(-1,note>=0&&note<4),right:goal(1,note>=4)},mood:'music',moodStrength:.65+.35*k,time:motionTime,calm:reduced,notePulse:k});
     }else{
+      hands[0].position.x=reach(-1,-.28);hands[1].position.x=reach(1,.28);
       hands[0].position.z=.16+(note>=0&&note<4&&!reduced?k*.095:0);
       hands[1].position.z=.16+(note>=4&&!reduced?k*.095:0);
     }

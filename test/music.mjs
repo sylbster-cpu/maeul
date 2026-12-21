@@ -10,6 +10,13 @@ export default async function music(page,{out,logs}){
   const size=await g(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
   say('한 화면 안에 연주판과 조작 버튼',size.w<=size.vw&&size.h<=size.vh);
   await page.waitForFunction(()=>window.__music.hasScene,null,{timeout:15000});
+  say('악기 그림 아래 여덟 건반에 직접 닿고 이름을 읽을 수 있음',await g(()=>{
+    const canvas=document.querySelector('#keys .key-art'),keys=[...document.querySelectorAll('#keys .key')];
+    return canvas?.width>0&&canvas.height>0&&keys.length===8&&keys.every(b=>{
+      const r=b.getBoundingClientRect();
+      return b.getAttribute('aria-label')&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    });
+  }));
   await page.tap('#note-0');
   await page.waitForFunction(()=>window.__music.audio.played>=1);
   say('첫 터치에 실제 오디오 음 생성',await g(()=>window.__music.audio.played===1));

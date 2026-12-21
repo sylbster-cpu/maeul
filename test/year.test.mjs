@@ -406,3 +406,41 @@ test('현장마다 다른 반응은 판정 위치와 무관하고 움직임 줄�
     }
   }
 });
+
+test('작업대와 주민은 네 방향에서 분리되고 재료를 올리거나 닫으면 이전 판정이 사라진다',()=>{
+  const outside=new Group(),ray=new Raycaster(),camera=new OrthographicCamera(-3,3,5,-5,.1,200);
+  let roots=[],right;
+  const art=yearView({outside,addLifeTargets(t){roots.push(...t);},screenRight:()=>right},false,false);
+  art.sync(startYear());
+  const at=name=>outside.getObjectByName('Year-bench-'+name);
+  const check=(name,id)=>{
+    const point=at(name).getWorldPosition(new Vector3()).project(camera);
+    for(const dx of [-.29,0,.29]){
+      ray.setFromCamera(new Vector2(point.x+dx/3,point.y),camera);
+      const first=ray.intersectObjects(roots.filter(o=>o.visible),true)[0];
+      assert.equal(first?.object.userData.special,'life:year:'+id);
+    }
+  };
+  for(const [site,id] of [['shop','pie'],['shop','lamp'],['shop','cloth'],['shop','basket'],['shop','rope'],['market','help']]){
+    const action=choices(startYear(),site).find(a=>a.id===id);
+    for(let n=0;n<4;n++){
+      const theta=Math.PI/4+n*Math.PI/2;
+      right={x:Math.cos(theta),z:-Math.sin(theta)};
+      const parts=Object.keys(action.cost);
+      for(let placed=0;placed<=parts.length;placed++){
+        art.bench(site,action,parts.slice(0,placed),n);
+        const focus=art.fieldFocus(),center=new Vector3(focus.x,focus.y,focus.z);
+        camera.position.copy(center).add(new Vector3(Math.sin(theta)*Math.cos(.419),Math.sin(.419),Math.cos(theta)*Math.cos(.419)).multiplyScalar(90));
+        camera.lookAt(center);camera.updateMatrixWorld(true);outside.updateMatrixWorld(true);
+        for(const [i,key] of parts.entries()){
+          const name=i?'right':'left';
+          if(i<placed)assert.equal(at(name).visible,false);
+          else check(name,site+':bench-'+key);
+        }
+        if(placed===parts.length)check(site==='market'?'right':'middle',site+':bench-finish');
+      }
+      art.closeField();assert.equal(art.fieldFocus(),null);
+      assert.equal(ray.intersectObject(outside.getObjectByName('Year-bench'),true).length,0);
+    }
+  }
+});

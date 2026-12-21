@@ -244,9 +244,35 @@ export default async function year(page,{out,logs}){
       for(let i=0;c.walking&&i<4000;i++)c.update(1/60);
       life.update(.016);year.update(.016);
     });
-    assert.equal(await page.locator('#year-title').textContent(),sites[id][0]);
+    if(id==='fair')assert.equal(await page.locator('#year-title').textContent(),sites[id][0]);
+    else assert.equal(await page.evaluate(()=>document.body.dataset.yearField),id);
   };
+  // 카메라가 새 장소까지 따라온 뒤 3D 물체가 실제 캔버스에 보이고 해당 판정이 앞에 있는지 확인한다.
+  const benchTap=async (name,key)=>{
+    const handle=await page.waitForFunction(async ([name,key])=>{
+      const {view,year}=__game;
+      if(!year.fieldActive||view.closeAmount<.99)return false;
+      const hit=view.outside.getObjectByName('Year-bench-'+name);
+      if(!hit.visible)return false;
+      const p=hit.getWorldPosition(hit.position.clone()),q=view.screenPoint(p.x,p.z,p.y);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const next=view.screenPoint(p.x,p.z,p.y);
+      if(Math.hypot(q.x-next.x,q.y-next.y)>1)return false;
+      if(document.elementFromPoint(q.x,q.y)?.id!=='scene'||view.pickFront(q.x,q.y)?.special!=='life:year:'+key)return false;
+      return q;
+    },[name,key],{timeout:30000});
+    const p=await handle.jsonValue();await handle.dispose();
+    await page.touchscreen.tap(p.x,p.y);
+  };
+  await page.setViewportSize({width:320,height:568});
   await guide('shop');
+  const beforeWool=await page.evaluate(()=>__game.year.state.bag.wool);
+  await benchTap('left','shop:bench-wool');
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.wool),beforeWool);
+  await page.screenshot({path:out+'-bench-small.png'});
+  await page.tap('#year-field [data-bench=list]');
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.wool),beforeWool);
+
   for(const [width,height] of [[320,568],[844,390]]){
     await page.setViewportSize({width,height});
     const result=await page.locator('#year-panel').evaluate(async panel=>{
@@ -258,11 +284,18 @@ export default async function year(page,{out,logs}){
     assert.deepEqual(result,{fit:true,drawn:true});
     await page.screenshot({path:out+'-workshop-'+width+'.png'});
   }
-  await page.tap('#year-panel [data-act=cloth]');
+  await page.tap('#year-panel [data-workbench=cloth]');
+  await page.tap('#cam-right');await page.waitForTimeout(1100);
+  await benchTap('left','shop:bench-wool');
+  await benchTap('middle','shop:bench-finish');
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.wool),beforeWool-3);
   assert.equal(await page.locator('#year-panel [data-work=cloth] img').count(),2);
   await guide('market');
   const beforeCoins=await page.evaluate(()=>__game.year.state.bag.coin);
-  await page.tap('#year-panel [data-act=help]');
+  await benchTap('left','market:bench-cloth');
+  await page.screenshot({path:out+'-handover.png'});
+  await benchTap('right','market:bench-finish');
+  logs.push('작업대 세로 취소·가로 회전·완성품 확정과 주민 직접 전달 확인');
   assert.equal(await page.evaluate(()=>__game.year.state.bag.coin),beforeCoins+12);
   assert.equal(await page.locator('#year-panel [data-act=help]').count(),0);
   await guide('fair');

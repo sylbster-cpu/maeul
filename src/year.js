@@ -118,12 +118,18 @@ const style=`
 #year-field p{margin:0;text-align:center;min-height:17px;word-break:keep-all}
 #year-field .field-actions{display:grid;grid-template-columns:1fr 1.5fr .7fr;gap:5px}
 #year-field button{min-height:44px;padding:4px;font:700 13px/1.2 system-ui,sans-serif;border:1px solid #c5b491;border-radius:10px;background:#fffefa;color:#493b27;touch-action:manipulation}
+#year-panel .bench-choice{display:flex;flex-direction:column;gap:4px}
+#year-panel .bench-choice>button:first-child{flex:1}
+#year-panel .bench-choice [data-workbench]{display:block;text-align:center;background:#285b4c;color:#fff9e9;padding:6px 3px;font-size:14px}
+#year-field .bench-actions{grid-template-columns:repeat(2,minmax(0,1fr)) .78fr .78fr}
+#year-field [data-bench=finish],#year-field [data-bench]:first-child:nth-last-child(3){grid-column:1/3}
+#year-field [data-bench=finish]{background:#2e654f;color:white}
 #year-field [data-field=pick]{background:#2e654f;color:white;border-color:#2e654f}
 
 /* year-view.js의 fieldFrame과 같은 범위에서 아래 막대 위 오른쪽에 붙인다. */
 @media(min-width:540px) and (min-height:310px) and (max-height:500px) and (min-aspect-ratio:4/3){
  #year-field{position:absolute;right:0;bottom:calc(100% + 8px);width:clamp(156px,25vw,210px);margin:0;font-size:12px}
- #year-field .field-actions{grid-template-columns:1fr 1fr}
+ #year-field .field-actions,#year-field .bench-actions{grid-template-columns:1fr 1fr}
  #year-field [data-field=pick]{grid-column:1/-1;grid-row:1}
 }
 @media(max-height:470px){#year-panel{max-height:96vh;max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
@@ -142,7 +148,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   fieldHUD.setAttribute('aria-label','현장 돌봄');
   const dock=document.querySelector('.bottom .dock');
   if(dock)dock.before(fieldHUD);else document.body.append(fieldHUD);
-  let fieldSite='';
+  let fieldSite='',bench=null;
   function records(){
     const any=log=>Object.values(log||{}).some(row=>row.count>0);
     return {farm:any(farm.store.state.crops),fish:any(fishing.store.state.log),forest:any(gathering.store.state.log)};
@@ -153,7 +159,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   };
   function endField(){
     if(!fieldSite)return;
-    fieldSite='';delete document.body.dataset.yearField;art.closeField();fieldHUD.hidden=true;fieldHUD.replaceChildren();
+    fieldSite='';bench=null;delete document.body.dataset.yearField;art.closeField();fieldHUD.hidden=true;fieldHUD.replaceChildren();
   }
   function fieldValid(){
     return !!fieldSite&&usable()&&menu.hidden&&input.state.mode==='walk'&&fishing.phase==='idle'&&
@@ -185,12 +191,69 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     if(!usable()||!dialog.open||!closeEnough(id)||!careActivity(state,id))return;
     dialog.close();stop();input.setMode('walk');
     if(!art.openField(id,state))return;
+    fieldHUD.setAttribute('aria-label','현장 돌봄');
     fieldSite=id;document.body.dataset.yearField=id;drawField();
+  }
+  // 작업대에 올려 둔 재료는 미리 보기다. 마지막 누르기에서만 기존 명령 하나를 실행한다.
+  function openBench(site,action){
+    if(!usable()||!closeEnough(site)||action.missing.length||!art.bench)return false;
+    if(site!=='shop'&&!(site==='market'&&action.id==='help'))return false;
+    if(dialog.open)dialog.close();
+    stop();input.setMode('walk');
+    fieldSite=site;document.body.dataset.yearField=site;
+    bench={action,selected:[],before:state};
+    drawBench();
+    return true;
+  }
+  function drawBench(){
+    if(!bench||!fieldValid()||bench.before!==state){endField();return;}
+    const {action,selected}=bench,site=fieldSite,delivery=site==='market';
+    const {i,neighbor}=calendar(state);
+    const left=Object.keys(action.cost).filter(k=>!selected.includes(k));
+    art.bench(site,action,selected,i);
+    const prompt=delivery?(left.length?'건넬 물건을 눌러요':'오른쪽 주민을 눌러요'):
+      (left.length?'재료를 눌러 작업대에 올려요':'가운데 완성품을 눌러 마쳐요');
+    const heading=delivery?neighbor+'의 부탁':action.label;
+    fieldHUD.setAttribute('aria-label',heading);
+    const status=el('p',heading+' · '+(left.length?'':inventory(action.cost)+' · ')+prompt);status.setAttribute('role','status');
+    const row=el('div',null,'field-actions bench-actions');
+    const control=(label,part,fn)=>{
+      const b=button(label,e=>{
+        if(!b.isConnected||!bench||fieldSite!==site||!fieldValid())return;
+        fn();
+        if(bench&&e?.detail===0)fieldHUD.querySelector('button')?.focus();
+      });
+      b.dataset.bench=part;row.append(b);
+    };
+    for(const k of left)control(names[k]+' '+action.cost[k],k,()=>benchTap(k));
+    if(!left.length)control(delivery?'전달하기':action.label,'finish',()=>benchTap('finish'));
+    control('목록','list',()=>{endField();show(site);});
+    control('그만','close',endField);
+    fieldHUD.replaceChildren(status,row);fieldHUD.hidden=false;
+  }
+  function benchTap(key){
+    if(!bench||!fieldValid()||state!==bench.before){endField();return;}
+    const {action,selected}=bench,site=fieldSite;
+    const keys=Object.keys(action.cost);
+    if(keys.includes(key)&&!selected.includes(key)){
+      selected.push(key);drawBench();return;
+    }
+    if(key!=='finish'||selected.length!==keys.length)return;
+    const next=apply(state,{site,id:action.id},records());
+    endField();
+    if(next===state){show(site,'재료를 다시 확인해 주세요.');return;}
+    state=next;art.sync(next);
+    const gain=inventory(action.gain);
+    show(site,action.label+' 완료'+(gain?' · +'+gain:''),site==='shop'?action:null);
   }
   function fieldTap(key){
     if(!fieldSite)return false;
     const prefix='life:year:'+fieldSite+':';
-    if(typeof key==='string'&&key.startsWith(prefix))fieldCare(fieldSite,key.slice(prefix.length));
+    if(typeof key==='string'&&key.startsWith(prefix)){
+      const part=key.slice(prefix.length);
+      if(bench){if(part.startsWith('bench-'))benchTap(part.slice(6));}
+      else fieldCare(fieldSite,part);
+    }
     return true;
   }
   function fieldCare(id,action){
@@ -214,19 +277,27 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   });
   entry.id='year-open';
   menu.insertBefore(entry,document.getElementById('menu-build'));
-  function go(id){
+  function go(id,direct=false){
     if(typeof id!=='string')return;
     const hit=/^([a-z]+):(care-[0-2])$/.exec(id);
     if(hit){if(fieldSite)fieldCare(hit[1],hit[2]);return;}
     if(!usable()||!hasOwn(sites,id))return;
-    if(fieldSite===id&&fieldValid()){drawField();return;}
+    if(fieldSite===id&&fieldValid()){if(bench)drawBench();else drawField();return;}
     endField();
     if(dialog.open)dialog.close();
     stop();input.setMode('walk');
     const [label,x,z]=sites[id], target=id==='boat'?29.8:z+2;
-    if(Math.hypot(character.pos.x-x,character.pos.z-target)<.85){show(id);return;}
+    function enter(){
+      if(direct&&(id==='shop'||id==='market')){
+        const next=errand(state,records());
+        const action=choices(state,id,records()).find(a=>a.id===next.act);
+        if(next.to===id&&action&&openBench(id,action))return;
+      }
+      show(id);
+    }
+    if(Math.hypot(character.pos.x-x,character.pos.z-target)<.85){enter();return;}
     life.guideTo({id:'year-'+id,label,x,z:target,arrive(){
-      if(usable()&&!document.querySelector('dialog[open]')&&menu.hidden)show(id);
+      if(usable()&&!document.querySelector('dialog[open]')&&menu.hidden)enter();
     }});
   }
   function showRoute(s,here,route){
@@ -237,7 +308,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     if(route.to&&route.to!==here){
       const dest=route.to;
       const walk=button((route.done?'답장 읽으러 ':'')+sites[dest][0]+' 가기 →',()=>{
-        if(dialog.open&&walk.isConnected&&state===s)go(dest);
+        if(dialog.open&&walk.isConnected&&state===s)go(dest,true);
       });
       walk.dataset.guide=dest;card.append(walk);
     }
@@ -422,7 +493,15 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
         else if(cost||gain)b.append(el('small',(cost?'−'+cost:'')+(cost&&gain?' → ':'')+(gain?'+'+gain:'')));
         if(a.note)b.append(el('small',a.note));
         if(a.missing.length){b.disabled=true;b.append(el('small',a.missing.map(k=>names[k]).join(', ')+' 부족'));}
-        grid.append(b);
+        if(!a.missing.length&&(id==='shop'||(id==='market'&&a.id==='help'))){
+          const group=el('div',null,'bench-choice');
+          const start=button(id==='shop'?'작업대에서 만들기':'직접 건네기',()=>{
+            if(dialog.open&&start.isConnected&&state===s)openBench(id,a);
+          });
+          start.dataset.workbench=a.id;
+          start.setAttribute('aria-label',a.label+' · '+start.textContent);
+          group.append(b,start);grid.append(group);
+        }else grid.append(b);
       }
       body.append(grid);
       if(id==='fair'){

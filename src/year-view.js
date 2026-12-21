@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import {makeBench} from './year-bench.js';
 import { sites } from './year-sites.js';
 import { careActivity, remaining } from './year-rules.js';
 
@@ -216,6 +217,8 @@ export function yearView(view, calm, guest){
   const field=new T.Group(),slots=[],stages={};
   field.name='Year-field';field.visible=false;
   let fieldSite='';
+  const bench=guest?null:makeBench(build,calm);
+  const tools={};
   const heights={orchard:2.35,hive:1.92,ranch:2.10};
   if(!guest){
     const kinds=['ripe','green','golden','bee','bud','flower','tangle','smooth'];
@@ -288,11 +291,28 @@ export function yearView(view, calm, guest){
       hit.raycast=function(raycaster,hits){if(field.visible)T.Mesh.prototype.raycast.call(this,raycaster,hits);};
       slot.add(visual,hit);field.add(slot);slots.push({slot,visual,variants,mark,age:0});
     }
-    view.outside.add(field);view.addLifeTargets([...Object.values(shapes),field]);
+    tools.orchard=build((box,orb)=>{
+      for(let j=0;j<3;j++)box(j===1?wood:gold,0,-.12+j*.1,0,.55+.07*j,.1,.29);
+      for(const a of [-1,1])box(wood,a*.21,.19,0,.05,.22,.06);
+      box(wood,0,.30,0,.46,.05,.06);
+    });
+    tools.hive=build((box,orb)=>{
+      box(wood,.14,.14,0,.10,.73,.1,-.76);
+      for(let j=0;j<3;j++)orb(j%2?wood:gold,-.14+j*.07,-.15+j*.07,0,.16,.12,.12);
+      orb(gold,-.18,-.42,0,.06,.1,.06);
+    });
+    tools.ranch=build(box=>{
+      box(wood,0,0,0,.64,.13,.12);
+      for(let j=-2;j<=2;j++)box(ivory,j*.13,-.16,0,.052,.25,.06);
+    });
+    for(const tool of Object.values(tools)){tool.visible=false;tool.raycast=()=>{};field.add(tool);}
+    view.outside.add(field);view.outside.add(bench.root);
+    view.addLifeTargets([...Object.values(shapes),field,bench.root]);
   }
   cube.dispose();ball.dispose();
   function endField(){
-    fieldSite='';field.visible=false;
+    fieldSite='';field.visible=false;bench?.close();
+    for(const tool of Object.values(tools))tool.visible=false;
     for(const slot of slots){slot.age=0;slot.visual.scale.setScalar(1);slot.visual.rotation.z=0;slot.visual.position.set(0,0,0);}
   }
   function syncField(s){
@@ -310,7 +330,10 @@ export function yearView(view, calm, guest){
   }
   function orientField(){
     const right=view.screenRight?.();
-    if(right)field.rotation.y=Math.atan2(-right.z,right.x);
+    if(right){
+      field.rotation.y=Math.atan2(-right.z,right.x);
+      if(bench)bench.root.rotation.y=field.rotation.y;
+    }
   }
   let time=0;
   return {
@@ -333,17 +356,39 @@ export function yearView(view, calm, guest){
       for(const [id,mesh] of Object.entries(stages))mesh.visible=id===site;
       orientField();syncField(s);field.visible=true;return true;
     },
+    bench(site,action,selected,season){
+      if(!bench)return;
+      bench.sync(site,action,selected,season);orientField();
+    },
     closeField:endField,
     fieldFocus(){
-      if(!fieldSite)return null;
+      const target=bench?.root.visible?bench.root:field;
+      if(!target.visible)return null;
       orientField();
-      return {x:field.position.x,y:field.position.y,z:field.position.z,framing:fieldFrame};
+      const {x,y,z}=target.position;
+      return {x,y,z,framing:fieldFrame};
     },
-    pulse(index){if(!calm&&slots[index])slots[index].age=.28;},
+    pulse(index){
+      if(!fieldSite||calm||!slots[index])return;
+      slots[index].age=.28;
+      const tool=tools[fieldSite];
+      tool.visible=true;tool.userData.age=.52;tool.userData.x=slots[index].slot.position.x;
+      tool.position.set(tool.userData.x,0,1.96);
+    },
     update(dt){
       if(!calm){time+=dt;shapes.boat.position.y=.04*Math.sin(time*2);shapes.boat.rotation.z=.04*Math.cos(time*1.6);}
+      if(bench?.root.visible){orientField();bench.update(time);}
       if(fieldSite){
         orientField();
+        const tool=tools[fieldSite];
+        if(tool.visible){
+          const t=1-(tool.userData.age=Math.max(0,tool.userData.age-dt))/.52;
+          const x=tool.userData.x;
+          tool.visible=t<1;
+          if(fieldSite==='orchard')tool.position.set(x,-.69+.32*Math.sin(t*Math.PI),2);
+          else if(fieldSite==='hive')tool.position.set(x+.38-.4*t,.46+.2*Math.sin(t*Math.PI),2);
+          else tool.position.set(x-.32+.64*t,.25,2);
+        }
         for(const item of slots)if(item.age>0){
           item.age=Math.max(0,item.age-dt);
           // 사과는 흔들리고, 벌과 꽃은 위로 솟고, 빗질한 타래가 옆으로 펴진다. 판정은 고정한다.

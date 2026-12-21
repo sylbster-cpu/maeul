@@ -1,5 +1,6 @@
 // 실제 연주 화면. 공유 링크는 검증한 뒤 듣기만 하며 자동으로 보관하지 않는다.
 import { NOTES,MAX_TIME,MAX_NOTES,MAX_SONGS,createRecorder,validTitle,musicLink,readMusicLink } from './music-state.js';
+import {mountKeys} from './music-keys.js';
 import { createMusicLibrary } from './music-store.js';
 import { createKalimbaAudio } from './music-audio.js';
 const $=id=>document.getElementById(id);
@@ -12,7 +13,8 @@ const message=text=>{$('status').textContent=text;};
 const focusBack=button=>{try{button?.focus({preventScroll:true});}catch{button?.focus();}};
 function showNote(n){
   const b=buttons[n];if(!b)return;
-  b.classList.add('active');clearTimeout(keyTimers[n]);keyTimers[n]=setTimeout(()=>b.classList.remove('active'),150);
+  b.classList.add('active');paintKeys?.();
+  clearTimeout(keyTimers[n]);keyTimers[n]=setTimeout(()=>{b.classList.remove('active');paintKeys?.();},150);
   $('note-bubble').textContent='♪ '+NOTES[n].label;$('note-bubble').classList.add('show');
   clearTimeout(bubbleTimer);bubbleTimer=setTimeout(()=>$('note-bubble').classList.remove('show'),330);view?.pulse(n);
 }
@@ -100,6 +102,7 @@ for(const [n,note] of NOTES.entries()){
   // 키보드·접근성 도구의 실제 클릭만 받는다. 손가락 클릭을 두 번 울리지 않는다.
   b.addEventListener('click',event=>{if(event.detail===0&&event.pointerType!=='touch'&&event.pointerType!=='pen')tap(n);});
 }
+const paintKeys=mountKeys($('keys'),buttons);
 $('record').addEventListener('click',beginRecord);
 $('play').addEventListener('click',()=>{
   if(playing){stopPlayback();message('재생을 멈췄습니다');return;}
