@@ -1,6 +1,8 @@
 import { createKalimbaAudio } from './music-audio.js';
 import { NOTES } from './music-state.js';
 import {careActivity, expedition, remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
+import {icon,storyStyle} from './year-art.js';
+import {errand,memories} from './year-story.js';
 import {yearView} from './year-view.js';
 import {hasOwn} from './state.js';
 
@@ -135,7 +137,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   const menu=document.getElementById('menu'),toggle=document.getElementById('menu-toggle');
   const dialog=el('dialog');dialog.id='year-panel';dialog.setAttribute('aria-labelledby','year-title');
   dialog.addEventListener('close',()=>instrument.stop());
-  document.head.append(el('style',style));document.body.append(dialog);
+  document.head.append(el('style',style+storyStyle));document.body.append(dialog);
   const fieldHUD=el('section');fieldHUD.id='year-field';fieldHUD.hidden=true;
   fieldHUD.setAttribute('aria-label','현장 돌봄');
   const dock=document.querySelector('.bottom .dock');
@@ -174,7 +176,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     const collect=button(pick.label+' +'+Object.values(pick.gain)[0],()=>{
       if(!valid(collect))return;
       const next=apply(s,{site:id,id:'pick'},records());if(next===s)return;
-      state=next;art.sync(next);endField();show(id,pick.label+' 완료 · +'+inventory(pick.gain));
+      state=next;art.sync(next);endField();show(id,pick.label+' 완료 · +'+inventory(pick.gain),{id});
     });collect.dataset.field='pick';
     const exit=button('그만',()=>{if(valid(exit))endField();});exit.dataset.field='close';
     row.append(fallback,collect,exit);fieldHUD.replaceChildren(status,row);fieldHUD.hidden=false;
@@ -227,7 +229,62 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       if(usable()&&!document.querySelector('dialog[open]')&&menu.hidden)show(id);
     }});
   }
-  function show(id='',notice=''){
+  function showRoute(s,here,route){
+    const card=el('div',null,'errand'),copy=el('div');
+    card.dataset.errand=route.item;
+    copy.append(el('strong',route.label+(route.done?' 완료':'')),el('small',route.detail));
+    card.append(icon(route.item),copy);
+    if(route.to&&route.to!==here){
+      const dest=route.to;
+      const walk=button((route.done?'답장 읽으러 ':'')+sites[dest][0]+' 가기 →',()=>{
+        if(dialog.open&&walk.isConnected&&state===s)go(dest);
+      });
+      walk.dataset.guide=dest;card.append(walk);
+    }
+    return card;
+  }
+  function recipeButton(b,a,s){
+    const line=el('div',null,'ingredients');
+    for(const [k,n] of Object.entries(a.cost)){
+      const chip=el('span');
+      if(k!=='coin')chip.append(icon(k));
+      chip.append(el('span',names[k]+' '+(s.bag[k]||0)+'/'+n));line.append(chip);
+    }
+    b.append(icon(a.id),line,el('small','보유량 / 필요한 양'));
+  }
+  function resultCard(work,notice){
+    const card=el('div',null,calm?'result':'result motion');
+    const harvest={orchard:['apple','basket','사과를 따서 바구니에 담았어요.'],
+      hive:['dipper','honey','벌집에서 꿀을 내려 단지에 담았어요.'],
+      ranch:['shears','wool','양털을 깎아 한데 묶었어요.']};
+    const making={pie:'꿀을 바른 사과를 노릇하게 구웠어요.',cloth:'양털을 실로 잣고 담요를 짰어요.',
+      lamp:'수정에 진주를 달아 불을 밝혔어요.',basket:'양털 끈을 엮어 손잡이를 달았어요.',rope:'담요를 길게 찢어 단단히 꼬았어요.'};
+    const strip=el('div'),caption=el('div');
+    strip.dataset.work=work.id;strip.setAttribute('aria-hidden','true');
+    let description;
+    if(harvest[work.id]){
+      const [from,to,text]=harvest[work.id];
+      strip.className='sequence gather';strip.append(icon(from),icon(to));description=text;
+    }else{
+      strip.className='sequence mix';
+      for(const k of Object.keys(work.cost))if(k!=='coin')strip.append(icon(k));
+      strip.append(el('span','→'),icon(work.id));description=making[work.id];
+    }
+    caption.append(el('strong',notice),el('small',description));card.append(strip,caption);
+    card.setAttribute('role','status');return card;
+  }
+  function letters(s,body,latest=false){
+    const keeps=memories(s).filter(m=>latest?m.i===s.turn%4:!s.helped||m.i!==s.turn%4);
+    if(!keeps.length)return;
+    if(!latest)body.append(el('strong','마당에 남은 선물'),el('small','이번 접속 동안 계절마다 가장 최근에 받은 답장을 간직해요.'));
+    for(const m of keeps){
+      const card=el('article',null,'letter'),copy=el('div');
+      card.dataset.season=String(m.i);
+      copy.append(el('small',m.year+'년 차 '+m.season+' · '+m.neighbor),el('strong',m.title),el('p','“'+m.letter+'”'));
+      card.append(icon(m.item),copy);body.append(card);
+    }
+  }
+  function show(id='',notice='',work=null){
     if(!usable())return;
     endField();
     const s=state,{year,i,neighbor,message,wanted}=calendar(s);
@@ -237,13 +294,17 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     head.append(title,button('닫기',()=>dialog.close()));
     dialog.style.setProperty('--sky',['#f8d9d6','#bee7df','#f9d6a1','#d1e6f6'][i]);
     const plan=expedition(s,id), exploring=plan&&remaining(s,id)!==0, care=careActivity(s,id);
-    const status=notice?el('p',notice,'news'):null;
+    const route=errand(s,records());
+    const status=notice&&!work?el('p',notice,'news'):null;
+    if(work&&!care)body.append(resultCard(work,notice));
     if(status){status.setAttribute('role','status');if(!exploring&&!care)body.append(status);}
     if(!id||id==='market'){
       body.append(el('p',neighbor+'  “'+message+'”'+(s.helped?'':'  부탁 물품은 '+names[request[i]]+'예요.')));
       body.append(el('p',names[wanted]+' 값이 올랐어요. '+(s.held?'축제를 마쳤어요.':'축제에도 두 개가 필요해요.')));
     }
-    const grid=el('div',null,'tiles');
+    const showGuideFirst=!id||id==='market'||id==='shop'||(work&&!route.done&&!care);
+    if(showGuideFirst)body.append(showRoute(s,id,route));
+    const grid=el('div',null,id==='shop'?'tiles recipes':'tiles');
     if(!id){
       for(const [key,[label,,,about]] of Object.entries(sites)){
         const b=button(label,()=>go(key));b.dataset.site=key;
@@ -254,7 +315,13 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       body.append(grid,el('p','장소를 고르면 그곳까지 걸어가요. 사계절 마당에서 계절을 바꿀 수 있어요.'));
       if(s.last)body.append(el('p',s.last,'news'));
     }else{
-      if(id==='fair')body.append(el('p','계절이 바뀌면 수확과 탐험 기회가 새로 생겨요. 진행 중인 탐험은 이어갈 수 있어요.'),el('p',calendar(s).title+'  ·  올해 축제 '+s.stamps.length+'/4회. 네 번 모두 열면 새해에 잎전 20개를 받아요.'));
+      if(id==='fair'){
+        const sign=el('div',null,s.held?'festival lit':'festival');
+        sign.append(el('strong',calendar(s).title+(s.held?' · 개막':'')),
+          el('small',['벚꽃 아래 나들이','파도와 돛단배','단풍 위 보름달','눈 덮인 지붕과 등불'][i]+' · 올해 축제 '+s.stamps.length+'/4회'));
+        body.append(sign);
+        if(s.helped)letters(s,body,true);
+      }
       if(id==='market')body.append(el('p',neighbor+'와 친밀도 '+(s.friends[neighbor]||0)+' · 수확, 낚시, 채집 기록이 있으면 첫 선물을 받아요.'));
       if(id==='shop'&&s.tools.length)body.append(el('p','사용 중  '+s.tools.map(k=>k==='rope'?'밧줄':'바구니').join(' · ')));
       const left=remaining(s,id);
@@ -264,9 +331,13 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
       }else if(care){
         const board=el('div',null,'care-board'), heading=el('div',null,'care-heading');
         heading.append(el('strong',care.title),el('small',care.completed+'/'+care.required+' · 수확 '+left+'회'));
-        board.append(heading);
-        const feedback=notice|| (care.ready?'돌봄 완료! 이번 수확량 +1':care.guide);
-        const instruction=el('p',feedback);instruction.setAttribute('role','status');board.append(instruction);
+        const feedback=notice&&!work?notice:(care.ready?'돌봄 완료! 이번 수확량 +1':care.guide);
+        const instruction=el('p',feedback);instruction.setAttribute('role','status');
+        if(work){
+          const strip=el('div',null,'gathered');
+          strip.append(heading,resultCard(work,notice));board.append(strip);
+        }else board.append(heading);
+        board.append(instruction);
         const tiles=el('div',null,'care-tiles');
         const placeName=id==='orchard'?'가지':id==='hive'?'꽃':'양털';
         for(const tile of care.tiles){
@@ -322,7 +393,9 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
         if(!audio.muted)body.append(button('가락 듣기',()=>instrument.play(motifs[i].map((n,j)=>[j*400,n]))));
       }
       if(id==='fair'&&s.played)body.append(el('p','연주를 마쳤어요. 마당에 등불이 켜졌어요.'));
-      for(const a of choices(s,id,records())){
+      const actions=choices(s,id,records());
+      if(route.to===id&&route.act&&(id==='shop'||id==='market'))actions.sort((a,b)=>Number(b.id===route.act)-Number(a.id===route.act));
+      for(const a of actions){
         if(a.id.startsWith('care-'))continue;
         const b=button(a.label,()=>{
           if(!usable()||!dialog.open||state!==s||!b.isConnected)return;
@@ -337,21 +410,31 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
             return;
           }
           instrument.stop();
-          show(id,a.id==='next'?(calendar(next).i===0?next.last+' · ':'')+seasons[calendar(next).i]+'이 왔어요'+(gain?' · +'+gain:''):a.label+' 완료'+(gain?' · +'+gain:''));
+          show(id,a.id==='next'?(calendar(next).i===0?next.last+' · ':'')+seasons[calendar(next).i]+'이 왔어요'+(gain?' · +'+gain:''):a.label+' 완료'+(gain?' · +'+gain:''),
+            id==='shop'?a:a.id==='pick'?{id}:null);
         });
         b.dataset.act=a.id;
         const cost=inventory(a.cost),gain=inventory(a.gain);
-        if(cost||gain)b.append(el('small',(cost?'−'+cost:'')+(cost&&gain?' → ':'')+(gain?'+'+gain:'')));
+        if(route.to===id&&route.act===a.id&&!care&&!exploring){
+          b.className='requested';b.append(el('small',neighbor+'의 부탁'));
+        }
+        if(id==='shop')recipeButton(b,a,s);
+        else if(cost||gain)b.append(el('small',(cost?'−'+cost:'')+(cost&&gain?' → ':'')+(gain?'+'+gain:'')));
         if(a.note)b.append(el('small',a.note));
         if(a.missing.length){b.disabled=true;b.append(el('small',a.missing.map(k=>names[k]).join(', ')+' 부족'));}
         grid.append(b);
       }
       body.append(grid);
+      if(id==='fair'){
+        body.append(el('p','네 번 모두 열면 새해에 잎전 20개를 받아요. 계절이 바뀌면 수확과 탐험 기회가 새로 생겨요. 진행 중인 탐험은 이어갈 수 있어요.'));
+        letters(s,body);
+      }
       if(exploring){
         body.append(el('small','↓ 전체 경로와 탐험 안내','expedition-more'));
         if(status)body.append(status);
         body.append(details);
       }
+      if(!showGuideFirst&&!route.done)body.append(showRoute(s,id,route));
     }
     const bag=el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요');
     if(exploring){body.append(bag);foot.append(el('small','탐험 중 · 파이 '+(s.bag.pie||0)+'개'));}

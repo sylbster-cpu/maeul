@@ -47,7 +47,7 @@ export const motifs = [[0,2,3,2],[3,1,2,3,0],[2,1,0,1,3,2],[0,3,2,1,2,3,0]];
 export const request = ['pie','lamp','pie','cloth'];
 export const inventory = bag => Object.entries(bag).filter(([,v])=>v).map(([k,v])=>names[k]+' '+v).join(' · ');
 export function startYear(){
-  return {turn:0, bag:{coin:4}, cared:[], careWork:{}, picked:{}, returned:[], friends:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
+  return {turn:0, bag:{coin:4}, cared:[], careWork:{}, picked:{}, returned:[], friends:{}, deliveries:{}, stamps:[], tools:[], trips:{}, finds:[], held:false, helped:false, last:''};
 }
 export function calendar(s){
   const i=s.turn%4;
@@ -92,6 +92,8 @@ export function choices(s,site,records={}){
   if(site==='market'){
     const item=request[i];
     if(!s.helped)add('help',neighbor+'의 부탁',{[item]:1},{coin:12},t=>{
+      // 이번 접속에 계절별로 마지막으로 도운 해만 남긴다. 다음 해에도 장식은 하나씩만 둔다.
+      t.deliveries[i]=year;
       t.helped=true;t.friends[neighbor]=(t.friends[neighbor]||0)+1;
     },'친밀도 +1');
     for(const [k,n] of Object.entries({apple:2,honey:2,wool:2,crystal:4,pearl:4,pie:7,cloth:8,lamp:11})){

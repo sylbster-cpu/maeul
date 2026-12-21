@@ -190,6 +190,7 @@ export default async function year(page,{out,logs}){
     await page.screenshot({path:out+'-field-'+id+'-done.png'});
     await page.tap('#year-field [data-field=pick]');
     assert.equal(await page.evaluate(id=>__game.year.state.picked[id],id),2);
+    assert.equal(await page.locator('#year-panel [data-work="'+id+'"] img').count(),2);
     assert.equal(await page.evaluate(()=>__game.year.fieldActive),false);
     assert.equal(await page.locator('#year-field:not([hidden])').count(),0);
     assert.equal(await page.locator('body[data-year-field]').count(),0);
@@ -233,6 +234,52 @@ export default async function year(page,{out,logs}){
   assert.notEqual(await page.evaluate(()=>__game.fishing.phase),'idle');
   await page.evaluate(()=>__game.fishing.cancel());
   logs.push('현장 종료 뒤 일반 걷기와 연못 낚시 터치 복귀 확인');
+  // 겨울에 이미 모은 양털로 담요를 만들고, 실제 안내 단추를 따라 주민에게 전달한다.
+  await go('fair',8,-18);
+  const guide=async id=>{
+    const button=page.locator('#year-panel [data-guide="'+id+'"]');
+    await button.tap({timeout:15000});
+    await page.evaluate(()=>{
+      const {character:c,life,year}=__game;
+      for(let i=0;c.walking&&i<4000;i++)c.update(1/60);
+      life.update(.016);year.update(.016);
+    });
+    assert.equal(await page.locator('#year-title').textContent(),sites[id][0]);
+  };
+  await guide('shop');
+  for(const [width,height] of [[320,568],[844,390]]){
+    await page.setViewportSize({width,height});
+    const result=await page.locator('#year-panel').evaluate(async panel=>{
+      const images=[...panel.querySelectorAll('img')];
+      await Promise.all(images.map(img=>img.decode()));
+      const body=panel.querySelector('section');
+      return {fit:body.scrollWidth<=body.clientWidth+1,drawn:images.length>5&&images.every(img=>img.naturalWidth>0)};
+    });
+    assert.deepEqual(result,{fit:true,drawn:true});
+    await page.screenshot({path:out+'-workshop-'+width+'.png'});
+  }
+  await page.tap('#year-panel [data-act=cloth]');
+  assert.equal(await page.locator('#year-panel [data-work=cloth] img').count(),2);
+  await guide('market');
+  const beforeCoins=await page.evaluate(()=>__game.year.state.bag.coin);
+  await page.tap('#year-panel [data-act=help]');
+  assert.equal(await page.evaluate(()=>__game.year.state.bag.coin),beforeCoins+12);
+  assert.equal(await page.locator('#year-panel [data-act=help]').count(),0);
+  await guide('fair');
+  assert.match(await page.locator('#year-panel .letter').textContent(),/양털 무릎담요/);
+  await page.screenshot({path:out+'-letter.png'});
+  await page.tap('#year-panel [data-act=next]');
+  assert.ok(await page.evaluate(()=>{
+    const scene=__game.view.outside;
+    return scene.getObjectByName('Year-gift-3').visible&&scene.getObjectByName('Year-season-0').visible&&
+      !scene.getObjectByName('Year-season-3').visible&&__game.year.state.deliveries[3]===1;
+  }));
+  assert.equal(await page.locator('#year-panel .letter').count(),1);
+  await page.tap('#year-panel header button');
+  await page.evaluate(()=>__game.view.snapFocus(8,-20));
+  await page.waitForTimeout(400);
+  await page.screenshot({path:out+'-spring-gifts.png'});
+  logs.push('공방 두 화면 삽화·길안내·겨울 담요 전달과 봄 답장·마당 장식 유지 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }

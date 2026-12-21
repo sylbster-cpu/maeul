@@ -1,3 +1,4 @@
+import {errand,memories} from '../src/year-story.js';
 import {createCharacter} from '../src/character.js';
 import {createStore} from '../src/state.js';
 import test from 'node:test';
@@ -322,4 +323,86 @@ test('현장 3D 재료는 네 방향에서 각각 닿고 닫으면 판정이 사
   }
   const guestView=yearView({outside:new Group(),addLifeTargets(){assert.fail('손님은 현장을 누를 수 없음');}},true,true);
   assert.equal(guestView.openField('orchard',g.state),false);
+});
+
+test('네 계절 부탁 안내가 실제 재료·공방·전달과 이어지고 답례는 계절별로 한 번씩 남는다',()=>{
+  const g=run(),outside=new Group(),art=yearView({outside,addLifeTargets(){}},false,false);
+  const visible=name=>outside.getObjectByName('Year-'+name).visible;
+  const follow=(site,act)=>{
+    const route=errand(g.state);
+    assert.equal(route.to,site);assert.equal(route.act,act);
+    g.act(route.to,route.act);
+  };
+  for(let turn=0;turn<5;turn++){
+    const i=turn%4;
+    art.sync(g.state);
+    for(let j=0;j<4;j++){
+      for(const key of ['season-','shop-','market-'])assert.equal(visible(key+j),j===i);
+      assert.equal(visible('flags-'+j),false);
+    }
+    if(i===1){
+      for(const site of ['boat','cave']){
+        follow(site,'start');follow(site,'easy');follow(site,'end');
+      }
+    }else if(i===3){
+      assert.match(errand(g.state).detail,/빗고/);
+      g.tend('ranch');follow('ranch','pick');
+    }else{
+      if(!g.state.bag.apple)follow('orchard','pick');
+      if(!g.state.bag.honey)follow('hive','pick');
+    }
+    follow('shop',['pie','lamp','pie','cloth'][i]);
+    const coin=g.state.bag.coin;
+    follow('market','help');g.refuse('market','help');art.sync(g.state);
+    assert.equal(g.state.bag.coin,coin+12);
+    assert.equal(errand(g.state).to,'fair');
+    const notes=memories(g.state);
+    assert.equal(notes.length,Math.min(4,turn+1));assert.equal(notes[0].i,i);
+    assert.equal(notes[0].year,1+Math.floor(turn/4));
+    for(const m of notes)assert.ok(visible('gift-'+m.i));
+    if(turn===0){
+      g.act('hive','pick');g.act('fair','fair');art.sync(g.state);
+      assert.equal(visible('flags-0'),true);
+      for(const n of motifs[i])g.act('fair','note-'+n);
+      art.sync(g.state);assert.equal(visible('lights'),true);
+    }
+    g.act('fair','next');art.sync(g.state);
+    assert.equal(visible('lights'),false);assert.equal(visible('gift-'+i),true);
+  }
+  art.sync(startYear());
+  for(let i=0;i<4;i++)assert.equal(visible('gift-'+i),false);
+  assert.deepEqual(memories(startYear()),[]);
+});
+
+test('수확 소진 뒤 실제로 받을 수 있는 수첩 선물이나 구매만 안내한다',()=>{
+  const g=run();
+  for(let i=0;i<2;i++){g.act('orchard','pick');g.act('market','sell-apple');}
+  assert.equal(errand(g.state).act,'buy-apple');
+  assert.equal(errand(g.state,{farm:true}).act,'farm');
+  g.act('market','farm',{farm:true});g.act('market','sell-apple');
+  assert.equal(errand(g.state,{farm:true}).act,'buy-apple');
+  g.act('market','buy-apple');assert.equal(errand(g.state).to,'hive');
+  g.act('fair','next');
+  for(const id of ['start','easy','end'])g.act('boat',id);
+  g.act('market','sell-pearl');
+  assert.equal(errand(g.state,{fish:true}).act,'fish');
+  for(const id of ['start','easy','end'])g.act('cave',id);
+  assert.equal(errand(g.state).to,undefined);
+  assert.match(errand(g.state).detail,/기회를 다 썼어요/);
+});
+
+test('현장마다 다른 반응은 판정 위치와 무관하고 움직임 줄이기에서는 정지한다',()=>{
+  for(const calm of [false,true]){
+    const outside=new Group(),art=yearView({outside,addLifeTargets(){}},calm,false);
+    for(const site of ['orchard','hive','ranch']){
+      art.openField(site,startYear());art.pulse(0);art.update(.09);
+      const slot=outside.getObjectByName('Year-field-care-0'),visual=slot.children[0];
+      assert.equal(slot.position.x,-1.30);
+      assert.equal(visual.rotation.z!==0,!calm&&site==='orchard');
+      assert.equal(visual.position.x!==0,!calm&&site==='hive');
+      assert.equal(visual.scale.x!==1,!calm&&site==='ranch');
+      art.closeField();
+      assert.equal(visual.rotation.z,0);assert.equal(visual.position.length(),0);assert.equal(visual.scale.x,1);
+    }
+  }
 });

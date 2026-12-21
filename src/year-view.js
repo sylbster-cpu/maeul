@@ -126,13 +126,91 @@ export function yearView(view, calm, guest){
     }
     view.outside.add(mesh);shapes[id]=mesh;
   }
-  const flags=build((box)=>{
-    for(let j=-3;j<=3;j++)box([red,sea,gold][(j+3)%3],j*.38,2.51+.035*j*j,0,.26,.31,.12,j*.16);
+  // 4계절 장식을 미리 묶어 두고, 계절마다 한 벌씩만 그린다. 이동과 터치 판정에는 참여하지 않는다.
+  function decorate(parent,name,mesh){
+    mesh.name='Year-'+name;
+    mesh.raycast=()=>{};
+    parent.add(mesh);return mesh;
+  }
+  const colors=[0xf68faa,0x309cae,0xe27b32,0x96c7e3];
+  function blossom(orb,x,y,z,r){
+    for(let j=0;j<5;j++){
+      const a=j*2*Math.PI/5;
+      orb(0xffb5bf,x+r*Math.cos(a),y+r*Math.sin(a),z,r*.82,r*.82,r*.59);
+    }
+    orb(gold,x,y,z+.05,r*.65,r*.65,r*.65);
+  }
+  const seasons=colors.map((tint,i)=>{
+    const canopy=build((box,orb)=>{
+      for(const a of [-1,1]){
+        const x=a*.91;
+        if(i===0){
+          box(wood,x,2.49,0,.12,.89,.14,a*.4);
+          blossom(orb,x,2.78,.03,.23);blossom(orb,x-a*.28,2.57,.14,.14);
+        }else if(i===1){
+          for(let j=0;j<3;j++)orb(j%2?ivory:tint,x-a*j*.29,2.57+.09*(j%2),.18,.22,.15,.13);
+          box(wood,x,2.96,0,.055,.65,.06);
+          box(tint,x,2.78,.05,.63,.14,.23);
+          for(let j=0;j<4;j++)box(ivory,x+a*.14,2.91+j*.1,0,.3-j*.06,.11,.08);
+        }else if(i===2){
+          for(let j=0;j<4;j++)orb(j%2?tint:red,x-a*.17*j,2.41+j*.12,.04,.27,.13,.14,a*(j%2?-.5:.53));
+        }else{
+          for(let j=0;j<4;j++)orb(0xfffefa,x-a*.27*j,2.19+.06*j,.05,.35,.17,.73);
+          box(wood,x,2.56,0,.065,.45,.09);
+          orb(0xffc05c,x,2.79,.02,.22,.29,.2);
+          box(red,x,3.06,0,.36,.09,.31);
+        }
+      }
+      if(i===2)orb(0xffda78,0,2.92,-.04,.49,.49,.17);
+    });
+    const trim=build((box,orb)=>{
+      for(const a of [-1,1]){
+        if(i===0)blossom(orb,a*.97,1.72,.57,.14);
+        if(i===1){
+          box(wood,a*.97,1.72,.55,.04,.46,.04);
+          orb(tint,a*.97,1.69,.55,.15,.16,.15);
+          box(ivory,a*.97,1.39,.55,.13,.29,.04,a*.25);
+        }
+        if(i===2)for(const b of [-1,1])orb(b===1?red:tint,a*.97+.07*b,1.74+.1*b,.55,.12,.22,.11,-.4*b);
+        if(i===3)orb(0xf7fcff,a*.69,2.24,.1,.58,.21,.76,-.2*a);
+      }
+    });
+    const banner=build((box,orb)=>{
+      for(let j=-3;j<=3;j++){
+        const y=2.33+.034*j*j;
+        box(wood,j*.37,y,.8,.40,.043,.04,j*.17);
+        box(j%2?tint:ivory,j*.37,y-.18,.81,.28,.33,.07,j*.17);
+        orb(j%2?gold:tint,j*.37,y-.18,.86,.073,.073,.035);
+      }
+    });
+    return [decorate(shapes.fair,'season-'+i,canopy),decorate(shapes.market,'market-'+i,trim),
+      decorate(shapes.shop,'shop-'+i,new T.Mesh(trim.geometry,mat)),decorate(shapes.fair,'flags-'+i,banner)];
   });
-  const lights=build((box,orb)=>{
-    for(const a of [-1,1])orb(gold,a*1.22,1.55,.34,.25,.38,.25);
-  });
-  shapes.fair.add(flags,lights);
+  const lights=decorate(shapes.fair,'lights',build((box,orb)=>{
+    for(const a of [-1,1]){
+      box(wood,a*1.17,1.88,.44,.05,.51,.06);
+      orb(gold,a*1.17,1.55,.44,.23,.34,.23);
+      for(const y of [1.26,1.84])box(red,a*1.17,y,.44,.29,.09,.27);
+    }
+  }));
+  // 사계절 마당에 주민이 들고 온 물건을 올려 둔다. 같은 계절에 다시 도와도 장식은 늘어나지 않는다.
+  const gifts=colors.map((tint,i)=>decorate(shapes.fair,'gift-'+i,build((box,orb)=>{
+    const x=[-.74,.74,-.26,.26][i],z=.83;
+    if(i===1){
+      box(sea,x,.97,z,.38,.11,.28);
+      orb(0xffcc5b,x,1.24,z,.21,.29,.19);
+      box(sea,x,1.51,z,.37,.08,.27);orb(ivory,x,1.61,z,.075,.085,.07);
+    }else if(i===3){
+      box(sea,x,.92,z,.44,.09,.47);
+      box(sea,x,.55,z+.2,.44,.82,.08);
+      for(const y of [.24,.34])box(ivory,x,y,z+.25,.44,.045,.03);
+      for(let j=-2;j<=2;j++)box(gold,x+j*.085,.12,z+.2,.046,.13,.05);
+    }else{
+      orb(tint,x,.97,z,.25,i===0?.06:.16,.22);
+      orb(0xf8b04d,x,i===0?1.05:1.14,z,.21,.10,.19);
+      for(const a of [-1,1])box(red,x+a*.06,i===0?1.13:1.22,z,.03,.06,.21,.1);
+    }
+  })));
   // 현장 관찰용 가까운 가지·꽃·털실. 평소 경치와 수확 묶음은 그대로 남긴다.
   // 재료 세 개를 현재 카메라 쪽에서 나란히 보여 주고 각 물체에 직접 닿는 판정을 둔다.
   const field=new T.Group(),slots=[],stages={};
@@ -215,7 +293,7 @@ export function yearView(view, calm, guest){
   cube.dispose();ball.dispose();
   function endField(){
     fieldSite='';field.visible=false;
-    for(const slot of slots){slot.age=0;slot.visual.scale.setScalar(1);}
+    for(const slot of slots){slot.age=0;slot.visual.scale.setScalar(1);slot.visual.rotation.z=0;slot.visual.position.set(0,0,0);}
   }
   function syncField(s){
     if(!fieldSite)return;
@@ -237,7 +315,13 @@ export function yearView(view, calm, guest){
   let time=0;
   return {
     sync(s){
-      flags.visible=s.held;lights.visible=!!(s.lit||s.played);
+      const season=s.turn%4;
+      seasons.forEach(([canopy,market,shop,flags],i)=>{
+        canopy.visible=market.visible=shop.visible=i===season;
+        flags.visible=i===season&&s.held;
+        gifts[i].visible=!!s.deliveries[i];
+      });
+      lights.visible=!!(s.lit||s.played);
       for(const [id,parts] of Object.entries(stock))parts.forEach((part,index)=>{part.visible=index<remaining(s,id);});
       syncField(s);
     },
@@ -262,7 +346,13 @@ export function yearView(view, calm, guest){
         orientField();
         for(const item of slots)if(item.age>0){
           item.age=Math.max(0,item.age-dt);
-          item.visual.scale.setScalar(1+.14*Math.sin(Math.PI*item.age/.28));
+          // 사과는 흔들리고, 벌과 꽃은 위로 솟고, 빗질한 타래가 옆으로 펴진다. 판정은 고정한다.
+          const p=item.age/.28,bounce=Math.sin(Math.PI*p),sway=Math.sin(2*Math.PI*p)*bounce;
+          if(fieldSite==='orchard'){
+            item.visual.rotation.z=.4*sway;item.visual.position.y=-.19*bounce;
+          }else if(fieldSite==='hive'){
+            item.visual.position.set(.16*sway,.22*bounce,0);
+          }else item.visual.scale.set(1+.22*bounce,1-.17*bounce,1);
         }
       }
     },

@@ -81,6 +81,7 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
     if(site==='ranch')assert.ok(cards().every(b=>b.children[0].dataset.kind==='smooth'));
     const pick=action('pick');pick.click();const after=game.state;pick.click();assert.equal(game.state,after);
     assert.equal(game.state.picked[site],1);assert.ok(!game.state.cared.includes(site));
+    assert.equal(all(panel,n=>n.dataset.work===site)[0].children.length,2);
     assert.ok(cards().every(b=>!b.disabled));
   }
   const field=body.children.find(n=>n.id==='year-field');
@@ -113,6 +114,20 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
     assert.equal(game.fieldActive,false);assert.equal(field.hidden,true);assert.equal(panel.open,true);
     game.go(site+':'+right[0]);assert.equal(game.state,after);
   }
+  const visit=id=>{const [,x,z]=sites[id];character.pos={x,z:z+2};game.go(id);};
+  visit('shop');
+  assert.ok(action('pie').className==='requested');
+  assert.ok(action('pie').textContent.includes('사과'));
+  const pie=action('pie');pie.click();pie.click();
+  assert.equal(game.state.bag.pie,1);
+  assert.equal(all(panel,n=>n.dataset.work==='pie')[0].children.length,4);
+  assert.equal(all(panel,n=>n.dataset.guide==='market').length,1);
+  visit('market');
+  const help=action('help'),coins=game.state.bag.coin;
+  help.click();help.click();assert.equal(game.state.bag.coin,coins+12);
+  assert.equal(game.state.bag.pie,0);assert.equal(action('help'),undefined);
+  assert.equal(all(panel,n=>n.dataset.guide==='fair').length,1);
+  visit('fair');assert.match(classNodes('letter')[0].textContent,/꽃무늬 파이 접시/);
   const [,x,z]=sites.fair;character.pos={x,z:z+2};game.go('fair');action('next').click();
   const [,ox,oz]=sites.orchard;character.pos={x:ox,z:oz+2};game.go('orchard');
   openField();fieldAction('close').click();
