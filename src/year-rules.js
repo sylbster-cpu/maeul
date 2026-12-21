@@ -1,18 +1,22 @@
 // 사계절 체험. 기존 수첩에서 읽어 온 발견 여부 외에는 다른 활동의 상태에 접근하지 않는다.
 import { sites } from './year-sites.js';
+import { hasOwn } from './state.js';
 export { sites };
 const yields={orchard:'apple',hive:'honey',ranch:'wool'};
+// 집 규칙과 같은 순수 자료 복사. structuredClone이 없는 브라우저에서도 동작한다.
+const cloneData=v=>Array.isArray(v)?v.map(cloneData)
+  :v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,cloneData(x)])):v;
 // 돌봄은 수확마다 한 번의 보너스다. 시간 제한이나 실패 벌점 없이 관찰하고 누른다.
 const careThemes={
-  orchard:{title:'사과 살펴보기',guide:'잘 익은 사과를 골라 가지를 정돈해요.',wrong:'아직 익지 않은 사과는 나무에 남겨 주세요.',done:'잘 익은 사과를 찾았어요.',tiles:[
-    {kind:'ripe',label:'잘 익은 사과',need:true},{kind:'green',label:'어린 사과',need:false},{kind:'golden',label:'익어 가는 사과',need:false}]},
-  hive:{title:'벌의 꽃길 살피기',guide:'꿀벌이 찾아온 꽃을 골라 돌봐요.',wrong:'벌이 찾아온 꽃을 살펴보세요.',done:'벌이 찾아온 꽃을 돌봤어요.',tiles:[
-    {kind:'bee',label:'벌이 앉은 꽃',need:true},{kind:'bud',label:'꽃봉오리',need:false},{kind:'flower',label:'조용한 꽃',need:false}]},
-  ranch:{title:'양털 빗어 주기',guide:'엉킨 양털 두 곳을 부드럽게 빗어 주세요.',wrong:'이미 가지런한 양털이에요. 엉킨 곳을 빗어 주세요.',done:'양털을 가지런히 빗었어요.',tiles:[
-    {kind:'tangle',label:'엉킨 양털',need:true},{kind:'smooth',label:'가지런한 양털',need:false},{kind:'tangle',label:'엉킨 양털',need:true}]},
+  orchard:{title:'사과 살펴보기',guide:'크고 둥근 붉은 사과를 골라요.',wrong:'아직 익지 않은 사과는 나무에 남겨 주세요.',done:'잘 익은 사과를 찾았어요.',tiles:[
+    {kind:'ripe',label:'크고 둥근 붉은 사과',need:true},{kind:'green',label:'작은 초록 사과',need:false},{kind:'golden',label:'중간 크기 노란 사과',need:false}]},
+  hive:{title:'벌의 꽃길 살피기',guide:'꽃잎 위에 줄무늬 꿀벌이 있는 꽃을 찾아요.',wrong:'벌이 찾아온 꽃을 살펴보세요.',done:'벌이 찾아온 꽃을 돌봤어요.',tiles:[
+    {kind:'bee',label:'줄무늬 꿀벌과 꽃잎',need:true},{kind:'bud',label:'꽃봉오리',need:false},{kind:'flower',label:'벌 없는 펼쳐진 꽃',need:false}]},
+  ranch:{title:'양털 빗어 주기',guide:'실이 서로 교차하는 두 곳을 빗어 주세요.',wrong:'이미 가지런한 양털이에요. 엉킨 곳을 빗어 주세요.',done:'양털을 가지런히 빗었어요.',tiles:[
+    {kind:'tangle',label:'교차한 털실',need:true},{kind:'smooth',label:'나란한 털실',need:false},{kind:'tangle',label:'교차한 털실',need:true}]},
 };
 export function careActivity(s,site){
-  if(!Object.hasOwn(careThemes,site)||remaining(s,site)===0)return null;
+  if(!hasOwn(careThemes,site)||remaining(s,site)===0)return null;
   const theme=careThemes[site],ready=s.cared.includes(site),work=s.careWork[site]||[];
   const round=s.picked[site]||0,shift=(s.turn+round+Object.keys(careThemes).indexOf(site))%3;
   const tiles=theme.tiles.map((_,index)=>{
@@ -24,7 +28,7 @@ export function careActivity(s,site){
     completed:tiles.filter(tile=>tile.done).length};
 }
 export function remaining(s,site){
-  if(Object.hasOwn(yields,site))return 2-(s.picked[site]||0);
+  if(hasOwn(yields,site))return 2-(s.picked[site]||0);
   if(site==='boat'||site==='cave')return s.returned.includes(site)?0:1;
   return null;
 }
@@ -56,7 +60,7 @@ const routes = {
   boat: [['잔잔한 여울','바깥 물살'],['조개 해변','깊은 암초'],['바닷길','푸른 잠수굴']],
 };
 export function expedition(s,site){
-  if(!Object.hasOwn(routes,site))return null;
+  if(!hasOwn(routes,site))return null;
   const trip=s.trips[site], season=trip?.season??calendar(s).i;
   const maxHp=trip?.maxHp??(s.tools.includes('rope')?5:3);
   const steps=routes[site].map(([safe,deep],n)=>({safe,deep,risk:(n+season+Number(site==='boat'))%2===0?3:2}));
@@ -68,7 +72,7 @@ export function choices(s,site,records={}){
     const missing=Object.keys(cost).filter(k=>(s.bag[k]||0)<cost[k]);
     out.push({id,label,cost,gain,change,note,missing});
   }
-  if(remaining(s,site)===0)return out;
+  if(!hasOwn(sites,site)||remaining(s,site)===0)return out;
   const crop=yields[site];
   if(crop){
     const activity=careActivity(s,site);
@@ -163,7 +167,7 @@ export function choices(s,site,records={}){
   return out;
 }
 export function validate(s,cmd,records){
-  if(typeof cmd?.site!=='string'||!Object.hasOwn(sites,cmd.site))return null;
+  if(typeof cmd?.site!=='string'||!hasOwn(sites,cmd.site))return null;
   return choices(s,cmd.site,records).find(a=>a.id===cmd.id&&!a.missing.length)||null;
 }
 const undo=new WeakMap();
@@ -175,7 +179,7 @@ export function apply(s,cmd,records){
   if(back&&back.after===s)return back.before;
   const a=validate(s,cmd,records);
   if(!a)return s;
-  const t=structuredClone(s);
+  const t=cloneData(s);
   for(const [k,n] of Object.entries(a.cost))t.bag[k]-=n;
   for(const [k,n] of Object.entries(a.gain))t.bag[k]=(t.bag[k]||0)+n;
   a.change(t);

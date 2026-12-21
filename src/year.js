@@ -2,6 +2,7 @@ import { createKalimbaAudio } from './music-audio.js';
 import { NOTES } from './music-state.js';
 import {careActivity, expedition, remaining, motifs, sites, names, inventory, calendar, seasons, request, choices, apply, startYear} from './year-rules.js';
 import {yearView} from './year-view.js';
+import {hasOwn} from './state.js';
 
 function el(tag,text,cls){
   const n=document.createElement(tag);
@@ -14,7 +15,7 @@ function button(label,fn){
 }
 const style=`
 #year-panel{box-sizing:border-box;padding:0;border:2px solid #725838;background:#fff9e9;color:#483920;
- width:min(440px,94vw);max-height:88dvh;border-radius:22px;box-shadow:0 14px 40px #253b3644;font:600 15px/1.5 system-ui,sans-serif;word-break:keep-all}
+ width:min(440px,94vw);max-height:88vh;max-height:88dvh;border-radius:22px;box-shadow:0 14px 40px #253b3644;font:600 15px/1.5 system-ui,sans-serif;word-break:keep-all}
 #year-panel::backdrop{background:#1c333c66}
 #year-panel[open]{display:flex;flex-direction:column}
 #year-panel header,#year-panel footer{flex:none;display:flex;align-items:center;justify-content:space-between;padding:9px 14px;gap:6px}
@@ -64,11 +65,50 @@ const style=`
 #year-panel .care-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #year-panel .care-tiles button{text-align:center;font-size:12px;line-height:1.2;padding:5px 2px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #year-panel .care-tiles [data-done=true]{background:#cde3c5;color:#245a42;border-color:#83a97a}
-#year-panel .care-art{display:grid;place-items:center;height:29px;width:34px;font-size:25px;line-height:1}
+/* 모든 기기에서 같은 모양: 색뿐 아니라 크기·꽃 모양·실 방향으로 구별한다. */
+#year-panel .care-art{position:relative;display:block;width:48px;height:36px;flex:none}
+#year-panel .care-art span,#year-panel .care-art::before,#year-panel .care-art::after{position:absolute;display:block;box-sizing:border-box}
+#year-panel .care-art::before,#year-panel .care-art::after{content:''}
+#year-panel .care-art[data-kind=ripe] span,#year-panel .care-art[data-kind=green] span,#year-panel .care-art[data-kind=golden] span{
+ left:50%;bottom:2px;transform:translateX(-50%);border:1px solid #884f3a;border-radius:44% 44% 48% 48%;
+ box-shadow:inset 3px 3px 0 #ffffff38,inset -2px -3px 0 #4f311925}
+#year-panel .care-art[data-kind=ripe] span{width:30px;height:27px;background:#e05a47}
+#year-panel .care-art[data-kind=green] span{width:16px;height:16px;background:#80af58}
+#year-panel .care-art[data-kind=golden] span{width:23px;height:21px;background:#e9ba52}
+#year-panel .care-art[data-kind=ripe]::before,#year-panel .care-art[data-kind=green]::before,#year-panel .care-art[data-kind=golden]::before{
+ left:23px;bottom:25px;width:3px;height:8px;border-radius:2px;background:#795034;transform:rotate(18deg)}
+#year-panel .care-art[data-kind=ripe]::after,#year-panel .care-art[data-kind=green]::after,#year-panel .care-art[data-kind=golden]::after{
+ left:25px;bottom:29px;width:11px;height:5px;border-radius:90% 0;background:#56894d;transform:rotate(-20deg)}
+#year-panel .care-art[data-kind=green]::before{bottom:15px}
+#year-panel .care-art[data-kind=green]::after{bottom:19px}
+#year-panel .care-art[data-kind=golden]::before{bottom:21px}
+#year-panel .care-art[data-kind=golden]::after{bottom:25px}
+#year-panel .care-art[data-kind=flower]::before,#year-panel .care-art[data-kind=bee]::before,#year-panel .care-art[data-kind=bud]::before{
+ left:23px;bottom:0;width:3px;height:23px;border-radius:3px;background:#548950}
+#year-panel .care-art[data-kind=flower]::after,#year-panel .care-art[data-kind=bee]::after{
+ left:19px;top:10px;width:11px;height:11px;border-radius:50%;background:#cc8c33;
+ box-shadow:0 -7px 0 1px #edb4b8,7px 0 0 1px #edb4b8,0 7px 0 1px #edb4b8,-7px 0 0 1px #edb4b8}
+#year-panel .care-art[data-kind=bud]::after{
+ left:18px;top:8px;width:13px;height:14px;border-radius:70% 20% 65% 65%;background:#a3bf68;border:2px solid #5e9054;transform:rotate(-13deg)}
+#year-panel .care-art[data-kind=bee] span{
+ z-index:1;right:2px;top:5px;width:17px;height:12px;border:1px solid #73512e;border-radius:50%;
+ background:repeating-linear-gradient(95deg,#f2bd45 0 4px,#765031 4px 7px);transform:rotate(-17deg)}
+#year-panel .care-art[data-kind=bee] span::before,#year-panel .care-art[data-kind=bee] span::after{
+ content:'';position:absolute;top:-6px;width:9px;height:8px;border-radius:80%;background:#fff9eb;border:1px solid #987f66}
+#year-panel .care-art[data-kind=bee] span::before{left:0;transform:rotate(25deg)}
+#year-panel .care-art[data-kind=bee] span::after{left:8px;transform:rotate(-25deg)}
+#year-panel .care-art[data-kind=tangle] span,#year-panel .care-art[data-kind=smooth] span{
+ left:5px;top:5px;width:38px;height:26px;border:2px solid #997d5e;border-radius:12px;
+ background:repeating-linear-gradient(0deg,#f7e4be 0 4px,#c29c75 4px 6px)}
+#year-panel .care-art[data-kind=tangle] span{border-radius:48% 38% 46% 37%;transform:rotate(-8deg)}
+#year-panel .care-art[data-kind=tangle]::before,#year-panel .care-art[data-kind=tangle]::after{
+ z-index:1;left:13px;top:9px;width:23px;height:20px;border:2px solid #997453;border-radius:45%;transform:rotate(32deg)}
+#year-panel .care-art[data-kind=tangle]::after{transform:rotate(-43deg);left:11px;top:7px}
+
 #year-panel .care-pick{grid-template-columns:1fr;margin-bottom:6px}
 #year-panel .care-pick button{text-align:center;padding:5px 8px;font-size:14px}
 #year-panel .road{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
-@media(max-height:470px){#year-panel{max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
+@media(max-height:470px){#year-panel{max-height:96vh;max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
 `;
 export function createYear({life,audio,view,character,travel,input,ui,fishing,gathering,farm,calm,guest,canUse}){
   const art=yearView(view,calm,guest);
@@ -96,7 +136,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   entry.id='year-open';
   menu.insertBefore(entry,document.getElementById('menu-build'));
   function go(id){
-    if(!usable()||!Object.hasOwn(sites,id))return;
+    if(!usable()||!hasOwn(sites,id))return;
     if(dialog.open)dialog.close();
     stop();input.setMode('walk');
     const [label,x,z]=sites[id], target=id==='boat'?29.8:z+2;
@@ -145,9 +185,10 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
         const feedback=notice|| (care.ready?'돌봄 완료! 이번 수확량 +1':care.guide);
         const instruction=el('p',feedback);instruction.setAttribute('role','status');board.append(instruction);
         const tiles=el('div',null,'care-tiles');
-        const icons={ripe:'🍎',green:'🍏',golden:'🍎',bee:'🐝',bud:'🌱',flower:'🌼',tangle:'🧶',smooth:'☁️'};
+        const placeName=id==='orchard'?'가지':id==='hive'?'꽃':'양털';
         for(const tile of care.tiles){
-          const b=button(tile.done?'완료 · '+tile.label:tile.label,()=>{
+          const position=placeName+' '+(tile.index+1);
+          const b=button(position,()=>{
             if(!usable()||!dialog.open||state!==s||!b.isConnected||b.disabled)return;
             const next=apply(s,{site:id,id:tile.id},records());
             if(next===s){instruction.textContent=care.wrong;return;}
@@ -157,10 +198,12 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
           });
           b.dataset.care=tile.id;b.dataset.needed=String(tile.need);b.dataset.done=String(tile.done);
           b.disabled=tile.done||care.ready;
-          const icon=el('span',icons[tile.kind],'care-art');icon.setAttribute('aria-hidden','true');
-          if(tile.kind==='golden')icon.style.filter='hue-rotate(45deg) saturate(.8)';
-          // 아이콘뿐 아니라 언제나 글자로 대상을 구별할 수 있게 한다.
-          b.replaceChildren(icon,el('span',tile.done?'✓ '+tile.label:tile.label));
+          const icon=el('span',null,'care-art');icon.setAttribute('aria-hidden','true');
+          icon.dataset.kind=tile.done&&tile.kind==='tangle'?'smooth':tile.kind;
+          icon.append(el('span'));
+          // 시각 관찰이 기본이지만 보조기술에도 모양과 완료 상태를 전달한다.
+          b.setAttribute('aria-label',position+': '+(tile.done?'돌봄 완료, ':'')+(tile.done&&tile.kind==='tangle'?'나란해진 털실':tile.label));
+          b.replaceChildren(icon,el('span',tile.done?'✓ '+position:position));
           tiles.append(b);
         }
         board.append(tiles);body.append(board);grid.className='tiles care-pick';

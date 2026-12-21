@@ -5,7 +5,7 @@ import {sites} from '../src/year-sites.js';
 import {createYear} from '../src/year.js';
 
 // 브라우저 없이도 실제 창 생성·버튼 콜백·상태 전환을 검사한다. CSS 크기와 손가락 입력 검사는 year.mjs에서 한다.
-test('탐험과 생산 창의 단추, 상태 표시, 중복 입력 방지',t=>{
+test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시, 중복 입력 방지',t=>{
   class Element {
     children=[];dataset={};attributes={};style={setProperty(){}};
     constructor(tag){this.tag=tag;this.ownText='';}
@@ -24,6 +24,9 @@ test('탐험과 생산 창의 단추, 상태 표시, 중복 입력 방지',t=>{
   const body=new Element('body'),head=new Element('head'),menu=new Element('menu');menu.hidden=true;
   body.append(menu);
   const oldD=globalThis.document,oldC=globalThis.cancelAnimationFrame;
+  const own=Object.hasOwn,clone=globalThis.structuredClone;
+  delete Object.hasOwn;delete globalThis.structuredClone;
+  t.after(()=>{Object.hasOwn=own;globalThis.structuredClone=clone;});
   t.after(()=>{if(oldD===undefined)delete globalThis.document;else globalThis.document=oldD;if(oldC===undefined)delete globalThis.cancelAnimationFrame;else globalThis.cancelAnimationFrame=oldC;});
   globalThis.document={body,head,createElement:tag=>new Element(tag),getElementById:id=>id==='menu'?menu:null};
   globalThis.cancelAnimationFrame=()=>{};
@@ -61,6 +64,8 @@ test('탐험과 생산 창의 단추, 상태 표시, 중복 입력 방지',t=>{
   for(const site of ['orchard','hive','ranch']){
     const [,x,z]=sites[site];character.pos={x,z:z+2};game.go(site);
     assert.equal(cards().length,3);
+    assert.ok(cards().every(b=>b.attributes['aria-label']&&b.children[0].dataset.kind&&b.children[0].attributes['aria-hidden']==='true'));
+    assert.ok(cards().every((b,i)=>b.children[1].textContent.endsWith(String(i+1))));
     const wrong=cards().find(b=>b.dataset.needed==='false'),before=game.state;
     wrong.click();assert.equal(game.state,before);
     assert.ok(classNodes('care-board')[0].children[1].textContent);
@@ -69,6 +74,7 @@ test('탐험과 생산 창의 단추, 상태 표시, 중복 입력 방지',t=>{
       target.click();const after=game.state;target.click();assert.equal(game.state,after);
     }
     assert.ok(game.state.cared.includes(site));assert.ok(cards().every(b=>b.disabled));
+    if(site==='ranch')assert.ok(cards().every(b=>b.children[0].dataset.kind==='smooth'));
     const pick=action('pick');pick.click();const after=game.state;pick.click();assert.equal(game.state,after);
     assert.equal(game.state.picked[site],1);assert.ok(!game.state.cared.includes(site));
     assert.ok(cards().every(b=>!b.disabled));

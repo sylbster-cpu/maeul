@@ -108,10 +108,17 @@ export default async function year(page,{out,logs}){
     const [,x,z]=sites[id];
     await go(id,x,z+2);
     for(const [w,h] of sizes)await visibleActions(w,h,4);
+    await page.screenshot({path:out+'-care-'+id+'-before.png'});
+    assert.equal(await page.locator('#year-panel [data-care] .care-art[data-kind]').count(),3);
+    assert.equal(await page.locator('#year-panel [data-care][aria-label]').count(),3);
     const wrong=page.locator('#year-panel [data-care][data-needed=false]');
     const before=await page.evaluate(()=>JSON.stringify(__game.year.state));
-    await wrong.tap();
-    assert.equal(await page.evaluate(()=>JSON.stringify(__game.year.state)),before);
+    const wrongCount=await wrong.count();
+    assert.equal(wrongCount,id==='ranch'?1:2);
+    for(let n=0;n<wrongCount;n++){
+      await wrong.nth(n).tap();
+      assert.equal(await page.evaluate(()=>JSON.stringify(__game.year.state)),before);
+    }
     for(let n=0;n<(id==='ranch'?2:1);n++)await page.locator('#year-panel [data-care][data-needed=true]:not([disabled])').first().tap();
     assert.ok(await page.evaluate(id=>__game.year.state.cared.includes(id),id));
     for(const [w,h] of sizes)await visibleActions(w,h,4);

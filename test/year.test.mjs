@@ -9,12 +9,13 @@ import { SEED_SPOTS } from '../src/farming.js';
 import { Group } from '../src/three.js';
 import { yearView } from '../src/year-view.js';
 
+const nativeClone=globalThis.structuredClone;
 function run(){
   let s=startYear();
   return {
     get state(){return s;},
     act(site,id,records){
-      const before=s, original=structuredClone(s);
+      const before=s, original=nativeClone(s);
       s=apply(s,{site,id},records);
       assert.notEqual(s,before,site+' '+id);
       assert.deepEqual(before,original);
@@ -239,4 +240,31 @@ test('사과와 꿀단지, 양털 묶음은 수확할 때 감소하고 새 계�
   }
   g.act('fair','next');art.sync(g.state);
   for(const site of ['orchard','hive','ranch'])assert.equal(count(site),2);
+});
+
+
+test('최신 복사·소유 확인 함수가 없는 브라우저의 사계절 시작과 활동, 되돌리기',()=>{
+  const own=Object.hasOwn,clone=globalThis.structuredClone;
+  delete Object.hasOwn;delete globalThis.structuredClone;
+  try{
+    const g=run(),outside=new Group();
+    const art=yearView({outside,addLifeTargets(){}},true,false);
+    art.sync(g.state);
+    for(const site of ['orchard','hive','ranch']){
+      assert.equal(remaining(g.state,site),2);
+      g.tend(site);g.act(site,'pick');art.sync(g.state);
+      assert.equal(remaining(g.state,site),1);
+    }
+    g.act('shop','pie');g.act('market','help');
+    g.act('boat','start');g.act('boat','deep');g.act('boat','rest');g.act('boat','deep');g.act('boat','end');
+    g.act('fair','next');art.sync(g.state);
+    assert.equal(g.state.turn,1);
+    assert.equal(remaining(g.state,'hive'),2);
+    for(const id of ['__proto__','constructor','toString']){
+      assert.deepEqual(choices(g.state,id),[]);
+      g.refuse(id,'pick');assert.equal(careActivity(g.state,id),null);
+    }
+  }finally{
+    Object.hasOwn=own;globalThis.structuredClone=clone;
+  }
 });

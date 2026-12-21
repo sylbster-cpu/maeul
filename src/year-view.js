@@ -39,6 +39,8 @@ export function yearView(view, calm, guest){
         for(let j=0;j<4;j++)box(j%2?gold:ivory,0,.58+.26*j,0,1.25,.24,.96);
         box(dark,0,.63,.49,.54,.1,.04);
         box(sea,0,1.54,0,1.53,.17,1.19);
+        // 꿀단지는 통과 겹치지 않는 앞쪽 선반에 놓인다.
+        box(wood,0,.48,.68,1.24,.14,.58);
         for(const a of [-1,1]){
           orb(gold,a*.74,1.91+a*.15,0,.2,.16,.15);
           box(dark,a*.74,1.91+a*.15,0,.07,.29,.28);
@@ -54,6 +56,9 @@ export function yearView(view, calm, guest){
         orb(ivory,.53,1.29,.62,.41,.27,.37);
         for(const a of [-1,1])orb(dark,.5+a*.16,.96,.91,.055,.075,.06);
         orb(gold,.48,.5,.73,.13,.15,.13);
+        // 양의 몸과 묻히지 않는 청록색 수확 바구니. 비어도 자리는 남긴다.
+        box(wood,-.35,.16,.78,1.08,.30,.5);
+        box(sea,-.35,.33,.78,1.13,.09,.55);
       }else if(id==='cave'){
         orb(0x67677a,0,.33,0,1.7,1.95,1.14);
         box(dark,0,.75,.68,1.39,1.49,.48);
@@ -93,12 +98,17 @@ export function yearView(view, calm, guest){
           if(id==='orchard'){
             for(let j=group;j<12;j+=2)orb(red,Math.cos(j*2.4)*(j<8?1.18:.8),j<8?1.94:2.77,Math.sin(j*2.4)*.84,.2,.2,.2);
           }else if(id==='hive'){
-            const x=group===0?-.43:.43;
-            box(wood,x,.18,.65,.35,.16,.28);
-            orb(gold,x,.34,.65,.19,.2,.19);box(ivory,x,.52,.65,.26,.09,.26);
+            const x=group===0?-.32:.32;
+            orb(0xe89d27,x,.76,.78,.24,.24,.23);
+            box(dark,x,.95,.78,.23,.13,.23);
+            box(ivory,x,1.03,.78,.31,.09,.31);
+            box(0xffe1a0,x,.76,.997,.20,.16,.038);
           }else{
-            const x=group===0?-.45:.13;
-            for(let j=0;j<3;j++)orb(0xfffbeb,x+Math.cos(j*2.1)*.16,1.25+Math.sin(j*2.1)*.09,.15,.28,.26,.31);
+            const x=group===0?-.6:-.10;
+            orb(ivory,x,.55,.85,.24,.23,.25);
+            // 매듭이 있는 밝은 양털 꾸러미를 어두운 리본으로 둘러 구별한다.
+            orb(0xfffbeb,x-.07,.63,.85,.16,.17,.17);
+            box(0xa96359,x+.02,.56,.85,.095,.43,.46,-.13);
           }
         });
         part.name='Year-'+id+'-stock-'+group;
