@@ -126,8 +126,48 @@ export default async function year(page,{out,logs}){
     await page.tap('#year-panel [data-act=pick]');
     assert.equal(await page.evaluate(id=>__game.year.state.picked[id],id),1);
     assert.equal(await page.locator('#year-panel [data-care][disabled]').count(),0);
+    // 두 번째 수확은 화면 속 실제 3D 물체를 누른다.
+    await page.tap('#year-panel [data-field=open]');
+    await page.waitForFunction(()=>__game.year.fieldActive&&__game.view.closeAmount>.97,null,{timeout:30000});
+    assert.equal(await page.locator('#year-panel[open]').count(),0);
+    const points=()=>page.evaluate(()=>{
+      const {view}=__game;
+      const hud=document.querySelector('#year-field').getBoundingClientRect(),top=document.querySelector('.top').getBoundingClientRect();
+      return [0,1,2].map(i=>{
+        const o=view.outside.getObjectByName('Year-field-care-'+i),p=o.getWorldPosition(o.position.clone()),q=view.screenPoint(p.x,p.z,p.y);
+        return {...q,kind:o.userData.kind,done:o.userData.done,hit:view.pickFront(q.x,q.y)?.special,
+          usable:q.x>20&&q.x<innerWidth-20&&q.y>top.bottom+20&&q.y<hud.top-20&&document.elementFromPoint(q.x,q.y)?.id==='scene'};
+      });
+    });
+    for(const [w,h] of sizes){
+      await page.setViewportSize({width:w,height:h});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const p=await points();
+      logs.push(JSON.stringify({site:id,size:[w,h],field:p}));
+      assert.ok(p.every((q,i)=>q.usable&&q.hit==='life:year:'+id+':care-'+i),JSON.stringify(p));
+      assert.ok(p.slice(1).every((q,i)=>Math.abs(q.x-p[i].x)>44));
+    }
+    // 카메라를 돌려도 재료가 보이고 각각의 닿는 곳이 바뀐다.
+    await page.tap('#cam-right');
+    await page.waitForTimeout(1100);
+    let p=await points();assert.ok(p.every((q,i)=>q.usable&&q.hit==='life:year:'+id+':care-'+i),JSON.stringify(p));
+    await page.screenshot({path:out+'-field-'+id+'-before.png'});
+    const need=id==='orchard'?['ripe']:id==='hive'?['bee']:['tangle'];
+    const wrongPoint=p.find(q=>!need.includes(q.kind)),beforeField=await page.evaluate(()=>JSON.stringify(__game.year.state));
+    await page.touchscreen.tap(wrongPoint.x,wrongPoint.y);
+    assert.equal(await page.evaluate(()=>JSON.stringify(__game.year.state)),beforeField);
+    for(let n=0;n<(id==='ranch'?2:1);n++){
+      p=await points();const q=p.find(q=>need.includes(q.kind)&&!q.done);
+      assert.ok(q);await page.touchscreen.tap(q.x,q.y);
+    }
+    assert.ok(await page.evaluate(id=>__game.year.state.cared.includes(id),id));
+    await page.screenshot({path:out+'-field-'+id+'-done.png'});
+    await page.tap('#year-field [data-field=pick]');
+    assert.equal(await page.evaluate(id=>__game.year.state.picked[id],id),2);
+    assert.equal(await page.evaluate(()=>__game.year.fieldActive),false);
+    assert.equal(await page.locator('#year-field:not([hidden])').count(),0);
   }
-  logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 세 화면 크기 확인');
+  logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 세 화면 크기 및 3D 터치 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }

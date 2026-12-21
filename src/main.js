@@ -173,7 +173,10 @@ async function start(saved = {}) {
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     // 땅을 눌러 걸을 때 선택한 곤충은 유지한다. 장소/활동이 바뀌면 life.update가 해제한다.
     cancel() { pending = null; life?.cancelGuide?.(); },
-    lifeAction(key){if(key.startsWith('life:year:'))year?.go?.(key.slice(10));else if(key.startsWith('life:plot:'))farm?.action(key);else life?.action(key);},
+    lifeAction(key){
+      if(key.startsWith('life:year:'))year?.go?.(key.slice(10));
+      else {year?.endField?.();if(key.startsWith('life:plot:'))farm?.action(key);else life?.action(key);}
+    },
     // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
     get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
@@ -557,11 +560,11 @@ async function start(saved = {}) {
   });
 
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading&&!year?.fieldActive,farmGuide:()=>farm?.guideChoice(),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
   farm=createFarming({character,view,input,ui,art:farmArt,storage,fishing,guest,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading&&!year?.fieldActive});
   if(!guest)view.addLifeTargets(farmArt.targets);
   if(farm.loadProblem)ui.toast(farm.loadProblem,'error');
   fishingUI.setTab('farm',(body)=>farm.bookTab(body)); // 수첩의 농사 칸
@@ -623,7 +626,7 @@ async function start(saved = {}) {
     if (seated !== wasSeated) { wasSeated = seated; input.syncUI(); if (seated) audio.play('sit'); }
     if (!busy) {
       if (character.place === 'yard') {
-        view.setCloseUp(fishing.focus()); // 낚시하는 동안은 물가와 찌 사이를 가까이 본다
+        view.setCloseUp(fishing.focus()||year?.focus?.()); // 낚시 또는 현장 돌봄을 가까이 본다
         // 찌, 캐릭터 몸, 가까이 있는 오늘의 발견물이 나뭇잎에 가리면 그 나무를 비친다.
         // 2026-11-24: 카메라를 돌리면 숲 앞쪽 나무가 캐릭터와 발견물을 함께 가렸다(PR #37 검토)
         const watch = pondView.watchPoints;

@@ -108,6 +108,16 @@ const style=`
 #year-panel .care-pick{grid-template-columns:1fr;margin-bottom:6px}
 #year-panel .care-pick button{text-align:center;padding:5px 8px;font-size:14px}
 #year-panel .road{background:#e1eed7;border-radius:12px;padding:10px;margin-bottom:10px}
+#year-panel footer [data-field=open]{background:#fff4d1;color:#275846;border:1px solid #a49d6b}
+#year-field{pointer-events:auto;width:min(420px,94vw);margin:0 auto 4px;padding:6px 8px;box-sizing:border-box;
+ display:grid;gap:5px;border:1px solid #b59a70;border-radius:14px;background:#fff9e9;color:#3f4930;
+ box-shadow:0 3px 10px #373b3133;font:600 13px/1.35 system-ui,sans-serif}
+#year-field[hidden]{display:none}
+#year-field p{margin:0;text-align:center;min-height:17px;word-break:keep-all}
+#year-field .field-actions{display:grid;grid-template-columns:1fr 1.5fr .7fr;gap:5px}
+#year-field button{min-height:44px;padding:4px;font:700 13px/1.2 system-ui,sans-serif;border:1px solid #c5b491;border-radius:10px;background:#fffefa;color:#493b27;touch-action:manipulation}
+#year-field [data-field=pick]{background:#2e654f;color:white;border-color:#2e654f}
+
 @media(max-height:470px){#year-panel{max-height:96vh;max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
 `;
 export function createYear({life,audio,view,character,travel,input,ui,fishing,gathering,farm,calm,guest,canUse}){
@@ -120,11 +130,66 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   const dialog=el('dialog');dialog.id='year-panel';dialog.setAttribute('aria-labelledby','year-title');
   dialog.addEventListener('close',()=>instrument.stop());
   document.head.append(el('style',style));document.body.append(dialog);
+  const fieldHUD=el('section');fieldHUD.id='year-field';fieldHUD.hidden=true;
+  fieldHUD.setAttribute('aria-label','현장 돌봄');
+  const dock=document.querySelector('.bottom .dock');
+  if(dock)dock.before(fieldHUD);else document.body.append(fieldHUD);
+  let fieldSite='';
   function records(){
     const any=log=>Object.values(log||{}).some(row=>row.count>0);
     return {farm:any(farm.store.state.crops),fish:any(fishing.store.state.log),forest:any(gathering.store.state.log)};
   }
   const usable=()=>canUse()&&character.place==='yard';
+  const closeEnough=id=>{
+    const [,x,z]=sites[id];return Math.hypot(character.pos.x-x,character.pos.z-z-2)<1.1;
+  };
+  function endField(){
+    if(!fieldSite)return;
+    fieldSite='';art.closeField();fieldHUD.hidden=true;fieldHUD.replaceChildren();
+  }
+  function fieldValid(){
+    return !!fieldSite&&usable()&&menu.hidden&&input.state.mode==='walk'&&fishing.phase==='idle'&&
+      !character.walking&&!character.seated&&!document.querySelector('dialog[open]')&&closeEnough(fieldSite);
+  }
+  function focus(){
+    if(!fieldSite)return null;
+    if(!fieldValid()){endField();return null;}
+    return art.fieldFocus();
+  }
+  function drawField(notice=''){
+    const id=fieldSite,s=state,activity=careActivity(s,id);
+    if(!activity||!fieldValid()){endField();return;}
+    const status=el('p',notice||(activity.ready?'돌봄 완료! 수확하면 +1':activity.guide+' ('+activity.completed+'/'+activity.required+')'));
+    status.setAttribute('role','status');
+    const row=el('div',null,'field-actions');
+    const pick=choices(s,id,records()).find(a=>a.id==='pick');
+    const valid=b=>fieldSite===id&&fieldValid()&&state===s&&b.isConnected;
+    const fallback=button('그림 창',()=>{if(valid(fallback)){endField();show(id);}});fallback.dataset.field='cards';
+    const collect=button(pick.label+' +'+Object.values(pick.gain)[0],()=>{
+      if(!valid(collect))return;
+      const next=apply(s,{site:id,id:'pick'},records());if(next===s)return;
+      state=next;art.sync(next);endField();show(id,pick.label+' 완료 · +'+inventory(pick.gain));
+    });collect.dataset.field='pick';
+    const exit=button('그만',()=>{if(valid(exit))endField();});exit.dataset.field='close';
+    row.append(fallback,collect,exit);fieldHUD.replaceChildren(status,row);fieldHUD.hidden=false;
+  }
+  function startField(id){
+    if(!usable()||!dialog.open||!closeEnough(id)||!careActivity(state,id))return;
+    dialog.close();stop();input.setMode('walk');
+    if(!art.openField(id,state))return;
+    fieldSite=id;drawField();
+  }
+  function fieldCare(id,action){
+    if(!fieldValid()){endField();return;}
+    if(id!==fieldSite)return;
+    const s=state,care=careActivity(s,id),tile=care?.tiles.find(t=>t.id===action);
+    if(!tile||tile.done||care.ready)return;
+    const next=apply(s,{site:id,id:action},records());
+    if(next===s){drawField(care.wrong);return;}
+    state=next;art.sync(next);art.pulse(tile.index);
+    const updated=careActivity(next,id);
+    drawField(updated.ready?care.done+' 수확량 +1':'좋아요! 남은 곳도 돌봐요.');
+  }
   function stop(){
     if(!menu.hidden)toggle.click();
     travel.cancel();fishing.cancel();character.stop();
@@ -136,7 +201,12 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   entry.id='year-open';
   menu.insertBefore(entry,document.getElementById('menu-build'));
   function go(id){
+    if(typeof id!=='string')return;
+    const hit=/^([a-z]+):(care-[0-2])$/.exec(id);
+    if(hit){if(fieldSite)fieldCare(hit[1],hit[2]);return;}
     if(!usable()||!hasOwn(sites,id))return;
+    if(fieldSite===id&&fieldValid()){drawField();return;}
+    endField();
     if(dialog.open)dialog.close();
     stop();input.setMode('walk');
     const [label,x,z]=sites[id], target=id==='boat'?29.8:z+2;
@@ -147,6 +217,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   }
   function show(id='',notice=''){
     if(!usable())return;
+    endField();
     const s=state,{year,i,neighbor,message,wanted}=calendar(s);
     const head=el('header'),title=el('div'),body=el('section'),foot=el('footer');
     const heading=el('h2',id?sites[id][0]:'마을 사계절');heading.id='year-title';
@@ -272,17 +343,23 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     }
     const bag=el('small',inventory({...s.bag,coin:0})||'꾸러미가 비었어요');
     if(exploring){body.append(bag);foot.append(el('small','탐험 중 · 파이 '+(s.bag.pie||0)+'개'));}
-    else if(care){body.append(bag);foot.append(el('small',care.ready?'이번 수확량 +1':'돌봄은 선택이에요'));}
+    else if(care){body.append(bag);}
     else foot.append(bag);
-    if(id)foot.append(button('장소 목록',()=>show()));
-    else foot.append(el('small','이 화면을 떠나면 사계절 기록이 사라져요'));
+    if(id){
+      foot.append(button('장소 목록',()=>show()));
+      if(care){
+        const fieldButton=button('현장에서 돌보기',()=>{if(state===s&&fieldButton.isConnected)startField(id);});
+        fieldButton.dataset.field='open';foot.append(fieldButton);
+      }
+    }else foot.append(el('small','이 화면을 떠나면 사계절 기록이 사라져요'));
     dialog.replaceChildren(head,body,foot);
     if(!dialog.open)dialog.showModal();
     body.scrollTop=0;
   }
   function update(dt){
+    if(fieldSite&&!fieldValid())endField();
     art.update(dt);
     if(dialog.open&&!usable())dialog.close();
   }
-  return {go,update,get state(){return state;}};
+  return {go,update,focus,endField,get fieldActive(){return !!fieldSite;},get state(){return state;}};
 }

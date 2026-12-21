@@ -1,6 +1,6 @@
 import * as T from './three.js';
 import { sites } from './year-sites.js';
-import { remaining } from './year-rules.js';
+import { careActivity, remaining } from './year-rules.js';
 
 // 작은 부품은 색을 꼭짓점에 입혀 장소별로 한 번에 그린다.
 export function yearView(view, calm, guest){
@@ -126,14 +126,138 @@ export function yearView(view, calm, guest){
     for(const a of [-1,1])orb(gold,a*1.22,1.55,.34,.25,.38,.25);
   });
   shapes.fair.add(flags,lights);
-  if(!guest)view.addLifeTargets(Object.values(shapes));
+  // 현장 관찰용 가까운 가지·꽃·털실. 평소 경치와 수확 묶음은 그대로 남긴다.
+  // 재료 세 개를 현재 카메라 쪽에서 나란히 보여 주고 각 물체에 직접 닿는 판정을 둔다.
+  const field=new T.Group(),slots=[],stages={};
+  field.name='Year-field';field.visible=false;
+  let fieldSite='';
+  const heights={orchard:2.35,hive:1.92,ranch:2.10};
+  if(!guest){
+    const kinds=['ripe','green','golden','bee','bud','flower','tangle','smooth'];
+    const models={};
+    for(const kind of kinds)models[kind]=build((box,orb)=>{
+      if(['ripe','green','golden'].includes(kind)){
+        const r=kind==='ripe'?.39:kind==='golden'?.31:.23;
+        const color=kind==='ripe'?red:kind==='golden'?0xe6b541:0x83ad4c;
+        orb(color,-r*.17,0,0,r*.85,r,r);orb(color,r*.17,0,0,r*.85,r,r);
+        box(wood,0,r+.09,0,.075,.21,.075,-.16);
+        orb(0x54884b,.14,r+.14,0,.19,.075,.095,.30);
+      }else if(['bee','bud','flower'].includes(kind)){
+        box(0x54884b,0,-.25,0,.07,.55,.07);
+        orb(0x70a959,-.12,-.19,0,.19,.07,.10,-.40);
+        if(kind==='bud')orb(0x88a94c,0,.07,0,.20,.25,.19);
+        else {
+          for(let j=0;j<5;j++)orb(0xeeb6ba,.25*Math.cos(j*Math.PI*2/5),.10+.25*Math.sin(j*Math.PI*2/5),0,.18,.17,.13);
+          orb(gold,0,.10,.09,.145,.145,.10);
+          if(kind==='bee'){
+            orb(gold,.25,.37,.18,.22,.13,.13);
+            box(dark,.19,.37,.18,.065,.23,.23,-.15);
+            box(dark,.31,.37,.18,.065,.22,.20,-.15);
+            orb(ivory,.15,.52,.18,.125,.10,.16,.35);
+            orb(ivory,.33,.52,.18,.125,.10,.16,-.35);
+          }
+        }
+      }else{
+        orb(0xf6dfac,0,-.04,0,.43,.29,.30);
+        for(const x of [-.19,0,.19])box(0xb38b64,x,-.02,.27,.06,.35,.065);
+        if(kind==='tangle'){
+          box(0x946448,0,.02,.32,.07,.70,.07,.83);
+          box(0x946448,0,.02,.33,.07,.70,.07,-.83);
+        }
+      }
+    });
+    const check=build((box)=>{
+      box(0x48834c,-.09,.53,0,.095,.23,.075,.80);
+      box(0x48834c,.09,.61,0,.095,.40,.075,-.80);
+    });
+    // 각 현장에 어울리는 받침을 한 메시로 그린다. 눌러야 하는 곳은 재료뿐이다.
+    stages.orchard=build((box,orb)=>{
+      box(wood,0,.57,-.16,3.12,.15,.17);
+      box(wood,0,.57,-.57,.18,.17,.82);
+      for(const x of [-1.38,1.38])orb(0x6a9b52,x,.56,-.16,.36,.17,.19);
+    });
+    stages.hive=build((box)=>{
+      box(wood,0,-.48,0,3.54,.19,.73);
+      box(0x537948,0,-.36,0,3.40,.07,.61);
+      for(const x of [-1.48,1.48])box(wood,x,-1.25,0,.18,1.34,.18);
+    });
+    stages.ranch=build((box)=>{
+      box(wood,0,-.38,0,3.54,.18,.76);
+      box(sea,0,-.26,0,3.43,.07,.66);
+      for(const x of [-1.48,1.48])box(wood,x,-1.28,0,.19,1.64,.19);
+    });
+    for(const mesh of Object.values(stages)){mesh.position.z=1.48;mesh.visible=false;mesh.raycast=()=>{};field.add(mesh);}
+    // 화면에서 작은 열매도 손가락으로 고를 수 있게 그려지지 않는 둥근 판정을 공유한다.
+    // 세 판정의 중심 간격은 1.30, 지름 1.12라 겹치지 않는다.
+    const hitGeo=new T.SphereGeometry(.56,12,8),hitMat=new T.MeshBasicMaterial({visible:false});
+    for(let index=0;index<3;index++){
+      const slot=new T.Group(),visual=new T.Group(),variants={};
+      slot.name='Year-field-care-'+index;
+      slot.position.set((index-1)*1.30,0,1.48);
+      for(const kind of kinds){
+        const mesh=new T.Mesh(models[kind].geometry,mat);mesh.visible=false;mesh.raycast=()=>{};
+        visual.add(mesh);variants[kind]=mesh;
+      }
+      const mark=new T.Mesh(check.geometry,mat);mark.visible=false;mark.raycast=()=>{};visual.add(mark);
+      const hit=new T.Mesh(hitGeo,hitMat);
+      hit.raycast=function(raycaster,hits){if(field.visible)T.Mesh.prototype.raycast.call(this,raycaster,hits);};
+      slot.add(visual,hit);field.add(slot);slots.push({slot,visual,variants,mark,age:0});
+    }
+    view.outside.add(field);view.addLifeTargets([...Object.values(shapes),field]);
+  }
   cube.dispose();ball.dispose();
+  function endField(){
+    fieldSite='';field.visible=false;
+    for(const slot of slots){slot.age=0;slot.visual.scale.setScalar(1);}
+  }
+  function syncField(s){
+    if(!fieldSite)return;
+    const activity=careActivity(s,fieldSite);
+    if(!activity){endField();return;}
+    for(const tile of activity.tiles){
+      const {slot,variants,mark}=slots[tile.index];
+      const kind=tile.done&&tile.kind==='tangle'?'smooth':tile.kind;
+      for(const [name,mesh] of Object.entries(variants))mesh.visible=name===kind;
+      mark.visible=tile.done;
+      slot.userData.special='life:year:'+fieldSite+':'+tile.id;
+      slot.userData.kind=kind;slot.userData.done=tile.done;
+    }
+  }
+  function orientField(){
+    const right=view.screenRight?.();
+    if(right)field.rotation.y=Math.atan2(-right.z,right.x);
+  }
   let time=0;
   return {
     sync(s){
       flags.visible=s.held;lights.visible=!!(s.lit||s.played);
       for(const [id,parts] of Object.entries(stock))parts.forEach((part,index)=>{part.visible=index<remaining(s,id);});
+      syncField(s);
     },
-    update(dt){if(!calm){time+=dt;shapes.boat.position.y=.04*Math.sin(time*2);shapes.boat.rotation.z=.04*Math.cos(time*1.6);}},
+    openField(site,s){
+      if(guest||!Object.prototype.hasOwnProperty.call(heights,site)||!careActivity(s,site))return false;
+      endField();
+      fieldSite=site;const [,x,z]=sites[site];
+      field.position.set(x,heights[site],z);
+      for(const [id,mesh] of Object.entries(stages))mesh.visible=id===site;
+      orientField();syncField(s);field.visible=true;return true;
+    },
+    closeField:endField,
+    fieldFocus(){
+      if(!fieldSite)return null;
+      orientField();
+      return {x:field.position.x,y:field.position.y,z:field.position.z};
+    },
+    pulse(index){if(!calm&&slots[index])slots[index].age=.28;},
+    update(dt){
+      if(!calm){time+=dt;shapes.boat.position.y=.04*Math.sin(time*2);shapes.boat.rotation.z=.04*Math.cos(time*1.6);}
+      if(fieldSite){
+        orientField();
+        for(const item of slots)if(item.age>0){
+          item.age=Math.max(0,item.age-dt);
+          item.visual.scale.setScalar(1+.14*Math.sin(Math.PI*item.age/.28));
+        }
+      }
+    },
   };
 }

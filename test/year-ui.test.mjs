@@ -28,13 +28,15 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
   delete Object.hasOwn;delete globalThis.structuredClone;
   t.after(()=>{Object.hasOwn=own;globalThis.structuredClone=clone;});
   t.after(()=>{if(oldD===undefined)delete globalThis.document;else globalThis.document=oldD;if(oldC===undefined)delete globalThis.cancelAnimationFrame;else globalThis.cancelAnimationFrame=oldC;});
-  globalThis.document={body,head,createElement:tag=>new Element(tag),getElementById:id=>id==='menu'?menu:null};
+  globalThis.document={body,head,createElement:tag=>new Element(tag),getElementById:id=>id==='menu'?menu:null,querySelector:sel=>sel==='dialog[open]'?body.children.find(n=>n.tag==='dialog'&&n.open)||null:null};
   globalThis.cancelAnimationFrame=()=>{};
   const empty={store:{state:{log:{},crops:{}}}};
   const character={place:'yard',pos:{x:35,z:-36},stop(){}};
+  const input={state:{mode:'walk'},setMode(mode){this.state.mode=mode;}};
+  const fishing={...empty,phase:'idle',cancel(){}};
   const game=createYear({life:{},audio:{muted:true},view:{outside:new Group(),addLifeTargets(){}},
     character,
-    travel:{cancel(){}},input:{setMode(){}},ui:{},fishing:{...empty,cancel(){}},
+    travel:{cancel(){}},input,ui:{},fishing,
     gathering:empty,farm:empty,calm:true,guest:false,canUse:()=>true});
   game.go('cave');
   const panel=body.children.find(n=>n.id==='year-panel');
@@ -78,5 +80,43 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
     const pick=action('pick');pick.click();const after=game.state;pick.click();assert.equal(game.state,after);
     assert.equal(game.state.picked[site],1);assert.ok(!game.state.cared.includes(site));
     assert.ok(cards().every(b=>!b.disabled));
+  }
+  const field=body.children.find(n=>n.id==='year-field');
+  const fieldAction=id=>all(field,n=>n.dataset.field===id)[0];
+  const openField=()=>all(panel,n=>n.dataset.field==='open')[0].click();
+  for(const site of ['orchard','hive','ranch']){
+    const [,x,z]=sites[site];character.pos={x,z:z+2};game.go(site);
+    const wrong=cards().find(b=>b.dataset.needed==='false').dataset.care;
+    const right=cards().filter(b=>b.dataset.needed==='true').map(b=>b.dataset.care);
+    openField();assert.ok(game.fieldActive);assert.equal(field.hidden,false);assert.equal(panel.open,false);
+    assert.equal(game.focus().x,x);
+    const before=game.state;
+    game.go(site+':'+wrong);assert.equal(game.state,before);
+    game.go('market:care-0');assert.equal(game.state,before);
+    for(const id of right){game.go(site+':'+id);const after=game.state;game.go(site+':'+id);assert.equal(game.state,after);}
+    assert.ok(game.state.cared.includes(site));
+    // 같은 돌봄 상태를 그림 창과 3D 현장에서 함께 사용한다.
+    fieldAction('cards').click();
+    assert.equal(game.fieldActive,false);assert.equal(panel.open,true);assert.ok(cards().every(b=>b.disabled));
+    openField();const collect=fieldAction('pick');collect.click();const after=game.state;
+    collect.click();assert.equal(game.state,after);assert.equal(game.state.picked[site],2);
+    assert.equal(game.fieldActive,false);assert.equal(field.hidden,true);assert.equal(panel.open,true);
+    game.go(site+':'+right[0]);assert.equal(game.state,after);
+  }
+  const [,x,z]=sites.fair;character.pos={x,z:z+2};game.go('fair');action('next').click();
+  const [,ox,oz]=sites.orchard;character.pos={x:ox,z:oz+2};game.go('orchard');
+  for(const leave of [
+    ()=>{character.walking=true;},
+    ()=>{input.state.mode='build';},
+    ()=>{fishing.phase='wait';},
+    ()=>{menu.hidden=false;},
+    ()=>{character.pos.x+=3;},
+    ()=>{character.place='main';},
+  ]){
+    openField();assert.ok(game.fieldActive);
+    const before=game.state;leave();game.update(.016);
+    assert.equal(game.fieldActive,false);assert.equal(game.focus(),null);assert.equal(field.hidden,true);
+    game.go('orchard:care-0');assert.equal(game.state,before);
+    character.walking=false;input.state.mode='walk';fishing.phase='idle';menu.hidden=true;character.place='yard';character.pos={x:ox,z:oz+2};game.go('orchard');
   }
 });

@@ -6,7 +6,7 @@ import { startYear, calendar, sites, apply, inverseOf, motifs, choices, expediti
 import { SITE_RADIUS } from '../src/year-sites.js';
 import { COMMON_PATHS, COMMON_PATH_HALF, yearArrival, nearCommonSolid, inCommons } from '../src/commons.js';
 import { SEED_SPOTS } from '../src/farming.js';
-import { Group } from '../src/three.js';
+import { Group, OrthographicCamera, Raycaster, Vector3, Vector2 } from '../src/three.js';
 import { yearView } from '../src/year-view.js';
 
 const nativeClone=globalThis.structuredClone;
@@ -267,4 +267,52 @@ test('최신 복사·소유 확인 함수가 없는 브라우저의 사계절 �
   }finally{
     Object.hasOwn=own;globalThis.structuredClone=clone;
   }
+});
+
+
+test('현장 3D 재료는 네 방향에서 각각 닿고 닫으면 판정이 사라진다',()=>{
+  const outside=new Group(),g=run();let right={x:1,z:0},roots=[];
+  const art=yearView({outside,addLifeTargets(list){roots=list;},screenRight:()=>right},true,false);
+  art.sync(g.state);
+  const field=outside.getObjectByName('Year-field');
+  assert.equal(field.visible,false);
+  const camera=new OrthographicCamera(-3,3,5,-5,.1,200),ray=new Raycaster();
+  const targetOf=mesh=>{for(let o=mesh;o;o=o.parent)if(o.userData.special)return o.userData.special;};
+  for(const site of ['orchard','hive','ranch']){
+    assert.ok(art.openField(site,g.state));
+    const activity=careActivity(g.state,site);
+    for(const size of [[320,568],[360,640],[844,390]]){
+      const [w,h]=size,aspect=w/h,half=aspect<1?4.6/Math.max(aspect,.45)*.62:4.6;
+      Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.updateProjectionMatrix();
+      for(let n=0;n<4;n++){
+        const theta=Math.PI/4+n*Math.PI/2;
+        right={x:Math.cos(theta),z:-Math.sin(theta)};
+        const focus=art.fieldFocus(),center=new Vector3(focus.x,focus.y,focus.z);
+        camera.position.copy(center).add(new Vector3(Math.sin(theta)*Math.cos(.419),Math.sin(.419),Math.cos(theta)*Math.cos(.419)).multiplyScalar(90));
+        camera.lookAt(center);camera.updateMatrixWorld(true);outside.updateMatrixWorld(true);
+        const points=[];
+        for(const tile of activity.tiles){
+          const obj=outside.getObjectByName('Year-field-care-'+tile.index);
+          assert.equal(obj.userData.kind,tile.kind);
+          const p=obj.getWorldPosition(new Vector3()).project(camera);
+          points.push({x:(p.x+1)*w/2,y:(1-p.y)*h/2});
+          // 가운데뿐 아니라 손가락 비껴 누름 20px까지 같은 물체가 선택된다.
+          for(const dx of [-20,0,20]){
+            ray.setFromCamera(new Vector2(p.x+2*dx/w,p.y),camera);
+            const hits=ray.intersectObjects(roots.filter(o=>o.visible),true);
+            assert.equal(targetOf(hits[0]?.object),'life:year:'+site+':'+tile.id,site+' '+w+' '+n+' '+dx);
+          }
+        }
+        assert.ok(points.every(p=>p.x>22&&p.x<w-22&&p.y>22&&p.y<h-22));
+        assert.ok(points.slice(1).every((p,i)=>Math.abs(p.x-points[i].x)>44));
+      }
+    }
+    g.tend(site);art.sync(g.state);
+    for(const tile of careActivity(g.state,site).tiles)assert.equal(outside.getObjectByName('Year-field-care-'+tile.index).userData.done,tile.done);
+    art.closeField();assert.equal(field.visible,false);assert.equal(art.fieldFocus(),null);
+    // Three.js는 숨겨진 자식도 검사하므로 부모를 직접 건네도 맞지 않아야 한다.
+    assert.equal(ray.intersectObject(field,true).length,0);
+  }
+  const guestView=yearView({outside:new Group(),addLifeTargets(){assert.fail('손님은 현장을 누를 수 없음');}},true,true);
+  assert.equal(guestView.openField('orchard',g.state),false);
 });
