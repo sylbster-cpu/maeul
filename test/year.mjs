@@ -249,19 +249,27 @@ export default async function year(page,{out,logs}){
   };
   // 카메라가 새 장소까지 따라온 뒤 3D 물체가 실제 캔버스에 보이고 해당 판정이 앞에 있는지 확인한다.
   const benchTap=async (name,key)=>{
-    const handle=await page.waitForFunction(async ([name,key])=>{
-      const {view,year}=__game;
-      if(!year.fieldActive||view.closeAmount<.99)return false;
+    const p=await page.evaluate(async ([name,key])=>{
+      const {view,year}=__game,deadline=performance.now()+30000;
       const hit=view.outside.getObjectByName('Year-bench-'+name);
-      if(!hit.visible)return false;
-      const p=hit.getWorldPosition(hit.position.clone()),q=view.screenPoint(p.x,p.z,p.y);
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const next=view.screenPoint(p.x,p.z,p.y);
-      if(Math.hypot(q.x-next.x,q.y-next.y)>1)return false;
-      if(document.elementFromPoint(q.x,q.y)?.id!=='scene'||view.pickFront(q.x,q.y)?.special!=='life:year:'+key)return false;
-      return q;
-    },[name,key],{timeout:30000});
-    const p=await handle.jsonValue();await handle.dispose();
+      let previous=null,stable=0,actual=null;
+      while(performance.now()<deadline){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        if(!year.fieldActive||view.closeAmount<.99||!hit.visible){
+          previous=null;stable=0;continue;
+        }
+        const world=hit.getWorldPosition(hit.position.clone());
+        const {x,y}=view.screenPoint(world.x,world.z,world.y);
+        actual=document.elementFromPoint(x,y)?.id==='scene'?view.pickFront(x,y)?.special:null;
+        if(actual!=='life:year:'+key){previous=null;stable=0;continue;}
+        stable=previous&&Math.hypot(x-previous.x,y-previous.y)<=1?stable+1:0;
+        previous={x,y};
+        if(stable>=2)return previous;
+      }
+      throw new Error(JSON.stringify({name,key,actual,previous,active:year.fieldActive,zoom:view.closeAmount}));
+    },[name,key]);
+    assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y),JSON.stringify({name,key,p}));
+    logs.push(JSON.stringify({bench:key,tap:p}));
     await page.touchscreen.tap(p.x,p.y);
   };
   await page.setViewportSize({width:320,height:568});
