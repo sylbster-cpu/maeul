@@ -173,6 +173,7 @@ async function start(saved = {}) {
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     // 땅을 눌러 걸을 때 선택한 곤충은 유지한다. 장소/활동이 바뀌면 life.update가 해제한다.
     cancel() { pending = null; life?.cancelGuide?.(); },
+    get fieldTap(){return year?.fieldActive?year.fieldTap:null;},
     lifeAction(key){
       if(key.startsWith('life:year:'))year?.go?.(key.slice(10));
       else {year?.endField?.();if(key.startsWith('life:plot:'))farm?.action(key);else life?.action(key);}

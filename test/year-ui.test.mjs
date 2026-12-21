@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group} from '../src/three.js';
 import {sites} from '../src/year-sites.js';
+import {createInput} from '../src/input.js';
+import {createStore} from '../src/state.js';
 import {createYear} from '../src/year.js';
 
 // 브라우저 없이도 실제 창 생성·버튼 콜백·상태 전환을 검사한다. CSS 크기와 손가락 입력 검사는 year.mjs에서 한다.
@@ -91,12 +93,20 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
     openField();assert.ok(game.fieldActive);assert.equal(field.hidden,false);assert.equal(panel.open,false);
     assert.equal(game.focus().x,x);
     const before=game.state;
-    game.go(site+':'+wrong);assert.equal(game.state,before);
-    game.go('market:care-0');assert.equal(game.state,before);
-    for(const id of right){game.go(site+':'+id);const after=game.state;game.go(site+':'+id);assert.equal(game.state,after);}
+    assert.equal(body.dataset.yearField,site);
+    const key='life:year:'+site+':';
+    for(const miss of [undefined,'door','shelter','life:plot:0','life:year:market:care-0',key+wrong]){
+      assert.equal(game.fieldTap(miss),true);
+      assert.equal(game.state,before);assert.ok(game.fieldActive);
+    }
+    for(const id of right){
+      assert.ok(game.fieldTap(key+id));const after=game.state;
+      assert.ok(game.fieldTap(key+id));assert.equal(game.state,after);
+    }
     assert.ok(game.state.cared.includes(site));
     // 같은 돌봄 상태를 그림 창과 3D 현장에서 함께 사용한다.
     fieldAction('cards').click();
+    assert.equal(body.dataset.yearField,undefined);assert.equal(game.fieldTap('door'),false);
     assert.equal(game.fieldActive,false);assert.equal(panel.open,true);assert.ok(cards().every(b=>b.disabled));
     openField();const collect=fieldAction('pick');collect.click();const after=game.state;
     collect.click();assert.equal(game.state,after);assert.equal(game.state.picked[site],2);
@@ -105,6 +115,9 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
   }
   const [,x,z]=sites.fair;character.pos={x,z:z+2};game.go('fair');action('next').click();
   const [,ox,oz]=sites.orchard;character.pos={x:ox,z:oz+2};game.go('orchard');
+  openField();fieldAction('close').click();
+  assert.equal(game.fieldTap(undefined),false);assert.equal(body.dataset.yearField,undefined);
+  game.go('orchard');
   for(const leave of [
     ()=>{character.walking=true;},
     ()=>{input.state.mode='build';},
@@ -116,7 +129,35 @@ test('구형 브라우저에서도 탐험과 생산 창의 단추, 상태 표시
     openField();assert.ok(game.fieldActive);
     const before=game.state;leave();game.update(.016);
     assert.equal(game.fieldActive,false);assert.equal(game.focus(),null);assert.equal(field.hidden,true);
+    assert.equal(body.dataset.yearField,undefined);assert.equal(game.fieldTap('life:year:orchard:care-0'),false);
     game.go('orchard:care-0');assert.equal(game.state,before);
     character.walking=false;input.state.mode='walk';fishing.phase='idle';menu.hidden=true;character.place='yard';character.pos={x:ox,z:oz+2};game.go('orchard');
   }
+});
+
+test('돌봄 중 빈 땅·물·건물을 눌러도 이동하지 않고 그만을 누른 뒤 새 터치부터 걷는다',t=>{
+  const old=globalThis.window;
+  t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old;});
+  globalThis.window={matchMedia:()=>({matches:true}),addEventListener(){}};
+  const events={},calls=[],tap={pointerId:1,pointerType:'touch',button:0,clientX:120,clientY:140};
+  let active=true,hit=null,water=false;
+  const fieldTap=key=>{calls.push(key);return true;};
+  const ui={setMode(){},setTool(){},setHint(){},setCarrying(){},setPlace(){}};
+  createInput({
+    canvas:{classList:{contains:()=>false},addEventListener(type,fn){events[type]=fn;}},
+    ui,store:createStore(),audio:{unlock(){}},hintMemory:{shows:()=>true,done:k=>calls.push(k)},
+    character:{place:'yard',goTo(){calls.push('walk');return true;}},
+    view:{groundPoint:()=>({x:3,z:4}),pickFront:()=>hit,showMarker(){}},
+    travel:{get fieldTap(){return active?fieldTap:null;},cancel(){},walkToDoor(){calls.push('door');}},
+    fishing:{hint:()=>null,setHolding(){},isWater:()=>water,start(){calls.push('fish');},cancel(){}},
+  });
+  const touch=()=>{events.pointerdown(tap);events.pointerup(tap);};
+  touch();water=true;touch();water=false;
+  hit={special:'door'};touch();hit={special:'life:year:orchard:care-1'};touch();
+  assert.deepEqual(calls,[undefined,undefined,'door','life:year:orchard:care-1']);
+  calls.length=0;hit=null;
+  events.pointerdown(tap);active=false;events.pointerup(tap);
+  assert.deepEqual(calls,[]);
+  touch();water=true;touch();hit={special:'door'};touch();
+  assert.deepEqual(calls,['walk','walkYard','fish','walkYard','door']);
 });

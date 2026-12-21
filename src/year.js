@@ -112,12 +112,18 @@ const style=`
 #year-field{pointer-events:auto;width:min(420px,94vw);margin:0 auto 4px;padding:6px 8px;box-sizing:border-box;
  display:grid;gap:5px;border:1px solid #b59a70;border-radius:14px;background:#fff9e9;color:#3f4930;
  box-shadow:0 3px 10px #373b3133;font:600 13px/1.35 system-ui,sans-serif}
-#year-field[hidden]{display:none}
+#year-field[hidden],body[data-year-field] #hint{display:none}
 #year-field p{margin:0;text-align:center;min-height:17px;word-break:keep-all}
 #year-field .field-actions{display:grid;grid-template-columns:1fr 1.5fr .7fr;gap:5px}
 #year-field button{min-height:44px;padding:4px;font:700 13px/1.2 system-ui,sans-serif;border:1px solid #c5b491;border-radius:10px;background:#fffefa;color:#493b27;touch-action:manipulation}
 #year-field [data-field=pick]{background:#2e654f;color:white;border-color:#2e654f}
 
+/* year-view.js의 fieldFrame과 같은 범위에서 아래 막대 위 오른쪽에 붙인다. */
+@media(min-width:540px) and (min-height:310px) and (max-height:500px) and (min-aspect-ratio:4/3){
+ #year-field{position:absolute;right:0;bottom:calc(100% + 8px);width:clamp(156px,25vw,210px);margin:0;font-size:12px}
+ #year-field .field-actions{grid-template-columns:1fr 1fr}
+ #year-field [data-field=pick]{grid-column:1/-1;grid-row:1}
+}
 @media(max-height:470px){#year-panel{max-height:96vh;max-height:96dvh;width:min(600px,96vw)}#year-panel header,#year-panel footer{padding:4px 10px}}
 `;
 export function createYear({life,audio,view,character,travel,input,ui,fishing,gathering,farm,calm,guest,canUse}){
@@ -145,7 +151,7 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
   };
   function endField(){
     if(!fieldSite)return;
-    fieldSite='';art.closeField();fieldHUD.hidden=true;fieldHUD.replaceChildren();
+    fieldSite='';delete document.body.dataset.yearField;art.closeField();fieldHUD.hidden=true;fieldHUD.replaceChildren();
   }
   function fieldValid(){
     return !!fieldSite&&usable()&&menu.hidden&&input.state.mode==='walk'&&fishing.phase==='idle'&&
@@ -177,7 +183,13 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     if(!usable()||!dialog.open||!closeEnough(id)||!careActivity(state,id))return;
     dialog.close();stop();input.setMode('walk');
     if(!art.openField(id,state))return;
-    fieldSite=id;drawField();
+    fieldSite=id;document.body.dataset.yearField=id;drawField();
+  }
+  function fieldTap(key){
+    if(!fieldSite)return false;
+    const prefix='life:year:'+fieldSite+':';
+    if(typeof key==='string'&&key.startsWith(prefix))fieldCare(fieldSite,key.slice(prefix.length));
+    return true;
   }
   function fieldCare(id,action){
     if(!fieldValid()){endField();return;}
@@ -361,5 +373,5 @@ export function createYear({life,audio,view,character,travel,input,ui,fishing,ga
     art.update(dt);
     if(dialog.open&&!usable())dialog.close();
   }
-  return {go,update,focus,endField,get fieldActive(){return !!fieldSite;},get state(){return state;}};
+  return {go,update,focus,endField,fieldTap,get fieldActive(){return !!fieldSite;},get state(){return state;}};
 }

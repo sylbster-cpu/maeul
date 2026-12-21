@@ -133,20 +133,46 @@ export default async function year(page,{out,logs}){
     const points=()=>page.evaluate(()=>{
       const {view}=__game;
       const hud=document.querySelector('#year-field').getBoundingClientRect(),top=document.querySelector('.top').getBoundingClientRect();
+      const dock=document.querySelector('.dock').getBoundingClientRect();
       return [0,1,2].map(i=>{
         const o=view.outside.getObjectByName('Year-field-care-'+i),p=o.getWorldPosition(o.position.clone()),q=view.screenPoint(p.x,p.z,p.y);
         return {...q,kind:o.userData.kind,done:o.userData.done,hit:view.pickFront(q.x,q.y)?.special,
-          usable:q.x>20&&q.x<innerWidth-20&&q.y>top.bottom+20&&q.y<hud.top-20&&document.elementFromPoint(q.x,q.y)?.id==='scene'};
+          usable:q.x>20&&q.x<innerWidth-20&&q.y>top.bottom+20&&q.y<dock.top-20&&(q.y<hud.top-20||q.x<hud.left-20)&&document.elementFromPoint(q.x,q.y)?.id==='scene'};
       });
     });
-    for(const [w,h] of sizes){
+    for(const [w,h] of [[568,320],[640,360],...sizes]){
       await page.setViewportSize({width:w,height:h});
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const p=await points();
       logs.push(JSON.stringify({site:id,size:[w,h],field:p}));
       assert.ok(p.every((q,i)=>q.usable&&q.hit==='life:year:'+id+':care-'+i),JSON.stringify(p));
-      assert.ok(p.slice(1).every((q,i)=>Math.abs(q.x-p[i].x)>44));
+      assert.ok(p.slice(1).every((q,i)=>Math.abs(q.x-p[i].x)>(w>h?78:44)));
+      assert.ok(await page.evaluate(()=>{
+        const hud=document.querySelector('#year-field'),r=hud.getBoundingClientRect();
+        return getComputedStyle(document.querySelector('#hint')).display==='none'&&
+          r.top>=document.querySelector('.top').getBoundingClientRect().bottom&&r.left>=0&&r.right<=innerWidth&&
+          r.bottom<=document.querySelector('.dock').getBoundingClientRect().top&&
+          [...hud.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44);
+      }),id+' '+w+'×'+h);
+      if(w===568)await page.screenshot({path:out+'-field-'+id+'-small.png'});
     }
+    // 빈 땅을 잘못 눌러도 걷거나 현장 돌봄이 끝나지 않는다.
+    const miss=await page.evaluate(()=>{
+      const {character,view,year}=__game;
+      for(let y=100;y<innerHeight-100;y+=28)for(let x=60;x<innerWidth/2;x+=30){
+        if(document.elementFromPoint(x,y)?.id!=='scene'||view.pickFront(x,y))continue;
+        const pt=view.groundPoint(x,y);
+        if(pt&&Math.hypot(pt.x-character.pos.x,pt.z-character.pos.z)>2)
+          return {x,y,pos:[character.pos.x,character.pos.z],state:JSON.stringify(year.state)};
+      }
+    });
+    assert.ok(miss);
+    await page.touchscreen.tap(miss.x,miss.y);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(await page.evaluate(()=>{
+      const {year,character}=__game;
+      return [year.fieldActive,character.walking,[character.pos.x,character.pos.z],JSON.stringify(year.state)];
+    }),[true,false,miss.pos,miss.state]);
     // 카메라를 돌려도 재료가 보이고 각각의 닿는 곳이 바뀐다.
     await page.tap('#cam-right');
     await page.waitForTimeout(1100);
@@ -166,8 +192,9 @@ export default async function year(page,{out,logs}){
     assert.equal(await page.evaluate(id=>__game.year.state.picked[id],id),2);
     assert.equal(await page.evaluate(()=>__game.year.fieldActive),false);
     assert.equal(await page.locator('#year-field:not([hidden])').count(),0);
+    assert.equal(await page.locator('body[data-year-field]').count(),0);
   }
-  logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 세 화면 크기 및 3D 터치 확인');
+  logs.push('세 생산지 돌봄, 잘못 고르기, 수확 초기화, 다섯 화면 크기 및 3D 터치와 빗나감 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }

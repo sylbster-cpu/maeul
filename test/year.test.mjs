@@ -281,9 +281,14 @@ test('현장 3D 재료는 네 방향에서 각각 닿고 닫으면 판정이 사
   for(const site of ['orchard','hive','ranch']){
     assert.ok(art.openField(site,g.state));
     const activity=careActivity(g.state,site);
-    for(const size of [[320,568],[360,640],[844,390]]){
-      const [w,h]=size,aspect=w/h,half=aspect<1?4.6/Math.max(aspect,.45)*.62:4.6;
-      Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});camera.updateProjectionMatrix();
+    for(const [w,h,side] of [[320,568,false],[360,640,false],[568,320,true],[640,360,true],[844,390,true],[1024,768,false]]){
+      const frame=art.fieldFocus().framing(w,h),aspect=w/h;
+      assert.equal(!!frame,side);
+      const half=frame?.size??(aspect<1?4.6/Math.max(aspect,.45)*.62:4.6);
+      const top=56,bottom=side?82:180;
+      const shift=(frame?.right??0)*half/h,lift=(bottom-top)*half/h+(frame?.lift??0);
+      Object.assign(camera,{left:-half*aspect+shift,right:half*aspect+shift,top:half-lift,bottom:-half-lift});
+      camera.updateProjectionMatrix();
       for(let n=0;n<4;n++){
         const theta=Math.PI/4+n*Math.PI/2;
         right={x:Math.cos(theta),z:-Math.sin(theta)};
@@ -303,8 +308,10 @@ test('현장 3D 재료는 네 방향에서 각각 닿고 닫으면 판정이 사
             assert.equal(targetOf(hits[0]?.object),'life:year:'+site+':'+tile.id,site+' '+w+' '+n+' '+dx);
           }
         }
-        assert.ok(points.every(p=>p.x>22&&p.x<w-22&&p.y>22&&p.y<h-22));
-        assert.ok(points.slice(1).every((p,i)=>Math.abs(p.x-points[i].x)>44));
+        const edge=w-(frame?.right??0);
+        assert.ok(points.every(p=>p.x>22&&p.x<edge-22&&p.y>top+22&&p.y<h-bottom-22));
+        assert.ok(points.slice(1).every((p,i)=>Math.abs(p.x-points[i].x)>(side?80:44)));
+        if(side)assert.ok(points.every(p=>Math.abs(p.y-(h+top-bottom)/2)<1));
       }
     }
     g.tend(site);art.sync(g.state);

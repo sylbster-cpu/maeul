@@ -2,6 +2,13 @@ import * as T from './three.js';
 import { sites } from './year-sites.js';
 import { careActivity, remaining } from './year-rules.js';
 
+// 가로로 짧은 화면에서만 오른쪽 돌봄 창과 여백을 비워 둔다.
+// 1칸을 63px로 그리면 재료 간격은 약 82px. 카메라 쪽으로 나온 재료의 높이도 맞춘다.
+function fieldFrame(w,h){
+  if(w<540||h<310||h>500||w/h<4/3)return null;
+  return {size:h/126,right:Math.min(210,Math.max(156,w*.25))+24,lift:1.48*Math.sin(Math.PI*24/180)};
+}
+
 // 작은 부품은 색을 꼭짓점에 입혀 장소별로 한 번에 그린다.
 export function yearView(view, calm, guest){
   const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
@@ -246,7 +253,7 @@ export function yearView(view, calm, guest){
     fieldFocus(){
       if(!fieldSite)return null;
       orientField();
-      return {x:field.position.x,y:field.position.y,z:field.position.z};
+      return {x:field.position.x,y:field.position.y,z:field.position.z,framing:fieldFrame};
     },
     pulse(index){if(!calm&&slots[index])slots[index].age=.28;},
     update(dt){
