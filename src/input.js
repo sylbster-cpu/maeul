@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 80062)
+Total output lines: 1104
+
 // 조작. 포인터와 키 입력을 명령으로 바꿔 store 에 보낸다.
 // 꾸미기 모드에서 놓는 것은 가구뿐이다. 바닥재, 벽지, 집의 겉모습, 집 키우기는 버튼으로 고른다.
 import { PARTS, LEVELS, MAX_LEVEL, DEFAULT_WREATH } from './parts.js';
@@ -373,6 +376,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
+  // 캔버스 터치는 위 포인터 처리에서 끝낸다. 터치 뒤 브라우저가 만드는 click이
+  // 방금 열린 결과 창의 같은 자리 단추까지 누르지 않게 한다.
+  canvas.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS 에서 화면 전체가 확대되지 않게
   canvas.addEventListener('pointerleave', () => { if (!s.drag) { s.pointer = null; refresh(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -536,3 +542,4 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     },
   };
 }
+

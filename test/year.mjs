@@ -281,6 +281,22 @@ export default async function year(page,{out,logs}){
   await page.tap('#year-field [data-bench=list]');
   assert.equal(await page.evaluate(()=>__game.year.state.bag.wool),beforeWool);
 
+  // 재료가 두 벌 있어도 3D 완성품 한 번 터치가 결과 창의 같은 자리 단추까지 누르지 않아야 한다.
+  const pieBefore=await page.evaluate(()=>({
+    apple:__game.year.state.bag.apple,honey:__game.year.state.bag.honey,pie:__game.year.state.bag.pie
+  }));
+  assert.ok(pieBefore.apple>=2&&pieBefore.honey>=2,JSON.stringify(pieBefore));
+  await page.tap('#year-panel [data-workbench=pie]');
+  await benchTap('left','shop:bench-apple');
+  await benchTap('right','shop:bench-honey');
+  await benchTap('middle','shop:bench-finish');
+  assert.deepEqual(await page.evaluate(()=>({
+    apple:__game.year.state.bag.apple,honey:__game.year.state.bag.honey,pie:__game.year.state.bag.pie,
+    panel:document.querySelector('#year-panel').open
+  })),{apple:pieBefore.apple-1,honey:pieBefore.honey-1,pie:pieBefore.pie+1,panel:true});
+  assert.equal(await page.locator('#year-panel [data-work=pie] img').count(),2);
+  logs.push('완성품 한 번 터치에서 파이 하나만 제작하고 결과 창 유지 확인');
+
   for(const [width,height] of [[320,568],[844,390]]){
     await page.setViewportSize({width,height});
     const result=await page.locator('#year-panel').evaluate(async panel=>{
@@ -324,4 +340,5 @@ export default async function year(page,{out,logs}){
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }
+
 
