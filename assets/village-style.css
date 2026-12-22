@@ -82,6 +82,10 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 }
 #app .say-bubble{background:#fff6db;color:#453421;border-color:#977451;box-shadow:0 3px 0 #6e4b2c32,0 5px 9px #21332422}
 #app .say-bubble::after{border-color:#977451}
+/* 낮은 화면에서는 긴 말 두 개와 사이 여백을 한 줄에 확보한다. */
+@media(max-height:330px){
+  #app .say-bubble{max-width:min(190px,calc(50% - 8px));padding:4px 7px}
+}
 #app #talk-send{background:#315c47;color:#fff8de;border-color:#254a3a}
 #app #keys{position:relative;isolation:isolate}
 #app .key-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}

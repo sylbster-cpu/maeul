@@ -16,7 +16,7 @@ const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
 const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
 
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
-export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, sayFloor = () => Infinity, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled = true;
@@ -163,7 +163,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
     el.hidden=!on;
     if(!on)return false;
-    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4,floor=viewH-4;
+    const w=el.offsetWidth,h=el.offsetHeight,top=sayTop()+4,floor=Math.min(viewH,sayFloor())-4;
     if(floor-top<h){el.hidden=true;return false;}
     let x=Math.max(w/2+4,Math.min(viewW-w/2-4,px));
     // y 는 말풍선의 아래쪽 끝. 위아래를 오갈 때 떨리지 않도록, 아래에 있던 것은 자리가 넉넉해져야 위로 올린다
@@ -192,7 +192,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         const best=moves.reduce((a,b)=>b.cost<a.cost?b:a);
         x=best.x;y=best.y;
       }
-      placed.push({owner:null,left:x-w/2,right:x+w/2,top:y-h,bottom:y});
+      placed.push({owner:null,el,px,left:x-w/2,right:x+w/2,top:y-h,bottom:y});
     }
     el.classList.toggle('below',below);el.classList.toggle('side',side);
     el.style.setProperty('--tail',Math.max(-(w/2-10),Math.min(w/2-10,px-x)).toFixed(1)+'px');
@@ -307,6 +307,21 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
   }
   function say(text){speak(me,text);return placeBubble(me,true,6);}
+  // 두 사람의 긴 말이 이름표를 피하다가 여전히 겹치면 말한 사람의 좌우 순서로 나눠 놓는다.
+  function separatePair(placed){
+    const pair=placed.filter(r=>r.el);
+    if(pair.length!==2)return;
+    const [a,b]=pair;
+    if(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)return;
+    const [left,right]=a.px<=b.px?[a,b]:[b,a];
+    const w1=left.right-left.left,w2=right.right-right.left;
+    if(w1+w2+14>viewW)return;
+    const mid=Math.max(w1+7,Math.min(viewW-w2-7,(a.px+b.px)/2));
+    for(const [r,x] of [[left,mid-3-w1/2],[right,mid+3+w2/2]]){
+      r.el.classList.add('side');
+      r.el.style.transform='translate('+x.toFixed(1)+'px,'+r.bottom.toFixed(1)+'px) translate(-50%,-100%)';
+    }
+  }
   function drawFriends(dt){
     for(const f of friends.values()){
       const c=f.character;
@@ -334,6 +349,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     }
     placeBubble(me,true,6,placed);
     for(const f of friends.values())placeBubble(f,f.shown,30,placed);
+    if(placed.length>=2)separatePair(placed);
     placeShareTags();
   }
   const unseen=new Map();
