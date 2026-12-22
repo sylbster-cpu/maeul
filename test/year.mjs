@@ -337,6 +337,26 @@ export default async function year(page,{out,logs}){
   await page.waitForTimeout(400);
   await page.screenshot({path:out+'-spring-gifts.png'});
   logs.push('공방 두 화면 삽화·길안내·겨울 담요 전달과 봄 답장·마당 장식 유지 확인');
+  // 주민을 누른 바로 그 위치에 다음 길안내가 나타나도 새 터치 전에는 떠나지 않는다.
+  await page.setViewportSize({width:360,height:800});
+  await go('fair',8,-18);
+  await guide('market');
+  await benchTap('left','market:bench-pie');
+  const beforeGift=await page.evaluate(()=>{
+    const s=__game.year.state;
+    return {coin:s.bag.coin,pie:s.bag.pie,friend:s.friends['단이']||0};
+  });
+  await benchTap('right','market:bench-finish');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(()=>{
+    const s=__game.year.state;
+    return {coin:s.bag.coin,pie:s.bag.pie,friend:s.friends['단이'],
+      open:document.querySelector('#year-panel').open,walking:__game.character.walking};
+  }),{coin:beforeGift.coin+12,pie:beforeGift.pie-1,friend:beforeGift.friend+1,open:true,walking:false});
+  await guide('fair');
+  assert.match(await page.locator('#year-panel .letter[data-season="0"]').textContent(),/꽃무늬 파이 접시/);
+  await page.tap('#year-panel header button');
+  logs.push('360×800 주민 한 번 터치로 파이 하나 전달, 보상 한 번, 다음 터치에만 마당으로 이동 확인');
   await page.setViewportSize(original);
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }
