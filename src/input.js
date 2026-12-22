@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 80062)
-Total output lines: 1104
-
 // 조작. 포인터와 키 입력을 명령으로 바꿔 store 에 보낸다.
 // 꾸미기 모드에서 놓는 것은 가구뿐이다. 바닥재, 벽지, 집의 겉모습, 집 키우기는 버튼으로 고른다.
 import { PARTS, LEVELS, MAX_LEVEL, DEFAULT_WREATH } from './parts.js';
@@ -542,4 +539,3 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     },
   };
 }
-

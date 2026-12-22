@@ -341,4 +341,3 @@ export default async function year(page,{out,logs}){
   logs.push('320×568·360×640·844×390 출발 및 둘째 구간 다섯 단추 전체 표시 검증');
 }
 
-
