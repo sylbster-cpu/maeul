@@ -45,7 +45,7 @@ export function drawFarmTab(body, state, now, note = null, caught = null) {
   for (const id of MAKE_ORDER.filter((item) => madeCount(state, item))) {
     const row = el('li'); row.dataset.made = id;
     row.append(el('strong', MAKES[id].label), el('span', `만든 것 ${madeCount(state, id)}개`),
-      el('small', MAKES[id].noShare ? '집 꾸미기와 공동 쉼터에 놓을 수 있습니다' : '공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다'));
+      el('small', MAKES[id].homeOnly ? '집 꾸미기의 소품 목록에서 놓을 수 있습니다' : MAKES[id].noShare ? '집 꾸미기와 공동 쉼터에 놓을 수 있습니다' : '공동 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다'));
     list.append(row);
   }
   // 지금 만들 수 있는 것과 모자란 재료(2026-12-22, 로드맵 13단계). 재료를 하나라도 얻어 본 것만 적는다(길러 본 작물만 적는 원칙과 같다).

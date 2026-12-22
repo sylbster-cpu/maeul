@@ -1,4 +1,4 @@
-// 거둔 것으로 만든 것(순무 바구니, 딸기 바구니, 해바라기 화병, 고등어 조림)의 모양(2026-12-16, 조림은 12-17). 모델 파일 없이 코드로 그린다. 앞면은 +Z 를 본다.
+// 거둔 것으로 만든 것(순무 바구니, 딸기 바구니, 해바라기 화병, 고등어 조림, 붕어찜)의 모양(2026-12-16, 조림은 12-17, 찜은 12-22). 모델 파일 없이 코드로 그린다. 앞면은 +Z 를 본다.
 // 부를 때마다 새 기하와 재질을 만든다. 버리는 쪽이 dispose 한다. 크기 1 일 때 한 칸(1×1) 안에 든다
 import * as THREE from './three.js';
 
@@ -114,7 +114,60 @@ function mackerelStew() {
   return g;
 }
 
-const BUILD = { turnip_basket: turnipBasket, berry_basket: berryBasket, sunflower_vase: sunflowerVase, mackerel_stew: mackerelStew };
+// 붕어찜(2026-12-22): 소반 위의 넓은 놋 냄비. 순무를 깔고 붕어 한 마리를 통째로 올려 쑥갓과 붉은 고추를 얹었다.
+// 뚝배기에 토막이 든 조림과 한눈에 달라 보이게 그릇의 빛깔과 물고기의 모양을 다르게 했다
+function crucianStew() {
+  const g = new THREE.Group();
+  // 소반: 둥근 상판과 짧은 다리 넷
+  g.add(at(solid(new THREE.CylinderGeometry(0.31, 0.29, 0.03, 16), 0x9a6f40), 0, 0.165, 0));
+  for (const [x, z] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
+    g.add(at(solid(new THREE.CylinderGeometry(0.026, 0.02, 0.15, 6), 0x8e6338), x, 0.075, z));
+  }
+  // 놋 냄비: 낮고 넓은 몸, 밝은 테, 양쪽 고리 손잡이
+  g.add(at(solid(new THREE.CylinderGeometry(0.255, 0.215, 0.075, 16), 0xc19a4a, { roughness: 0.45, metalness: 0.25 }), 0, 0.218, 0));
+  const rim = solid(new THREE.TorusGeometry(0.255, 0.014, 5, 20), 0xdcb968, { roughness: 0.4, metalness: 0.25 });
+  rim.rotation.x = Math.PI / 2; g.add(at(rim, 0, 0.256, 0));
+  for (const s of [-1, 1]) {
+    const ring = solid(new THREE.TorusGeometry(0.036, 0.011, 5, 10, Math.PI), 0xdcb968, { roughness: 0.4, metalness: 0.25 });
+    ring.rotation.set(Math.PI / 2, 0, s * Math.PI / 2); g.add(at(ring, s * 0.262, 0.245, 0));
+  }
+  // 갈색 양념 국물
+  g.add(at(solid(new THREE.CylinderGeometry(0.24, 0.24, 0.012, 16), 0x9a5a2c, { roughness: 0.4 }), 0, 0.254, 0));
+  // 깔아 둔 순무: 둥글게 썬 흰 조각
+  for (const [x, z] of [[-0.15, -0.1], [0.15, -0.09], [-0.13, 0.12], [0.14, 0.12], [0.0, -0.16]]) {
+    g.add(at(solid(new THREE.CylinderGeometry(0.05, 0.05, 0.014, 10), 0xf3ece0), x, 0.264, z));
+  }
+  // 붕어 한 마리: 누런 몸에 짙은 등, 옅은 배, 꼬리와 등지느러미. 머리가 왼쪽을 본다
+  const fish = new THREE.Group(); fish.position.set(-0.015, 0.292, 0.005); fish.rotation.y = -0.22; g.add(fish);
+  const body = solid(new THREE.SphereGeometry(1, 12, 8), 0xb8a467, { roughness: 0.5 });
+  body.scale.set(0.15, 0.036, 0.074); fish.add(body);
+  const back = solid(new THREE.SphereGeometry(1, 10, 6), 0x6d7149, { roughness: 0.5 });
+  back.scale.set(0.125, 0.03, 0.034); fish.add(at(back, 0.005, 0.008, -0.045));
+  const belly = solid(new THREE.SphereGeometry(1, 10, 6), 0xf4e5ae, { roughness: 0.5 });
+  belly.scale.set(0.11, 0.028, 0.03); fish.add(at(belly, -0.005, 0.004, 0.047));
+  const tail = solid(new THREE.ConeGeometry(0.062, 0.085, 4), 0x907849, { roughness: 0.6 });
+  tail.scale.set(1, 1, 0.22); tail.rotation.set(Math.PI / 2, 0, Math.PI / 2); fish.add(at(tail, 0.178, 0.004, 0));
+  const fin = solid(new THREE.SphereGeometry(1, 6, 4), 0x907849, { roughness: 0.6 });
+  fin.scale.set(0.06, 0.008, 0.026); fish.add(at(fin, 0.01, 0.016, -0.078));
+  fish.add(at(solid(new THREE.SphereGeometry(0.011, 6, 5), 0x2b2620), -0.108, 0.03, 0.012));
+  // 칼집 세 줄
+  for (const x of [-0.045, 0.005, 0.055]) {
+    const cut = solid(new THREE.BoxGeometry(0.008, 0.004, 0.07), 0x7a6a3c);
+    cut.rotation.y = 0.35; fish.add(at(cut, x, 0.036, 0.0));
+  }
+  // 쑥갓과 붉은 고추
+  for (const [x, z, turn] of [[-0.02, 0.11, 0.4], [0.07, 0.1, -0.3], [-0.09, -0.11, 1.0]]) {
+    const leaf = solid(new THREE.SphereGeometry(1, 6, 4), 0x5f9150);
+    leaf.scale.set(0.05, 0.008, 0.022); leaf.rotation.y = turn; g.add(at(leaf, x, 0.272, z));
+  }
+  for (const [x, z, turn] of [[0.02, 0.02, 0.6], [-0.06, 0.0, -0.5]]) {
+    const pepper = solid(new THREE.CylinderGeometry(0.009, 0.006, 0.05, 5), 0xc8372d);
+    pepper.rotation.set(Math.PI / 2, 0, turn); g.add(at(pepper, x, 0.332, z));
+  }
+  return g;
+}
+
+const BUILD = { turnip_basket: turnipBasket, berry_basket: berryBasket, sunflower_vase: sunflowerVase, mackerel_stew: mackerelStew, crucian_stew: crucianStew };
 // item: farming.js MAKES 의 이름. 모르는 것이면 빈 묶음을 돌려준다
 export function buildMade(item) {
   const g = BUILD[item] ? BUILD[item]() : new THREE.Group();

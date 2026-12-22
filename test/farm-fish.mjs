@@ -6,6 +6,7 @@
 // 4. 수첩의 농사 칸에 만든 조림과 쓴 순무가 적힌다. 낚시 칸의 고등어 낚은 수는 그대로다
 // 5. 꾸미기 소품 탭에 조림이 그림과 함께 보이고 마당에 놓인다. 새로 열어도 남는다
 // 6. 고등어를 낚아 조림에 드는 수를 막 채웠을 때만 만들 수 있다고 알린다(2026-12-19 사용자 결정 "조림 보완")
+// 9. 붕어찜(2026-12-22 사용자 결정, 농사 기록 6판): 5판 기록이 6판으로 읽히고, 연못의 붕어와 순무로 만들어 집에 놓는다. 집에만 놓는다고 알린다
 // 8. 수첩 농사 칸에 지금 만들 수 있는 것과 모자란 재료가 적히고, 같은 순무를 두고 겨루면 수첩과 작업대가 하나만 된다고 알린다(2026-12-22, 13단계)
 import { uiClick } from './helpers/menu.mjs';
 import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
@@ -72,9 +73,10 @@ export default async function farmFishTour(page, { out, logs }) {
   await openBench();
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
-  say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 4 && w.makes[3].id === 'mackerel_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
+  say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 5 && w.makes[3].id === 'mackerel_stew' && w.makes[4].id === 'crucian_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
   say('고등어를 낚은 적이 없으면 잠기고 어디서 낚는지 적힌다', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다'), byId('mackerel_stew'));
-  say('작업대 안내가 만든 것을 집과 공동 쉼터에 놓는다고 알린다', w.text.includes('만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다') && !w.text.includes('집에만'));
+  say('작업대 안내가 만든 것을 집과 공동 쉼터에 놓고 붕어찜은 집에만 놓는다고 알린다', w.text.includes('만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다') && w.text.includes('붕어찜은 집에만 놓습니다.'));
+  say('붕어를 낚은 적이 없으면 붕어찜이 잠기고 연못에서 낚는다고 적힌다', byId('crucian_stew').disabled === true && byId('crucian_stew').text.includes('붕어찜 · 순무 2개, 붕어 1마리') && byId('crucian_stew').text.includes('붕어 1마리가 필요합니다 (가진 것 0마리) · 연못에서 낚습니다'), byId('crucian_stew'));
   say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
   await page.screenshot({ path: `${out}-1-locked.png` });
   await closeBench();
@@ -127,7 +129,7 @@ export default async function farmFishTour(page, { out, logs }) {
     overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
   let r = await recipes();
   const recipe = (id) => r.rows.find((row) => row.id === id) || {};
-  say('수첩에 얻어 본 재료가 드는 만들 것만 적힌다', r.rows.length === 2 && r.rows[0].id === 'turnip_basket' && r.rows[1].id === 'mackerel_stew' && r.title.includes('광장 작업대'), r);
+  say('수첩에 얻어 본 재료가 드는 만들 것만 적힌다(순무가 드는 셋. 딸기·해바라기의 것은 없다)', r.rows.length === 3 && r.rows[0].id === 'turnip_basket' && r.rows[1].id === 'mackerel_stew' && r.rows[2].id === 'crucian_stew' && r.title.includes('광장 작업대'), r);
   say('순무 3개로 바구니는 지금 만들 수 있다고 적힌다', recipe('turnip_basket').ready === 'true' && recipe('turnip_basket').text.includes('지금 만들 수 있습니다') && recipe('turnip_basket').text.includes('순무 3개(가진 것 3개)'), recipe('turnip_basket'));
   say('조림은 이미 쓴 고등어를 빼고 한 마리가 더 필요하다고 적힌다', recipe('mackerel_stew').ready === 'false' && recipe('mackerel_stew').text.includes('고등어 1마리 더 필요합니다')
     && recipe('mackerel_stew').text.includes('순무 2개(가진 것 3개), 고등어 1마리(가진 것 0마리)') && recipe('mackerel_stew').text.includes('고등어: 바다에서 낚습니다'), recipe('mackerel_stew'));
@@ -266,5 +268,62 @@ export default async function farmFishTour(page, { out, logs }) {
   say('수첩의 바구니 줄이 순무 2개가 더 필요하다고 바뀐다', recipe('turnip_basket').ready === 'false' && recipe('turnip_basket').text.includes('순무 2개 더 필요합니다') && recipe('turnip_basket').text.includes('순무 3개(가진 것 1개)')
     && recipe('mackerel_stew').text.includes('순무 1개, 고등어 1마리 더 필요합니다') && !r.choice, r);
   await page.locator('#fish-close').tap(); await frames(3);
+
+  // 9. 붕어찜. 순무 2개를 거둔 5판 기록과 망둥어만 낚은 기록으로 다시 시작한다(5판 기록이 6판으로 읽히는지도 본다)
+  const gobyOnly = fishText({ goby });
+  await g(([farmKey, farm, fishKey, fish]) => { localStorage.setItem(farmKey, farm); localStorage.setItem(fishKey, fish); }, [FARM_KEY,
+    JSON.stringify({ format: 'farm-log', version: 5, seeds: { turnip: 1 }, plots: [null, null, null, null, null, null], crops: { turnip: { count: 2, first: '2026-12-16' } }, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {} }),
+    FISHING_KEY, gobyOnly]);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  await watchToasts();
+  const moved = await g(() => { const s = window.__game.farm.store.state; return { version: s.version, turnip: s.crops.turnip?.count, seeds: s.seeds, made: s.made }; });
+  say('5판 농사 기록이 6판으로 읽히고 거둔 것과 씨앗이 그대로다', FARM_VERSION === 6 && moved.version === 6 && moved.turnip === 2 && moved.seeds.turnip === 1 && Object.keys(moved.made).length === 0, moved);
+  await catchFish('crucian', 20);
+  say('붕어를 낚으면 작업대에서 붕어찜을 만들 수 있다고 알린다', (await toasts()).includes('광장 작업대에서 붕어찜을 만들 수 있어요.'), await toasts());
+  const fishBefore = await stored(FISHING_KEY);
+  const houseBefore = await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]));
+  await openBench();
+  w = await bench();
+  say('붕어를 낚으면 붕어찜 단추가 열리고 조림은 잠겨 있다', byId('crucian_stew').disabled === false && byId('crucian_stew').text.includes('만든 것 0개') && byId('mackerel_stew').disabled === true && !w.choice, w.makes);
+  await page.screenshot({ path: `${out}-9-bench.png` });
+  await page.locator('button[data-make=crucian_stew]').tap();
+  await page.waitForFunction(() => window.__game.farm.store.state.made.crucian_stew === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  w = await bench();
+  const savedStew = await farmSaved();
+  say('붕어찜을 만들면 6판 농사 기록에 적히고 거둔 수는 그대로다', savedStew.version === 6 && savedStew.made.crucian_stew === 1 && savedStew.crops.turnip.count === 2 && !('caught' in savedStew), { 판: savedStew.version, 만든것: savedStew.made });
+  say('알림이 집 꾸미기의 소품 목록에서 놓는다고 알린다(공동 쉼터는 말하지 않는다)', (await toasts()).includes('붕어찜을 만들었습니다. 집 꾸미기의 소품 목록에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
+  say('만든 뒤에는 붕어와 순무를 다 써서 다시 잠긴다', byId('crucian_stew').disabled === true && byId('crucian_stew').text.includes('순무 2개가 필요합니다'), byId('crucian_stew'));
+  say('붕어찜을 만들어도 낚시 기록과 집, 채집·곤충 기록은 바뀌지 않는다', (await stored(FISHING_KEY)) === fishBefore
+    && (await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]))) === houseBefore);
+  await closeBench();
+  await openBook();
+  r = await recipes();
+  const madeStew = await g(() => [...document.querySelectorAll('#log-farm li[data-made]')].map((li) => li.textContent));
+  say('수첩에 만든 붕어찜이 집에 놓는다고 적히고, 만들 것 줄은 순무와 붕어가 더 필요하다고 적힌다', madeStew.length === 1 && madeStew[0].includes('붕어찜') && madeStew[0].includes('집 꾸미기의 소품 목록에서 놓을 수 있습니다')
+    && recipe('crucian_stew').ready === 'false' && recipe('crucian_stew').text.includes('순무 2개, 붕어 1마리 더 필요합니다') && recipe('crucian_stew').text.includes('붕어: 연못에서 낚습니다') && r.minFont >= 12 && r.overflow <= 0, { 만든것: madeStew, 줄: r.rows });
+  await page.screenshot({ path: `${out}-9-book.png` });
+  await page.locator('#fish-close').tap(); await frames(3);
+  // 집에 놓는다. 앞에서 조림을 놓지 못한 둘째 칸이 비어 있다
+  await place(home.x, home.z); await frames(20);
+  await page.click('#mode-build');
+  await uiClick(page, '#tab-props');
+  const stewTile = () => g(() => {
+    const b = document.getElementById('tool-crucian_stew');
+    return b ? { label: b.querySelector('.tool-label').textContent, count: b.querySelector('.tool-count')?.textContent || '', img: !!b.querySelector('img'), group: b.closest('.tool-group')?.querySelector('.tool-group-name')?.textContent || '' } : null;
+  });
+  let st = await stewTile();
+  say('소품 탭에 붕어찜이 그림과 함께 보이고 남은 수가 적힌다', st && st.img && st.label === '붕어찜' && st.count === '남은 1개' && st.group.includes('거둔 것으로 만든 것'), st);
+  await page.screenshot({ path: `${out}-9-list.png` });
+  await uiClick(page, '#tool-crucian_stew');
+  await groundTap(cells[1].x + 0.5, cells[1].y + 0.5);
+  st = await stewTile();
+  const stewPlaced = await g(() => Object.values(window.__game.store.state.spaces.yard.objects).filter((o) => o.part === 'crucian_stew').length);
+  const stewDrawn = await g(() => { let n = 0; window.__game.view.outside?.traverse?.((o) => { if (o.name === 'Made:crucian_stew') n++; }); return n; });
+  say('마당에 붕어찜이 놓이고 그려지며 목록이 다 놓음으로 바뀐다', stewPlaced === 1 && stewDrawn >= 1 && st.count === '다 놓음', { 놓인수: stewPlaced, 그려진것: stewDrawn, 목록: st.count });
+  await frames(30);
+  await page.screenshot({ path: `${out}-9-placed.png` });
   say('쪽 오류가 없다', errors.length === 0, errors);
 }
