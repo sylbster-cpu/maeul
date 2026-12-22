@@ -154,7 +154,9 @@ export default async function onlineShelter(page,{out,logs}){
     log:{pinecone:{best:5,first:'2026-12-01',count:5}},day:null,picked:[]})));
   await page.tap('#build');
   const craftList=await page.evaluate(()=>[...document.querySelectorAll('#choices button')].map(b=>[b.id,b.textContent,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44]));
-  say('가구 목록에 만드는 가구 여섯이 드는 것과 함께 보이고 글자가 잘리지 않는다',craftList.length===10&&
+  say('가구 목록에 만드는 가구 아홉이 드는 것과 함께 보이고 글자가 잘리지 않는다',craftList.length===13&&
+    craftList.some(b=>b[0]==='kind-crucian_stew'&&b[1]==='붕어찜만들기 · 순무 2개, 붕어 1마리')&&
+    craftList.some(b=>b[0]==='kind-medaka_bowl'&&b[1]==='송사리 어항만들기 · 송사리 3마리')&&
     craftList.some(b=>b[0]==='kind-mackerel_stew'&&b[1]==='고등어 조림만들기 · 순무 2개, 고등어 1마리')&&
     craftList.some(b=>b[0]==='kind-berry_basket'&&b[1]==='딸기 바구니만들기 · 딸기 2개')&&craftList.every(b=>b[2]&&b[3])&&
     craftList.some(b=>b[0]==='kind-campfire'&&b[1]==='모닥불만들기 · 솔방울 4개')&&

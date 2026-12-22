@@ -119,9 +119,9 @@ export const PARTS = {
   sunflower_vase: { label: '해바라기 화병', size: [1, 1], made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
   // 낚은 고등어와 거둔 순무로 만든다(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 12-19 부터 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다. farming.js MAKES 의 noShare)
   mackerel_stew: { label: '고등어 조림', size: [1, 1], made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
-  // 연못에서 낚은 붕어와 거둔 순무로 만든다(2026-12-22 사용자 결정 "붕어찜 추가"). 집에만 놓는다(쉼터의 가구 종류가 아니다. farming.js MAKES 의 homeOnly)
+  // 연못에서 낚은 붕어와 거둔 순무로 만든다(2026-12-22 사용자 결정 "붕어찜 추가"). 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다)
   crucian_stew: { label: '붕어찜', size: [1, 1], made: 'crucian_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
-  // 낚은 물고기만으로 만든다(2026-12-22 사용자 결정 "요리 추가"). 집에만 놓는다(homeOnly)
+  // 낚은 물고기만으로 만든다(2026-12-22 사용자 결정 "요리 추가"). 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다)
   porgy_grill: { label: '감성돔 구이', size: [1, 1], made: 'porgy_grill', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
   medaka_bowl: { label: '송사리 어항', size: [1, 1], made: 'medaka_bowl', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.62, 0.3] } },
 };

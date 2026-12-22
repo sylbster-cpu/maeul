@@ -6,9 +6,10 @@ export const SLOTS = Object.freeze(['0', '1', '2', '3', '4', '5']);
 // 모닥불과 버섯 등불은 주운 것으로 만들어야 놓는다(2026-12-06). 만든 수는 기기 안의 채집 기록에만 있어 여기서는 종류만 본다.
 // 뒤의 셋은 밭에서 거둔 것으로 만들어야 놓는다(2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기"). 만든 수는 기기 안의 농사 기록에만 있다.
 // 고등어 조림은 거둔 순무와 낚은 고등어로 만든다(2026-12-19 사용자 결정 "조림 보완"). 만든 수는 같은 농사 기록에 있다.
+// 붕어찜, 감성돔 구이, 송사리 어항도 놓는다(2026-12-22 사용자 결정 "지금 남은 것 … 전부 다 하세요"). 뒤의 둘은 낚은 물고기만으로 만든다.
 // 종류를 늘리면 firestore.rules 의 목록도 함께 늘리고 운영 규칙을 게시한다
-export const SHELTER_KINDS = Object.freeze(['stool', 'side_table', 'plant', 'lamp', 'campfire', 'mushroom_lamp', 'turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew']);
-export const SHELTER_CRAFTED = Object.freeze(['campfire', 'mushroom_lamp', 'turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew']);
+export const SHELTER_KINDS = Object.freeze(['stool', 'side_table', 'plant', 'lamp', 'campfire', 'mushroom_lamp', 'turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
+export const SHELTER_CRAFTED = Object.freeze(['campfire', 'mushroom_lamp', 'turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
 export const SHELTER_SIZE = 12;
 // 기존 쉼터의 입구를 그대로 써서 이미 놓인 가구와 겹치지 않는다.
 export const ENTRANCE = Object.freeze(['3_0', '4_0', '3_1', '4_1']);

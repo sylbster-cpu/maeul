@@ -20,19 +20,20 @@ export const growMs = (crop) => CROPS[crop].minutes * 60000;
 // 거둔 것으로 만드는 것(2026-12-16, 사용자 결정의 "수확 → 제작"). cost: 드는 작물과 수. 드는 수를 바꾸려면 판을 올리고 옛 기록을 옮긴다
 // fish: 함께 드는 낚은 물고기와 수(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 낚은 수는 낚시 기록에 있고 이 규칙은 그것을 건네받아 읽기만 한다.
 // noShare: 공동 쉼터에 놓아도 씨앗을 나눠 주지 않는다(조림과 찜에는 씨앗이 없다). 앞의 넷은 집과 공동 쉼터에 놓는다(2026-12-19 사용자 결정 "조림 보완")
-// homeOnly: 집에만 놓는다. 공동 쉼터의 가구 종류(shelter-state.js SHELTER_KINDS, firestore.rules 의 목록)에 없다(운영 규칙을 바꾸지 않으려고).
+// homeOnly: 집에만 놓는다. 공동 쉼터의 가구 종류(shelter-state.js SHELTER_KINDS, firestore.rules 의 목록)에 없는 것에 붙인다.
+// 지금은 붙은 것이 없다: 일곱 모두 집과 공동 쉼터에 놓는다(2026-12-22 사용자 결정, 운영 규칙 게시 뒤). 새로 만드는 것을 규칙 게시 전에 먼저 넣을 때 쓴다.
 // 붕어찜(2026-12-22 사용자 결정 "붕어찜 추가", 13단계): 연못에서 낚은 물고기에도 쓸 곳이 생긴다. 드는 수는 Claude 가 정한 초기값이다
 export const MAKES = Object.freeze({
   turnip_basket: Object.freeze({ label: '순무 바구니', cost: Object.freeze({ turnip: 3 }) }),
   berry_basket: Object.freeze({ label: '딸기 바구니', cost: Object.freeze({ strawberry: 2 }) }),
   sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
   mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), noShare: true }),
-  crucian_stew: Object.freeze({ label: '붕어찜', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ crucian: 1 }), noShare: true, homeOnly: true }),
+  crucian_stew: Object.freeze({ label: '붕어찜', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ crucian: 1 }), noShare: true }),
   // 낚은 물고기만으로 만드는 것(2026-12-22 사용자 결정 "요리 추가 … 전부 다 하세요", 13단계 "각 생활만 즐겨도 성과가 남는다").
   // 밭을 가꾸지 않고 낚시만 해도 집에 놓을 것이 생긴다. 드는 작물이 없다(cost 가 비었다). 바다의 감성돔과 연못의 송사리를 하나씩 골랐다.
   // 드는 수는 Claude 가 정한 초기값이다: 드물게 낚이는 감성돔은 한 마리, 흔한 송사리는 세 마리
-  porgy_grill: Object.freeze({ label: '감성돔 구이', cost: Object.freeze({}), fish: Object.freeze({ porgy: 1 }), noShare: true, homeOnly: true }),
-  medaka_bowl: Object.freeze({ label: '송사리 어항', cost: Object.freeze({}), fish: Object.freeze({ medaka: 3 }), noShare: true, homeOnly: true }),
+  porgy_grill: Object.freeze({ label: '감성돔 구이', cost: Object.freeze({}), fish: Object.freeze({ porgy: 1 }), noShare: true }),
+  medaka_bowl: Object.freeze({ label: '송사리 어항', cost: Object.freeze({}), fish: Object.freeze({ medaka: 3 }), noShare: true }),
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 // 거둔 작물 하나를 씨앗으로 돌리면 받는 씨앗 수(2026-12-20, 로드맵 13단계 "농사의 깊이"의 첫 조각. Claude 가 정한 초기값).

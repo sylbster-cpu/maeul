@@ -50,13 +50,12 @@ test('쉼터 규칙은 만든 가구를 다른 가구처럼 놓고 읽는다(만
 // ---- 밭에서 거둔 것으로 만든 것 (2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기") ----
 const farmRecord = (crops, extra = {}) => JSON.stringify({ format: 'farm-log', version: 2, seeds: {}, plots: [null, null, null, null, null, null],
   crops: Object.fromEntries(Object.entries(crops).map(([k, count]) => [k, { count, first: '2026-12-16' }])), day: null, picked: [], made: {}, ...extra });
-test('거둔 것으로 만드는 것은 쉼터 가구 종류이고 집 꾸미기 목록에도 있다. 집에만 놓는 것은 쉼터에 놓이지 않는다', () => {
-  // 집에만 놓는 것(붕어찜, 2026-12-22): 쉼터 가구 종류가 아니어서 쉼터 규칙이 받지 않는다
-  for (const kind of MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id))) {
-    assert.equal(SHELTER_KINDS.includes(kind) || SHELTER_CRAFTED.includes(kind), false, kind);
-    assert.equal(validate(createShelter(A), A, { type: 'place', mark: 'tree', slot: '0', piece: { kind, cell: '6_6', rot: 0 } }).ok, false, kind);
+test('거둔 것과 낚은 것으로 만드는 것은 모두 쉼터 가구 종류이고 집 꾸미기 목록에도 있다', () => {
+  // 집에만 놓는 것은 이제 없다(2026-12-22 운영 규칙 게시 뒤). 붕어찜·구이·어항도 쉼터 규칙이 받는다
+  assert.deepEqual(MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id)), []);
+  for (const kind of ['crucian_stew', 'porgy_grill', 'medaka_bowl']) {
+    assert.equal(validate(createShelter(A), A, { type: 'place', mark: 'tree', slot: '0', piece: { kind, cell: '6_6', rot: 0 } }).ok, true, kind);
   }
-  assert.deepEqual(MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id)), ['crucian_stew', 'porgy_grill', 'medaka_bowl']);
   for (const kind of SHELTER_MAKES) {
     assert.ok(SHELTER_KINDS.includes(kind) && SHELTER_CRAFTED.includes(kind));
     const part = partOf(kind);
@@ -79,10 +78,12 @@ test('쉼터에서 거둔 것으로 만들면 농사 기록에 만든 수를 적
   const crafting = createCrafting({ storage });
   assert.deepEqual([...crafting.items], [...CRAFT_ORDER], '광장 작업대의 주운 것 목록은 그대로다');
   assert.deepEqual([...crafting.farmItems], [...SHELTER_MAKES]);
-  // 집에만 놓는 붕어찜은 쉼터에서 만들지 않는다. 물어도 만들 수 없다고만 답한다
-  assert.equal(crafting.farmItems.includes('crucian_stew'), false);
-  assert.equal(crafting.check('crucian_stew').ok, false);
-  assert.equal((await crafting.craft('crucian_stew')).ok, false);
+  // 붕어찜·구이·어항도 쉼터에서 만든다. 낚은 것이 없으면 어디서 낚는지 알리고 만들지 않는다
+  assert.equal(crafting.costText('medaka_bowl'), '송사리 3마리');
+  assert.match(crafting.check('crucian_stew').reason, /붕어 1마리가 필요합니다 \(가진 것 0마리\) · 연못에서 낚습니다/);
+  assert.match(crafting.check('porgy_grill').reason, /감성돔 1마리가 필요합니다 \(가진 것 0마리\) · 바다에서 낚습니다/);
+  assert.equal((await crafting.craft('medaka_bowl')).ok, false);
+  assert.equal(crafting.shares('medaka_bowl') || crafting.shares('porgy_grill') || crafting.shares('crucian_stew'), false);
   assert.equal(crafting.costText('turnip_basket'), '순무 3개');
   assert.equal(crafting.costText('sunflower_vase'), '해바라기 1송이');
   assert.equal(crafting.made('turnip_basket'), 0);
@@ -319,6 +320,27 @@ test('쉼터에서 고등어 조림을 만든다: 낚시 기록의 고등어를 
   const trial = createCrafting({ trial: { pinecone: 5 }, trialCrops: { turnip: 3 }, trialFish: { mackerel: 1 } });
   assert.deepEqual(await trial.craft('mackerel_stew'), { ok: true, made: 1 });
   assert.equal((await trial.craft('mackerel_stew')).ok, false);
+});
+test('쉼터에서 낚은 물고기만으로 만든다: 농사 기록이 없어도 어항과 구이를 만들고 지금 판의 농사 기록에 적는다', async () => {
+  const fish = JSON.stringify({ format: 'fishing-log', version: 2, log: { medaka: { best: 5, first: '2026-12-20', count: 4 }, porgy: { best: 41, first: '2026-12-21', count: 1 }, crucian: { best: 20, first: '2026-12-21', count: 1 } } });
+  const storage = memory({ [FISHING_KEY]: fish });
+  const crafting = createCrafting({ storage });
+  assert.ok(crafting.check('medaka_bowl').ok && crafting.check('porgy_grill').ok);
+  assert.match(crafting.check('crucian_stew').reason, /순무 2개가 필요합니다 \(가진 것 0개\) · 밭에서 거둘 수 있습니다/, '붕어찜은 순무도 든다');
+  assert.deepEqual(await crafting.craft('medaka_bowl'), { ok: true, made: 1 });
+  assert.deepEqual(await crafting.craft('porgy_grill'), { ok: true, made: 1 });
+  assert.equal((await crafting.craft('medaka_bowl')).ok, false, '남은 송사리는 한 마리다');
+  assert.equal((await crafting.craft('porgy_grill')).ok, false);
+  const saved = JSON.parse(storage.getItem(FARM_KEY));
+  assert.deepEqual([saved.version, saved.made, saved.crops], [FARM_VERSION, { porgy_grill: 1, medaka_bowl: 1 }, {}]);
+  assert.equal(parseFarm(storage.getItem(FARM_KEY)).dropped, 0);
+  assert.equal(storage.getItem(FISHING_KEY), fish, '낚시 기록은 글자 하나 바뀌지 않는다');
+  // 놓는 명령도 쉼터 규칙이 받는다
+  let s = createShelter(A);
+  s = apply(s, A, { type: 'place', mark: 'tree', slot: '0', piece: { kind: 'medaka_bowl', cell: '6_6', rot: 0 } });
+  s = apply(s, A, { type: 'place', mark: 'tree', slot: '1', piece: { kind: 'porgy_grill', cell: '7_6', rot: 2 } });
+  assert.deepEqual(readShelter(s), s);
+  assert.equal(shelterProjection(s).state.spaces.main.objects['tree-0'].part, 'medaka_bowl');
 });
 test('친구 바구니에서 씨앗을 나눠 받으면 농사 기록에 씨앗과 받은 표시를 적는다. 다른 기록은 건드리지 않는다', async () => {
   const gatherText = record({ pinecone: 4 });

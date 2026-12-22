@@ -60,7 +60,7 @@ export async function startPreview(){
   state=apply(state,friend,place('2','plant','5_6'));
   const presence=previewPresence(friend);
   // 체험 화면에서는 내 채집 기록과 농사 기록을 쓰지 않는다. 체험용 재료로 만들어 본다(모닥불 하나와 버섯 등불 하나, 순무 바구니 하나와 해바라기 화병 하나를 만들 만큼)
-  const crafting=createCrafting({trial:{pinecone:5,mushroom:3},trialCrops:{turnip:5,strawberry:1,sunflower:1},trialFish:{mackerel:1}});
+  const crafting=createCrafting({trial:{pinecone:5,mushroom:3},trialCrops:{turnip:5,strawberry:1,sunflower:1},trialFish:{mackerel:1,medaka:3}});
   const game=await mountShelter({uid,initial:state,previous,presence,crafting});
   presence.attach(()=>game.state.cells);
   return game;
