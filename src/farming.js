@@ -150,6 +150,37 @@ export function makeCheck(state, item, caught = null) {
   }
   return { ok: true };
 }
+// 만드는 것 하나에 드는 재료마다 드는 수(need), 가진 수(have), 모자란 수(short)를 알린다(2026-12-22, 로드맵 13단계).
+// makeCheck 는 처음 모자란 것 하나만 알리지만 이것은 모두 알린다. 이미 만드는 데 쓴 작물·물고기와 씨앗으로 돌린 작물은 세지 않는다(cropLeft, fishLeft).
+// seen: 그 재료를 하나라도 얻어 본 적이 있는가(거둔 적이 있는 작물, 낚은 적이 있는 물고기). 수첩은 얻어 본 재료가 드는 것만 적는다
+export function makeNeeds(state, item, caught = null) {
+  if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return null;
+  const everCaught = (fish) => (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) > 0;
+  const parts = [
+    ...Object.entries(MAKES[item].cost).map(([id, need]) => ({ kind: 'crop', id, need, have: cropLeft(state, id), seen: cropCount(state, id) > 0 })),
+    ...Object.entries(MAKES[item].fish || {}).map(([id, need]) => ({ kind: 'fish', id, need, have: fishLeft(state, caught, id), seen: everCaught(id) })),
+  ].map((part) => ({ ...part, short: Math.max(0, part.need - part.have) }));
+  return { item, ok: parts.every((part) => part.short === 0), seen: parts.some((part) => part.seen), parts };
+}
+// 만드는 것 모두를 한꺼번에 본다. rows: 만드는 것마다의 makeNeeds.
+// contested: 지금 만들 수 있는 것들이 같은 재료를 두고 겨루는 경우. 함께 드는 수(need)가 가진 수(have)를 넘어 모두 만들 수는 없는 재료와, 그것이 드는 것들(items).
+// 둘 다 만들 수 있으면 어느 것도 가리지 않고 고르게 한다(로드맵의 첫 검증 과제). 기록을 바꾸지 않는다
+export function makePlan(state, caught = null) {
+  const rows = MAKE_ORDER.map((item) => makeNeeds(state, item, caught));
+  const shared = new Map();
+  for (const row of rows.filter((r) => r.ok)) {
+    for (const part of row.parts) {
+      const key = `${part.kind}:${part.id}`;
+      const sum = shared.get(key) || { kind: part.kind, id: part.id, have: part.have, need: 0, items: [] };
+      sum.need += part.need; sum.items.push(row.item);
+      shared.set(key, sum);
+    }
+  }
+  return { rows, contested: [...shared.values()].filter((sum) => sum.items.length > 1 && sum.need > sum.have) };
+}
+// 재료의 수를 "3개", "1마리"처럼, 재료 하나를 "순무 3개", "고등어 1마리"처럼 적는다
+export const partAmount = (part, n = part.need) => `${n}${part.kind === 'fish' ? '마리' : CROPS[part.id].unit}`;
+export const partText = (part, n = part.need) => `${(part.kind === 'fish' ? FISH : CROPS)[part.id].label} ${partAmount(part, n)}`;
 // 거둔 작물 하나를 씨앗으로 돌릴 수 있는가. 돌리면 그 작물의 씨앗 SEED_YIELD 개를 받는다
 export function seedCheck(state, crop) {
   if (!knownCrop(crop)) return { ok: false, reason: '모르는 작물입니다' };
