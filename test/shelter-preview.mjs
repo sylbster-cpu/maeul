@@ -499,7 +499,10 @@ export default async function shelterPreview(page,{out,logs}){
       const rects=[...document.querySelectorAll('.say-bubble')].filter(e=>!e.hidden).map(e=>e.getBoundingClientRect());
       const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
       const social=document.getElementById('social').getBoundingClientRect();
+      const faces=[v.projectFace(),v.projectFace('moon')];
+      const covered=faces.some(({x,y})=>rects.some(r=>hit(r,{left:x-6,right:x+6,top:y-6,bottom:y+6})));
       return {own,friend,count:rects.length,stage:stage.height,tall:rects[0]?.height??null,note:rects.some(r=>note.height>0&&hit(r,note)),
+        faces,covered,
         overlap:rects.length===2&&hit(rects[0],rects[1]),controls:rects.some(r=>hit(r,social)),barHeight:social.height,
         inside:rects.every(r=>r.top>=stage.top-0.5&&r.bottom<=stage.bottom+0.5&&r.left>=stage.left-0.5&&r.right<=stage.right+0.5)};},LONG);
   };
@@ -507,6 +510,7 @@ export default async function shelterPreview(page,{out,logs}){
   await page.screenshot({path:out+'-5-say-low.png'});
   say('낮은 무대에서도 40자 말풍선 둘이 무대 안에 모두 들어온다',lowStage.own&&lowStage.friend&&lowStage.count===2&&lowStage.inside&&!lowStage.note,JSON.stringify(lowStage));
   say('낮은 무대의 긴 대화가 서로 겹치거나 동작 단추에 가려지지 않는다',lowStage.barHeight>=44&&!lowStage.controls&&!lowStage.overlap,JSON.stringify(lowStage));
+  say('낮은 무대의 두 말풍선이 두 사람의 얼굴을 가리지 않는다',!lowStage.covered,JSON.stringify(lowStage));
   const tooLow=await low(96);
   say('말풍선이 들어갈 높이가 없으면 띄우지 않고 그렇다고 알린다',!tooLow.own&&!tooLow.friend&&tooLow.count===0,JSON.stringify(tooLow));
   await g(()=>window.__shelterPreview.view.hideFriend('moon'));

@@ -41,6 +41,8 @@ export const storyStyle=`
 #year-panel .sequence{display:flex;align-items:center;flex:none;position:relative;isolation:isolate;border-radius:10px;background:#fffaf0;padding:4px}
 #year-panel .sequence img{width:28px;height:28px}
 #year-panel .sequence img:last-child{width:40px;height:40px}
+#year-panel .mix img:last-child{border-radius:50%;background:radial-gradient(#fff9d8 45%,#ffdd8a 67%,transparent 70%)}
+#year-panel .mix span{color:#865728;font-weight:800}
 #year-panel .sequence.gather{width:58px;height:44px}
 #year-panel .gather img{position:absolute;left:3px;top:1px}
 #year-panel .gather img:last-child{left:21px;top:8px}
@@ -62,12 +64,20 @@ export const storyStyle=`
 @keyframes year-snip{0%,60%{transform:translateX(-3px) rotate(-15deg)}30%,85%{transform:translateX(12px) rotate(15deg)}}
 @keyframes year-combine{0%{transform:translateY(-5px)}70%{opacity:.2;transform:translate(22px,3px) scale(.6)}}
 @keyframes year-unfold{0%,35%{transform:scale(.55) rotate(-9deg);opacity:.45}80%{transform:scale(1.12) rotate(5deg)}}
+@keyframes year-steam{from{opacity:0;transform:translateY(6px)}35%{opacity:1}to{opacity:0;transform:translateY(-6px)}}
+@keyframes year-weave{0%,30%{clip-path:inset(0 0 80%);opacity:.5}85%,100%{clip-path:inset(0)}}
+@keyframes year-glow{0%,35%{filter:brightness(.8)}68%{filter:brightness(1.35) drop-shadow(0 0 4px #ffba36)}100%{filter:none}}
+@keyframes year-coil{0%,30%{transform:rotate(-100deg) scale(.45)}80%{transform:rotate(8deg) scale(1.1)}}
 @media(prefers-reduced-motion:no-preference){
  #year-panel .motion .sequence[data-work=orchard] img:first-child{animation:year-pluck .7s ease-out both}
  #year-panel .motion .sequence[data-work=hive] img:first-child{animation:year-pour .85s ease-in-out}
  #year-panel .motion .sequence[data-work=ranch] img:first-child{animation:year-snip .7s ease-out}
  #year-panel .motion .mix img:not(:last-child){animation:year-combine .8s ease-in-out}
  #year-panel .motion .sequence img:last-child{animation:year-unfold .9s ease-out}
+ #year-panel .motion [data-work=pie]::after{content:"";pointer-events:none;position:absolute;right:20px;top:4px;width:7px;height:10px;border:solid #b56c35;border-width:0 2px;border-radius:45%;animation:year-steam .75s .42s ease-out both}
+ #year-panel .motion .sequence:is([data-work=cloth],[data-work=basket]) img:last-child{animation-name:year-weave}
+ #year-panel .motion .sequence[data-work=lamp] img:last-child{animation-name:year-glow}
+ #year-panel .motion .sequence[data-work=rope] img:last-child{animation-name:year-coil}
 }
 @media(min-width:560px) and (max-height:470px){
  #year-panel .errand{grid-template-columns:40px 1fr minmax(120px,32%)}

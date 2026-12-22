@@ -84,7 +84,9 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 #app .say-bubble::after{border-color:#977451}
 /* 낮은 화면에서는 긴 말 두 개와 사이 여백을 한 줄에 확보한다. */
 @media(max-height:330px){
-  #app .say-bubble{max-width:min(190px,calc(50% - 8px));padding:4px 7px}
+  /* 대화 중에만 걷기 도움말 자리를 빌린다. 친구 소식과 입력 칸은 그대로 둔다. */
+  #friend-tags:has(.say-bubble:not([hidden])) ~ #notice.idle{display:none}
+  #app .say-bubble{max-width:min(190px,calc(50% - 8px));padding:3px 6px;font-size:12px;line-height:1.2}
 }
 #app #talk-send{background:#315c47;color:#fff8de;border-color:#254a3a}
 #app #keys{position:relative;isolation:isolate}

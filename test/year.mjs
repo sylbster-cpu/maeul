@@ -1,6 +1,40 @@
 import assert from 'node:assert/strict';
 import {sites} from '../src/year-sites.js';
 export default async function year(page,{out,logs}){
+  // 같은 카메라와 같은 애니메이션 시점에서 숨긴 손의 삼각형만 다시 넣어 비교한다.
+  const compareHands=async scene=>{
+    const samples=await page.evaluate(()=>{
+      const {view:v,character:c}=__game,r=v.renderer,gl=r.getContext();
+      const geom=c.figure.userData.villager.mesh.geometry;
+      const {start,count}=geom.drawRange,original=v.renderBudget.quality;
+      const read=()=>{
+        r.render(v.scene,v.camera);
+        const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+        gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('주민 화면을 읽지 못했습니다');
+        return {pixels,tri:r.info.render.triangles,calls:r.info.render.calls};
+      };
+      try{
+        return ['standard','light'].map(quality=>{
+          v.setQuality(quality);v.update(0,c.pos);
+          geom.setDrawRange(0,geom.index.count);
+          const before=read();
+          geom.setDrawRange(start,count);
+          const after=read();
+          let changed=0;
+          for(let i=0;i<after.pixels.length;i+=4){
+            if(before.pixels[i]!==after.pixels[i]||before.pixels[i+1]!==after.pixels[i+1]||before.pixels[i+2]!==after.pixels[i+2])changed++;
+          }
+          return {quality,changed,before:before.tri,after:after.tri,calls:[before.calls,after.calls]};
+        });
+      }finally{geom.setDrawRange(start,count);v.setQuality(original);v.update(0,c.pos);}
+    });
+    logs.push(JSON.stringify({scene,samples}));
+    for(const s of samples){
+      assert.equal(s.changed,0);assert.ok(s.after<s.before);assert.equal(s.calls[0],s.calls[1]);
+    }
+  };
+  await compareHands('시작 마당');
   await page.tap('#menu-toggle');
   await page.tap('#year-open');
   await page.screenshot({path:out+'-menu.png'});
@@ -336,6 +370,7 @@ export default async function year(page,{out,logs}){
   await page.evaluate(()=>__game.view.snapFocus(8,-20));
   await page.waitForTimeout(400);
   await page.screenshot({path:out+'-spring-gifts.png'});
+  await compareHands('봄 축제 마당');
   logs.push('공방 두 화면 삽화·길안내·겨울 담요 전달과 봄 답장·마당 장식 유지 확인');
   // 주민을 누른 바로 그 위치에 다음 길안내가 나타나도 새 터치 전에는 떠나지 않는다.
   await page.setViewportSize({width:360,height:800});

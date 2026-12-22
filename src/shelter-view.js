@@ -173,7 +173,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       if(footY+12+h<=floor){y=footY+12+h;below=true;}
       else{
         side=true;
-        y=Math.max(top+h,Math.min(floor,(py+footY)/2+h/2));
+        // 낮은 무대에서 걷기 안내가 비운 윗줄을 우선해 몸과 얼굴을 드러낸다.
+        y=viewH<230&&top<=5?top+h:Math.max(top+h,Math.min(floor,(py+footY)/2+h/2));
         if(px+26+w<=viewW-4)x=px+26+w/2;
         else if(px-26-w>=4)x=px-26-w/2;
       }
@@ -584,6 +585,11 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     select(value){selection=value;refreshSelection();},
     buildMode(value){grid.visible=value;},
     projectCell(cell){const [x,z]=cell.split('_').map(Number);return point(x+0.5,0,z+0.5);},
+    // 낮은 화면 자동 시험에서 말풍선과 얼굴의 실제 투영 위치를 비교한다.
+    projectFace(mark){
+      const c=mark?friends.get(mark)?.character:character;
+      return c?point(c.pos.x,c.figure.position.y+1.48,c.pos.z):null;
+    },
     projectItem(mark,slot){const node=nodes.get(mark+'-'+slot);if(!node)return null;
       const p=new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());return point(p.x,p.y,p.z);},
     get highlighted(){return rings.children.length;},

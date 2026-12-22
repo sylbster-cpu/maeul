@@ -787,6 +787,9 @@ export function createPondView({ view, figure }) {
             }
             body = { t: 0, amount: calm ? 0 : -s.land*(slim?.22:1) };
             fishSquash = calm ? null : { t: 0, amount: s.fishSquash };
+            // 손에 닿을 때 비늘이 반짝인다. 불꽃과 달리 손 높이에 짧게만 남긴다.
+            if(!calm)view.fx?.sparkle?.(holdAt.x,holdAt.y+.05,holdAt.z,
+              {count:weight>.65?4:2,radius:.29,size:.23,life:.34,parent:group});
             leap.onLand?.();
           }
         } else {
@@ -837,6 +840,7 @@ export function createPondView({ view, figure }) {
         if(leap&&leap.t>=.80){
           const k=receiveBlend(leap.t),carry=leap.t>=1?fishGripTargets(THREE,art,leaper,leap.layout,1):fishReceiveTargets(THREE,art,holdAt,holdQ,leap.layout,k);
           carry.load=leap.layout.two?weight:weight*.25;
+          carry.hold=leap.hold;
           applyVillagerMotion(THREE,art,{carry,mood:leap.t>=1?'happy':'focus'});
         }else if(rod.visible)poseRod(twitch?'tired':leap||mark.visible?'surprise':'focus');
       }

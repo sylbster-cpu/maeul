@@ -15,16 +15,19 @@ export function yearView(view, calm, guest){
   const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
   const cube=new T.BoxGeometry(), ball=new T.IcosahedronGeometry(1,0);
   const shapes={}, stock={}, wood=0x975637, dark=0x493436, ivory=0xfff2ce, gold=0xffb526, red=0xde4b41, sea=0x329993;
+  const foliage=[];
   function build(draw){
     const pos=[],colors=[];
     function part(geo,color,x,y,z,w,h,d,tilt=0){
       const attr=geo.attributes.position,c=new T.Color(color),v=new T.Vector3();
+      const start=pos.length/3;
       for(let i=0;i<(geo.index?.count??attr.count);i++){
         v.fromBufferAttribute(attr,geo.index?geo.index.getX(i):i);
         const a=v.x*w,b=v.y*h;
         pos.push(x+a*Math.cos(tilt)-b*Math.sin(tilt),y+a*Math.sin(tilt)+b*Math.cos(tilt),z+v.z*d);
         colors.push(c.r,c.g,c.b);
       }
+      return [start,pos.length/3];
     }
     draw(part.bind(null,cube),part.bind(null,ball));
     const g=new T.BufferGeometry();
@@ -39,9 +42,9 @@ export function yearView(view, calm, guest){
         box(wood,0,1,0,.36,2,.36);
         for(const a of [-1,1]){
           box(wood,a*.34,1.45,0,.18,1,.18,-a*.7);
-          orb(0x5da452,a*.53,2,0,.94,.9,.94);
+          foliage.push(orb(0x5da452,a*.53,2,0,.94,.9,.94));
         }
-        orb(0x94bd4d,0,2.65,0,1,1,1);
+        foliage.push(orb(0x94bd4d,0,2.65,0,1,1,1));
       }else if(id==='hive'){
         for(const a of [-1,1])box(wood,a*.46,.28,0,.15,.56,.72);
         for(let j=0;j<4;j++)box(j%2?gold:ivory,0,.58+.26*j,0,1.25,.24,.96);
@@ -134,6 +137,18 @@ export function yearView(view, calm, guest){
     parent.add(mesh);return mesh;
   }
   const colors=[0xf68faa,0x309cae,0xe27b32,0x96c7e3];
+  // 사과와 가지는 건드리지 않고 계절이 바뀔 때만 세 잎 덩이의 색을 바꾼다.
+  const leafColors=[[0x89b85c,0xffb6b4,0xffd4cf],[0x418958,0x61a94e,0x9cc64a],
+    [0xd07135,0xd89932,0xf4bb4e],[0x609392,0x92bcb8,0xe4f5ff]];
+  let current=-1;
+  function changeLeaves(i){
+    const attr=shapes.orchard.geometry.attributes.color;
+    foliage.forEach(([start,end],j)=>{
+      const c=new T.Color(leafColors[i][j]);
+      for(let n=start;n<end;n++)attr.setXYZ(n,c.r,c.g,c.b);
+    });
+    attr.needsUpdate=true;
+  }
   function blossom(orb,x,y,z,r){
     for(let j=0;j<5;j++){
       const a=j*2*Math.PI/5;
@@ -143,6 +158,27 @@ export function yearView(view, calm, guest){
   }
   const seasons=colors.map((tint,i)=>{
     const canopy=build((box,orb)=>{
+      // 마당 입구 양옆에 한 계절의 풍경을 같은 그리기 묶음 안에 넣는다.
+      for(const sign of [-1,1]){
+        const x=sign*1.38,z=.34;
+        if(i===0){
+          box(wood,x,.21,z,.58,.42,.51);
+          orb(0x69aa67,x,.48,z,.38,.25,.34);
+          blossom(orb,x,.67,z+.16,.14);
+        }else if(i===1){
+          box(wood,x,.54,z,.06,1.08,.06);
+          for(let j=-2;j<=2;j++)box(j%2?ivory:sea,x+j*.18,1.07-.04*Math.abs(j),z,.2,.1,.76,-.21*j);
+          box(tint,x,.32,z+.05,.55,.12,.48);
+        }else if(i===2){
+          for(let j=-1;j<=1;j++)orb(j?0xe38025:0xffb436,x+j*.17,.31,z,.24,.32,.35);
+          box(0x537643,x,.67,z,.09,.21,.1,sign*.29);
+        }else{
+          orb(ivory,x,.37,z,.42,.44,.41);orb(0xfffefa,x,.93,z,.32,.31,.31);
+          box(red,x,.71,z,.61,.13,.55);
+          for(const s of [-1,1])orb(dark,x+.11*s,.99,z+.29,.04,.04,.04);
+          orb(0xf59435,x,.89,z+.35,.055,.05,.14);
+        }
+      }
       for(const a of [-1,1]){
         const x=a*.91;
         if(i===0){
@@ -339,6 +375,7 @@ export function yearView(view, calm, guest){
   return {
     sync(s){
       const season=s.turn%4;
+      if(season!==current){current=season;changeLeaves(season);}
       seasons.forEach(([canopy,market,shop,flags],i)=>{
         canopy.visible=market.visible=shop.visible=i===season;
         flags.visible=i===season&&s.held;
@@ -377,6 +414,14 @@ export function yearView(view, calm, guest){
     },
     update(dt){
       if(!calm){time+=dt;shapes.boat.position.y=.04*Math.sin(time*2);shapes.boat.rotation.z=.04*Math.cos(time*1.6);}
+      if(!calm&&current>=0){
+        const [,market,shop,flags]=seasons[current];
+        if(flags.visible)flags.rotation.x=.035*Math.sin(time*2.2);
+        if(current===1){
+          market.rotation.z=.028*Math.sin(time*2.7);
+          shop.rotation.z=.028*Math.sin(time*2.7+.8);
+        }
+      }
       if(bench?.root.visible){orientField();bench.update(time);}
       if(fieldSite){
         orientField();

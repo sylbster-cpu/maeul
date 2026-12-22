@@ -444,3 +444,26 @@ test('작업대와 주민은 네 방향에서 분리되고 재료를 올리거�
     }
   }
 });
+
+test('계절마다 사과밭 잎 색과 마당 장식이 바뀌고 수확량 표시와 판정은 유지된다',()=>{
+ for(const calm of [false,true]){
+  const outside=new Group(),art=yearView({outside,addLifeTargets(){}},calm,false);
+  const tree=outside.getObjectByName('Year-orchard'),leaves=tree.geometry.attributes.color;
+  const pos=tree.geometry.attributes.position.array.slice(),g=run(),seen=new Set();
+  for(let i=0;i<5;i++){
+   art.sync(g.state);
+   const before=leaves.version,colors=leaves.array.join(',');
+   art.sync(g.state);assert.equal(leaves.version,before);
+   assert.deepEqual(tree.geometry.attributes.position.array,pos);
+   if(i<4)assert.ok(!seen.has(colors));else assert.ok(seen.has(colors));
+   seen.add(colors);
+   const canopy=outside.getObjectByName('Year-season-'+i%4);
+   assert.equal(canopy.visible,true);
+   assert.equal(new Raycaster().intersectObject(canopy,true).length,0);
+   assert.ok(outside.getObjectByName('Year-orchard-stock-1').visible);
+   art.update(.21);
+   if(i===1)assert.equal(outside.getObjectByName('Year-market-1').rotation.z===0,calm);
+   g.act('fair','next');
+  }
+ }
+});
