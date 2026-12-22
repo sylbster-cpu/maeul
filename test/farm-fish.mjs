@@ -6,6 +6,7 @@
 // 4. 수첩의 농사 칸에 만든 조림과 쓴 순무가 적힌다. 낚시 칸의 고등어 낚은 수는 그대로다
 // 5. 꾸미기 소품 탭에 조림이 그림과 함께 보이고 마당에 놓인다. 새로 열어도 남는다
 // 6. 고등어를 낚아 조림에 드는 수를 막 채웠을 때만 만들 수 있다고 알린다(2026-12-19 사용자 결정 "조림 보완")
+// 8. 수첩 농사 칸에 지금 만들 수 있는 것과 모자란 재료가 적히고, 같은 순무를 두고 겨루면 수첩과 작업대가 하나만 된다고 알린다(2026-12-22, 13단계)
 import { uiClick } from './helpers/menu.mjs';
 import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
@@ -65,7 +66,7 @@ export default async function farmFishTour(page, { out, logs }) {
   const bench = () => g(() => {
     const d = document.getElementById('village-life-panel');
     const fonts = [...d.querySelectorAll('h2, p, button, small')].map((e) => parseFloat(getComputedStyle(e).fontSize));
-    return { open: d.open, minFont: Math.min(...fonts), overflow: d.scrollWidth - d.clientWidth, text: d.textContent,
+    return { open: d.open, minFont: Math.min(...fonts), overflow: d.scrollWidth - d.clientWidth, text: d.textContent, choice: d.querySelector('#farm-make-choice')?.textContent || '',
       makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.textContent, disabled: b.disabled, h: b.getBoundingClientRect().height })) };
   });
   await openBench();
@@ -93,6 +94,7 @@ export default async function farmFishTour(page, { out, logs }) {
   await openBench();
   w = await bench();
   say('고등어를 낚으면 조림 단추가 열린다', byId('mackerel_stew').disabled === false && byId('mackerel_stew').text.includes('만든 것 0개'), byId('mackerel_stew'));
+  say('순무 5개면 바구니와 조림을 모두 만들 수 있어 고르라는 안내가 없다', !w.choice && byId('turnip_basket').disabled === false, w.choice);
   await page.locator('button[data-make=mackerel_stew]').tap();
   await page.waitForFunction(() => window.__game.farm.store.state.made.mackerel_stew === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
@@ -118,6 +120,18 @@ export default async function farmFishTour(page, { out, logs }) {
     overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
   say('수첩 농사 칸에 만든 조림과 쓴 순무가 적힌다', rows.made.length === 1 && rows.made[0].includes('고등어 조림') && rows.made[0].includes('만든 것 1개') && rows.made[0].includes('집 꾸미기와 공동 쉼터에 놓을 수 있습니다')
     && rows.turnip.includes('가진 것 3개') && rows.turnip.includes('만드는 데 쓴 것 2개') && rows.overflow <= 0, rows);
+  // 8-가. 만들 것: 남은 순무 3개로 바구니는 지금 만들 수 있고, 조림은 쓴 고등어를 빼고 한 마리가 모자란다. 길러 본 적 없는 딸기·해바라기의 것은 적지 않는다
+  const recipes = () => g(() => ({ rows: [...document.querySelectorAll('#farm-recipes li')].map((li) => ({ id: li.dataset.recipe, ready: li.dataset.ready, text: li.textContent })),
+    title: document.getElementById('farm-recipes-title')?.textContent || '', choice: document.getElementById('farm-recipes-choice')?.textContent || '',
+    minFont: Math.min(...[...document.querySelectorAll('#farm-recipes strong, #farm-recipes span, #farm-recipes small, #farm-recipes-title')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
+    overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
+  let r = await recipes();
+  const recipe = (id) => r.rows.find((row) => row.id === id) || {};
+  say('수첩에 얻어 본 재료가 드는 만들 것만 적힌다', r.rows.length === 2 && r.rows[0].id === 'turnip_basket' && r.rows[1].id === 'mackerel_stew' && r.title.includes('광장 작업대'), r);
+  say('순무 3개로 바구니는 지금 만들 수 있다고 적힌다', recipe('turnip_basket').ready === 'true' && recipe('turnip_basket').text.includes('지금 만들 수 있습니다') && recipe('turnip_basket').text.includes('순무 3개(가진 것 3개)'), recipe('turnip_basket'));
+  say('조림은 이미 쓴 고등어를 빼고 한 마리가 더 필요하다고 적힌다', recipe('mackerel_stew').ready === 'false' && recipe('mackerel_stew').text.includes('고등어 1마리 더 필요합니다')
+    && recipe('mackerel_stew').text.includes('순무 2개(가진 것 3개), 고등어 1마리(가진 것 0마리)') && recipe('mackerel_stew').text.includes('고등어: 바다에서 낚습니다'), recipe('mackerel_stew'));
+  say('겨루는 재료가 없으면 고르라는 안내가 없고, 글자는 12px 이상이며 넘치지 않는다', !r.choice && r.minFont >= 12 && r.overflow <= 0, { 안내: r.choice, 가장작은글자: r.minFont, 넘침: r.overflow });
   await page.screenshot({ path: `${out}-3-book.png` });
   await page.locator('#log-tab-fish').tap(); await frames(3);
   const fishRow = await g(() => [...document.querySelectorAll('#fish-list li')].map((li) => li.textContent).find((text) => text.includes('고등어')) || '');
@@ -228,6 +242,29 @@ export default async function farmFishTour(page, { out, logs }) {
   await openBench();
   w = await bench();
   say('그 뒤 작업대에서 바구니와 조림 단추가 모두 열려 있다', byId('turnip_basket').disabled === false && byId('mackerel_stew').disabled === false, w.makes);
+  // 8-나. 순무 3개로는 바구니(3개)와 조림(2개)을 함께 만들 수 없다. 작업대와 수첩이 그렇게 알리고, 단추는 둘 다 그대로 열려 있다
+  say('작업대가 순무 3개로는 하나만 만들 수 있다고 알린다', w.choice === '순무 3개로는 순무 바구니, 고등어 조림 가운데 하나만 만들 수 있습니다. 만들 것을 골라 보세요.' && w.minFont >= 12 && w.overflow <= 0, { 안내: w.choice, 가장작은글자: w.minFont, 넘침: w.overflow });
+  await page.screenshot({ path: `${out}-8-choice-bench.png` });
   await closeBench();
+  const openBook = async () => { await page.locator('#fish-log').tap(); await frames(3); await page.locator('#log-tab-farm').tap(); await frames(3); };
+  await openBook();
+  r = await recipes();
+  say('수첩도 둘 다 지금 만들 수 있다고 적고 하나만 된다고 알린다', recipe('turnip_basket').ready === 'true' && recipe('mackerel_stew').ready === 'true'
+    && r.choice === '순무 3개로는 순무 바구니, 고등어 조림 가운데 하나만 만들 수 있습니다. 만들 것을 골라 보세요.' && r.minFont >= 12 && r.overflow <= 0, r);
+  await page.screenshot({ path: `${out}-8-choice-book.png` });
+  await page.locator('#fish-close').tap(); await frames(3);
+  // 조림을 고르면 순무가 1개 남아 바구니까지 2개가 모자란다. 고르라는 안내는 사라진다
+  await openBench();
+  await page.locator('button[data-make=mackerel_stew]').tap();
+  await page.waitForFunction(() => window.__game.farm.store.state.made.mackerel_stew === 1, null, { timeout: 30000 }).catch(() => {});
+  await frames(6);
+  w = await bench();
+  say('조림을 만들면 작업대의 고르라는 안내가 사라지고 바구니가 잠긴다', !w.choice && byId('turnip_basket').disabled === true && byId('mackerel_stew').disabled === true, { 안내: w.choice, 단추: w.makes });
+  await closeBench();
+  await openBook();
+  r = await recipes();
+  say('수첩의 바구니 줄이 순무 2개가 더 필요하다고 바뀐다', recipe('turnip_basket').ready === 'false' && recipe('turnip_basket').text.includes('순무 2개 더 필요합니다') && recipe('turnip_basket').text.includes('순무 3개(가진 것 1개)')
+    && recipe('mackerel_stew').text.includes('순무 1개, 고등어 1마리 더 필요합니다') && !r.choice, r);
+  await page.locator('#fish-close').tap(); await frames(3);
   say('쪽 오류가 없다', errors.length === 0, errors);
 }

@@ -4,12 +4,12 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, growMs, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD, makePlan,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
 import { areaAt } from './commons.js';
-import { drawFarmTab, leftText } from './farming-ui.js';
+import { drawFarmTab, leftText, choiceText } from './farming-ui.js';
 
 const REACH = 0.9; // 서는 자리에 이만큼 가까우면 그 칸 앞에 선 것으로 본다
 const LEAVE = 1.5; // 서는 자리에서 이만큼 멀어지면 고른 칸을 푼다
@@ -36,12 +36,14 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     : first && !first.ok ? `${first.reason}. 새 기록으로 시작합니다`
     : first?.dropped ? `농사 기록 가운데 ${first.dropped}개는 맞지 않아 빼고 불러왔습니다` : '';
   const ms = () => now().getTime();
+  // 낚은 수(물고기가 드는 것을 만들 때와 수첩에서 본다). 낚시 기록은 읽기만 한다. 낚시가 없는 화면에서는 낚은 것이 없다고 본다
+  const caught = () => caughtFrom(fishing?.store?.state?.log);
   // 수첩의 농사 칸. 친구 집을 구경하는 동안에도 내 기록을 읽어 보여 준다(읽기만 한다)
   function bookTab(body) {
     // 다른 탭에서 심거나 거둔 것이 보이게 저장된 기록을 다시 읽는다. 여기서는 들고 있는 기록을 바꾸지 않는다(바꾸는 것은 명령을 적을 때다)
     const latest = saver.load();
     const note = latest && !latest.ok && saver.available ? '저장된 농사 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.' : null;
-    drawFarmTab(body, latest?.ok ? latest.state : store.state, ms(), note);
+    drawFarmTab(body, latest?.ok ? latest.state : store.state, ms(), note, caught());
   }
   // 친구 집을 구경하는 동안에는 빈 밭만 보이고 줍거나 심지 않는다(내 밭은 내 마을에 있다)
   if (guest) {
@@ -154,8 +156,6 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     sync(true);
   }
 
-  // 낚은 수(물고기가 드는 것을 만들 때 본다). 낚시 기록은 읽기만 한다. 낚시가 없는 화면에서는 낚은 것이 없다고 본다
-  const caught = () => caughtFrom(fishing?.store?.state?.log);
   // 거둔 것으로 만든다(광장 작업대, village-life.js). 결과를 약속으로 돌려준다. 저장하지 못하면 만들지 않은 것이다
   async function make(item) {
     if (busy || !canUse()) return { ok: false, reason: '지금은 만들 수 없습니다' };
@@ -180,6 +180,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   const goods = Object.freeze({
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
     check: (item) => makeCheck(store.state, item, caught()), made: (item) => madeCount(store.state, item), make,
+    // 지금 만들 수 있는 것들이 같은 재료를 두고 겨룰 때 알릴 글(없으면 빈 글). 어느 것도 가리지 않고 고르게 한다
+    choice: () => choiceText(makePlan(store.state, caught()).contested),
   });
 
   // 고른 칸 앞에 섰을 때

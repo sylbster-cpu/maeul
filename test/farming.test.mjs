@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CROPS, CROP_ORDER, growMs, FARM, PLOTS, PLOT_SIZE, SEED_SPOTS, SLOT_SEEDS, seedsForDay, findSeed,
   FARM_VERSION, FARM_KEY, createFarmState, createFarmStore, pickedOn, seedCount, cropCount, plotGrowth, SEED_YIELD, seedCheck, seededCount,
-  MAKES, MAKE_ORDER, SHARE_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom, harvestHint,
+  MAKES, MAKE_ORDER, SHARE_MAKES, madeCount, makeSpend, cropLeft, makeCheck, makeCostText, fishSpend, fishLeft, caughtFrom, harvestHint, makeNeeds, makePlan, partText, partAmount,
   SHARE_LIMIT, shareKey, shareCrop, shareCheck, sharedOn,
   validate, apply, inverseOf, serializeFarm, parseFarm, createFarmSaver,
 } from '../src/farming.js';
@@ -607,4 +607,65 @@ test('저장: 4판 기록은 씨앗으로 돌린 수를 비운 5판으로 읽힌
   for (const seeded of [{ turnip: 2 }, { turnip: 0 }, { wheat: 1 }, { strawberry: 1 }, [1]]) assert.equal(validate(createFarmState(), { ...base, seeded }).ok, false, JSON.stringify(seeded));
   // 더 새로운 판은 읽지 않는다
   assert.equal(parseFarm(text(6)).newer, true);
+});
+
+// ---- 만들 것과 모자란 재료 (2026-12-22, 로드맵 13단계) ----
+const harvested = (counts, extra = {}) => ({ ...createFarmState(), crops: Object.fromEntries(Object.entries(counts).map(([crop, count]) => [crop, { count, first: DAY }])), ...extra });
+
+test('만들 것: 드는 재료마다 드는 수, 가진 수, 모자란 수를 모두 알린다. 처음 모자란 것 하나에서 멈추지 않는다', () => {
+  const needs = makeNeeds(harvested({ turnip: 1 }), 'mackerel_stew', {});
+  assert.equal(needs.ok, false);
+  assert.deepEqual(needs.parts.map((p) => [p.kind, p.id, p.need, p.have, p.short]), [['crop', 'turnip', 2, 1, 1], ['fish', 'mackerel', 1, 0, 1]]);
+  assert.equal(makeNeeds(harvested({ turnip: 2 }), 'mackerel_stew', { mackerel: 1 }).ok, true);
+  assert.equal(makeNeeds(createFarmState(), '없는것'), null);
+  assert.equal(makeNeeds(createFarmState(), 'toString'), null);
+  // makeCheck 와 답이 같다: 만드는 것마다, 재료가 있고 없는 여러 기록에서
+  for (const state of [createFarmState(), harvested({ turnip: 3 }), harvested({ turnip: 5, strawberry: 2, sunflower: 1 }), harvested({ turnip: 5 }, { made: { turnip_basket: 1 }, seeded: { turnip: 1 } })]) {
+    for (const caught of [null, {}, { mackerel: 1 }, { mackerel: 3 }]) {
+      for (const item of MAKE_ORDER) assert.equal(makeNeeds(state, item, caught).ok, makeCheck(state, item, caught).ok, `${item} ${JSON.stringify(caught)}`);
+    }
+  }
+});
+
+test('만들 것: 이미 만드는 데 쓴 작물과 물고기, 씨앗으로 돌린 작물은 가진 수에서 뺀다', () => {
+  const state = harvested({ turnip: 7 }, { made: { turnip_basket: 1, mackerel_stew: 1 }, seeded: { turnip: 1 } });
+  // 순무 7 − 바구니 3 − 조림 2 − 씨앗 1 = 1, 고등어 2 − 조림 1 = 1
+  const stew = makeNeeds(state, 'mackerel_stew', { mackerel: 2 });
+  assert.deepEqual(stew.parts.map((p) => [p.id, p.have, p.short]), [['turnip', 1, 1], ['mackerel', 1, 0]]);
+  assert.deepEqual(makeNeeds(state, 'turnip_basket', { mackerel: 2 }).parts.map((p) => [p.have, p.short]), [[1, 2]]);
+});
+
+test('만들 것: 재료를 하나라도 얻어 본 것만 얻어 본 것으로 친다. 다 써서 가진 것이 없어도 얻어 본 것이다', () => {
+  const plan = makePlan(harvested({ turnip: 3 }, { made: { turnip_basket: 1 } }), {});
+  assert.deepEqual(plan.rows.map((row) => [row.item, row.seen]), [['turnip_basket', true], ['berry_basket', false], ['sunflower_vase', false], ['mackerel_stew', true]]);
+  assert.deepEqual(makePlan(createFarmState(), { mackerel: 1 }).rows.filter((row) => row.seen).map((row) => row.item), ['mackerel_stew']);
+  assert.deepEqual(makePlan(createFarmState(), null).rows.filter((row) => row.seen), []);
+  // 씨앗만 주운 것은 얻어 본 재료가 아니다
+  assert.equal(makePlan({ ...createFarmState(), seeds: { turnip: 2 } }).rows.some((row) => row.seen), false);
+});
+
+test('만들 것: 지금 만들 수 있는 것들이 같은 재료를 두고 겨루면 알린다. 넉넉하면 알리지 않고, 어느 것도 가리지 않는다', () => {
+  const four = makePlan(harvested({ turnip: 4 }), { mackerel: 1 });
+  assert.deepEqual(four.rows.filter((row) => row.ok).map((row) => row.item), ['turnip_basket', 'mackerel_stew']);
+  assert.deepEqual(four.contested, [{ kind: 'crop', id: 'turnip', have: 4, need: 5, items: ['turnip_basket', 'mackerel_stew'] }]);
+  assert.deepEqual(makePlan(harvested({ turnip: 5 }), { mackerel: 1 }).contested, []);
+  // 하나만 만들 수 있을 때는 겨루는 것이 아니다(순무 2개: 조림만, 순무 3개에 고등어 없음: 바구니만)
+  assert.deepEqual(makePlan(harvested({ turnip: 2 }), { mackerel: 1 }).contested, []);
+  assert.deepEqual(makePlan(harvested({ turnip: 3 }), {}).contested, []);
+  // 서로 다른 재료가 드는 것끼리는 겨루지 않는다
+  assert.deepEqual(makePlan(harvested({ turnip: 3, strawberry: 2, sunflower: 1 }), {}).contested, []);
+});
+
+test('만들 것: 살펴보는 것만으로는 기록이 바뀌지 않는다', () => {
+  const state = harvested({ turnip: 4 }, { made: { turnip_basket: 1 } }), before = JSON.stringify(state), caught = { mackerel: 1 };
+  makePlan(state, caught); makeNeeds(state, 'mackerel_stew', caught);
+  assert.equal(JSON.stringify(state), before);
+  assert.deepEqual(caught, { mackerel: 1 });
+});
+
+test('만들 것: 재료를 글로 적는다', () => {
+  assert.equal(partText({ kind: 'crop', id: 'turnip', need: 3 }), '순무 3개');
+  assert.equal(partText({ kind: 'crop', id: 'sunflower', need: 1 }), '해바라기 1송이');
+  assert.equal(partText({ kind: 'fish', id: 'mackerel', need: 1 }, 2), '고등어 2마리');
+  assert.equal(partAmount({ kind: 'fish', id: 'mackerel', need: 1 }, 0), '0마리');
 });

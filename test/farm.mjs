@@ -162,7 +162,7 @@ export default async function farmTour(page, { out, logs }) {
     const panel = document.querySelector('#fish-layer .share-panel'), body = document.getElementById('log-farm');
     const fonts = [...body.querySelectorAll('strong, span, small, p')].map((e) => parseFloat(getComputedStyle(e).fontSize));
     return { hidden: body.hidden, pressed: [...document.querySelectorAll('.log-tabs button[aria-pressed=true]')].map((b) => b.textContent).join(','),
-      rows: [...body.querySelectorAll('li')].map((li) => ({ kind: li.dataset.kind, text: li.textContent })), summary: body.querySelector('#farm-summary')?.textContent || '',
+      rows: [...body.querySelectorAll('#farm-list li')].map((li) => ({ kind: li.dataset.kind, text: li.textContent })), summary: body.querySelector('#farm-summary')?.textContent || '',
       minFont: Math.min(...fonts), overflow: panel.scrollWidth - panel.clientWidth };
   });
   let b = await book();
@@ -185,6 +185,27 @@ export default async function farmTour(page, { out, logs }) {
   say('씨앗이 떨어지고 작물이 남으면 빈 칸 여부에 맞게 씨앗 받기를 안내한다',
     hints.empty.includes('빈 밭 칸에서') && hints.empty.includes('순무 1개') && hints.empty.includes(`씨앗 ${SEED_YIELD}개`)
     && hints.full.includes('한 칸을 비운 뒤') && !hints.spare && !hints.spent, hints);
+  // 만들 것(2026-12-22, 13단계): 실제 기록은 그대로 두고 수첩만 따로 그려 조건마다 본다
+  const plans = await g(async () => {
+    const { drawFarmTab } = await import('./src/farming-ui.js');
+    const { createFarmState } = await import('./src/farming.js');
+    const body = document.createElement('div'), now = Date.now();
+    const read = (extra, caught = null, note = null) => {
+      drawFarmTab(body, { ...createFarmState(), ...extra }, now, note, caught);
+      return { rows: [...body.querySelectorAll('#farm-recipes li')].map((li) => `${li.dataset.recipe}:${li.dataset.ready}:${li.textContent}`), choice: body.querySelector('#farm-recipes-choice')?.textContent || '', title: !!body.querySelector('#farm-recipes-title') };
+    };
+    const turnip = (count) => ({ crops: { turnip: { count, first: '2026-12-16' } } });
+    return { none: read({}), seedsOnly: read({ seeds: { turnip: 2 } }), fishOnly: read({}, { mackerel: 2 }), four: read(turnip(4), { mackerel: 1 }), five: read(turnip(5), { mackerel: 1 }),
+      spent: read({ ...turnip(5), made: { turnip_basket: 1 }, seeded: { turnip: 1 } }, { mackerel: 1 }), unread: read(turnip(4), { mackerel: 1 }, '읽지 못했습니다') };
+  });
+  say('거둔 적도 낚은 적도 없으면 만들 것을 적지 않는다', plans.none.rows.length === 0 && !plans.none.title && plans.seedsOnly.rows.length === 0, plans.none);
+  say('고등어만 낚아도 조림이 적히고 순무가 모자란다고 알린다', plans.fishOnly.rows.length === 1 && plans.fishOnly.rows[0].startsWith('mackerel_stew:false') && plans.fishOnly.rows[0].includes('순무 2개 더 필요합니다'), plans.fishOnly);
+  say('순무 4개와 고등어 1마리면 둘 다 만들 수 있다고 적고 하나만 된다고 알린다', plans.four.rows.length === 2 && plans.four.rows.every((row) => row.includes(':true:'))
+    && plans.four.choice.includes('순무 4개로는 순무 바구니, 고등어 조림 가운데 하나만 만들 수 있습니다'), plans.four);
+  say('순무 5개면 둘 다 만들 수 있어 고르라는 안내가 없다', plans.five.rows.every((row) => row.includes(':true:')) && !plans.five.choice, plans.five);
+  say('만드는 데 쓴 순무와 씨앗으로 돌린 순무는 세지 않는다', plans.spent.rows[0].includes('turnip_basket:false') && plans.spent.rows[0].includes('순무 2개 더 필요합니다') && plans.spent.rows[0].includes('가진 것 1개')
+    && plans.spent.rows[1].includes('mackerel_stew:false') && plans.spent.rows[1].includes('순무 1개 더 필요합니다'), plans.spent);
+  say('기록을 읽지 못했을 때는 고르라는 안내를 숨긴다', !plans.unread.choice && plans.unread.rows.length === 2, plans.unread);
   const row3 = b.rows.find((r) => r.kind === s3.crop)?.text || '';
   say('거둔 수와 자라는 칸, 처음 거둔 날이 적힌다', b.rows.some((r) => r.text.includes('거둔 것 1') || r.text.includes('거둔 것 2')) && row3.includes('자라는 칸 1칸') && b.rows.some((r) => r.text.includes('처음 거둔 날 12월 16일')) && b.summary.includes(`${PLOTS.length}칸 가운데 1칸`), { 줄: b.rows, 요약: b.summary });
   say('농사 칸의 글자는 12px 이상이고 가로로 넘치지 않는다', b.minFont >= 12 && b.overflow <= 0, { 가장작은글자: b.minFont, 넘침: b.overflow });
