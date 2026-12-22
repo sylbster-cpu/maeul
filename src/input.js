@@ -261,7 +261,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     }
     const at = locate(e);
     s.pointer = at;
-    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
+    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading'), fieldTap: travel.fieldTap };
     if (!at || s.mode !== 'build') return;
     const kind = toolKind();
     if (s.carry) {
@@ -318,9 +318,13 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       // 화면이 잠깐 어두워지며 카메라가 바뀌는 동안(숲길 드나들기, 집 드나들기) 누르기 시작했거나 뗀 것은 누른 것으로 치지 않는다.
       // 바뀌기 전 카메라로 계산한 엉뚱한 곳으로 걸어가지 않게 한다(GPT 검토 PR #58)
       if (press.dark || canvas.classList.contains('fading')) return;
+      // 다른 손가락으로 그만을 누른 뒤 남은 손을 떼어도 걷지 않는다.
+      if (press.fieldTap !== travel.fieldTap) return;
       // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲길 끝의 쉼터 집을 누르면 문 앞으로 걸어가 쉼터로 간다.
       // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
       const hit = view.pickFront(e.clientX, e.clientY);
+      // 돌봄 중 손이 빗나가도 땅으로 걷거나 뒤쪽 건물·다른 활동으로 넘어가지 않는다.
+      if (travel.fieldTap?.(hit?.special)) return;
       if (hit?.special?.startsWith('life:')) {
         fishing?.cancel();travel.cancel();learned();travel.lifeAction?.(hit.special);return;
       }
@@ -369,6 +373,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
+  // 캔버스 터치는 위 포인터 처리에서 끝낸다. 터치 뒤 브라우저가 만드는 click이
+  // 방금 열린 결과 창의 같은 자리 단추까지 누르지 않게 한다.
+  canvas.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS 에서 화면 전체가 확대되지 않게
   canvas.addEventListener('pointerleave', () => { if (!s.drag) { s.pointer = null; refresh(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

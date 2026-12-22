@@ -5,7 +5,8 @@
 // 기존 바깥(parts.js OUTDOOR: 마당과 둘레, 연못, 바닷가)과 숲길은 그대로다. 걷는 범위는 상자 하나로 넓히지 않고
 // 기존 바깥 + 광장 + 초원 + 잇는 길의 합집합으로 둔다(GPT 2026-12-09: 상자만 넓히면 빈 땅까지 걸어 들어간다).
 // 좌표는 구체안의 초기값이다. 길찾기와 카메라를 보고 조금 고칠 수 있다.
-import { OUTDOOR } from './parts.js';
+import { sites, SITE_RADIUS } from './year-sites.js';
+import { OUTDOOR, TREES, TREE_RADIUS } from './parts.js';
 import { FACILITIES } from './village-life-rules.js';
 
 const rect = (x0, z0, x1, z1) => Object.freeze({ x0, z0, x1, z1 });
@@ -58,6 +59,7 @@ export const SIGNPOSTS = Object.freeze([
 
 // 지나가지 못하는 둥근 것 [x, z, 반지름]
 export const COMMON_SOLIDS = Object.freeze([
+  ...Object.entries(sites).filter(([id])=>id!=='boat').map(([, [,x,z]])=>[x,z,SITE_RADIUS]),
   [FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r],
   ...Object.values(FACILITIES).map(p=>[p.x,p.z,p.r]),
   ...BENCHES.map(([x, z]) => [x, z, 0.75]),
@@ -67,7 +69,7 @@ export const COMMON_SOLIDS = Object.freeze([
   ...SIGNPOSTS.map(([x, z]) => [x, z, 0.18]),
 ].map(Object.freeze));
 // (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지
-export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => Math.hypot(x - sx, z - sz) < sr + r);
+export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => (x-sx)**2 + (z-sz)**2 < (sr+r)**2);
 
 // ---- 벤치에 앉는 자리(2026-12-13 Claude, 사용자 결정 "벤치 앉기") ----
 // 벤치 가운데 한 자리씩. y 는 앉는 면의 높이다(commons-view.js 의 앉는 판 윗면 0.45 + 0.05).
@@ -94,3 +96,23 @@ export const COMMON_PATHS = Object.freeze([
   [[46, -28], [41, -23.2], [34.6, -19.4], [32, -16.2], [32, -13.4]],
 ].map((line) => Object.freeze(line.map(Object.freeze))));
 export const COMMON_PATH_HALF = 0.85;
+
+// 이전 판에서 새 가게가 들어선 자리에 서 있던 주민은 바로 앞에서 시작한다.
+export function yearArrival(p){
+  if(!p)return p;
+  for(const [id,[,x,z]] of Object.entries(sites)){
+    if(id!=='boat'&&Math.hypot(p.x-x,p.z-z)<SITE_RADIUS+0.34)return {x,z:z+2};
+  }
+  return p;
+}
+
+// 점 간격보다 짧게 분수나 팻말을 스치는 지름길도 제외한다.
+const obstacles = [...COMMON_SOLIDS,...TREES.map(([x,z])=>[x,z,TREE_RADIUS])];
+export function crossesRoundSolid(ax,az,bx,bz,r){
+  const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+  if(!len2)return false;
+  return obstacles.some(([x,z,s])=>{
+    const t=((x-ax)*dx+(z-az)*dz)/len2;
+    return t>0 && t<1 && (ax+t*dx-x)**2+(az+t*dz-z)**2 < (s+r)**2;
+  });
+}

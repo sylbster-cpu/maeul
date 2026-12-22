@@ -387,6 +387,8 @@ async function start(){
         const top=$('stage').getBoundingClientRect().top;
         return Math.max(0,...['notice','talk'].map(id=>{const r=$(id).getBoundingClientRect();return r.height?r.bottom-top:0;}));
       },
+      // 소셜 단추는 무대 안에 떠 있어 무대 높이만으로는 가림을 알 수 없다.
+      sayFloor:()=>$('social').hidden?Infinity:$('social').offsetTop,
       onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();

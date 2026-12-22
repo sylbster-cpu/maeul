@@ -4,7 +4,7 @@ import { partOf, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } fr
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
-import { inCommons, nearCommonSolid } from './commons.js';
+import { inCommons, crossesRoundSolid, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 import { buildVillager } from './villager-art.js';
 import { applyVillagerMotion, gaitPose } from './villager-motion.js';
@@ -155,6 +155,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
   let walkPhase=0,walkBlend=0,motionTime=(figure.id%17)*.29;
+  let pickTime=Infinity;
   let boxes = [];
   // 앉기. 서 있는 자리(pos)는 의자 옆 칸에 그대로 두고, 그리는 자리만 의자 위로 옮긴다.
   // 그래서 저장되는 자리와 길 찾기의 출발점은 늘 걸을 수 있는 칸이다
@@ -227,7 +228,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   });
 
   // 나무줄기에 r 만큼 가까운지 (마당에서만)
-  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
+  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => (x-tx)**2+(z-tz)**2 < (TREE_RADIUS+r)**2);
 
   function blocked(x, z, r = RADIUS) {
     if (place === 'yard') {
@@ -253,6 +254,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   }
 
   function clearLine(ax, az, bx, bz) {
+    if(place==='yard' && crossesRoundSolid(ax,az,bx,bz,RADIUS))return false;
     const dist = Math.hypot(bx - ax, bz - az);
     const steps = Math.ceil(dist / 0.15);
     for (let i = 1; i <= steps; i++) {
@@ -490,6 +492,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   function update(dt, inputDir) {
     const beforeX=pos.x,beforeZ=pos.z;
     motionTime+=dt;
+    if(pickTime<.85)pickTime+=dt;
     let dir = null;
     if (inputDir) { path = []; goal = null; seat = null; dir = inputDir; }
     else if (path.length) {
@@ -558,7 +561,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     gesture(dt, moved);
     if (art) applyVillagerMotion(THREE, art, {
       moving: moved, swing, phase:walkPhase, walkBlend, time:motionTime, calm, seat: k, ground: !!a?.ground, seatLift: SIT_SINK * k,
-      bow: bowK, breath: (figure.userData.body.scale.y - 1) / .035,
+      bow: bowK, pickTime, breath: (figure.userData.body.scale.y - 1) / .035,
       wave: waveK, waveSway: calm ? 0 : Math.sin(waveT * WAVE_RATE),
       clap: clapK, clapOpen, rod: figure.userData.rod,
     });
@@ -576,6 +579,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       return true;
     },
     get place() { return place; },
+    // 지나간 지점은 경로에서 빠진다. 멈추거나 다른 경로로 바꾸면 이전 안내를 무효화한다.
+    trackWalk() { const route = path; return () => route === path ? route.length : -1; },
     get walking() { return path.length > 0; },
     get routeBlocked() { return routeBlocked; },
     // 앉은 자리 { id, index }. 올라앉기 시작한 때부터이고, 앉으러 걸어가는 동안은 아니다
@@ -591,7 +596,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     setPlace(next, x, z, face = facing) {
       place = next;
       pos.x = x; pos.z = z;
-      walkPhase=0;walkBlend=0;
+      walkPhase=0;walkBlend=0;pickTime=Infinity;
       facing = face;
       path = [];
       standNow();
@@ -599,11 +604,12 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       figure.position.set(x, 0, z);
       figure.rotation.y = facing;
     },
-    teleport(x, z) { pos.x = x; pos.z = z; walkPhase=0;walkBlend=0;path = []; standNow(); },
+    teleport(x, z) { pos.x = x; pos.z = z; walkPhase=0;walkBlend=0;pickTime=Infinity;path = []; standNow(); },
     setPace(k) { pace = k; },
     get pace() { return pace; },
     // 주울 때 몸을 숙였다 일어난다(그리는 모습만). 움직임 줄이기에서는 숙이지 않는다
     bow() { if (!calm) bowT = 0; },
+    gather() { pickTime=0; if(!calm)bowT=0; },
     get bowAmount() { return bowK; }, // 지금 숙인 정도 0~1 (자동 시험이 읽는다)
     // 손인사를 한다(그리는 모습만). 걷는 중에도 걸음은 그대로다
     wave() { waveT = 0; clapT = 9; },

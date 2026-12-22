@@ -104,3 +104,59 @@ test('손잡이 축을 손가락이 실제로 감싸며 오른손과 왼손이 �
  assert.equal(art.mesh.geometry.groups.length,2);
  art.dispose();
 });
+
+test('보행 주기에서 지지하는 발은 바닥에 남고 반대 발은 앞으로 지나갈 때 든다',()=>{
+ const art=buildVillager(T),b=n=>art.bones[art.ids[n]];
+ try{
+  for(let i=0;i<96;i++){
+   const phase=i*Math.PI/48;
+   applyVillagerMotion(T,art,{moving:true,phase});
+   art.root.position.y=gaitPose(phase,1,1).bob;
+   art.root.rotation.z=.022*Math.sin(phase);
+   const feet=['L','R'].map(n=>Math.min(...[-.11,.18].map(z=>b('foot'+n).localToWorld(new T.Vector3(0,-.138,z)).y)));
+   assert.ok(Math.min(...feet)>-.006&&Math.min(...feet)<.016,JSON.stringify({i,feet}));
+   if(i===0)assert.ok(feet[0]>feet[1]+.018);
+   if(i===48)assert.ok(feet[1]>feet[0]+.018);
+  }
+ }finally{art.dispose();}
+});
+
+test('사라진 손만 그리기에서 제외하고 낚싯대를 받거나 놓으면 즉시 되돌린다',()=>{
+ const art=buildVillager(T),g=art.mesh.geometry,rod=new T.Group();
+ try{
+  for(const [visible,rodBrace,skip] of [[false,0,2],[true,0,1],[true,1,0],[true,0,1],[false,0,2]]){
+   rod.visible=visible;
+   applyVillagerMotion(T,art,{rod,rodBrace});
+   const {start,count}=g.drawRange;
+   assert.equal(count+start,g.index.count);
+   const hidden=new Set();
+   for(let j=0;j<start;j++){
+    const bone=art.bones[g.attributes.skinIndex.getX(g.index.getX(j))];
+    assert.match(bone.name,/^rodHand[LR]$/);assert.ok(bone.scale.x<.001);
+    hidden.add(bone.name);
+   }
+   assert.equal(hidden.size,skip);
+   if(skip===2)assert.ok(start>g.index.count*.25);
+   assert.equal(g.groups.length,2);
+  }
+ }finally{art.dispose();}
+});
+
+test('숲에서 손을 가슴으로 당기고 미소를 지은 뒤 기본 표정으로 돌아간다',()=>{
+ const art=buildVillager(T),b=n=>art.bones[art.ids[n]];
+ try{
+  const reach=pickTime=>{
+   applyVillagerMotion(T,art,{pickTime,bow:pickTime<.2?1:0});
+   return b('handR').getWorldPosition(new T.Vector3());
+  };
+  const down=reach(.12);assert.ok(b('mouth').scale.y<1);
+  const up=reach(.32);assert.ok(up.y>down.y+.1);assert.ok(b('mouth').scale.y>1);
+  const rest=reach(1);near(b('mouth').scale.y,1);
+  applyVillagerMotion(T,art,{pickTime:.32,calm:true});
+  near(b('handR').getWorldPosition(new T.Vector3()).distanceTo(rest),0);
+  applyVillagerMotion(T,art,{carry:{hold:.32},calm:false});
+  assert.ok(b('head').rotation.x>.15);
+  applyVillagerMotion(T,art,{carry:{hold:.32},calm:true});
+  near(b('head').rotation.z,0);
+ }finally{art.dispose();}
+});

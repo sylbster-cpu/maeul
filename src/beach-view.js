@@ -3,6 +3,7 @@
 // 2026-11-22 사용자 결정: 따로 된 장면이 아니라 바깥을 넓혀 걸어서 가는 바닷가.
 // 움직임 줄이기를 켠 기기에서는 파도를 움직이지 않는다.
 import * as THREE from './three.js';
+import { prepareStrip } from './coast-clip.js';
 import { surfaceMap, worldUV } from './art-style.js';
 import { BEACH, shoreZ } from './parts.js';
 import { roundedRockGeometry,reedClumpGeometry,natureBatches,seeded } from './nature-art.js';
@@ -24,8 +25,9 @@ function ribbon(edge, rows, colors = null, irregular = 0) {
       if(colors){const v=colors[r],k=1+.022*Math.sin(x*.77+r*.62);color.push(v[0]*k,v[1]*k,v[2]*k);if(v.length===4)color.push(v[3]);}
     }
   }
-  for (let r = 0; r < rows.length - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
+  // 한 열의 삼각형을 모아 두면 화면에 걸친 열만 한 번에 그릴 수 있다.
+  for (let c = 0; c < cols - 1; c++) {
+    for (let r = 0; r < rows.length - 1; r++) {
       const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
       index.push(a, d, b, b, d, e);
     }
@@ -100,10 +102,13 @@ export function createBeachView({ parent, calm }) {
   }
   natureBatches(THREE,group,reedClumpGeometry(THREE),tufts,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,roughness:1}));
   natureBatches(THREE,group,rockGeo,pebbles,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1}));
+  const strips = [sand, wet, edgeBlend, sea, foam, crest].map(mesh =>
+    prepareStrip(mesh, Math.round((X1-X0)/STEP)));
   let t = 0;
   const WAVE = 4.2; // 파도 한 번의 길이(초)
   return {
     group,
+    clip(frustum) { for (const clip of strips) clip(frustum); },
     update(dt) {
       if (calm) return;
       t += dt;

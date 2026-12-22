@@ -39,3 +39,65 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 .farm-actions small { display:block; margin-top:3px; font:normal 12px/1.25 system-ui; word-break:keep-all }
 .farm-actions button[data-act=wait]::after{content:"";display:block;height:5px;margin-top:4px;border-radius:4px;background:linear-gradient(to right,#477441 var(--grown),#dfcfad var(--grown))}
 .farm-actions button:is([data-act=harvest],[data-act=next-harvest]){background:#365f3b;color:#fff9e6;border-color:#28492e}
+
+/* 종이 수첩의 제본, 풀잎 표식과 장터의 천막 띠를 공통으로 쓴다. */
+:root{
+  --village-binding:linear-gradient(90deg,#75422812 0 5px,transparent 5px 9px,#b2784838 9px 10px,transparent 10px);
+  --village-fabric:repeating-linear-gradient(90deg,#43775d 0 13px,#f4d496 13px 26px,#bc644a 26px 39px,#f4d496 39px 52px);
+  --village-sprig:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32'%3E%3Cpath fill='%236fa05e' d='M21 28Q21 10 3 11Q4 27 21 28M24 24Q43 26 45 7Q26 7 24 24'/%3E%3Cpath stroke='%233f7053' stroke-width='2' stroke-linecap='round' fill='none' d='M22 30Q27 18 37 13M22 30L11 17M22 30L21 10'/%3E%3Ccircle fill='%23d97c43' cx='21' cy='8' r='6'/%3E%3Ccircle fill='%23ffe5a0' cx='20' cy='7' r='2'/%3E%3C/svg%3E");
+}
+#fish-layer .share-panel,.online-panel,.share-panel,.layer .panel,#village-life-panel,#app .lobby-panel{
+  background-image:var(--village-binding),var(--village-fabric),linear-gradient(162deg,#ffffff09 60%,#c18a3d12);
+  background-position:left top,center top,center;
+  background-repeat:no-repeat;
+  background-size:100% 100%,100% 5px,100% 100%;
+  box-shadow:inset 0 0 0 3px #ba915321,0 4px 0 #75452d,0 14px 28px #192d2d35;
+}
+#fish-title,#village-life-panel h2,.online-panel h2,.share-panel h2,.panel-head h2{
+  background:var(--village-sprig) left center / 28px 22px no-repeat;
+  padding-left:34px;letter-spacing:-.03em;
+}
+#fish-layer .log-tabs{gap:4px}
+#fish-layer .log-tabs button{
+  border-radius:12px 12px 4px 4px;
+  box-shadow:inset 0 -4px 0 var(--tab-color,#709450);
+}
+#fish-layer #log-tab-fish{--tab-color:#5895b2}
+#fish-layer #log-tab-insect{--tab-color:#b686be}
+#fish-layer #log-tab-farm{--tab-color:#ce7852}
+#fish-layer .log-tabs button[aria-pressed=true]{background:var(--moss);color:var(--on-moss);font-weight:800}
+#fish-layer :is(#fish-list,#gather-list,.log-list) li,.online-note-row{border-bottom-style:dashed}
+#fish-layer :is(#fish-list,#gather-list,.log-list) li:nth-child(even){background-color:#86a96b0e}
+#fish-close,#village-life-panel .life-close{background:var(--moss);color:var(--on-moss);border-color:var(--moss)}
+.dock,.sheet,.menu,#app #sheet,#app #actions{
+  background-image:linear-gradient(180deg,#ffffff0c,#9261320b),repeating-linear-gradient(-8deg,#995b2806 0 1px,transparent 1px 7px);
+}
+.menu #year-open{background:var(--moss);color:var(--on-moss)}
+.menu button,.tool,.bar-btn{touch-action:manipulation}
+#app #talk-text,.online-panel textarea,.share-panel textarea,#app #title,.layer input{
+  border-radius:10px;box-shadow:inset 0 2px 5px #623c2017;
+}
+#app #talk-text:focus,.online-panel textarea:focus,.share-panel textarea:focus,#app #title:focus,.layer input:focus{
+  outline:2px solid #c28b39;outline-offset:1px;
+}
+#app .say-bubble{background:#fff6db;color:#453421;border-color:#977451;box-shadow:0 3px 0 #6e4b2c32,0 5px 9px #21332422}
+#app .say-bubble::after{border-color:#977451}
+/* 낮은 화면에서는 긴 말 두 개와 사이 여백을 한 줄에 확보한다. */
+@media(max-height:330px){
+  /* 대화 중에만 걷기 도움말 자리를 빌린다. 친구 소식과 입력 칸은 그대로 둔다. */
+  #friend-tags:has(.say-bubble:not([hidden])) ~ #notice.idle{display:none}
+  #app .say-bubble{max-width:min(190px,calc(50% - 8px));padding:3px 6px;font-size:12px;line-height:1.2}
+}
+#app #talk-send{background:#315c47;color:#fff8de;border-color:#254a3a}
+#app #keys{position:relative;isolation:isolate}
+#app .key-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#app .painted .tine{visibility:hidden}
+#app .painted .key{background-color:#ecd3aa;border-color:#b39364;color:#4a3219}
+#app .painted .key.high{background-color:#cce1bd;border-color:#85a479;color:#204937}
+#app .painted .key.active{background-color:#ffdc85;border-color:#bf8534;color:#5a370e}
+#app .painted .label{font-weight:700;z-index:2}
+@media(forced-colors:active){
+  #app .key-art{display:none}
+  #app .painted .tine{visibility:visible}
+  #fish-layer .log-tabs button[aria-pressed=true]{outline:2px solid Highlight}
+}

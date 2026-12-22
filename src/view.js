@@ -559,7 +559,7 @@ export function createView({ canvas, assets, store }) {
   // 낚시할 때는 찌 가까이 당겨 본다. close 는 0(평소)에서 1(가까이)까지 서서히 바뀐다.
   // 사용자가 고른 확대(cam.sizes)는 바꾸지 않고, 그보다 멀 때만 가까이 당긴다
   const CLOSE_SIZE = 4.6;
-  let close = 0, closeGoal = 0;
+  let close = 0, closeGoal = 0, closeFrame = null;
   let elevation = ELEVATION; // 지금 카메라가 내려다보는 각도
   const closeAt = new THREE.Vector3();
   let shake = 0; // 찌가 잠길 때 화면이 살짝 흔들리는 정도
@@ -569,13 +569,16 @@ export function createView({ canvas, assets, store }) {
     renderer.setSize(w, h, false);
     const aspect = w / h;
     const k = place === 'yard' ? close * close * (3 - 2 * close) : 0;
-    const base = cam.sizes[place] + (Math.min(cam.sizes[place], CLOSE_SIZE) - cam.sizes[place]) * k;
+    const frame = k ? closeFrame?.(w, h) : null;
+    const base = cam.sizes[place] + (Math.min(cam.sizes[place], frame?.size ?? CLOSE_SIZE) - cam.sizes[place]) * k;
     const size = aspect < 1 ? base / Math.max(aspect, 0.45) * 0.62 : base;
     // 가려진 높이의 절반만큼 초점을 옮긴다. 아래쪽 쟁반은 늘 셈한다. 위쪽 버튼은 방 안에서와
     // 낚시로 가까이 볼 때 셈한다 (방은 화면에 다 들어와야 하는데, 좁은 화면에서는 뒤쪽 벽이 버튼에 가려졌다)
     const topK = place === 'main' ? 1 : k;
-    const lift = ((cam.bottomInset - cam.topInset * topK) / h) * size;
-    camera.left = -size * aspect; camera.right = size * aspect; camera.top = size - lift; camera.bottom = -size - lift;
+    const lift = ((cam.bottomInset - cam.topInset * topK) / h) * size + (frame?.lift ?? 0) * k;
+    const shift = (frame?.right ?? 0) * size / h * k;
+    camera.left = -size * aspect + shift; camera.right = size * aspect + shift;
+    camera.top = size - lift; camera.bottom = -size - lift;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -1087,7 +1090,7 @@ export function createView({ canvas, assets, store }) {
       outside.visible = place === 'yard';
       inside.visible = place !== 'yard';
       hiddenObject = null;
-      close = closeGoal = 0;
+      close = closeGoal = 0; closeFrame = null;
       emptyGroup(ghostGroup);
       if (place !== 'yard') { roomFocus(); cam.target.copy(cam.focus); }
       rebuild();
@@ -1098,7 +1101,13 @@ export function createView({ canvas, assets, store }) {
     // 땅이 아니라 1.5 높이를 겨눈다. 찌부터 캐릭터 머리 위의 느낌표까지가 화면 가운데에 오게 한다
     // 가려지면 안 되는 점들 ({x, y, z} 배열). 빈 배열이면 캐릭터만 본다
     setWatch(points) { watch = points || []; },
-    setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, point.y??1.5, point.z); },
+    setCloseUp(point) {
+      closeGoal = point ? 1 : 0;
+      if (!point) return; // 닫힐 때도 같은 구도에서 부드럽게 돌아온다.
+      closeAt.set(point.x, point.y ?? 1.5, point.z);
+      const frame = point.framing ?? null;
+      if (frame !== closeFrame) { closeFrame = frame; if (close) resize(); }
+    },
     get closeAmount() { return close; },
     // 화면을 살짝 흔든다 (움직임 줄이기를 켠 사람에게는 흔들지 않는다)
     shake(amount) { if (!calm) shake = Math.max(shake, amount); },
@@ -1260,6 +1269,7 @@ export function createView({ canvas, assets, store }) {
       }
       // 그림자를 이번 화면에 다시 그릴지 정한다. 움직임을 재려면 먼저 자리를 셈해 둔다(render 도 다시 셈하지만 값은 같다)
       scene.updateMatrixWorld();
+      if (place === 'yard') beach.clip(renderFrustum);
       if(place==='yard')for(const g of decorationGroups)g.userData.updateVisibleDecoration?.(renderFrustum);
       shadowFrames++;
       const busy = pops.size > 0 || vanishing.length > 0 || !!houseBump || forest.busy;

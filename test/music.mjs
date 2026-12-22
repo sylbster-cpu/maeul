@@ -10,6 +10,40 @@ export default async function music(page,{out,logs}){
   const size=await g(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
   say('한 화면 안에 연주판과 조작 버튼',size.w<=size.vw&&size.h<=size.vh);
   await page.waitForFunction(()=>window.__music.hasScene,null,{timeout:15000});
+  say('악기 그림 아래 여덟 건반에 직접 닿고 이름을 읽을 수 있음',await g(()=>{
+    const canvas=document.querySelector('#keys .key-art'),keys=[...document.querySelectorAll('#keys .key')];
+    return canvas?.width>0&&canvas.height>0&&keys.length===8&&keys.every(b=>{
+      const r=b.getBoundingClientRect();
+      return b.getAttribute('aria-label')&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    });
+  }));
+  // 실제 글자 상자와 그린 픽셀을 비교한다. 회전 뒤에도 그림이 사라지거나 음 이름을 덮지 않아야 한다.
+  const checkKeyArt=async()=>{
+    const gaps=await page.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const board=document.querySelector('#keys .key-art'),box=board.getBoundingClientRect();
+      const {width,height}=board,sx=width/box.width,sy=height/box.height;
+      const {data}=board.getContext('2d').getImageData(0,0,width,height);
+      return [...document.querySelectorAll('#keys .key')].map(b=>{
+        const r=b.getBoundingClientRect(),label=b.querySelector('.label').getBoundingClientRect();
+        const left=Math.ceil((r.left-box.left)*sx),right=Math.floor((r.right-box.left)*sx);
+        for(let y=Math.floor((r.bottom-box.top)*sy)-1;y>=(r.top-box.top)*sy;y--){
+          for(let x=left;x<right;x++)if(data[(y*width+x)*4+3]){
+            return label.top-box.top-(y+1)/sy;
+          }
+        }
+        return null;
+      });
+    });
+    logs.push(JSON.stringify({keys:page.viewportSize(),gaps}));
+    say('여덟 금속판과 음 이름 사이에 여백 유지',gaps.length===8&&gaps.every(gap=>gap>=3));
+  };
+  const originalSize=page.viewportSize();
+  await checkKeyArt();
+  await page.setViewportSize({width:originalSize.height,height:originalSize.width});
+  await checkKeyArt();
+  await page.setViewportSize(originalSize);
+  await checkKeyArt();
   await page.tap('#note-0');
   await page.waitForFunction(()=>window.__music.audio.played>=1);
   say('첫 터치에 실제 오디오 음 생성',await g(()=>window.__music.audio.played===1));

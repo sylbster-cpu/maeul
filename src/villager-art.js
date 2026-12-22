@@ -25,7 +25,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     joint('brow'+n,s*.139,1.559,.336,head);
   }
   const mouth=joint('mouth',0,1.337,.333,head);
-  const pos=[],nor=[],col=[],ji=[],jw=[],idx=[[],[]];
+  const pos=[],nor=[],col=[],ji=[],jw=[],idx=[[],[]],leftGrip=[],rightGrip=[];
   const rgb=h=>new T.Color(h);
   const PA={skin:0xf4c8a0,hair:0x67402b,pants:0x565844,shoe:0x795138,sole:0x44392e,cream:0xf7ebcf,eye:0x392a22,blush:0xe99a88,button:0xaf7433};
   function add(geo,b,color,mat=0,transform=null,paint=null){
@@ -36,7 +36,8 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);pos.push(x,y,z);nor.push(n.getX(i),n.getY(i),n.getZ(i));
       const v=paint?paint(x,y,z,c.clone()):c;col.push(v.r,v.g,v.b);ji.push(b,0,0,0);jw.push(1,0,0,0);
     }
-    if(geo.index)for(const i of geo.index.array)idx[mat].push(base+i);else for(let i=0;i<p.count;i++)idx[mat].push(base+i);
+    const list=b===limb.L.closed?leftGrip:b===limb.R.closed?rightGrip:idx[mat];
+    if(geo.index)for(const i of geo.index.array)list.push(base+i);else for(let i=0;i<p.count;i++)list.push(base+i);
     geo.dispose();
   }
   function matrix(x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){return new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(sx,sy,sz));}
@@ -146,6 +147,9 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   let hci=0;add(hg,head,PA.hair,0,null,()=>new T.Color().setRGB(hc[hci++],hc[hci++],hc[hci++]));
   const hairEnd=pos.length/3;
   // 스킨 메시 하나와 두 재질. 재질 0은 고정 색, 재질 1은 표식별 상의.
+  // 낚싯대를 쥔 손의 삼각형을 앞에 모은다. 빈손은 두 묶음, 오른손만 잡을 때는 왼쪽 묶음을 건너뛴다.
+  idx[0]=leftGrip.concat(rightGrip,idx[0]);
+  const skipLeft=leftGrip.length,skipBoth=skipLeft+rightGrip.length;
   const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geom.setAttribute('color',new T.Float32BufferAttribute(col,3));geom.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));geom.setAttribute('skinWeight',new T.Float32BufferAttribute(jw,4));geom.setIndex(idx.flat());geom.addGroup(0,idx[0].length,0);geom.addGroup(idx[0].length,idx[1].length,1);geom.computeBoundingSphere();
   const mats=[new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.88}),new T.MeshStandardMaterial({color:coat,vertexColors:true,roughness:.93})];mats[0].name='villager-fixed';mats[1].name='villager-coat';
   const mesh=new T.SkinnedMesh(geom,mats);mesh.name='VillagerMesh';mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.add(bones[hip]);root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
@@ -155,6 +159,8 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     // 0 스케일은 법선과 역행렬을 불안정하게 하므로 보이지 않을 만큼만 줄인다.
     bones[ids['openHand'+side]].scale.setScalar(on?.0001:1);
     bones[ids['rodHand'+side]].scale.setScalar(on?1:.0001);
+    const start=bones[ids.rodHandL].scale.x===1?0:bones[ids.rodHandR].scale.x===1?skipLeft:skipBoth;
+    geom.setDrawRange(start,geom.index.count-start);
   }
   function resetPose(){
     for(let i=0;i<bones.length;i++){bones[i].position.copy(bind[i]);bones[i].rotation.set(0,0,0);bones[i].scale.set(1,1,1);}

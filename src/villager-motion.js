@@ -5,10 +5,12 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 // 가속·감속 중에는 같은 보행 주기의 진폭만 서서히 바꾼다.
 // 화면상의 모션만 제어한다. 실제 이동 거리와 충돌 판정은 그대로다.
 export function gaitPose(phase,blend,side,calm=false){
-  const k=clamp(blend)*(calm?.55:1),q=Math.sin(phase)*side,lift=Math.max(0,Math.cos(phase)*side);
-  return {leg:q*.52*k,knee:(.06+.43*lift)*k,foot:(-q*.16-.13*lift)*k,
+  // 앞(+z)으로 지나가는 발만 접고, 땅을 딛는 동안에는 발바닥 기울기를 상쇄한다.
+  const k=clamp(blend)*(calm?.55:1),q=Math.sin(phase)*side,lift=Math.max(0,-Math.cos(phase)*side);
+  const leg=(q*.52-.38*lift)*k,knee=(.055+.84*lift)*k;
+  return {leg,knee,foot:-leg-knee+(-.045*lift+.16*q**3)*k,
     arm:-Math.sin(phase-.16)*side*.39*k,elbow:(-.08-Math.max(0,q)*.17)*k,
-    bob:calm?0:(1-Math.cos(phase*2))*.018*k};
+    bob:calm?0:-.025*q*q*k*k};
 }
 // 한 주민의 눈 깜빡임은 다른 주민과 어긋난다. 움직임 줄이기에서는 깜빡임 없이 표정만 바꾼다.
 export function expressionPose(mood='idle',time=0,calm=false,strength=1){
@@ -84,13 +86,15 @@ function gripRod(T,art,rod,side,strength){
   if(full)art.setRodGrip?.(side,true);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,pickTime=Infinity}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),blend=clamp(walkBlend)*(1-k),angle=phase??Math.asin(clamp(swing,-1,1));
   const w=Math.sin(angle)*blend*(calm?.55:1);
   art.motionTime=time;art.motionCalm=calm;
   art.resetPose();
-  facePose(art,mood??(wave>.1||clap>.1?'happy':rod?.visible?'focus':moving?'walk':'idle'),time,calm,moodStrength);
+  const picking=pickTime<.85&&!rod?.visible&&!carry&&!wave&&!clap&&!seat;
+  const expression=picking?(pickTime<.24?'focus':'happy'):mood??(wave>.1||clap>.1?'happy':rod?.visible?'focus':moving?'walk':'idle');
+  facePose(art,expression,time,calm,picking&&!calm?clamp((.85-pickTime)/.22):moodStrength);
   // 기존 캐릭터가 앉는 면보다 내려가는 양은 새 모델의 골반에서 보정한다.
   art.root.position.y=seatLift;
   B('hips').position.y-=.36*k;
@@ -102,6 +106,10 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   B('chest').rotation.z=calm?0:-w*.025;
   B('head').rotation.y=-w*.045;
   B('head').rotation.x+=calm?0:.025*clamp(notePulse);
+  if(!calm&&!rod?.visible&&!carry&&!wave&&!clap){
+    B('head').rotation.z=-.035*w;
+    B('head').rotation.x+=.023*blend*Math.sin(2*angle-.4);
+  }
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const g=gaitPose(angle,blend,s,calm);
     B('leg'+n).rotation.x=(g.leg+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
@@ -109,6 +117,15 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
     B('foot'+n).rotation.x=g.foot+(ground?1.47:.10)*k;
     B('arm'+n).rotation.x=g.arm-.26*k;
     B('elbow'+n).rotation.x=g.elbow-.08*(1-blend)-.25*k;
+  }
+  // 숲의 물건이 0.32초에 도착한다. 숙일 때 내민 손을 가슴으로 가져오고, 표정은 조금 더 남긴다.
+  if(picking&&!calm){
+    const reach=clamp(pickTime/.12)*clamp((.61-pickTime)/.22);
+    const receive=clamp((pickTime-.14)/.18);
+    if(reach>0){
+      reachArm(T,art,'R',new T.Vector3(.22-.09*receive,.57+.36*receive,.31),reach);
+      B('head').rotation.x+=.13*reach;
+    }
   }
   // 작은 화면에서도 머리 옆에 손이 드러나게 하되 팔 길이보다 늘리지 않는다.
   if(wave>0){
@@ -125,6 +142,12 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   if(carry){
     const t=clamp(carry.weight??1),load=clamp(carry.load??0)*t;
     B('head').rotation.x+=.055*t+.045*load;
+    if(!calm&&carry.hold>0){
+      // 물고기를 먼저 보고 나서 정면을 본다. 손과 물고기의 기준점은 그대로 둔다.
+      const nod=Math.sin(Math.PI*clamp(carry.hold/.64));
+      B('head').rotation.x+=.14*nod;
+      B('head').rotation.z-=.06*nod;
+    }
     B('chest').rotation.x+=.045*load;
     holdGrip(T,art,'L',carry.left,t);holdGrip(T,art,'R',carry.right,t);
   }else if(rod?.visible){
@@ -132,6 +155,10 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
     const down=clamp((rod.rotation.x-.1)/.9),effort=clamp(rodEffort),brace=clamp(rodBrace);
     B('chest').rotation.x+=.10*down-.05*(1-down)-.105*effort;
     B('head').rotation.x+=.12*down-.20*(1-down)+.055*effort;
+    if(!calm){
+      B('head').rotation.z=-.07*effort;
+      B('head').rotation.y+=.12*(1-brace);
+    }
     B('hips').position.y-=.014*effort;
     for(const n of ['L','R']){
       B('leg'+n).rotation.x-=.12*effort;
@@ -139,7 +166,9 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
       B('foot'+n).rotation.x-=.12*effort;
     }
     // 대기 중 보조 손은 몸 옆에 두고 힘을 쓸 때만 손잡이까지 가져온다.
-    B('armL').rotation.x-=.06;B('elbowL').rotation.x-=.12;
+    // 왼손은 힘이 실릴 때 먼저 팔꿈치를 접고 손잡이를 받친다. 완전히 잡은 뒤에는 손잡이 축을 따른다.
+    const prepare=calm?0:effort*(1-brace);
+    B('armL').rotation.x-=.06+.28*prepare;B('elbowL').rotation.x-=.12+.42*prepare;
     gripRod(T,art,rod,'R',1);
     gripRod(T,art,rod,'L',brace);
   }
