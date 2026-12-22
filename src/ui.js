@@ -101,8 +101,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     top: addGroup('올려놓는 소품', 'both', 'props'),
     // 숲에서 주운 것 (4단계, 2026-11-25 사용자 결정). 가진 만큼만 놓는다. 이름 옆에 더 놓을 수 있는 수를 적는다(setFound)
     found: addGroup('숲에서 주운 것', 'both', 'props'),
-    // 밭에서 거둔 것으로 만든 것 (11단계, 2026-12-16 사용자 결정). 만든 만큼만 놓는다(setMade)
-    made: addGroup('거둔 것으로 만든 것', 'both', 'props'),
+    // 밭에서 거둔 것과 낚은 물고기로 만든 것 (11단계, 2026-12-16 사용자 결정. 12-22 부터 물고기만으로 만드는 것도 있어 칸 이름을 바꿨다). 만든 만큼만 놓는다(setMade)
+    made: addGroup('작업대에서 만든 것', 'both', 'props'),
     wall: addGroup('벽에 거는 것', 'main', 'wall'),
   };
   for (const [id, part] of Object.entries(PARTS)) {

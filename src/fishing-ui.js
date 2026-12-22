@@ -4,11 +4,14 @@
 // 처음에는 가진 것 칸을 따로 두었으나, 가진 수는 주운 수와 같아 채집 칸과 겹쳤다. 사용자가 휴대폰으로 보고
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
 import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS } from './fishing.js';
+import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 것의 이름과 수만 읽는다
 import { GATHER, GATHER_ORDER, foundCounts } from './gathering.js';
 import { drawFishPortrait } from './fish-art.js';
 function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
+// 그 물고기가 드는 만들 것(광장 작업대). "붕어찜(1마리)"처럼 적는다. 없으면 빈 글(2026-12-22, 13단계: 낚은 것의 쓸 곳을 낚시 칸에서도 알린다)
+export const fishUseText = (id) => MAKE_ORDER.filter((item) => MAKES[item].fish?.[id]).map((item) => `${MAKES[item].label}(${MAKES[item].fish[id]}마리)`).join(', ');
 
 // store: 집 상태(채집 칸이 집에 놓인 수를 센다). guest: 친구 집을 구경하는 중이면 그 집에 놓인 수는 세지 않는다.
 // toast: 낚시하는 동안 수첩을 누르면 왜 안 되는지 알린다
@@ -32,7 +35,8 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       const best = document.createElement('span');
       best.textContent = `가장 큰 것 ${entry.best}cm`;
       const more = document.createElement('small');
-      more.textContent = `${WATERS[FISH[id].water].label} · ${entry.count}마리 · 처음 잡은 날 ${dayText(entry.first)}`;
+      const use = fishUseText(id);
+      more.textContent = `${WATERS[FISH[id].water].label} · ${entry.count}마리 · 처음 잡은 날 ${dayText(entry.first)}${use ? ` · 작업대에서 만들 것: ${use}` : ''}`;
       row.append(name, best, more);
       list.append(row);
     }

@@ -276,8 +276,11 @@ test('만들기: 드는 작물은 지금 있는 작물이고, 모자라면 만�
   assert.ok(MAKE_ORDER.length >= 3);
   for (const item of MAKE_ORDER) {
     const cost = Object.entries(MAKES[item].cost);
-    assert.ok(cost.length >= 1 && cost.every(([crop, n]) => CROP_ORDER.includes(crop) && Number.isInteger(n) && n >= 1), item);
-    assert.ok(MAKES[item].label && makeCostText(item).includes(CROPS[cost[0][0]].label));
+    const fish = Object.entries(MAKES[item].fish || {});
+    // 드는 것이 하나는 있다. 작물 없이 낚은 물고기만 드는 것도 있다(2026-12-22)
+    assert.ok(cost.length + fish.length >= 1 && cost.every(([crop, n]) => CROP_ORDER.includes(crop) && Number.isInteger(n) && n >= 1), item);
+    assert.ok(MAKES[item].label && [...cost.map(([crop]) => CROPS[crop].label), ...fish.map(([id]) => id)].length >= 1);
+    for (const [crop] of cost) assert.ok(makeCostText(item).includes(CROPS[crop].label), item);
   }
   const empty = createFarmState();
   assert.equal(validate(empty, { type: 'make', item: 'turnip_basket' }).ok, false);
@@ -636,7 +639,7 @@ test('만들 것: 이미 만드는 데 쓴 작물과 물고기, 씨앗으로 돌
 
 test('만들 것: 재료를 하나라도 얻어 본 것만 얻어 본 것으로 친다. 다 써서 가진 것이 없어도 얻어 본 것이다', () => {
   const plan = makePlan(harvested({ turnip: 3 }, { made: { turnip_basket: 1 } }), {});
-  assert.deepEqual(plan.rows.map((row) => [row.item, row.seen]), [['turnip_basket', true], ['berry_basket', false], ['sunflower_vase', false], ['mackerel_stew', true], ['crucian_stew', true]]);
+  assert.deepEqual(plan.rows.map((row) => [row.item, row.seen]), [['turnip_basket', true], ['berry_basket', false], ['sunflower_vase', false], ['mackerel_stew', true], ['crucian_stew', true], ['porgy_grill', false], ['medaka_bowl', false]]);
   assert.deepEqual(makePlan(createFarmState(), { mackerel: 1 }).rows.filter((row) => row.seen).map((row) => row.item), ['mackerel_stew']);
   assert.deepEqual(makePlan(createFarmState(), null).rows.filter((row) => row.seen), []);
   // 씨앗만 주운 것은 얻어 본 재료가 아니다
@@ -671,8 +674,7 @@ test('만들 것: 재료를 글로 적는다', () => {
 
 // ---- 붕어찜 (2026-12-22 사용자 결정 "붕어찜 추가", 13단계, 농사 기록 6판) ----
 test('붕어찜: 순무 2개와 연못에서 낚은 붕어 1마리로 만든다. 집에만 놓고 씨앗은 나눠 주지 않는다', () => {
-  assert.equal(FARM_VERSION, 6);
-  assert.deepEqual([...MAKE_ORDER], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew']);
+  assert.deepEqual(MAKE_ORDER.slice(0, 5), ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew']);
   assert.deepEqual(MAKES.crucian_stew, { label: '붕어찜', cost: { turnip: 2 }, fish: { crucian: 1 }, noShare: true, homeOnly: true });
   assert.equal(makeCostText('crucian_stew'), '순무 2개, 붕어 1마리');
   assert.equal(SHARE_MAKES.includes('crucian_stew'), false);
@@ -706,24 +708,76 @@ test('붕어찜: 순무를 두고 바구니·조림과 겨루면 알리고, 거�
   assert.deepEqual(harvestHint(harvested({ turnip: 3 }), 'turnip', both), { ready: ['turnip_basket', 'mackerel_stew', 'crucian_stew'] });
 });
 
-test('저장: 5판 기록은 그대로 6판으로 읽힌다. 만든 붕어찜은 저장하고 다시 읽어도 남고, 더 새로운 판은 읽지 않는다', () => {
+test('저장: 5판 기록은 그대로 지금 판으로 읽힌다. 만든 붕어찜은 저장하고 다시 읽어도 남고, 더 새로운 판은 읽지 않는다', () => {
   const text = (version, extra = {}) => JSON.stringify({ format: 'farm-log', version, seeds: { turnip: 1 }, plots: PLOTS.map(() => null),
     crops: { turnip: { count: 7, first: DAY } }, day: null, picked: [], made: { turnip_basket: 1 }, shareDay: null, shares: [], seeded: { turnip: 1 }, ...extra });
   const v5 = parseFarm(text(5));
-  assert.deepEqual([v5.ok, v5.dropped, v5.state.version, v5.state.made, v5.state.seeded, v5.state.seeds, cropLeft(v5.state, 'turnip')], [true, 0, 6, { turnip_basket: 1 }, { turnip: 1 }, { turnip: 1 }, 3]);
+  assert.deepEqual([v5.ok, v5.dropped, v5.state.version, v5.state.made, v5.state.seeded, v5.state.seeds, cropLeft(v5.state, 'turnip')], [true, 0, FARM_VERSION, { turnip_basket: 1 }, { turnip: 1 }, { turnip: 1 }, 3]);
   const made = apply(v5.state, { type: 'make', item: 'crucian_stew', caught: { crucian: 1 } });
   const saved = serializeFarm(made);
-  assert.equal(JSON.parse(saved).version, 6);
+  assert.equal(JSON.parse(saved).version, FARM_VERSION);
   const again = parseFarm(saved);
   assert.deepEqual([again.ok, again.dropped], [true, 0]);
   assert.deepEqual(again.state, made);
   assert.deepEqual(again.state.made, { turnip_basket: 1, crucian_stew: 1 });
   // 1판부터의 옛 기록도 끝까지 옮겨진다
   const v1 = parseFarm(JSON.stringify({ format: 'farm-log', version: 1, seeds: { turnip: 2 }, plots: PLOTS.map(() => null), crops: { turnip: { count: 2, first: DAY } }, day: null, picked: [] }));
-  assert.deepEqual([v1.ok, v1.state.version, v1.state.seeds, cropCount(v1.state, 'turnip')], [true, 6, { turnip: 2 }, 2]);
+  assert.deepEqual([v1.ok, v1.state.version, v1.state.seeds, cropCount(v1.state, 'turnip')], [true, FARM_VERSION, { turnip: 2 }, 2]);
   // 순무가 감당되지 않게 적힌 찜은 감당되는 만큼만 남긴다. 만든 것을 먼저 센다: 바구니 3개를 빼고 남는 순무 4개로 찜 둘. 그러면 씨앗으로 돌린 것은 남지 못한다
   const over = parseFarm(text(6, { made: { turnip_basket: 1, crucian_stew: 4 } }));
   assert.deepEqual([over.ok, over.state.made, over.state.seeded, cropLeft(over.state, 'turnip')], [true, { turnip_basket: 1, crucian_stew: 2 }, {}, 0]);
   assert.ok(over.dropped >= 2);
-  assert.equal(parseFarm(text(7)).newer, true);
+  assert.equal(parseFarm(text(FARM_VERSION + 1)).newer, true);
+});
+
+// ---- 낚은 물고기만으로 만드는 것 (2026-12-22 사용자 결정 "요리 추가", 13단계, 농사 기록 7판) ----
+test('구이와 어항: 작물 없이 낚은 물고기만으로 만든다. 집에만 놓고 씨앗은 나눠 주지 않는다', () => {
+  assert.equal(FARM_VERSION, 7);
+  assert.deepEqual([...MAKE_ORDER], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
+  assert.deepEqual(MAKES.porgy_grill, { label: '감성돔 구이', cost: {}, fish: { porgy: 1 }, noShare: true, homeOnly: true });
+  assert.deepEqual(MAKES.medaka_bowl, { label: '송사리 어항', cost: {}, fish: { medaka: 3 }, noShare: true, homeOnly: true });
+  assert.deepEqual([makeCostText('porgy_grill'), makeCostText('medaka_bowl')], ['감성돔 1마리', '송사리 3마리']);
+  for (const item of ['porgy_grill', 'medaka_bowl']) assert.deepEqual([SHARE_MAKES.includes(item), shareCrop(item)], [false, null]);
+  // 밭을 한 번도 가꾸지 않은 기록에서 만든다
+  const empty = createFarmState();
+  assert.equal(makeCheck(empty, 'porgy_grill', {}).reason, '감성돔 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다');
+  assert.equal(makeCheck(empty, 'medaka_bowl', { medaka: 2 }).reason, '송사리 3마리가 필요합니다 (가진 것 2마리) · 연못에서 낚습니다');
+  assert.equal(validate(empty, { type: 'make', item: 'porgy_grill' }).ok, false, '낚은 수를 싣지 않으면 만들지 못한다');
+  const grill = { type: 'make', item: 'porgy_grill', caught: { porgy: 1 } };
+  const bowl = { type: 'make', item: 'medaka_bowl', caught: { medaka: 7 } };
+  assert.ok(validate(empty, grill).ok && validate(empty, bowl).ok);
+  const one = apply(empty, grill);
+  assert.deepEqual([one.made, one.crops, one.seeds], [{ porgy_grill: 1 }, {}, {}]);
+  assert.equal(validate(one, grill).ok, false, '쓴 감성돔으로는 다시 만들지 못한다');
+  assert.deepEqual(apply(one, inverseOf(empty, grill)), empty);
+  // 송사리 7마리로 어항 둘까지. 셋째는 모자란다
+  const two = apply(apply(empty, bowl), bowl);
+  assert.deepEqual([two.made, fishLeft(two, { medaka: 7 }, 'medaka'), validate(two, bowl).ok], [{ medaka_bowl: 2 }, 1, false]);
+  assert.deepEqual(fishSpend({ medaka_bowl: 2, porgy_grill: 1, crucian_stew: 1 }), { medaka: 6, porgy: 1, crucian: 1 });
+  assert.deepEqual(makeSpend({ medaka_bowl: 2, porgy_grill: 1 }), {}, '작물은 쓰지 않는다');
+});
+
+test('구이와 어항: 수첩의 만들 것은 낚아 본 것만 적고, 작물을 거둘 때의 안내에는 들지 않는다', () => {
+  const plan = makePlan(createFarmState(), { medaka: 1 });
+  assert.deepEqual(plan.rows.filter((row) => row.seen).map((row) => [row.item, row.ok]), [['medaka_bowl', false]]);
+  assert.deepEqual(makeNeeds(createFarmState(), 'medaka_bowl', { medaka: 1 }).parts, [{ kind: 'fish', id: 'medaka', need: 3, have: 1, seen: true, short: 2 }]);
+  assert.deepEqual(makePlan(createFarmState(), { medaka: 3, porgy: 1 }).rows.filter((row) => row.ok).map((row) => row.item), ['porgy_grill', 'medaka_bowl']);
+  assert.deepEqual(makePlan(createFarmState(), { medaka: 3, porgy: 1 }).contested, [], '서로 다른 물고기라 겨루지 않는다');
+  assert.deepEqual(harvestHint(harvested({ turnip: 3 }), 'turnip', { porgy: 1, medaka: 3 }), { ready: ['turnip_basket'] });
+});
+
+test('저장: 6판 기록은 그대로 7판으로 읽힌다. 작물 없이 만든 것은 저장하고 다시 읽어도 남는다', () => {
+  const text = (version, made) => JSON.stringify({ format: 'farm-log', version, seeds: {}, plots: PLOTS.map(() => null),
+    crops: { turnip: { count: 2, first: DAY } }, day: null, picked: [], made, shareDay: null, shares: [], seeded: {} });
+  const v6 = parseFarm(text(6, { crucian_stew: 1 }));
+  assert.deepEqual([v6.ok, v6.dropped, v6.state.version, v6.state.made], [true, 0, 7, { crucian_stew: 1 }]);
+  const made = apply(apply(v6.state, { type: 'make', item: 'porgy_grill', caught: { porgy: 1 } }), { type: 'make', item: 'medaka_bowl', caught: { medaka: 3 } });
+  const again = parseFarm(serializeFarm(made));
+  assert.deepEqual([again.ok, again.dropped, JSON.parse(serializeFarm(made)).version], [true, 0, 7]);
+  assert.deepEqual(again.state, made);
+  assert.deepEqual(again.state.made, { crucian_stew: 1, porgy_grill: 1, medaka_bowl: 1 });
+  // 거둔 것이 하나도 없는 기록에서도 물고기만으로 만든 것은 남는다
+  const none = parseFarm(JSON.stringify({ format: 'farm-log', version: 7, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: { medaka_bowl: 2 }, shareDay: null, shares: [], seeded: {} }));
+  assert.deepEqual([none.ok, none.dropped, none.state.made], [true, 0, { medaka_bowl: 2 }]);
+  assert.equal(parseFarm(text(8, {})).newer, true);
 });

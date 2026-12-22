@@ -56,7 +56,7 @@ test('거둔 것으로 만드는 것은 쉼터 가구 종류이고 집 꾸미기
     assert.equal(SHELTER_KINDS.includes(kind) || SHELTER_CRAFTED.includes(kind), false, kind);
     assert.equal(validate(createShelter(A), A, { type: 'place', mark: 'tree', slot: '0', piece: { kind, cell: '6_6', rot: 0 } }).ok, false, kind);
   }
-  assert.deepEqual(MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id)), ['crucian_stew']);
+  assert.deepEqual(MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id)), ['crucian_stew', 'porgy_grill', 'medaka_bowl']);
   for (const kind of SHELTER_MAKES) {
     assert.ok(SHELTER_KINDS.includes(kind) && SHELTER_CRAFTED.includes(kind));
     const part = partOf(kind);
