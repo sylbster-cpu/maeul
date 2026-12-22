@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { placedMade, madeCounts, madeShort, madeHint, checkMadeCommands } from '../src/farm-goods.js';
-import { MAKES, MAKE_ORDER, SHARE_MAKES, createFarmState } from '../src/farming.js';
+import { MAKES, MAKE_ORDER, SHARE_MAKES, SHELTER_MAKES, createFarmState } from '../src/farming.js';
 import { PARTS, MADE_PARTS } from '../src/parts.js';
 import { createState, createStore } from '../src/state.js';
 import { createHistory } from '../src/history.js';
@@ -15,15 +15,19 @@ const farm = (made) => ({ ...createFarmState(), made });
 const place = (id, part, x, y = 1, space = 'yard') => ({ type: 'placeObject', id, space, part, x, y, rot: 0 });
 const houseWith = (...cmds) => { const store = createStore(createState()); for (const c of cmds) assert.ok(store.dispatch(c).ok, JSON.stringify(c)); return store; };
 
-test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고, 그림과 쉼터 가구 종류가 있다. 조림만 씨앗을 나눠 주지 않는다', () => {
+test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고 그림이 있다. 집에만 놓는 것 말고는 쉼터 가구 종류다. 조림과 찜은 씨앗을 나눠 주지 않는다', () => {
   assert.deepEqual([...MADE_PARTS], [...MAKE_ORDER]);
   assert.deepEqual([...MADE_MODELS], [...MAKE_ORDER]);
   for (const id of MAKE_ORDER) {
     assert.equal(PARTS[id].made, id);
     assert.equal(PARTS[id].label, MAKES[id].label);
-    assert.ok(SHELTER_KINDS.includes(id), id);
+    assert.equal(SHELTER_KINDS.includes(id), !MAKES[id].homeOnly, id);
   }
-  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].noShare), ['mackerel_stew']);
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].noShare), ['mackerel_stew', 'crucian_stew']);
+  // 붕어찜은 집에만 놓는다(2026-12-22). 쉼터 가구 종류와 운영 규칙의 목록에 없다
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), ['crucian_stew']);
+  assert.deepEqual([...SHELTER_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew']);
+  assert.equal(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes('crucian_stew'), false);
   assert.deepEqual([...SHARE_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase']);
 });
 test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 보지 않는다). 저장하고 되읽어도 남는다', () => {
@@ -32,7 +36,14 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   assert.ok(again.ok);
   assert.equal(again.dropped, 0);
   assert.equal(again.state.spaces.yard.objects.a.part, 'turnip_basket');
-  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0 });
+  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0 });
+  // 붕어찜도 다른 만든 것처럼 놓이고 되읽힌다
+  const stew = houseWith(place('c', 'crucian_stew', 3));
+  const stewAgain = parse(serialize(stew.state));
+  assert.deepEqual([stewAgain.ok, stewAgain.dropped, placedMade(stewAgain.state).crucian_stew], [true, 0, 1]);
+  assert.deepEqual(madeCounts(stew.state, farm({ crucian_stew: 1 })).crucian_stew, { owned: 1, placed: 1, available: 0 });
+  assert.equal(madeHint('crucian_stew', { owned: 1, placed: 0, available: 1 }), '만든 붕어찜 1개를 놓을 수 있습니다.');
+  assert.equal(checkMadeCommands(stew.state, farm({ crucian_stew: 1 }), [place('d', 'crucian_stew', 5)]).ok, false);
 });
 test('놓을 수 있는 수는 만든 수에서 이 집에 놓인 수를 뺀 것이다', () => {
   const store = houseWith(place('a', 'turnip_basket', 1), place('b', 'turnip_basket', 2));

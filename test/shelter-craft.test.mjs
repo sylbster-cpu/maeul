@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrafting } from '../src/shelter-craft.js';
 import { CRAFT_ORDER, GATHER_KEY, GATHER_VERSION, parseGather } from '../src/gathering.js';
-import { MAKE_ORDER, SHARE_MAKES, MAKES, FARM_KEY, FARM_VERSION, parseFarm } from '../src/farming.js';
+import { MAKE_ORDER, SHARE_MAKES, SHELTER_MAKES, MAKES, FARM_KEY, FARM_VERSION, parseFarm } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { SHELTER_KINDS, SHELTER_CRAFTED, createShelter, readShelter, validate, apply } from '../src/shelter-state.js';
 import { PARTS, SHELTER_PARTS, partOf } from '../src/parts.js';
@@ -17,7 +17,7 @@ const record = (counts, extra = {}) => JSON.stringify({ format: 'gather-log', ve
   log: Object.fromEntries(Object.entries(counts).map(([k, count]) => [k, { best: 5, first: '2026-12-01', count }])), ...extra });
 
 test('주운 것으로 만드는 가구는 쉼터 가구 종류에 있고 집 꾸미기 목록에는 없다', () => {
-  assert.deepEqual([...SHELTER_CRAFTED], [...CRAFT_ORDER, ...MAKE_ORDER]);
+  assert.deepEqual([...SHELTER_CRAFTED], [...CRAFT_ORDER, ...SHELTER_MAKES]);
   for (const kind of CRAFT_ORDER) {
     assert.ok(SHELTER_KINDS.includes(kind));
     assert.equal(Object.prototype.hasOwnProperty.call(PARTS, kind), false, '집 목록에 넣지 않는다');
@@ -50,8 +50,14 @@ test('쉼터 규칙은 만든 가구를 다른 가구처럼 놓고 읽는다(만
 // ---- 밭에서 거둔 것으로 만든 것 (2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기") ----
 const farmRecord = (crops, extra = {}) => JSON.stringify({ format: 'farm-log', version: 2, seeds: {}, plots: [null, null, null, null, null, null],
   crops: Object.fromEntries(Object.entries(crops).map(([k, count]) => [k, { count, first: '2026-12-16' }])), day: null, picked: [], made: {}, ...extra });
-test('거둔 것으로 만드는 것은 쉼터 가구 종류이고 집 꾸미기 목록에도 있다', () => {
-  for (const kind of MAKE_ORDER) {
+test('거둔 것으로 만드는 것은 쉼터 가구 종류이고 집 꾸미기 목록에도 있다. 집에만 놓는 것은 쉼터에 놓이지 않는다', () => {
+  // 집에만 놓는 것(붕어찜, 2026-12-22): 쉼터 가구 종류가 아니어서 쉼터 규칙이 받지 않는다
+  for (const kind of MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id))) {
+    assert.equal(SHELTER_KINDS.includes(kind) || SHELTER_CRAFTED.includes(kind), false, kind);
+    assert.equal(validate(createShelter(A), A, { type: 'place', mark: 'tree', slot: '0', piece: { kind, cell: '6_6', rot: 0 } }).ok, false, kind);
+  }
+  assert.deepEqual(MAKE_ORDER.filter((id) => !SHELTER_MAKES.includes(id)), ['crucian_stew']);
+  for (const kind of SHELTER_MAKES) {
     assert.ok(SHELTER_KINDS.includes(kind) && SHELTER_CRAFTED.includes(kind));
     const part = partOf(kind);
     assert.equal(part, PARTS[kind]);
@@ -72,7 +78,11 @@ test('쉼터에서 거둔 것으로 만들면 농사 기록에 만든 수를 적
   const storage = memory({ [FARM_KEY]: farmRecord({ turnip: 7, strawberry: 1 }), [GATHER_KEY]: gatherText });
   const crafting = createCrafting({ storage });
   assert.deepEqual([...crafting.items], [...CRAFT_ORDER], '광장 작업대의 주운 것 목록은 그대로다');
-  assert.deepEqual([...crafting.farmItems], [...MAKE_ORDER]);
+  assert.deepEqual([...crafting.farmItems], [...SHELTER_MAKES]);
+  // 집에만 놓는 붕어찜은 쉼터에서 만들지 않는다. 물어도 만들 수 없다고만 답한다
+  assert.equal(crafting.farmItems.includes('crucian_stew'), false);
+  assert.equal(crafting.check('crucian_stew').ok, false);
+  assert.equal((await crafting.craft('crucian_stew')).ok, false);
   assert.equal(crafting.costText('turnip_basket'), '순무 3개');
   assert.equal(crafting.costText('sunflower_vase'), '해바라기 1송이');
   assert.equal(crafting.made('turnip_basket'), 0);

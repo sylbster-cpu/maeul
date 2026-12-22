@@ -89,7 +89,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
     // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다
     const goods=farmGoods();if(!goods)return;
-    body.append(el('p','밭에서 거둔 것으로도 만들 수 있습니다. 만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다. 바구니와 화병을 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다.'));
+    body.append(el('p','밭에서 거둔 것으로도 만들 수 있습니다. 만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다. 바구니와 화병을 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 단추는 그대로 둘 다 누를 수 있다(farming.js makePlan)
     const choice=goods.choice?.();if(choice){const note=el('p',choice+' 만들 것을 골라 보세요.');note.id='farm-make-choice';body.append(note);}
     for(const id of goods.items){const check=goods.check(id);const b=btn(goods.label(id)+' · '+goods.costText(id),async()=>{

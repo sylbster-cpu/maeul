@@ -119,6 +119,8 @@ export const PARTS = {
   sunflower_vase: { label: '해바라기 화병', size: [1, 1], made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
   // 낚은 고등어와 거둔 순무로 만든다(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 12-19 부터 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다. farming.js MAKES 의 noShare)
   mackerel_stew: { label: '고등어 조림', size: [1, 1], made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  // 연못에서 낚은 붕어와 거둔 순무로 만든다(2026-12-22 사용자 결정 "붕어찜 추가"). 집에만 놓는다(쉼터의 가구 종류가 아니다. farming.js MAKES 의 homeOnly)
+  crucian_stew: { label: '붕어찜', size: [1, 1], made: 'crucian_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).

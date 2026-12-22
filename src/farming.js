@@ -19,12 +19,15 @@ export const growMs = (crop) => CROPS[crop].minutes * 60000;
 
 // 거둔 것으로 만드는 것(2026-12-16, 사용자 결정의 "수확 → 제작"). cost: 드는 작물과 수. 드는 수를 바꾸려면 판을 올리고 옛 기록을 옮긴다
 // fish: 함께 드는 낚은 물고기와 수(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 낚은 수는 낚시 기록에 있고 이 규칙은 그것을 건네받아 읽기만 한다.
-// noShare: 공동 쉼터에 놓아도 씨앗을 나눠 주지 않는다(조림에는 씨앗이 없다). 넷 모두 집과 공동 쉼터에 놓는다(2026-12-19 사용자 결정 "조림 보완")
+// noShare: 공동 쉼터에 놓아도 씨앗을 나눠 주지 않는다(조림과 찜에는 씨앗이 없다). 앞의 넷은 집과 공동 쉼터에 놓는다(2026-12-19 사용자 결정 "조림 보완")
+// homeOnly: 집에만 놓는다. 공동 쉼터의 가구 종류(shelter-state.js SHELTER_KINDS, firestore.rules 의 목록)에 없다(운영 규칙을 바꾸지 않으려고).
+// 붕어찜(2026-12-22 사용자 결정 "붕어찜 추가", 13단계): 연못에서 낚은 물고기에도 쓸 곳이 생긴다. 드는 수는 Claude 가 정한 초기값이다
 export const MAKES = Object.freeze({
   turnip_basket: Object.freeze({ label: '순무 바구니', cost: Object.freeze({ turnip: 3 }) }),
   berry_basket: Object.freeze({ label: '딸기 바구니', cost: Object.freeze({ strawberry: 2 }) }),
   sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
   mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), noShare: true }),
+  crucian_stew: Object.freeze({ label: '붕어찜', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ crucian: 1 }), noShare: true, homeOnly: true }),
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 // 거둔 작물 하나를 씨앗으로 돌리면 받는 씨앗 수(2026-12-20, 로드맵 13단계 "농사의 깊이"의 첫 조각. Claude 가 정한 초기값).
@@ -32,6 +35,8 @@ export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 export const SEED_YIELD = 2;
 // 공동 쉼터에 놓으면 친구가 씨앗을 나눠 받는 것(바구니 둘과 화병)
 export const SHARE_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[item].noShare));
+// 공동 쉼터에도 놓는 것(쉼터의 가구 종류다). 집에만 놓는 것은 쉼터에서 만들지도 놓지도 않는다
+export const SHELTER_MAKES = Object.freeze(MAKE_ORDER.filter((item) => !MAKES[item].homeOnly));
 
 // ---- 나눔 바구니 (2026-12-16 사용자 결정) ----
 // 친구가 공동 쉼터에 놓은 바구니·화병에서 씨앗을 나눠 받는다. 받는 것은 그것을 만드는 데 든 작물의 씨앗 하나다.
@@ -99,7 +104,8 @@ export function findSeed(day, id) {
 // 3판(2026-12-16): 나눠 받은 표시(shareDay, shares)가 생겼다. 2판 기록은 그것을 비운 3판이다. shares 도 날이 바뀌면 비운 것으로 본다(sharedOn)
 // 4판(2026-12-17): 만드는 것이 하나 늘었다(고등어 조림). 기록의 모양은 같다. 3판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
 // 5판(2026-12-20): 씨앗으로 돌린 수(seeded)가 생겼다. 4판 기록은 seeded 를 비운 5판이다. 가진 작물은 거둔 수에서 만드는 데 쓴 수와 씨앗으로 돌린 수를 뺀 것이다
-export const FARM_VERSION = 5;
+// 6판(2026-12-22): 만드는 것이 하나 늘었다(붕어찜). 기록의 모양은 같다. 5판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
+export const FARM_VERSION = 6;
 export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
@@ -385,6 +391,7 @@ const MIGRATIONS = {
   2: (data) => ({ ...data, version: 3, shareDay: null, shares: [] }),
   3: (data) => ({ ...data, version: 4 }), // 기록의 모양은 같다. 새로 만드는 것을 받아들이게 될 뿐이다
   4: (data) => ({ ...data, version: 5, seeded: {} }),
+  5: (data) => ({ ...data, version: 6 }), // 기록의 모양은 같다. 새로 만드는 것을 받아들이게 될 뿐이다
 };
 
 export function serializeFarm(state) {

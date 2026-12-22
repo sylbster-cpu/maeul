@@ -163,7 +163,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record(MAKES[item]?.fish ? { type: 'make', item, caught: caught() } : { type: 'make', item });
     busy = false;
     sync(true);
-    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.${unsavedNote(r)}` } : r;
+    const where = MAKES[item]?.homeOnly ? '집 꾸미기의 소품 목록에서 놓을 수 있습니다.' : '집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.';
+    return r.ok ? { ok: true, made: madeCount(store.state, item), text: `${MAKES[item].label}${eul(MAKES[item].label)} 만들었습니다. ${where}${unsavedNote(r)}` } : r;
   }
   // 낚은 물고기로 만들 것이 생겼을 때 알린다(2026-12-19 사용자 결정 "조림 보완"). 그 물고기가 드는 수를 막 채운 때만 알려, 낚을 때마다 되풀이하지 않는다.
   // 낚는 연출(끌어올리기, 낚은 카드)이 끝난 뒤에 띄운다(update 가 낚시가 쉬는 때를 본다)
@@ -179,6 +180,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   fishing?.store?.subscribe?.((cmd) => { if (cmd?.type === 'recordCatch') fishTip = { fish: cmd.fish }; });
   const goods = Object.freeze({
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
+    // 집에만 놓는 것을 알리는 글(작업대 안내에 적는다). 없으면 빈 글
+    homeOnlyNote: (() => { const names = MAKE_ORDER.filter((item) => MAKES[item].homeOnly).map((item) => MAKES[item].label); return names.length ? `${names.join(', ')}${eun(names.at(-1))} 집에만 놓습니다.` : ''; })(),
     check: (item) => makeCheck(store.state, item, caught()), made: (item) => madeCount(store.state, item), make,
     // 지금 만들 수 있는 것들이 같은 재료를 두고 겨룰 때 알릴 글(없으면 빈 글). 어느 것도 가리지 않고 고르게 한다
     choice: () => choiceText(makePlan(store.state, caught()).contested),
