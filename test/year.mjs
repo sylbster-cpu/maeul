@@ -294,7 +294,7 @@ export default async function year(page,{out,logs}){
     apple:__game.year.state.bag.apple,honey:__game.year.state.bag.honey,pie:__game.year.state.bag.pie,
     panel:document.querySelector('#year-panel').open
   })),{apple:pieBefore.apple-1,honey:pieBefore.honey-1,pie:pieBefore.pie+1,panel:true});
-  assert.equal(await page.locator('#year-panel [data-work=pie] img').count(),2);
+  assert.equal(await page.locator('#year-panel [data-work=pie] img').count(),3);
   logs.push('완성품 한 번 터치에서 파이 하나만 제작하고 결과 창 유지 확인');
 
   for(const [width,height] of [[320,568],[844,390]]){
