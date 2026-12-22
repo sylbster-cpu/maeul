@@ -38,7 +38,7 @@ export function madeShort({ owned, available }) {
 export function madeHint(kind, { owned, placed, available }) {
   const label = PARTS[kind].label;
   if (owned === 0) {
-    return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 밭에서 거둔 것으로 광장 작업대에서 만들면 놓을 수 있습니다.`
+    return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.`
       : `이 집에 ${label} ${placed}개가 놓여 있지만 만든 것은 없습니다. 광장 작업대에서 만들면 더 놓을 수 있습니다.`;
   }
   if (placed === 0) return `만든 ${label} ${owned}개를 놓을 수 있습니다.`;

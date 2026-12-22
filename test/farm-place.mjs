@@ -61,7 +61,7 @@ export default async function farmPlaceTour(page, { out, logs }) {
   const basket = await tile('turnip_basket'), berry = await tile('berry_basket'), vase = await tile('sunflower_vase');
   say('소품 탭에 거둔 것으로 만든 것이 그림과 함께 보이고, 이름 아래에 남은 수가 적힌다',
     basket && !basket.hidden && basket.img && basket.label === '순무 바구니' && basket.count === '남은 2개' && !basket.empty && basket.countInside
-    && vase.img && vase.count === '남은 1개' && basket.group.includes('거둔 것으로 만든 것'), { basket, vase });
+    && vase.img && vase.count === '남은 1개' && basket.group.includes('작업대에서 만든 것'), { basket, vase });
   say('만든 적 없는 것은 "아직 없음"으로 흐리게 보인다', berry.label === '딸기 바구니' && berry.count === '아직 없음' && berry.empty && berry.countInside, berry);
   await page.screenshot({ path: `${out}-1-list.png` });
   await uiClick(page, '#tool-berry_basket');

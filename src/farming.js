@@ -28,6 +28,11 @@ export const MAKES = Object.freeze({
   sunflower_vase: Object.freeze({ label: '해바라기 화병', cost: Object.freeze({ sunflower: 1 }) }),
   mackerel_stew: Object.freeze({ label: '고등어 조림', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ mackerel: 1 }), noShare: true }),
   crucian_stew: Object.freeze({ label: '붕어찜', cost: Object.freeze({ turnip: 2 }), fish: Object.freeze({ crucian: 1 }), noShare: true, homeOnly: true }),
+  // 낚은 물고기만으로 만드는 것(2026-12-22 사용자 결정 "요리 추가 … 전부 다 하세요", 13단계 "각 생활만 즐겨도 성과가 남는다").
+  // 밭을 가꾸지 않고 낚시만 해도 집에 놓을 것이 생긴다. 드는 작물이 없다(cost 가 비었다). 바다의 감성돔과 연못의 송사리를 하나씩 골랐다.
+  // 드는 수는 Claude 가 정한 초기값이다: 드물게 낚이는 감성돔은 한 마리, 흔한 송사리는 세 마리
+  porgy_grill: Object.freeze({ label: '감성돔 구이', cost: Object.freeze({}), fish: Object.freeze({ porgy: 1 }), noShare: true, homeOnly: true }),
+  medaka_bowl: Object.freeze({ label: '송사리 어항', cost: Object.freeze({}), fish: Object.freeze({ medaka: 3 }), noShare: true, homeOnly: true }),
 });
 export const MAKE_ORDER = Object.freeze(Object.keys(MAKES));
 // 거둔 작물 하나를 씨앗으로 돌리면 받는 씨앗 수(2026-12-20, 로드맵 13단계 "농사의 깊이"의 첫 조각. Claude 가 정한 초기값).
@@ -105,7 +110,8 @@ export function findSeed(day, id) {
 // 4판(2026-12-17): 만드는 것이 하나 늘었다(고등어 조림). 기록의 모양은 같다. 3판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
 // 5판(2026-12-20): 씨앗으로 돌린 수(seeded)가 생겼다. 4판 기록은 seeded 를 비운 5판이다. 가진 작물은 거둔 수에서 만드는 데 쓴 수와 씨앗으로 돌린 수를 뺀 것이다
 // 6판(2026-12-22): 만드는 것이 하나 늘었다(붕어찜). 기록의 모양은 같다. 5판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
-export const FARM_VERSION = 6;
+// 7판(2026-12-22): 만드는 것이 둘 늘었다(감성돔 구이, 송사리 어항). 기록의 모양은 같다. 6판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
+export const FARM_VERSION = 7;
 export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
@@ -392,6 +398,7 @@ const MIGRATIONS = {
   3: (data) => ({ ...data, version: 4 }), // 기록의 모양은 같다. 새로 만드는 것을 받아들이게 될 뿐이다
   4: (data) => ({ ...data, version: 5, seeded: {} }),
   5: (data) => ({ ...data, version: 6 }), // 기록의 모양은 같다. 새로 만드는 것을 받아들이게 될 뿐이다
+  6: (data) => ({ ...data, version: 7 }), // 위와 같다
 };
 
 export function serializeFarm(state) {

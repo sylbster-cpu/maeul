@@ -23,9 +23,10 @@ test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서�
     assert.equal(PARTS[id].label, MAKES[id].label);
     assert.equal(SHELTER_KINDS.includes(id), !MAKES[id].homeOnly, id);
   }
-  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].noShare), ['mackerel_stew', 'crucian_stew']);
-  // 붕어찜은 집에만 놓는다(2026-12-22). 쉼터 가구 종류와 운영 규칙의 목록에 없다
-  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), ['crucian_stew']);
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].noShare), ['mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
+  // 붕어찜, 감성돔 구이, 송사리 어항은 집에만 놓는다(2026-12-22). 쉼터 가구 종류와 운영 규칙의 목록에 없다
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), ['crucian_stew', 'porgy_grill', 'medaka_bowl']);
+  for (const id of ['porgy_grill', 'medaka_bowl']) assert.equal(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes(id), false);
   assert.deepEqual([...SHELTER_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew']);
   assert.equal(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes('crucian_stew'), false);
   assert.deepEqual([...SHARE_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase']);
@@ -36,7 +37,12 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   assert.ok(again.ok);
   assert.equal(again.dropped, 0);
   assert.equal(again.state.spaces.yard.objects.a.part, 'turnip_basket');
-  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0 });
+  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0, porgy_grill: 0, medaka_bowl: 0 });
+  // 물고기만으로 만든 것도 다른 만든 것처럼 놓이고 되읽힌다
+  const fishy = houseWith(place('g', 'porgy_grill', 1), place('h', 'medaka_bowl', 3));
+  const fishyAgain = parse(serialize(fishy.state));
+  assert.deepEqual([fishyAgain.ok, fishyAgain.dropped, placedMade(fishyAgain.state).porgy_grill, placedMade(fishyAgain.state).medaka_bowl], [true, 0, 1, 1]);
+  assert.equal(madeHint('medaka_bowl', { owned: 0, placed: 0, available: 0 }), '아직 만든 송사리 어항이 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.');
   // 붕어찜도 다른 만든 것처럼 놓이고 되읽힌다
   const stew = houseWith(place('c', 'crucian_stew', 3));
   const stewAgain = parse(serialize(stew.state));
@@ -58,7 +64,7 @@ test('놓을 수 있는 수는 만든 수에서 이 집에 놓인 수를 뺀 것
   assert.equal(madeShort({ owned: 2, placed: 2, available: 0 }), '다 놓음');
 });
 test('안내 줄은 만든 수·놓인 수·더 놓을 수 있는 수를 알리고 조사가 맞다', () => {
-  assert.equal(madeHint('sunflower_vase', { owned: 0, placed: 0, available: 0 }), '아직 만든 해바라기 화병이 없습니다. 밭에서 거둔 것으로 광장 작업대에서 만들면 놓을 수 있습니다.');
+  assert.equal(madeHint('sunflower_vase', { owned: 0, placed: 0, available: 0 }), '아직 만든 해바라기 화병이 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.');
   assert.match(madeHint('turnip_basket', { owned: 0, placed: 0, available: 0 }), /^아직 만든 순무 바구니가 없습니다/);
   assert.equal(madeHint('turnip_basket', { owned: 2, placed: 0, available: 2 }), '만든 순무 바구니 2개를 놓을 수 있습니다.');
   assert.equal(madeHint('turnip_basket', { owned: 2, placed: 1, available: 1 }), '만든 순무 바구니 2개 가운데 1개를 놓았습니다. 1개 더 놓을 수 있습니다.');

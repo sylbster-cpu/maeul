@@ -121,6 +121,9 @@ export const PARTS = {
   mackerel_stew: { label: '고등어 조림', size: [1, 1], made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
   // 연못에서 낚은 붕어와 거둔 순무로 만든다(2026-12-22 사용자 결정 "붕어찜 추가"). 집에만 놓는다(쉼터의 가구 종류가 아니다. farming.js MAKES 의 homeOnly)
   crucian_stew: { label: '붕어찜', size: [1, 1], made: 'crucian_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  // 낚은 물고기만으로 만든다(2026-12-22 사용자 결정 "요리 추가"). 집에만 놓는다(homeOnly)
+  porgy_grill: { label: '감성돔 구이', size: [1, 1], made: 'porgy_grill', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  medaka_bowl: { label: '송사리 어항', size: [1, 1], made: 'medaka_bowl', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.62, 0.3] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
