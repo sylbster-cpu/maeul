@@ -45,7 +45,7 @@ test('마을 안내는 도착 전에는 낚시를 시작하지 않고, 경로 �
   const character = walker(t);
   const previous = globalThis.document;
   const element = () => ({
-    children: [], setAttribute(){},
+    children: [], style: {}, setAttribute(){},
     append(...items){ this.children.push(...items); },
     replaceChildren(...items){ this.children=items; },
     addEventListener(event,run){ if (event==='click') this.click=run; }
@@ -83,7 +83,7 @@ test('이미 그곳에 서 있으면 걷지 않고 할 일을 바로 보이고, 
   const character = walker(t);
   const previous = globalThis.document;
   const element = () => ({
-    children: [], hidden: false, setAttribute(){},
+    children: [], hidden: false, style: {}, setAttribute(){},
     append(...items){ this.children.push(...items); },
     replaceChildren(...items){ this.children=items; },
     addEventListener(event,run){ if (event==='click') this.click=run; }
@@ -122,4 +122,23 @@ test('이미 그곳에 서 있으면 걷지 않고 할 일을 바로 보이고, 
   assert.equal(guide.here(at('forest')),true);
   assert.equal(guide.visible,false);
   assert.equal(told.length,1);
+});
+
+test('남은 길의 길이는 걸을수록 줄고, 길이 바뀌면 -1 이다', t => {
+  const c = walker(t);
+  const d = DESTINATIONS.find(p=>p.id==='pond');
+  c.goTo(d.x,d.z);
+  const left = c.trackWalk();
+  const total = left.distance();
+  assert.ok(total > Math.hypot(d.x-12,d.z-12.6)*0.9, '곧은 거리보다 짧을 수 없다');
+  let last = total;
+  for (let i=0; i<2400 && c.walking; i++) {
+    c.update(1/60);
+    const now = left.distance();
+    assert.ok(now <= last + 1e-6, '늘지 않는다');
+    last = now;
+  }
+  assert.ok(last < 0.2);
+  c.goTo(12,12.6);
+  assert.equal(left.distance(),-1);
 });

@@ -97,7 +97,7 @@ export default async function villageGuide(page, { out, logs }) {
   await page.tap('[data-destination=farm]'); await frames(4);
   const stay = await g((from) => { const c = window.__game.character; return { open: !!document.querySelector('dialog[open]'), walking: c.walking, moved: Math.hypot(c.pos.x - from.x, c.pos.z - from.z), toast: document.getElementById('toast').textContent }; }, spot);
   // 그곳에서 할 수 있는 일을 보이거나 알리는 것은 test/guide-walk.mjs 가 본다
-  say('"현재 위치"인 곳을 누르면 창이 닫히고, 걷지 않으며 걸어간다고 알리지 않는다', !stay.open && !stay.walking && stay.moved < 0.01 && !stay.toast.includes('걸어갑니다'), stay);
+  say('"현재 위치"인 곳을 누르면 창이 닫히고 걷지 않는다', !stay.open && !stay.walking && stay.moved < 0.01, stay);
   await open();
   await page.tap('.life-close');
   say('닫기를 누르면 닫힌다', await page.locator('dialog[open]').count() === 0);
@@ -121,7 +121,7 @@ export default async function villageGuide(page, { out, logs }) {
     await frames(4);
     const after = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking, open: !!document.querySelector('dialog[open]') }));
     say('집 안에서 열면 밖으로 나가라고 알리고, 아홉 단추가 모두 꺼져 눌러도 아무 일도 없다',
-      w.text === '집 밖으로 나가면 길을 안내받을 수 있어요.' && w.disabled === 9 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
+      w.text === '집 밖으로 나가면 길을 안내받을 수 있습니다.' && w.disabled === 9 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
     await page.tap('.life-close');
   } else say('집 안으로 들어가 안내를 열어 본다', false, '집 안으로 들어가지 못했습니다');
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));

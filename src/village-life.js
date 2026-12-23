@@ -12,7 +12,7 @@ import { openCook } from './cook-ui.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmFocus=()=>false,farmGoods=()=>null}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null}){
   const art=createLifeView(view.outside,calm);
   // 지금의 시간대와 날씨(한국 시각. 확인용 주소 ?hour= 와 ?weather= 를 따른다). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
   const phase=()=>phaseNow(globalThis.location?.search||''),weather=()=>weatherNow(globalThis.location?.search||''),stamp=()=>bugStamp(phase(),weather());
@@ -32,12 +32,22 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
   .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
-  .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #52725d;background:#fff9ec;color:#234737;border-radius:17px;pointer-events:auto;max-width:100%;box-sizing:border-box}
+  /* 안내를 따라 걷는 동안의 막대와 도착한 곳의 단추(guide-walk.js). 글 자리는 누름을 막지 않는다(뒤의 땅을 눌러 걸을 수 있다). 단추만 받는다 */
+  .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #52725d;background:#fff9ec;color:#234737;border-radius:17px;pointer-events:none;max-width:100%;box-sizing:border-box}
   .guide-walk>div{padding:0 8px;font-size:14px}
-  .guide-walk progress{display:block;width:100%;height:7px;margin-top:4px;accent-color:#42764a}
-  .guide-walk button{min-height:44px;min-width:48px;padding:5px 10px;font-size:14px;border:0;border-radius:12px;background:#315e46;color:#fff}
+  .guide-meter{height:7px;margin-top:4px;border-radius:4px;background:#d9d3c0;overflow:hidden}
+  .guide-meter i{display:block;width:0;height:100%;border-radius:4px;background:#42764a}
+  .guide-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .guide-walk button{pointer-events:auto;white-space:nowrap;min-height:44px;min-width:48px;padding:5px 10px;font-size:14px;border:0;border-radius:12px;background:#315e46;color:#fff}
   .guide-walk button:last-child{background:#e9e4d4;color:#364737}
   .float:has(.guide-walk:not([hidden])) .hint{display:none}
+  @media(max-width:340px){.guide-walk button{padding:5px 7px;font-size:13px}}
+  /* 낮은 가로 화면: 숲길의 뒤따르는 카메라는 주인공을 화면 아래 가운데에 크게 그려, 쟁반 위 가운데에 두면 주인공을 절반 넘게 가린다(독립 검토 2026-12-23).
+     왼쪽 아래 구석에 세로로 쌓는다(오른쪽 아래는 낚은 카드 자리) */
+  @media(max-height:530px) and (orientation:landscape){
+    .guide-walk:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:4;flex-direction:column;align-items:stretch;max-width:min(34vw,220px)}
+    .guide-walk>div{padding:4px 8px 0}
+  }
   .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:calc(96dvh - 32px);padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #d6cbb1;color:#27483b;background:#fffdf7;text-align:center}
@@ -86,7 +96,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
     if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
   }
-  const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,go:walk,destinations:DESTINATIONS});
+  const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,farmStill,farmFocus,go:walk,destinations:DESTINATIONS});
   // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
   const signs={
     plaza:['분수와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
@@ -102,7 +112,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function guide(){
     const outside=character.place==='yard';
     const nearPlace=outside&&DESTINATIONS.find(d=>distance(character.pos,d)<2.1);
-    const body=panel('마을 안내',outside?'갈 곳을 누르면 그곳까지 걸어갑니다.':'집 밖으로 나가면 길을 안내받을 수 있어요.','guide');if(!body)return;
+    const body=panel('마을 안내',outside?'갈 곳을 누르면 그곳까지 걸어갑니다.':'집 밖으로 나가면 길을 안내받을 수 있습니다.','guide');if(!body)return;
     body.className='guide-places';
     for(const d of DESTINATIONS){
       // 목적지를 더하고 그림을 아직 안 넣었어도 안내가 멈추지 않게 한다(그림 없이 설명만 보인다)
@@ -287,7 +297,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {update,action,bookTab,cancelGuide:guideWalk.clear,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},
+  return {update,action,bookTab,cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }
