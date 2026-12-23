@@ -31,7 +31,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
   .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
-  .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:96dvh;padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
+  .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:calc(96dvh - 32px);padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #d6cbb1;color:#27483b;background:#fffdf7;text-align:center}
   .guide-places svg{width:36px;height:36px;padding:6px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;border-radius:50%}
@@ -40,8 +40,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .guide-places [aria-current]{background:#e6f1db;border-color:#4c7651}
   .guide-places span{display:block;color:#35623c;font-size:12px}
   .life-panel[data-panel=guide] .life-close{background:#335f4b;color:white;border:0}
-  @media(max-height:530px){
-    .life-panel[data-panel=guide]{width:min(96vw,660px);padding:8px}
+  /* 낮은 가로 화면에서는 그림 옆에 글을 둔다. 낮은 세로 화면(주소창이 높이를 줄인 작은 휴대폰)에는 걸지 않는다. 좁은 칸에서 글이 한두 글자씩 끊긴다 */
+  @media(max-height:530px) and (orientation:landscape){
+    .life-panel[data-panel=guide]{width:min(96vw,660px);max-height:calc(96dvh - 20px);padding:8px}
     .life-panel[data-panel=guide] h2{font-size:17px;margin:0}
     .life-panel[data-panel=guide] p{margin:2px 0 6px;font-size:13px}
     .guide-places button{grid-template-columns:auto auto;gap:0 6px;justify-content:center;align-items:center;padding:4px}
@@ -96,7 +97,10 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       const [note,tint,path]=signs[d.id]||[d.about,'#eee9da','M12 4v16M4 12h16'];
       const b=btn('',()=>{
         if(character.place!=='yard')return;
-        close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
+        close();
+        // 창을 연 뒤로 걷지 않았으니 표시는 그대로 맞다. 이미 그곳이면 걷는다고 알리지 않는다
+        if(d===nearPlace){ui.toast('이미 '+d.label+' 앞에 있습니다');return;}
+        if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
       });
       b.dataset.destination=d.id;b.disabled=!outside;
       const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
