@@ -8,6 +8,7 @@ import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seed
 import { flatBlossom } from './forest-view.js';
 import { addWind } from './wind-shader.js';
 import { PRESETS } from './particles.js';
+import { seasonColor, seasonTint, seasonGround } from './season.js';
 
 // 중심선을 따라 폭 2×half 인 띠. s0 부터 s1 까지 step 마다 자른다(끝을 넘으면 곧게 늘인다)
 function ribbon(s0, s1, half, step = 0.5) {
@@ -77,6 +78,9 @@ function buildShelterHouse() {
   return g;
 }
 
+// 계절의 빛깔(2026-12-23, src/season.js). 재질 하나에 색이 곱해지는 묶음은 재질의 빛깔을 배수로 바꾼다(1보다 클 수 있다)
+const setTint = (material, tint) => material.color.setRGB(tint[0], tint[1], tint[2]);
+
 export function createTrailView(parent, { calm = false, fx = null } = {}) {
   // 바람: 나무는 땅에서 1칸 위부터, 높을수록 흔들린다(줄기와 잎이 같은 높이에서 같이 움직여 떨어져 보이지 않는다).
   // 덤불은 낮게 조금. 움직임 줄이기를 켜면 넣지 않는다(정돈 둘째 묶음, src/wind-shader.js)
@@ -85,7 +89,8 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   parent.add(group);
 
   // 숲 바닥(나무 사이의 그늘진 땅)과 흙길. 색 하나로 칠해 굽은 곳에서 띠가 겹쳐도 티가 나지 않게 한다
-  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9),8), new THREE.MeshStandardMaterial({ color: 0x5c8250,map:surfaceMap('grass'),roughness: 1 }));
+  const FLOOR = 0x5c8250;
+  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9),8), new THREE.MeshStandardMaterial({ color: FLOOR,map:surfaceMap('grass'),roughness: 1 }));
   floor.position.y = -0.05; floor.receiveShadow = true; group.add(floor);
   const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1 }));
   path.position.y = 0.006; path.receiveShadow = true; group.add(path);
@@ -97,6 +102,8 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   // 화면에 한 그루도 없는 숲길 나무 토막 7개(삼각형 8,200개)를 늘 그렸다(GPT 검토 PR #58 8d4ad2a 뒤 main 과 견주다 찾음)
   const CHUNK = 9; // 숲길을 따라 이만큼씩 자른다
   const base = new THREE.Object3D(), part = new THREE.Object3D(), m = new THREE.Matrix4(), color = new THREE.Color();
+  // 계절에 따라 다시 칠할 묶음: { mesh, list, tone(it) → 여름의 빛깔, kind }
+  const painted = [];
   function chunked(items, parts) {
     const groups = new Map();
     for (const it of items) {
@@ -108,8 +115,9 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     }
     let count = 0;
     for (const list of groups.values()) {
-      for (const { geometry, material, place, shadow } of parts) {
+      for (const { geometry, material, place, shadow, tone, kind } of parts) {
         const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+        if (tone) painted.push({ mesh, list, tone, kind });
         list.forEach((it, i) => place(it, i, mesh));
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -140,9 +148,9 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     { geometry: new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6), material: windy(new THREE.MeshStandardMaterial({ color: 0x7c5034, roughness: 1 }), { from: 1, amount: 0.03, key: 'trail-tree' }), shadow: true,
       place: (t, i, mesh) => { part.position.set(0, 1.25, 0); part.rotation.set(0, 0, 0); part.scale.set(1, 1.55, 1); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); } },
     { geometry: leafGeo, material: leafMat, shadow: true,
-      place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); } },
+      place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); }, kind: 'leaf', tone: (t) => greens[t.tone] },
     { geometry: leafGeo, material: leafMat, shadow: true,
-      place: (t, i, mesh) => { part.position.set(0.3, 4.55, -0.2); part.rotation.set(t.turn * 1.3, t.turn, 0); part.scale.setScalar(0.7); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length])); } },
+      place: (t, i, mesh) => { part.position.set(0.3, 4.55, -0.2); part.rotation.set(t.turn * 1.3, t.turn, 0); part.scale.setScalar(0.7); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length])); }, kind: 'leaf', tone: (t) => greens[(t.tone + 2) % greens.length] },
   ]);
 
   // 길가의 덤불과 고사리. 걷는 띠 가장자리 바깥에 낮게 깔린다
@@ -152,7 +160,8 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.walk + 0.25 + rand() * 0.9;
     bushes.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.5 + rand() * 0.5, turn: rand() * 6.28, tone: Math.floor(rand() * 3) });
   }
-  chunked(bushes, [{ geometry: new THREE.IcosahedronGeometry(0.55, 0), material: windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), { from: 0, amount: 0.12, key: 'trail-bush' }),
+  const bushMat = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), { from: 0, amount: 0.12, key: 'trail-bush' });
+  chunked(bushes, [{ geometry: new THREE.IcosahedronGeometry(0.55, 0), material: bushMat,
     place: (b, i, mesh) => {
       base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(b.turn, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
       mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
@@ -168,7 +177,8 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     const f = { x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) };
     if (!TRAIL_GATHER_SPOTS.some((g) => Math.hypot(g.x - f.x, g.z - f.z) < 0.8)) flowers.push(f);
   }
-  chunked(flowers, [{ geometry: flatBlossom(0.1), material: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }),
+  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+  chunked(flowers, [{ geometry: flatBlossom(0.1), material: flowerMat,
     place: (f, i, mesh) => {
       base.position.set(f.x, 0.02, f.z); base.rotation.set(0, f.size * 9.1, 0); base.scale.setScalar(f.size); base.updateMatrix();
       mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0xfff3d6, 0xf7d36a, 0xf3b6c4, 0xd8c6ef][f.tone]));
@@ -185,8 +195,25 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   // 굴뚝 꼭대기는 buildShelterHouse 의 굴뚝(가운데에서 서쪽 0.9, 북쪽 1.1, 높이 약 4.6)
   const chimney = { x: SHELTER_HOUSE.x - 0.9, y: 4.65, z: SHELTER_HOUSE.z - 1.1 };
   let smokeWait = 0, smoke = 0;
+  // 계절의 빛깔로 다시 칠한다(바뀔 때 한 번). 잎은 그루마다 따로 칠해 단풍과 꽃나무가 섞이고, 덤불과 꽃은 재질의 빛깔을 바꾼다
+  let season = 'summer';
+  function setSeason(next) {
+    season = next;
+    floor.material.color.setRGB(...seasonGround(FLOOR, season));
+    for (const { mesh, list, tone, kind } of painted) {
+      // 한 그루의 두 덩이(아래, 위)가 같은 빛깔 무리에 들게 그루의 색 번호로 고른다
+      list.forEach((it, i) => mesh.setColorAt(i, color.setHex(seasonColor(kind, tone(it), season, it.tone))));
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    setTint(bushMat, seasonTint('bush', 0x4c8a48, season));
+    setTint(flowerMat, seasonTint('flower', 0xf3b6c4, season));
+  }
   return {
     shelterHouse,
+    setSeason,
+    get season() { return season; },
+    // 자동 시험이 읽는다: 숲길 바닥과 첫 나무 잎의 지금 빛깔
+    get tones() { const c = new THREE.Color(); painted[0]?.mesh.getColorAt(0, c); return { floor: floor.material.color.getHex(), leaf: c.getHex() }; },
     treeCount: spots.length,
     treeMeshes, // 나무를 그리는 묶음 수(토막 × 세 부분, 자동 시험이 읽는다)
     get smoke() { return smoke; }, // 피운 연기 덩이 수(자동 시험이 읽는다)

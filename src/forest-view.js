@@ -9,6 +9,7 @@ import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
 import { buildFound, FOUND_COLORS } from './found-model.js';
 import { addWind } from './wind-shader.js';
 import { TREES, TREE_RADIUS, FOREST } from './parts.js';
+import { seasonColor, seasonTint, SNOW_BRIGHT } from './season.js';
 
 const LEAF_COLORS = [0xe2c35a, 0xd99a3e, 0xb8d36a, 0xf0dc8a]; // 풀밭에서 눈에 띄는 마른 잎 빛 (숲 잎과 같은 초록이면 풀에 묻힌다)
 
@@ -304,8 +305,20 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
       if (bubbleT > 1.4) bubble.visible = false;
     }
   }
+  // 계절의 빛깔(2026-12-23, src/season.js). 바닥은 무늬에 초록이 구워져 있어 재질의 빛깔을 배수로 곱한다(1보다 클 수 있다)
+  const setTint = (material, tint) => material.color.setRGB(tint[0], tint[1], tint[2]);
+  let season = 'summer';
+  function setSeason(next) {
+    season = next;
+    setTint(earth, seasonTint('ground', 0x6f9a55, season).map((v) => v * (season === 'winter' ? SNOW_BRIGHT : 1)));
+    leafMat.color.setHex(seasonColor('bush', 0x477f49, season));
+    setTint(decor.tufts.material, seasonTint('grass', 0x5e9a4a, season));
+    setTint(decor.flowers.material, seasonTint('flower', 0xf2c6d0, season));
+  }
   return {
     update,
+    setSeason,
+    get season() { return season; },
     // 발견물이 솟거나 주운 것이 날아오는 중인가(그 동안은 그림자를 매 화면 다시 그린다, view.js shadowNeeded)
     get busy() { return !!pop || anims.length > 0; },
     // 오늘의 발견을 이번에 처음 찾았다
