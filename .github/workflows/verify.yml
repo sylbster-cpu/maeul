@@ -264,6 +264,8 @@ jobs:
             fi
           }
           run_trail trail-walk 844 390 test/trail-walk.mjs 1200
+          run_trail trail-critters 390 844 test/trail-critters.mjs 480
+          run_trail trail-critters-landscape 844 390 test/trail-critters.mjs 480
 
       - name: 숲길 시험 로그·화면 보관
         if: always()
@@ -327,6 +329,7 @@ jobs:
           run_trail weather-calm 360 640 test/weather.mjs 480 1
           run_trail frogs-calm 360 640 test/frogs.mjs 420 1
           run_trail squirrels-calm 360 640 test/squirrels.mjs 420 1
+          run_trail trail-critters-calm 360 640 test/trail-critters.mjs 480 1
 
       - name: 살아 있는 세계 시험 로그·화면 보관
         if: always()

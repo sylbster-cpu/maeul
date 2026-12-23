@@ -293,6 +293,37 @@ export const SQUIRREL_SPOTS=Object.freeze([
   {x:-5.8,z:-6,tree:[-7,-6]},{x:-11.2,z:-8.4,tree:[-12,-8]},{x:-2.5,z:-6.2,tree:[-3,-7]},
 ].map(s=>Object.freeze({...s,tree:Object.freeze(s.tree)})));
 // 날마다(한국 날짜) 나오는 자리가 돌아간다. 차례(0 이 먼저)가 나와야 하는 수보다 작은 자리에 나온다
-export const squirrelRank=(i,day)=>{const d=Number.isFinite(day)?Math.floor(day):0;return (((i-d)%SQUIRREL_MAX)+SQUIRREL_MAX)%SQUIRREL_MAX;};
+export const critterRank=(i,day,n)=>{const d=Number.isFinite(day)?Math.floor(day):0;return (((i-d)%n)+n)%n;};
+export const squirrelRank=(i,day)=>critterRank(i,day,SQUIRREL_MAX);
 export const newSquirrel=(sitting=false)=>({state:sitting?'sit':'away',t:sitting?SQUIRREL_RISE:SQUIRREL_REST});
 export const squirrelStep=(c,dt,want,dist)=>critterStep(c,dt,want,dist,SQUIRREL_WAYS);
+
+// ---- 숲길의 토끼와 달팽이 (14단계 동물과 생태, 2026-12-23) ----
+// 쉼터로 가는 숲길 가장자리에서 때에 따라 다른 동물을 만난다. 맑은 새벽과 저녁에는 토끼 두 마리, 맑은 낮에는 한 마리가 길가에 앉아 있다.
+// 비가 오면 토끼는 없고 달팽이 두 마리가 기어 나온다. 맑은 밤에는 둘 다 없다(밤의 숲길에는 반딧불이가 있다).
+// 토끼는 가까이 가면 숲 속으로 뛰어 달아나고 멀어지면 조금 뒤에 다시 나온다. 자리 세 곳 가운데 날마다 다른 곳에 나온다(critterRank).
+// 달팽이는 달아나지 않고, 밟힐 만큼 가까이 오면 작아져 숨었다가 다시 나온다. 기록하지 않고 저장하지 않는다. 누를 수 없고 걷기를 막지 않는다. 소리를 내지 않는다.
+// 자리는 forest.js 의 trailRabbitSpots(), trailSnailSpots(). 게임 안의 규칙이다
+export const RABBIT_MAX=3,SNAIL_MAX=2;
+const RABBIT_CLEAR=Object.freeze({dawn:2,dusk:2,day:1});
+export const rabbitCount=(phase,weather='clear')=>weather==='rain'?0:(own(RABBIT_CLEAR,phase)?RABBIT_CLEAR[phase]:0);
+export const snailCount=(phase,weather='clear')=>weather==='rain'?SNAIL_MAX:0;
+export const rabbitRank=(i,day)=>critterRank(i,day,RABBIT_MAX);
+// 달아나는 거리 2.4칸: 길 한가운데를 걸으면 토끼가 옆으로 1.2칸에 있으므로, 2칸 앞까지 다가갔을 때 달아난다.
+// 뒤따르는 카메라는 주민 가까이에 있어 몇 칸 앞의 토끼가 작게 보인다. 3.3칸이었을 때는 점처럼 보일 때 달아났다(화면으로 확인)
+export const RABBIT_FLEE=2.4,RABBIT_BACK=9,RABBIT_REST=14,RABBIT_RUN=.9,RABBIT_RISE=.5,RABBIT_HOPS=3;
+// 화면이 열릴 때는 주민이 이만큼 안에 있는 자리만 비워 둔다(열리자마자 달아나지 않게). 돌아오는 거리(9칸)를 쓰면 쉼터에서 돌아와 서는 자리에서
+// 8.5칸인 토끼가 늘 숲 속에서 시작해, 귀갓길에 만나지 못한다(독립 검토 2026-12-23)
+export const RABBIT_START=RABBIT_FLEE+1.5;
+// 뛰는 높이(칸). 가운데 뜀은 꼭대기에서 길가 덤불(높이 0.55칸까지)보다 높다
+export const RABBIT_HOP=.3,RABBIT_LEAP=.65;
+export const RABBIT_WAYS=Object.freeze({flee:RABBIT_FLEE,back:RABBIT_BACK,rest:RABBIT_REST,jump:RABBIT_RUN});
+export const newRabbit=(sitting=false)=>({state:sitting?'sit':'away',t:sitting?RABBIT_RISE:RABBIT_REST});
+export const rabbitStep=(c,dt,want,dist)=>critterStep(c,dt,want,dist,RABBIT_WAYS);
+// 달팽이는 주민이 SNAIL_FLEE 칸 안으로 올 때만 숨는다. 숨을 때와 비가 그칠 때는 SNAIL_HIDE 초에 걸쳐 작아져 사라지고, 조금 뒤에 다시 나온다
+// 숨는 거리 0.9칸: 길 한가운데(1.35칸)를 지나가면 숨지 않고, 달팽이 쪽 풀 가장자리로 다가가면 숨는다(주민은 중심선에서 1.26칸까지 갈 수 있다).
+// 다시 나오는 거리 1.2칸은 길 한가운데까지의 거리보다 짧다: 길로 물러나 지켜보면 다시 나온다
+export const SNAIL_FLEE=.9,SNAIL_BACK=1.2,SNAIL_HIDE=.6,SNAIL_RISE=.8,SNAIL_REST=3;
+export const SNAIL_WAYS=Object.freeze({flee:SNAIL_FLEE,back:SNAIL_BACK,rest:SNAIL_REST,jump:SNAIL_HIDE});
+export const newSnail=(out=false)=>({state:out?'sit':'away',t:out?SNAIL_RISE:SNAIL_REST});
+export const snailStep=(c,dt,want,dist)=>critterStep(c,dt,want,dist,SNAIL_WAYS);
