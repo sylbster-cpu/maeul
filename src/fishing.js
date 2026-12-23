@@ -51,28 +51,29 @@ export const FAVOR = 1.5;
 // 시간대와 날씨에 따라 더 자주 낚이는 물고기(2026-12-23, 14단계 "같은 길에서도 시간과 날씨에 따라 다른 생물을 발견한다").
 // 값은 나오는 비율에 곱하는 배수다. 적지 않은 때는 1 이라 어느 때든 모든 물고기가 나온다(특정 시간에 접속하지 못해도 기록을 채울 수 있다).
 // 시간대 이름은 daylight.js 의 것(새벽 dawn, 낮 day, 저녁 dusk, 밤 night). 게임 안의 규칙이며 실제 생태를 옮긴 것이 아니다.
-// 누르는 시간 창, 크기, 드문 정도의 등급(fishTier)은 그대로다. 맑은 밤의 메기는 8%에서 17%쯤, 맑은 새벽의 감성돔은 12%에서 21%쯤이 된다.
-// 오늘 잘 잡히는 물고기(FAVOR), 시간대, 비의 배수는 곱하되 FISH_FACTOR_CAP 을 넘지 않는다: 셋이 겹쳐도 "아주 드묾" 물고기는 25%,
-// "드묾" 물고기는 40%를 넘지 않아 낚은 카드의 등급 표시와 어긋나지 않는다(독립 검토 2026-12-23. 단위 시험이 모든 경우를 본다)
-export const FISH_FACTOR_CAP = 2.3;
+// 누르는 시간 창, 크기, 드문 정도의 등급(fishTier)은 그대로다. 맑은 밤의 메기는 8%에서 17%쯤, 맑은 새벽의 감성돔은 12%에서 18%쯤이 된다.
+// 시간대와 비의 배수는 곱하지 않고 큰 쪽 하나만 쓴다(fishFactor). 오늘 잘 잡히는 물고기의 FAVOR 는 그 위에 늘 곱한다
+// (2026-11-22 사용자 결정의 효과가 어느 때에도 남는다). 값은 셋이 겹쳐도 "아주 드묾" 물고기가 25%, "드묾" 물고기가 40%를 넘지 않게 골랐다:
+// 낚은 카드의 등급 표시와 어긋나지 않는다(독립 검토 2026-12-23. 단위 시험이 모든 경우를 본다).
+// "더 자주"는 여느 때(배수 없는 몫)보다 많다는 뜻이다. 비 오는 밤의 메기처럼, 함께 늘어난 다른 물고기 때문에 맑은 밤보다는 조금 적은 때가 있다
 const has = (object, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
 export const FISH_TIMES = Object.freeze({
   medaka: Object.freeze({ day: 1.3 }),
-  carp: Object.freeze({ dawn: 1.6, dusk: 1.6 }),
+  carp: Object.freeze({ dawn: 1.55, dusk: 1.55 }),
   catfish: Object.freeze({ dusk: 1.6, night: 2.3 }),
   mackerel: Object.freeze({ day: 1.3 }),
-  porgy: Object.freeze({ dawn: 2, dusk: 2 }),
+  porgy: Object.freeze({ dawn: 1.6, dusk: 1.6 }),
 });
 // 비가 오면 큰 물고기가 조금 더 자주 온다
 export const FISH_RAIN = Object.freeze({ carp: 1.5, catfish: 1.5, porgy: 1.5 });
 export const fishTimeFactor = (id, phase) => (has(FISH_TIMES, id) && has(FISH_TIMES[id], phase) ? FISH_TIMES[id][phase] : 1);
 export const fishRainFactor = (id, weather) => (weather === 'rain' && has(FISH_RAIN, id) ? FISH_RAIN[id] : 1);
-// 그 물고기에 곱하는 배수(오늘 잘 잡히는 물고기 × 시간대 × 비, 상한 FISH_FACTOR_CAP)
-export const fishFactor = (id, favored = null, when = null) => Math.min(FISH_FACTOR_CAP, (id === favored ? FAVOR : 1) * fishTimeFactor(id, when?.phase) * fishRainFactor(id, when?.weather));
+// 그 물고기에 곱하는 배수: 오늘 잘 잡히는 물고기면 FAVOR, 거기에 시간대와 비의 배수 가운데 큰 쪽
+export const fishFactor = (id, favored = null, when = null) => (id === favored ? FAVOR : 1) * Math.max(fishTimeFactor(id, when?.phase), fishRainFactor(id, when?.weather));
 // 그 물고기가 더 자주 낚이는 시간대들(차례는 새벽, 낮, 저녁, 밤)
 export const fishBestPhases = (id) => (has(FISH_TIMES, id) ? ['dawn', 'day', 'dusk', 'night'].filter((p) => fishTimeFactor(id, p) > 1) : []);
 // 지금(그 시간대와 날씨에) 그 물에서 더 자주 낚이는 물고기들
-export const fishNow = (water, phase, weather = 'clear') => fishIn(water).filter((id) => fishTimeFactor(id, phase) * fishRainFactor(id, weather) > 1);
+export const fishNow = (water, phase, weather = 'clear') => fishIn(water).filter((id) => fishFactor(id, null, { phase, weather }) > 1);
 const PHASE_WORDS = { dawn: '새벽', day: '낮', dusk: '저녁', night: '밤' };
 // 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다. 때를 가리지 않으면 빈 글
 export function fishWhen(id) {

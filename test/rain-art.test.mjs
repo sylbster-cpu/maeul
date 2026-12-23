@@ -49,12 +49,24 @@ test('빗줄기: 떨어지고, 주민이 걸어도 따라 미끄러지지 않으
   // 한 화면 뒤: 아래로 떨어졌다(바닥에 닿아 다시 위에서 시작한 줄이 아니라면)
   rain.update(0.02, { x: 0, z: 0 }, true, f);
   assert.ok(p[1] < before[1] || p[1] > RAIN_TOP - 1, '떨어진다');
-  // 가운데가 조금 옮겨 가도(주민이 걷는다) 상자 안의 줄은 세계의 제자리에서 떨어진다: 가로 자리가 가운데를 따라가지 않는다
-  const still = createRain(new THREE.Group(), { random: seeded() });
-  still.update(0, { x: 0, z: 0 }, true, f);
-  const q = still.object.geometry.attributes.position.array, x0 = q[0], z0 = q[2];
-  still.update(0, { x: 0.5, z: 0 }, true, f);
-  assert.ok(Math.hypot(q[0] - x0, q[2] - z0) < 1e-3 || Math.hypot(q[0] - x0, q[2] - z0) > 5, '따라 미끄러지지 않는다(상자를 벗어나 넘어온 줄만 멀리 옮겨 간다)');
+  // 세계에 붙어 있다: 가운데가 옮겨 가거나(주민이 걷는다) 카메라가 돌아도, 상자 안에 남은 줄은 제자리에 있고 상자를 벗어난 줄만 반대쪽으로 넘어온다
+  const world = (r) => { const q = r.object.geometry.attributes.position.array, n = r.object.geometry.drawRange.count / 2; return Array.from({ length: n }, (_, i) => [q[i * 6], q[i * 6 + 2]]); };
+  const moved = (a, b) => a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]));
+  const still = createRain(new THREE.Group(), { random: seeded() }), home = { x: 46, z: -28 };
+  still.update(0, home, true, f);
+  const start = world(still);
+  still.update(0, { x: home.x + 0.5, z: home.z }, true, f);
+  let d = moved(start, world(still));
+  assert.ok(d.filter((m) => m < 1e-9).length >= d.length * 0.9, '걸어도 거의 모든 줄이 제자리다');
+  assert.ok(d.every((m) => m < 1e-9 || m > 5), '옮겨 간 줄은 상자를 벗어나 넘어온 줄뿐이다');
+  const turnFrom = world(still);
+  still.update(0, { x: home.x + 0.5, z: home.z }, true, frame(Math.PI / 4 + 0.05));
+  d = moved(turnFrom, world(still));
+  assert.ok(d.filter((m) => m < 1e-9).length >= d.length * 0.85, `카메라가 조금 돌아도 거의 모든 줄이 제자리다(${d.filter((m) => m < 1e-9).length}/${d.length})`);
+  assert.ok(d.every((m) => m < 1e-9 || m > 5), '카메라가 돌 때 옮겨 간 줄도 넘어온 줄뿐이다(옆으로 미끄러지지 않는다)');
+  // 굽은 숲길처럼 방향이 계속 바뀌며 걸어도 모든 줄이 상자 안에 남는다
+  let turn = Math.PI / 4;
+  for (let i = 0; i < 120; i++) { turn += 0.02; const at = { x: home.x + i * 0.05, z: home.z - i * 0.03 }, fr = frame(turn); still.update(0.016, at, true, fr); if (i % 30 === 29) for (const s of spots(still, at, fr)) assert.ok(Math.abs(s.u) <= fr.half + 1 && s.v >= -fr.back - 1 && s.v <= fr.front + 1, `굽은 길 ${i}: ${s.u}, ${s.v}`); }
   rain.setQuality('light'); rain.update(0.016, { x: 0, z: 0 }, true, f);
   assert.equal(rain.count, 90); assert.equal(rain.object.geometry.drawRange.count, 180);
   rain.setQuality('standard'); rain.update(0.016, { x: 0, z: 0 }, true, f); assert.equal(rain.count, 180);

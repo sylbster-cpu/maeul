@@ -916,11 +916,12 @@ export function createView({ canvas, assets, store }) {
   function rainStep(dt, who) {
     const raining = weather === 'rain' && !calm && place === 'yard' && !!who;
     if (!raining) { rain.update(dt, null, false, null); return; }
-    if (chase.on) { const b = basis(); rain.update(dt, who, true, { right: b.right, forward: b.forward, half: 12, front: 24, back: 6 }); return; }
-    const a = cam.azimuth, s = Math.sin(elevation);
+    if (chase.on) { const b = basis(); rain.update(dt, who, true, { right: b.right, forward: b.forward, half: 12, front: 24, back: chase.dist + 2 }); return; }
+    // 초점이 땅보다 높으면(낚시로 가까이 볼 때) 화면 가운데의 땅은 그만큼 앞쪽이다
+    const a = cam.azimuth, s = Math.sin(elevation), ahead = Math.max(0, cam.target.y) / Math.tan(elevation);
     rain.update(dt, cam.target, true, {
       right: { x: Math.cos(a), z: -Math.sin(a) }, forward: { x: -Math.sin(a), z: -Math.cos(a) },
-      half: camera.right + 2, front: camera.top / s + 2, back: -camera.bottom / s + RAIN_TOP / Math.tan(elevation) + 2,
+      half: camera.right + 2, front: camera.top / s + ahead + 2, back: -camera.bottom / s + RAIN_TOP / Math.tan(elevation) + 2,
     });
   }
   let leafWait = 3 + Math.random() * 3, flyWait = 0;
@@ -929,7 +930,7 @@ export function createView({ canvas, assets, store }) {
     lightWait -= dt;
     if (lightWait <= 0) { lightWait = 5; applyDaylight(); }
     if (who) lastWho = who;
-    // 비: 밖에 있을 때만 주민 둘레에 빗줄기를 그린다. 움직임 줄이기를 켜면 빗줄기 없이 빛만 흐려진다(applyDaylight)
+    // 비: 밖에 있을 때만 화면에 보이는 땅 위에 빗줄기를 그린다. 움직임 줄이기를 켜면 빗줄기 없이 빛만 흐려진다(applyDaylight)
     rainStep(dt, who);
     if (calm) return;
     windUniforms.uWindTime.value = clock;

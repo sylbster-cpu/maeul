@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEATHER_BLOCK_HOURS, BLOCKS_PER_DAY, RAIN_SHARE, WEATHERS, WEATHER_LABELS, weatherBlock, weatherOfBlock, weatherAt, weatherOverride, weatherNow, dayShare, rainLight, rainSky, RAIN_DIM } from '../src/weather.js';
-import { FISH, FISH_ORDER, WATER_ORDER, fishIn, rollFish, FISH_TIMES, FISH_RAIN, FISH_FACTOR_CAP, fishFactor, fishTimeFactor, fishRainFactor, fishBestPhases, fishNow, fishWhen, fishTier, FAVOR } from '../src/fishing.js';
+import { FISH, FISH_ORDER, WATER_ORDER, fishIn, rollFish, FISH_TIMES, FISH_RAIN, fishFactor, fishTimeFactor, fishRainFactor, fishBestPhases, fishNow, fishWhen, fishTier, FAVOR } from '../src/fishing.js';
 import { PHASE_NAMES, PHASE_LABELS, phaseNow, daylight, hourOverride } from '../src/daylight.js';
 
 test('날씨: 한국 시각 두 시간 토막마다 정해지고 같은 토막 안에서는 같다', () => {
@@ -124,20 +124,29 @@ test('물고기의 시간대: 어느 때 어느 날씨에도 모든 물고기가
   }
 });
 test('물고기의 시간대: 오늘의 물고기·시간대·비가 겹쳐도 "아주 드묾"은 25%, "드묾"은 40%를 넘지 않는다(등급 표시와 어긋나지 않게)', () => {
+  // 시간대와 비의 배수는 곱하지 않고 큰 쪽만 쓰고, 오늘 잘 잡히는 물고기의 배수는 그 위에 늘 곱한다
   for (const id of FISH_ORDER) for (const phase of [...PHASE_NAMES, undefined]) for (const weather of [...WEATHERS, undefined]) for (const favored of [null, id]) {
-    const f = fishFactor(id, favored, { phase, weather });
-    assert.ok(f >= 1 && f <= FISH_FACTOR_CAP + 1e-9, `${id} ${phase} ${weather} ${f}`);
-    assert.ok(f <= (favored === id ? FAVOR : 1) * fishTimeFactor(id, phase) * fishRainFactor(id, weather) + 1e-9);
+    assert.equal(fishFactor(id, favored, { phase, weather }), (favored === id ? FAVOR : 1) * Math.max(fishTimeFactor(id, phase), fishRainFactor(id, weather)), `${id} ${phase} ${weather}`);
   }
-  assert.equal(fishFactor('crucian', null, null), 1); assert.equal(fishFactor('crucian', 'crucian'), FAVOR); assert.equal(fishFactor('catfish', 'catfish', { phase: 'night', weather: 'rain' }), FISH_FACTOR_CAP);
+  assert.equal(fishFactor('crucian', null, null), 1); assert.equal(fishFactor('crucian', 'crucian'), FAVOR);
+  assert.equal(fishFactor('catfish', 'catfish', { phase: 'night', weather: 'rain' }), FAVOR * FISH_TIMES.catfish.night);
   const limit = [1, 0.4, 0.25];
   for (const water of WATER_ORDER) for (const phase of PHASE_NAMES) for (const weather of WEATHERS) for (const favored of [null, ...fishIn(water)]) {
     for (const id of fishIn(water)) { const s = share(water, id, { phase, weather }, favored); assert.ok(s <= limit[fishTier(id)], `${id} ${phase} ${weather} ${favored} ${s.toFixed(3)}`); }
   }
 });
+test('물고기의 시간대: 오늘 잘 잡히는 물고기는 어느 때 어느 날씨에도 더 자주 오고, "지금 더 자주"는 여느 때보다 많다는 뜻이다', () => {
+  for (const water of WATER_ORDER) for (const phase of PHASE_NAMES) for (const weather of WEATHERS) {
+    const when = { phase, weather };
+    for (const id of fishIn(water)) assert.ok(share(water, id, when, id) > share(water, id, when) * 1.15, `${id} ${phase} ${weather}`);
+    for (const id of fishNow(water, phase, weather)) assert.ok(share(water, id, when) > share(water, id, null), `${id} ${phase} ${weather}`);
+    // 배수가 붙지 않은 물고기는 알리지 않는다
+    for (const id of fishIn(water)) assert.equal(fishNow(water, phase, weather).includes(id), fishFactor(id, null, when) > 1);
+  }
+});
 test('물고기의 시간대: 밤의 메기와 새벽의 감성돔이 더 자주 오고, 비가 오면 큰 물고기가 더 온다', () => {
   assert.ok(share('pond', 'catfish', { phase: 'night', weather: 'clear' }) > 2 * share('pond', 'catfish', { phase: 'day', weather: 'clear' }));
-  assert.ok(share('sea', 'porgy', { phase: 'dawn', weather: 'clear' }) > 1.5 * share('sea', 'porgy', { phase: 'night', weather: 'clear' }));
+  assert.ok(share('sea', 'porgy', { phase: 'dawn', weather: 'clear' }) > 1.4 * share('sea', 'porgy', { phase: 'night', weather: 'clear' }));
   assert.ok(share('pond', 'carp', { phase: 'day', weather: 'rain' }) > share('pond', 'carp', { phase: 'day', weather: 'clear' }));
   assert.ok(share('pond', 'medaka', { phase: 'day', weather: 'clear' }) > share('pond', 'medaka', { phase: 'night', weather: 'clear' }));
 });

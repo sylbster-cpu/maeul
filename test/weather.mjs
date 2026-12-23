@@ -79,7 +79,7 @@ export default async function weatherTour(page, { out, logs }) {
   await at(22, 'rain');
   const nightRainOk = await settle('rain', 'night');
   const nightRain = await living();
-  say('밤에는 비가 와도 빛을 더 어둡히지 않고 하늘도 밝아지지 않는다', nightOk && nightRainOk && Math.abs(night.sun - nightRain.sun) < 1e-6 && (calm ? nightRain.rain === 0 : nightRain.rain >= 80), { 밤: night, 비오는밤: nightRain });
+  say('밤에는 비가 와도 해를 더 줄이지 않는다', nightOk && nightRainOk && Math.abs(night.sun - nightRain.sun) < 1e-6 && (calm ? nightRain.rain === 0 : nightRain.rain >= 80), { 밤: night, 비오는밤: nightRain });
   await at(18.4, 'clear');
   const duskOk = await settle('clear', 'dusk');
   const dusk = await living();
