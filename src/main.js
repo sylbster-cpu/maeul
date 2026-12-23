@@ -683,7 +683,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
   window.__ready = true;
 }
 

@@ -27,7 +27,8 @@ export function pondWaterGeometry(T,pond){
 // 흙 둔덕: 가장 바깥에서 투명해져 풀밭과 자연스럽게 이어진다. 높이는 걷기 판정에 영향 없는 평면이다.
 export function pondBankGeometry(T,pond){
  const n=64,pos=[],idx=[],col=[],uv=[];
- const rows=[[-.12,0xc5b785,1],[.09,0xb8a475,1],[.29,0xd1ba8c,1],[.48,0xd0ba8f,.8],[.72,0xc8b38b,0]];
+ // 물에 닿는 자리는 젖어 짙고(2026-12-23), 바깥으로 갈수록 마른 모래가 되어 잔디로 사라진다
+ const rows=[[-.12,0x9c8d66,1],[.07,0xa3916a,1],[.26,0xcbb587,1],[.48,0xd0ba8f,.8],[.72,0xc8b38b,0]];
  rows.forEach(([d,hex,alpha],r)=>{for(let j=0;j<n;j++){
    const a=TAU*j/n,rough=r===0?0:(.05*Math.sin(a*7)+.06*Math.cos(a*11))*(r/4);
    const x=pond.x+Math.cos(a)*(pond.rx+d+rough),z=pond.z+Math.sin(a)*(pond.rz+d+rough);
