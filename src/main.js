@@ -589,6 +589,7 @@ async function start(saved = {}) {
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
+  view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
   farm=createFarming({character,view,input,ui,art:farmArt,storage,fishing,guest,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
   if(!guest)view.addLifeTargets(farmArt.targets);

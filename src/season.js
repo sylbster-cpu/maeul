@@ -76,7 +76,7 @@ const blend = (a, b, k) => hexOf(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k));
 // 종류마다 계절의 물들 빛깔(여럿이면 i 로 고른다)과 섞는 몫. 여름은 없다(바탕색 그대로)
 const LOOKS = Object.freeze({
   // 나뭇잎: 봄은 셋에 하나가 꽃나무(연분홍), 가을은 주황·노랑·붉은 단풍, 겨울은 눈 얹힌 가지
-  leaf: { spring: [[0xa9d67a, 0.5], [0xf4b6c6, 0.86], [0xb8dd86, 0.5]], autumn: [[0xd8752e, 0.88], [0xe2a53a, 0.88], [0xbf4a2c, 0.88]], winter: [[0xe6eeee, 0.82], [0xcfdcda, 0.8], [0xf2f6f5, 0.84]] },
+  leaf: { spring: [[0xa9d67a, 0.5], [0xf7bccb, 0.93], [0xb8dd86, 0.5]], autumn: [[0xd8752e, 0.88], [0xe2a53a, 0.88], [0xbf4a2c, 0.88]], winter: [[0xe6eeee, 0.82], [0xcfdcda, 0.8], [0xf2f6f5, 0.84]] },
   // 풀밭과 숲 바닥: 봄은 새순의 연두, 가을은 누런 풀, 겨울은 눈
   ground: { spring: [[0xa6d880, 0.3]], autumn: [[0xc8b468, 0.5]], winter: [[0xf3f6fb, 0.92]] },
   // 덤불과 울타리 나무
@@ -107,11 +107,30 @@ export function seasonTint(kind, base, season, i = 0) {
 }
 // 눈 덮인 땅은 빛을 더 되비춘다: 땅의 빛깔에 곱하는 밝기(해가 따뜻한 빛이라 흰 땅이 누런 잿빛으로 보였다. 화면으로 확인 2026-12-23)
 export const SNOW_BRIGHT = 1.22;
-// 땅 재질에 넣을 선형 빛깔 [r, g, b]: 계절의 빛깔에 겨울이면 SNOW_BRIGHT 를 곱한다(1을 조금 넘을 수 있다). 여름은 바탕색 그대로
-export function seasonGround(base, season) {
-  const k = season === 'winter' ? SNOW_BRIGHT : 1;
-  return rgb(seasonColor('ground', base, season)).map((v) => linear(v) * k);
+// 어두운 테마의 마당 땅에는 계절의 빛깔을 낮춰 넣는다. 그대로 넣으면 겨울의 흰 땅이 테마의 어둑함을 지운다
+const DIM_K = Object.freeze({ spring: 0.72, autumn: 0.6, winter: 0.42 });
+// 테마가 정한 땅의 빛깔이 어두운가(어두운 테마의 풀밭 0x35604a 는 참, 밝은 테마의 0x8fc46f 는 거짓)
+export function dimGround(base) {
+  const [r, g, b] = rgb(base).map(linear);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.13;
 }
+// 땅 재질에 넣을 선형 빛깔 [r, g, b]: 계절의 빛깔에 겨울이면 SNOW_BRIGHT 를 곱한다(1을 조금 넘을 수 있다). 여름은 바탕색 그대로.
+// dim: 어두운 테마의 마당 땅이면 참. 밝히지 않고 DIM_K 만큼 낮춘다(숲길처럼 원래 짙은 땅에는 쓰지 않는다)
+export function seasonGround(base, season, dim = false) {
+  const from = rgb(base).map(linear);
+  if (season === 'summer' || !own(DIM_K, season)) return from;
+  const to = rgb(seasonColor('ground', base, season)).map(linear);
+  if (dim) return to.map((v) => v * DIM_K[season]);
+  return season === 'winter' ? to.map((v) => v * SNOW_BRIGHT) : to;
+}
+// 땅 위에 그리는 밝은 표시(누른 자리, 씨앗 주머니와 곤충의 고리)의 빛깔. 눈 덮인 땅에서는 밝은 고리가 묻히므로 짙은 빛깔로 바꾼다.
+// kind: 'tap'(누른 자리) | 'seed'(씨앗 주머니) | 'bug'(곤충). 모르는 종류와 계절은 바탕색 그대로
+const MARKS = Object.freeze({ tap: { winter: 0x3a6a8c }, seed: { autumn: 0xfffbea, winter: 0xc9781f }, bug: { winter: 0xd08a1e } });
+export function seasonMark(kind, base, season) {
+  return own(MARKS, kind) && own(MARKS[kind], season) ? MARKS[kind][season] : base;
+}
+// 눈 위에 놓인 깃털(주울 거리)의 빛깔. 크림빛 깃털은 눈 덮인 숲 바닥에서 보이지 않는다
+export const FEATHER_ON_SNOW = 0x7f93ad;
 // 숲과 숲길에서 가끔 떨어지는 것의 빛깔과 간격(초). 봄은 꽃잎, 여름은 잎, 가을은 낙엽(더 자주). 겨울에는 떨어지는 잎이 없다
 const FALLS = Object.freeze({
   spring: Object.freeze({ tones: Object.freeze([0xf7c1cf, 0xfbe3ea, 0xf3a9bd, 0xffffff]), wait: 2.5, spread: 2.5, name: '꽃잎' }),

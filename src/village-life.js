@@ -15,6 +15,7 @@ import { openCook } from './cook-ui.js';
 const BENCH_SETTLE=400;
 export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null}){
   const art=createLifeView(view.outside,calm);
+  view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨(한국 시각. 확인용 주소 ?hour= 와 ?weather= 를 따른다). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
   const phase=()=>phaseNow(globalThis.location?.search||''),weather=()=>weatherNow(globalThis.location?.search||''),stamp=()=>bugStamp(phase(),weather());
   // 곤충의 주사위. 자동 시험이 setRandom 으로 바꾼다(Math.random 을 통째로 바꾸면 three.js 의 재질 번호까지 같아진다. 독립 검토 2026-12-23)

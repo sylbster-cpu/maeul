@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   SEASONS, SEASON_LABELS, SEASON_DAYS, YEAR_DAYS, kstDay, seasonOfDay, seasonAt, kstDayText, seasonOverride, seasonNow, seasonInfoNow, seasonToRecord, snowing, skyWord,
-  seasonColor, seasonTint, seasonGround, seasonFall, SEASON_KINDS, TINT_MAX, SNOW_BRIGHT,
+  seasonColor, seasonTint, seasonGround, dimGround, seasonMark, FEATHER_ON_SNOW, seasonFall, SEASON_KINDS, TINT_MAX, SNOW_BRIGHT,
   SEASON_KEY, SEASON_VERSION, emptySeasonBook, readSeasonBook, validateSeason, inverseSeason, applySeason, serializeSeasonBook, metSeasons,
 } from '../src/season.js';
 import { createSeasonBook } from '../src/season-book.js';
@@ -115,6 +115,25 @@ test('계절의 빛깔: 여름은 바탕색 그대로이고, 다른 계절은 �
   const g = seasonGround(bases.ground, 'summer');
   [16, 8, 0].forEach((shift, n) => assert.ok(Math.abs(g[n] - lin((bases.ground >> shift) & 255)) < 1e-9));
   assert.ok(SNOW_BRIGHT > 1 && seasonGround(bases.ground, 'winter').every((v, n) => v > g[n]));
+  // 어두운 테마의 땅(바탕색이 어둡다): 여름은 그대로, 다른 계절은 달라지되 밝은 테마의 여름 땅보다 어둡게 남는다(겨울의 흰 땅이 테마의 어둑함을 지우지 않는다)
+  const dark = 0x35604a, lumLin = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = seasonGround(dark, 'summer', true);
+  assert.equal(dimGround(dark), true); assert.equal(dimGround(0x8fc46f), false);
+  // 숲길 바닥처럼 원래 짙은 땅은 어두운 테마로 보지 않고 넘겨받은 대로만 한다: 겨울에는 눈빛으로 밝다
+  assert.ok(lumLin(seasonGround(0x5c8250, 'winter')) > 0.8);
+  [16, 8, 0].forEach((shift, n) => assert.ok(Math.abs(d[n] - lin((dark >> shift) & 255)) < 1e-9));
+  for (const season of ['spring', 'autumn', 'winter']) {
+    const c = seasonGround(dark, season, true);
+    assert.ok(c.some((v, n) => Math.abs(v - d[n]) > 0.01), `${season}: 여름과 다르다`);
+    assert.ok(lumLin(c) < lumLin(g) && c.every((v) => v > 0 && v < 1), `${season}: 어둑함이 남는다 ${lumLin(c)}`);
+  }
+  assert.ok(lumLin(seasonGround(dark, 'winter', true)) > lumLin(d), '어두운 테마에서도 겨울의 땅이 여름보다는 밝다');
+  // 땅 위의 밝은 표시: 눈 위에서는 짙은 빛깔로. 여름과 모르는 종류는 바탕색 그대로
+  for (const [kind, base] of [['tap', 0xffffff], ['seed', 0xfff2c4], ['bug', 0xf5da89]]) {
+    assert.equal(seasonMark(kind, base, 'summer'), base); assert.equal(seasonMark(kind, base, 'spring'), base);
+    assert.ok(lum(seasonMark(kind, base, 'winter')) < 160, `${kind}: 눈 위에서 보이게 짙다`);
+  }
+  assert.equal(seasonMark('roof', 0x123456, 'winter'), 0x123456); assert.equal(seasonMark('__proto__', 0x123456, 'winter'), 0x123456); assert.equal(seasonMark('tap', 0xffffff, 'monsoon'), 0xffffff);
+  assert.ok(lum(FEATHER_ON_SNOW) < 170, '눈 위의 깃털은 눈빛보다 뚜렷이 어둡다');
 });
 
 test('떨어지는 것: 봄은 꽃잎, 여름은 잎, 가을은 낙엽이 더 자주, 겨울에는 없다. 겨울의 비는 눈이다', () => {

@@ -18,7 +18,7 @@ import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 import { weatherNow, rainLight, rainSky } from './weather.js';
 import { createRain, RAIN_TOP } from './rain-art.js';
 import { createSnow } from './snow-art.js';
-import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround } from './season.js';
+import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround, seasonMark, dimGround } from './season.js';
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
@@ -266,7 +266,7 @@ export function createView({ canvas, assets, store }) {
   const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
   const commons = createCommonsView(outside, { calm }); // 광장과 초원 (src/commons-view.js, 10단계)
   const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
-  const snow = createSnow(outside, { quality, pixelRatio: renderer.getPixelRatio() }); // 겨울의 눈 (src/snow-art.js. 한 번의 그리기)
+  const snow = createSnow(outside, { quality }); // 겨울의 눈 (src/snow-art.js. 한 번의 그리기)
   const rain = createRain(outside, { quality }); // 빗줄기 (src/rain-art.js, 14단계 날씨. 한 번의 그리기, 많아야 300줄)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
@@ -979,8 +979,10 @@ export function createView({ canvas, assets, store }) {
   const seasonWatchers = [];
   const groundBase = { grass: 0x8fc46f, lawn: 0xa9d684 }; // 테마가 정한 땅의 빛깔(여름). applyTheme 이 읽어 둔다
   function applySeason() {
-    grassMat.color.setRGB(...seasonGround(groundBase.grass, season));
-    lawnMat.color.setRGB(...seasonGround(groundBase.lawn, season));
+    const dim = dimGround(groundBase.grass); // 어두운 테마의 마당 땅은 계절의 빛깔을 낮춰 넣는다
+    grassMat.color.setRGB(...seasonGround(groundBase.grass, season, dim));
+    lawnMat.color.setRGB(...seasonGround(groundBase.lawn, season, dim));
+    marker.material.color.setHex(seasonMark('tap', 0xffffff, season)); // 누른 자리의 흰 고리는 눈 위에서 보이지 않는다
     for (const t of trees) {
       // 한 그루의 두 덩이가 같은 빛깔 무리에 들게(꽃나무는 통째로 분홍) 그루의 번호로 고른다
       t.crown.material.color.setHex(seasonColor('leaf', LEAF_BASE[t.index % 3], season, t.index));
@@ -1088,14 +1090,14 @@ export function createView({ canvas, assets, store }) {
     // 계절이 바뀔 때(와 지금 한 번) 부른다. 화면 밖에서 만든 것(연못가 fishing-view.js)이 빛깔을 맞춘다
     onSeason(fn) { seasonWatchers.push(fn); fn(season); },
     // 자동 시험이 읽는다: 마당의 땅과 나무 잎의 지금 빛깔, 눈이 오는지
-    get seasonTones() { return { grass: grassMat.color.getHex(), lawn: lawnMat.color.getHex(), leaves: trees.map((t) => t.crown.material.color.getHex()) }; },
-    get snow() { return { on: snow.on, count: snow.count, frame: snow.frame }; },
+    get seasonTones() { return { grass: grassMat.color.getHex(), lawn: lawnMat.color.getHex(), leaves: trees.map((t) => t.crown.material.color.getHex()), mark: marker.material.color.getHex() }; },
+    get snow() { return { on: snow.on, count: snow.count, frame: snow.frame, size: snow.size }; },
     setLifeTargets(targets){lifeTargets=targets;},
     addLifeTargets(targets){lifeTargets=[...lifeTargets,...targets];}, // 밭 칸(farming-view.js)
     setQuality(next){
       quality=next==='light'?'light':'standard';
       rain.setQuality(quality);snow.setQuality(quality);
-      renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));snow.setPixelRatio(renderer.getPixelRatio());
+      renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
       const size=shadowSize(quality);
       if(sun.shadow.mapSize.x!==size){
         sun.shadow.map?.dispose();sun.shadow.map=null;

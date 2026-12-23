@@ -5,23 +5,27 @@ import * as THREE from './three.js';
 import { RAIN_TOP, rainCount, RAIN_MAX } from './rain-art.js';
 
 const mod = (a, m) => ((a % m) + m) % m;
-// 동그란 눈송이 무늬(가운데가 진하고 가장자리가 옅다)
+// 동그란 눈송이 무늬: 가운데는 희고 가장자리에 옅은 푸른 테를 둔다(눈 덮인 땅 위에서도 눈송이가 보이게)
 function flakeTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d'), fill = g.createRadialGradient(16, 16, 0, 16, 16, 15);
-  fill.addColorStop(0, 'rgba(255,255,255,1)'); fill.addColorStop(0.55, 'rgba(255,255,255,.9)'); fill.addColorStop(1, 'rgba(255,255,255,0)');
+  fill.addColorStop(0, 'rgba(255,255,255,1)'); fill.addColorStop(0.5, 'rgba(255,255,255,.95)'); fill.addColorStop(0.74, 'rgba(132,154,188,.6)'); fill.addColorStop(1, 'rgba(132,154,188,0)');
   g.fillStyle = fill; g.fillRect(0, 0, 32, 32);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-export function createSnow(parent, { quality = 'standard', random = Math.random, pixelRatio = 1 } = {}) {
+// 눈송이의 처음 자리를 정하는 난수. Math.random 을 쓰지 않는다(눈이 오지 않는 때에도 만들어지므로, 난수를 고정해 견주는 화면에서 다른 것의 자리가 밀린다)
+function seeded(seed = 20261223) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+export const SNOW_SIZE = 6; // 눈송이의 지름(CSS 픽셀). three.js 가 화면의 픽셀 비율을 곱하므로 여기서 다시 곱하지 않는다
+
+export function createSnow(parent, { quality = 'standard', random = seeded() } = {}) {
   const max = RAIN_MAX;
   const position = new Float32Array(max * 3);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage));
   // 화면에서 늘 같은 크기의 점(멀리 내려다보는 화면과 숲길의 가까운 화면에서 같게 보인다)
-  const material = new THREE.PointsMaterial({ color: 0xffffff, size: 5 * pixelRatio, sizeAttenuation: false, map: flakeTexture(), transparent: true, opacity: 0.92, depthWrite: false });
+  const material = new THREE.PointsMaterial({ color: 0xffffff, size: SNOW_SIZE, sizeAttenuation: false, map: flakeTexture(), transparent: true, opacity: 0.92, depthWrite: false });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false; // 점들이 화면을 따라 움직여 경계 상자를 다시 셈하지 않는다
   points.visible = false;
@@ -57,8 +61,8 @@ export function createSnow(parent, { quality = 'standard', random = Math.random,
       last = { at: { x: at.x, z: at.z }, right: { ...r }, forward: { ...f }, half: frame.half, front: frame.front, back: frame.back };
     },
     setQuality(next) { level = next; },
-    setPixelRatio(next) { material.size = 5 * next; },
     get on() { return on; },
+    get size() { return material.size; },
     get count() { return on ? count : 0; },
     get frame() { return last; },
     object: points,

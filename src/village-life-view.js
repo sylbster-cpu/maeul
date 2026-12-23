@@ -1,6 +1,7 @@
 import * as THREE from './three.js';
 import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules.js';
 import { BENCH_SEATS } from './commons.js';
+import { seasonMark } from './season.js';
 import { createInsectModelFactory } from './insect-model.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
@@ -38,19 +39,21 @@ export function createLifeView(parent,calm=false){
     const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
     part(g,new THREE.PlaneGeometry(1.5,.47),material(0xffffff,{map:tex,side:THREE.DoubleSide}),0,id==='stage'?1.32:1.68,-.10,1,1,1,false);
   }
-  const insects=[];
+  const insects=[],BUG_RING=0xf5da89;
   const makeInsect=createInsectModelFactory(),hitMat=new THREE.MeshBasicMaterial({visible:false});
   const ringGeo=new THREE.RingGeometry(.37,.44,20);ringGeo.rotateX(-Math.PI/2);
   function buildBug(slot){
     const g=new THREE.Group();g.userData.special='life:bug:'+slot;root.add(g);
     const hit=part(g,sphere,hitMat,0,0,0,.60,.5,.60,false);
-    const ring=part(g,ringGeo,new THREE.MeshBasicMaterial({color:0xf5da89,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}),0,-.01,0,1,1,1,false);
+    const ring=part(g,ringGeo,new THREE.MeshBasicMaterial({color:BUG_RING,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}),0,-.01,0,1,1,1,false);
     ring.visible=false;insects.push({g,hit,ring,model:null,species:null,models:new Map()});
   }
   for(let i=0;i<4;i++)buildBug(i);
   // 광장 벤치를 누르는 자리(보이지 않는 상자). 벤치 그림은 commons-view.js 가 그린다
   const benches=BENCH_SEATS.map((seat,i)=>{const g=new THREE.Group();g.name='BenchSeat';g.userData.special='life:bench:'+i;g.position.set(seat.x,0,seat.z);g.rotation.y=seat.face;root.add(g);part(g,box,hitMat,0,.5,-.02,1.6,.95,.62,false);return g;});
   return {
+    // 계절(src/season.js): 곤충을 알리는 밝은 고리는 눈 덮인 땅에서 묻혀 짙은 빛깔로 바꾼다
+    setSeason(season){for(const b of insects)b.ring.material.color.setHex(seasonMark('bug',BUG_RING,season));},
     facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g),...benches],
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
