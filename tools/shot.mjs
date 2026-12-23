@@ -16,6 +16,10 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const touch = process.env.TOUCH === '1';
 // CALM=1 이면 움직임 줄이기를 켠 기기처럼 연다(정돈 둘째 묶음, test/living-calm.mjs)
 const context = await browser.newContext({ viewport: { width: Number(w), height: Number(h) }, deviceScaleFactor: 1, colorScheme: process.env.SCHEME || 'light', hasTouch: touch, isMobile: touch, reducedMotion: process.env.CALM === '1' ? 'reduce' : 'no-preference' });
+// 시각과 날씨를 낮 12시, 맑음으로 정해 둔다(src/daylight.js hourOverride, src/weather.js weatherOverride).
+// 물고기와 곤충의 몫, 새와 반딧불이가 시각과 날씨를 따르므로, 정해 두지 않으면 시험을 돌린 때에 따라 결과가 달라진다.
+// 주소에 ?hour= 나 ?weather= 를 붙인 시험은 그 값을 따른다. REALTIME=1 이면 정해 두지 않는다
+if (process.env.REALTIME !== '1') await context.addInitScript(() => { window.__when = { hour: 12, weather: 'clear' }; });
 const page = await context.newPage();
 const logs = [];
 page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));

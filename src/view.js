@@ -15,6 +15,8 @@ import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
+import { weatherNow, rainLight, rainSky } from './weather.js';
+import { createRain, RAIN_TOP } from './rain-art.js';
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
@@ -261,6 +263,7 @@ export function createView({ canvas, assets, store }) {
   const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
   const commons = createCommonsView(outside, { calm }); // 광장과 초원 (src/commons-view.js, 10단계)
   const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
+  const rain = createRain(outside, { quality }); // 빗줄기 (src/rain-art.js, 14단계 날씨. 한 번의 그리기, 많아야 300줄)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
   scene.fog = new THREE.Fog(0xe6f3dc, 1e4, 2e4);
@@ -908,16 +911,30 @@ export function createView({ canvas, assets, store }) {
     const a = targetAzimuth();
     return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
   }
+  // 빗줄기가 덮을 상자: 화면에 보이는 땅(내려다보는 카메라는 보이는 범위를 땅에 비춘 것, 숲길의 따라가는 카메라는 주민 앞쪽)에 여유를 둔다.
+  // 높이 RAIN_TOP 에서 떨어지는 줄은 화면에서 위쪽으로 올라가 보이므로 아래쪽 깊이를 그만큼 늘린다
+  function rainStep(dt, who) {
+    const raining = weather === 'rain' && !calm && place === 'yard' && !!who;
+    if (!raining) { rain.update(dt, null, false, null); return; }
+    if (chase.on) { const b = basis(); rain.update(dt, who, true, { right: b.right, forward: b.forward, half: 12, front: 24, back: 6 }); return; }
+    const a = cam.azimuth, s = Math.sin(elevation);
+    rain.update(dt, cam.target, true, {
+      right: { x: Math.cos(a), z: -Math.sin(a) }, forward: { x: -Math.sin(a), z: -Math.cos(a) },
+      half: camera.right + 2, front: camera.top / s + 2, back: -camera.bottom / s + RAIN_TOP / Math.tan(elevation) + 2,
+    });
+  }
   let leafWait = 3 + Math.random() * 3, flyWait = 0;
   const LEAF_TONES = [0xb8c95a, 0xd9b450, 0x9fbf5a, 0xe0a24a];
   function living(dt, who) {
     lightWait -= dt;
     if (lightWait <= 0) { lightWait = 5; applyDaylight(); }
     if (who) lastWho = who;
+    // 비: 밖에 있을 때만 주민 둘레에 빗줄기를 그린다. 움직임 줄이기를 켜면 빗줄기 없이 빛만 흐려진다(applyDaylight)
+    rainStep(dt, who);
     if (calm) return;
     windUniforms.uWindTime.value = clock;
     const outdoors = place === 'yard' && who;
-    birds.update(dt, who, !!outdoors);
+    birds.update(dt, who, !!outdoors && weather !== 'rain'); // 비가 오면 새는 날지 않는다
     if (!outdoors) return;
     // 숲과 숲길에서 4~7초에 한 잎. 캐릭터가 바라보는 앞쪽 나무 높이에서 떨어진다
     if (chase.on || inForest(who)) {
@@ -930,7 +947,7 @@ export function createView({ canvas, assets, store }) {
       }
     }
     // 밤: 캐릭터 둘레 6칸 안에 반딧불이(초당 2마리쯤, 반딧불이 몫만큼)
-    if (light.fireflies > 0.05) {
+    if (light.fireflies > 0.05 && weather !== 'rain') {
       flyWait -= dt;
       if (flyWait <= 0) {
         flyWait = 0.5 / light.fireflies;
@@ -946,6 +963,9 @@ export function createView({ canvas, assets, store }) {
   const themeBase = { sun: new THREE.Color(), sunPower: 2.4, skyPower: 1.2, skyTop: '#bfe3ee', skyBottom: '#e6f3dc' };
   const hourOf = () => hourOverride(window.location.search) ?? kstHours(new Date());
   let light = daylight(hourOf()), skyBottomNow = '#e6f3dc', lightWait = 0;
+  // 날씨(src/weather.js). 시간대 빛과 함께 5초마다 다시 본다. 비가 오면 낮의 빛이 조금 흐려지고 하늘이 잿빛을 띤다(weather.js rainLight, rainSky).
+  // 새벽·저녁·밤에는 더 어둡히지 않는다("밤에도 어두워 안 보이지 않게 밝기는 둔다")
+  let weather = weatherNow(window.location.search);
   const glowColor = new THREE.Color(0xffc66a);
   function applyTheme() {
     grassMat.color.set(cssVar('--scene-grass') || '#8fc46f');
@@ -962,13 +982,15 @@ export function createView({ canvas, assets, store }) {
   const cssHex = (n) => '#' + n.toString(16).padStart(6, '0');
   function applyDaylight() {
     light = daylight(hourOf());
+    weather = weatherNow(window.location.search);
+    const wet = rainLight(light, weather);
     sun.color.copy(themeBase.sun).multiply(new THREE.Color(light.sunTint));
-    sun.intensity = themeBase.sunPower * light.sunK;
-    skyLight.color.set(light.skyTint);
+    sun.intensity = themeBase.sunPower * light.sunK * wet.sunK;
+    skyLight.color.set(wet.skyTint);
     skyLight.intensity = themeBase.skyPower * light.skyK;
-    // 화면 뒤 하늘(CSS 그라데이션). 테마의 하늘과 시간대의 하늘을 섞는다
-    const top = cssHex(mixHex(hexOf(themeBase.skyTop), light.skyTop, light.skyMix));
-    skyBottomNow = cssHex(mixHex(hexOf(themeBase.skyBottom), light.skyBottom, light.skyMix));
+    // 화면 뒤 하늘(CSS 그라데이션). 테마의 하늘과 시간대의 하늘을 섞는다. 비가 오면 잿빛으로 물을 뺀다
+    const top = cssHex(rainSky(mixHex(hexOf(themeBase.skyTop), light.skyTop, light.skyMix), weather));
+    skyBottomNow = cssHex(rainSky(mixHex(hexOf(themeBase.skyBottom), light.skyBottom, light.skyMix), weather));
     document.documentElement.style.setProperty('--sky-top-now', top);
     document.documentElement.style.setProperty('--sky-bottom-now', skyBottomNow);
     scene.fog.color.set(skyBottomNow);
@@ -1036,6 +1058,7 @@ export function createView({ canvas, assets, store }) {
     addLifeTargets(targets){lifeTargets=[...lifeTargets,...targets];}, // 밭 칸(farming-view.js)
     setQuality(next){
       quality=next==='light'?'light':'standard';
+      rain.setQuality(quality);
       renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
       const size=shadowSize(quality);
       if(sun.shadow.mapSize.x!==size){
@@ -1061,7 +1084,7 @@ export function createView({ canvas, assets, store }) {
     get trees() { return trees.map((t) => ({ x: t.x, z: t.z, see: t.see })); }, // 나무 잎이 비치는 정도 (자동 시험이 읽는다)
     // 살아 있는 세계의 상태 (자동 시험이 읽는다)
     get living() {
-      return { ...livingCount, smoke: trail.smoke, decor: fx.decor, birds: birds.state, wind: windUniforms.uWindTime.value,
+      return { ...livingCount, smoke: trail.smoke, decor: fx.decor, birds: birds.state, wind: windUniforms.uWindTime.value, weather, rain: rain.count, rainFrame: rain.frame, sunPower: sun.intensity,
         light: { name: light.name, glow: light.glow, fireflies: light.fireflies, sunK: light.sunK, skyBottom: skyBottomNow, sun: sun.color.getHexString(), window: glassMat.emissiveIntensity } };
     },
     launchBird: () => birds.launch(lastWho), // 확인용: 지금 새를 날린다

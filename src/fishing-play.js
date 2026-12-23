@@ -2,10 +2,12 @@
 // 흐름: idle → walk(물가로) → cast(던짐) → wait(다가오고 건드림) → bite(잠김) → result → idle
 // 기록은 fishing.js 의 명령으로만 바꾸고, 집 저장과 다른 열쇠에 둔다.
 import {
-  FISH, WATERS, HUSH, inWater, waterAt, rollFish, rollSize, planBite, judge, kstDay, todaysFish, catchWeight, sizeFeel, fishTier,
+  FISH, WATERS, WATER_ORDER, HUSH, inWater, waterAt, rollFish, rollSize, planBite, judge, kstDay, todaysFish, catchWeight, sizeFeel, fishTier, fishNow,
   createFishingStore, createFishingSaver, FISHING_KEY,
 } from './fishing.js';
 import { POND, shoreZ } from './parts.js';
+import { phaseNow, PHASE_LABELS } from './daylight.js';
+import { weatherNow } from './weather.js';
 
 const CAST_TIME = 0.7; // 뒤로 젖히는 예비동작(0.26초)과 날아가는 시간. fishing-view.js 와 같다
 const RESULT_TIME = 0.8; // 놓쳤을 때 결과를 보이는 시간
@@ -64,6 +66,26 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     const id = todaysFish(kstDay(now()), w);
     return store.state.log[id] ? FISH[id].label : '아직 잡아 보지 못한 물고기';
   }
+  // 지금의 시간대와 날씨(한국 시각. 확인용 주소 ?hour= 와 ?weather= 를 따른다). 물고기가 나오는 몫이 달라진다(fishing.js FISH_TIMES, FISH_RAIN)
+  function when() {
+    const search = globalThis.location?.search || '', date = new Date(now());
+    return { phase: phaseNow(search, date), weather: weatherNow(search, date) };
+  }
+  // 지금 더 자주 낚이는 물고기를 알리는 글(수첩 낚시 칸). 아직 잡아 보지 못한 물고기는 이름을 밝히지 않고 물마다 한 번만 적는다
+  function nowText() {
+    const { phase: p, weather } = when();
+    const head = `지금은 ${weather === 'rain' ? '비 오는 ' : ''}${PHASE_LABELS[p]}입니다.`;
+    // 물마다 한 문장으로 적는다(한 문장에 이으면 물 사이와 이름 사이의 쉼표가 헷갈린다. 독립 검토 2026-12-23)
+    const parts = [];
+    for (const w of WATER_ORDER) {
+      const ids = fishNow(w, p, weather);
+      if (!ids.length) continue;
+      const names = ids.filter((id) => store.state.log[id]).map((id) => FISH[id].label);
+      if (names.length < ids.length) names.push('아직 잡아 보지 못한 물고기');
+      parts.push(`${WATERS[w].label}에서는 ${names.join(', ')}${subjectParticle(names[names.length - 1])} 더 자주 낚입니다.`);
+    }
+    return parts.length ? `${head} ${parts.join(' ')}` : `${head} 물고기는 여느 때처럼 낚입니다.`;
+  }
   function todayText(w = 'pond') {
     const label = todayLabel(w);
     return `오늘 ${WATERS[w].label}에서는 ${label}${subjectParticle(label)} 잘 잡힙니다.`;
@@ -119,7 +141,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     const spot = bobberSpot();
     character.face(spot.x, spot.z);
     aim = spot;
-    const fish = rollFish(random, todaysFish(kstDay(now()), water), water);
+    const fish = rollFish(random, todaysFish(kstDay(now()), water), water, when());
     plan = planBite(fish, random);
     size = rollSize(fish, random);
     nibbles = 0;
@@ -225,6 +247,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     store,
     todayText,
     todayLabel,
+    nowText,
+    get when() { return when(); },
     loadProblem,
     get phase() { return phase; },
     get water() { return water; }, // 지금(또는 마지막으로) 낚시한 물 (자동 시험이 읽는다)
