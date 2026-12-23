@@ -1,44 +1,100 @@
-import assert from 'node:assert/strict';
-export default async function guide(page,{out,logs}){
-  const open=async()=>{
+// 마을 안내의 목록: 아홉 장소가 그림과 함께 보이고, 지금 있는 곳이 표시되고, 누르면 그곳으로 걸어간다.
+// 실행: node tools/serve.mjs 를 띄워 두고
+//   TOUCH=1 node tools/shot.mjs / shots/village-guide 390 844 test/village-guide.mjs
+// 2026-12-20 GPT 초안(#114)의 화면과 시험을 옮기고(2026-12-23), 집 안에서 열었을 때와 그림 없는 목적지를 더했다.
+import { DESTINATIONS } from '../src/village-life-rules.js';
+
+export default async function villageGuide(page, { out, logs }) {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const say = (name, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${name} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`);
+  const g = (fn, arg) => page.evaluate(fn, arg);
+  const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
+  const start = page.viewportSize();
+  const open = async () => {
     await page.tap('#menu-toggle');
-    await page.getByRole('button',{name:'마을 안내',exact:true}).tap();
+    await page.getByRole('button', { name: '마을 안내', exact: true }).tap();
     await page.locator('.guide-places').waitFor();
   };
-  await open();
-  for(const [width,height] of [[320,568],[360,800],[844,390],[568,320]]){
-    await page.setViewportSize({width,height});
-    const size=await page.evaluate(()=>{
-      const d=document.querySelector('dialog[open]'),buttons=[...d.querySelectorAll('button')];
-      return [d.scrollWidth-d.clientWidth,d.scrollHeight-d.clientHeight,buttons.length,Math.min(...buttons.map(b=>b.offsetHeight))];
-    });
-    logs.push(JSON.stringify({width,size}));
-    await page.screenshot({path:out+width+'.png'});
-    assert.deepEqual(size.slice(0,3),[0,0,10]);assert.ok(size[3]>=44);
-  }
-  await page.setViewportSize({width:360,height:800});
-  await page.tap('[data-destination=farm]');
-  await page.waitForFunction(()=>window.__game.character.walking);
-  // 그림을 기다리지 않고 이동 시간만 진행한다.
-  const walked=await page.evaluate(async()=>{
-    const {DESTINATIONS}=await import('./src/village-life-rules.js');
-    const c=window.__game.character;
-    const finish=d=>{
-      let n=0;while(c.walking&&n++<2400)c.update(1/60);
-      return !c.routeBlocked&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<2.1;
+  const shape = () => g(() => {
+    const d = document.querySelector('dialog[open]'), box = d.getBoundingClientRect();
+    const places = [...d.querySelectorAll('.guide-places button')];
+    return {
+      overX: d.scrollWidth - d.clientWidth, overY: d.scrollHeight - d.clientHeight,
+      inView: box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+      ids: places.map((b) => b.dataset.destination), labels: places.map((b) => b.querySelector('strong').firstChild.textContent),
+      notes: places.map((b) => b.querySelector('small').textContent), icons: places.filter((b) => b.querySelector('svg path')?.getAttribute('d')).length,
+      minButton: Math.min(...[...d.querySelectorAll('button')].map((b) => Math.min(b.offsetHeight, b.offsetWidth))),
+      minFont: Math.min(...[...d.querySelectorAll('strong, small, p, .life-close')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
+      // 글이 단추 밖으로 넘치지 않는다
+      clipped: places.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.dataset.destination),
+      disabled: places.filter((b) => b.disabled).length, current: d.querySelector('[aria-current=location]')?.dataset.destination || null,
+      text: d.querySelector('p').textContent,
     };
-    const farm=DESTINATIONS.find(d=>d.id==='farm');
-    const results=[finish(farm)];
-    for(const d of DESTINATIONS){
-      c.setPlace('yard',12,12.6,0);c.goTo(d.x,d.z);results.push([d.id,finish(d)]);
-    }
-    c.setPlace('yard',farm.x,farm.z,0);
-    return results;
   });
-  logs.push(JSON.stringify(walked));assert.ok(walked[0]&&walked.slice(1).every(([,v])=>v));
+
+  // 1. 목록의 모양(네 화면 크기)
   await open();
-  assert.equal(await page.locator('[aria-current=location]').getAttribute('data-destination'),'farm');
-  await page.screenshot({path:out+'here.png'});
-  await page.tap('.life-close');assert.equal(await page.locator('dialog[open]').count(),0);
-  logs.push('마을 안내 통과');
+  let w = await shape();
+  say('아홉 장소가 정해진 순서대로 이름, 설명, 그림과 함께 나온다', w.ids.join() === DESTINATIONS.map((d) => d.id).join() && w.labels.join() === DESTINATIONS.map((d) => d.label).join()
+    && w.icons === 9 && w.notes.every((t) => t.length >= 2) && w.text === '갈 곳을 누르면 그곳까지 걸어갑니다.' && w.disabled === 0, { ids: w.ids, notes: w.notes });
+  for (const [width, height] of [[320, 568], [360, 800], [844, 390], [568, 320]]) {
+    await page.setViewportSize({ width, height }); await frames(3);
+    w = await shape();
+    await page.screenshot({ path: `${out}-${width}.png` });
+    say(`${width}×${height}: 창이 화면 안에 있고 스크롤 없이 다 보이며, 단추는 44px 이상, 글자는 12px 이상이고 글이 넘치지 않는다`,
+      w.inView && w.overX === 0 && w.overY === 0 && w.minButton >= 44 && w.minFont >= 12 && w.clipped.length === 0,
+      { overX: w.overX, overY: w.overY, inView: w.inView, minButton: w.minButton, minFont: w.minFont, clipped: w.clipped });
+  }
+  await page.setViewportSize(start); await frames(3);
+
+  // 2. 누르면 창이 닫히고 그곳으로 걸어간다
+  await page.tap('[data-destination=farm]');
+  await page.waitForFunction(() => window.__game.character.walking, null, { timeout: 5000 }).catch(() => {});
+  const going = await g(() => ({ open: !!document.querySelector('dialog[open]'), walking: window.__game.character.walking, toast: document.getElementById('toast').textContent }));
+  say('초원의 밭을 누르면 창이 닫히고 걷기 시작하며 어디로 가는지 알린다', !going.open && going.walking && going.toast.includes('초원의 밭'), going);
+  // 그리기를 기다리지 않고 걸음만 돌려 아홉 곳에 모두 닿는지 본다(길이 끊긴 목적지가 없어야 한다)
+  const walked = await g((dests) => {
+    const c = window.__game.character;
+    const finish = (d) => { let n = 0; while (c.walking && n++ < 2400) c.update(1 / 60); return !c.routeBlocked && Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < 2.1; };
+    const farm = dests.find((d) => d.id === 'farm');
+    const results = [['farm(누름)', finish(farm)]];
+    for (const d of dests) { c.setPlace('yard', 12, 12.6, 0); c.goTo(d.x, d.z); results.push([d.id, finish(d)]); }
+    c.setPlace('yard', farm.x, farm.z, 0);
+    return results;
+  }, DESTINATIONS.map((d) => ({ id: d.id, x: d.x, z: d.z })));
+  say('집 앞에서 아홉 곳 모두 길이 이어져 2.1칸 안에 닿는다', walked.every(([, ok]) => ok), walked);
+
+  // 3. 지금 있는 곳
+  await frames(4);
+  await open();
+  w = await shape();
+  await page.screenshot({ path: `${out}-here.png` });
+  say('밭에 서서 열면 초원의 밭에 "현재 위치"가 붙는다(한 곳에만)', w.current === 'farm' && await page.locator('[aria-current=location]').count() === 1
+    && (await page.locator('[aria-current=location] strong span').textContent()) === '현재 위치' && w.overY === 0, { current: w.current, overY: w.overY });
+  await page.tap('.life-close');
+  say('닫기를 누르면 닫힌다', await page.locator('dialog[open]').count() === 0);
+  await g(() => { window.__game.character.setPlace('yard', 30, -8, 0); window.__game.view.snapFocus(30, -8); }); await frames(4);
+  await open();
+  w = await shape();
+  say('어느 곳과도 가깝지 않으면 "현재 위치"가 붙지 않는다', w.current === null, { current: w.current });
+  await page.tap('.life-close');
+
+  // 4. 집 안에서는 고를 수 없다
+  await g(() => window.__game.travel.toggle?.()); 
+  await page.waitForFunction(() => window.__game.character.place !== 'yard', null, { timeout: 5000 }).catch(() => {});
+  const inside = await g(() => window.__game.character.place);
+  if (inside !== 'yard') {
+    await frames(6);
+    await open();
+    w = await shape();
+    await page.screenshot({ path: `${out}-inside.png` });
+    const before = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking }));
+    await page.locator('[data-destination=plaza]').tap({ force: true }).catch(() => {});
+    await frames(4);
+    const after = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking, open: !!document.querySelector('dialog[open]') }));
+    say('집 안에서 열면 밖으로 나가라고 알리고, 아홉 단추가 모두 꺼져 눌러도 아무 일도 없다',
+      w.text === '집 밖으로 나가면 길을 안내받을 수 있어요.' && w.disabled === 9 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
+    await page.tap('.life-close');
+  } else say('집 안으로 들어가 안내를 열어 본다', false, '집 안으로 들어가지 못했습니다');
+  say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

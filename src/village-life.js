@@ -92,7 +92,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const body=panel('마을 안내',outside?'갈 곳을 누르면 그곳까지 걸어갑니다.':'집 밖으로 나가면 길을 안내받을 수 있어요.','guide');if(!body)return;
     body.className='guide-places';
     for(const d of DESTINATIONS){
-      const [note,tint,path]=signs[d.id];
+      // 목적지를 더하고 그림을 아직 안 넣었어도 안내가 멈추지 않게 한다(그림 없이 설명만 보인다)
+      const [note,tint,path]=signs[d.id]||[d.about,'#eee9da','M12 4v16M4 12h16'];
       const b=btn('',()=>{
         if(character.place!=='yard')return;
         close();if(walk(d))ui.toast(d.label+' 쪽으로 걸어갑니다');
