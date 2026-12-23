@@ -43,6 +43,14 @@ export default async function cookTour(page, { out, logs }) {
     await place(FACILITIES.work.stand.x, FACILITIES.work.stand.z); await frames(20);
     await page.locator('.life-actions:not(.farm-actions) button', { hasText: '만들기' }).tap(); await frames(4);
   };
+  // 만들기 단추 누르기. 작은 화면(360×640)에서는 요리 단추가 창 아래로 넘어가 있어 누르기 전에 창이 스크롤된다.
+  // 스크롤한 바로 그 화면에 누르면 가끔 예전 자리(재료가 모자라 꺼진 위쪽 단추)에 눌려 아무 일도 일어나지 않았다
+  // (2026-12-23 CI 의 cook-small 에서 두 번. 컨테이너에서는 다섯 번 돌려도 나오지 않았다). 먼저 스크롤하고 화면이 자리 잡은 뒤에 누른다
+  const tapMake = async (id) => {
+    const button = page.locator(`button[data-make=${id}]`);
+    await button.scrollIntoViewIfNeeded(); await frames(4);
+    await button.tap();
+  };
   const panel = () => g(() => {
     const d = document.getElementById('village-life-panel'), box = d.getBoundingClientRect();
     const stage = document.getElementById('cook-stage'), s = stage?.getBoundingClientRect();
@@ -74,7 +82,7 @@ export default async function cookTour(page, { out, logs }) {
     && ['mackerel_stew', 'crucian_stew', 'porgy_grill'].every((id) => byId(w, id).disabled === false && byId(w, id).text.includes('손질해서 만듭니다'))
     && byId(w, 'medaka_bowl').disabled === false && !byId(w, 'medaka_bowl').text.includes('손질'), w.makes);
   const farmBefore = await stored(FARM_KEY), fishBefore = await stored(FISHING_KEY);
-  await page.locator('button[data-make=mackerel_stew]').tap(); await frames(4);
+  await tapMake('mackerel_stew'); await frames(4);
   w = await panel();
   say('조림 단추를 누르면 끓이는 화면이 열리고 젓는 법이 적힌다', w.open && w.type === 'cook' && w.heading === '고등어 조림 끓이기' && w.stage?.kind === 'stir'
     && w.text.includes('손가락을 둥글게 돌려 저어 주세요') && w.line === '순무와 고등어를 냄비에 담았습니다' && w.stage.progress === 0, { 제목: w.heading, 글: w.line, 무대: w.stage });
@@ -92,7 +100,7 @@ export default async function cookTour(page, { out, logs }) {
 
   // 그만두기를 이어 누른 손가락: 다시 열어 그만두기와 같은 순간에 만들기 단추가 눌리게 한다
   await page.waitForTimeout(500);
-  await page.locator('button[data-make=mackerel_stew]').tap(); await frames(4);
+  await tapMake('mackerel_stew'); await frames(4);
   const early = await g(() => { const d = document.getElementById('village-life-panel'); if (d.dataset.panel !== 'cook') return 'not-cook'; document.getElementById('cook-cancel').click();
     d.querySelector('button[data-make=medaka_bowl]')?.click(); d.querySelector('button[data-make=mackerel_stew]')?.click(); return d.dataset.panel; });
   await frames(6);
@@ -100,7 +108,7 @@ export default async function cookTour(page, { out, logs }) {
   await page.waitForTimeout(500);
 
   // 3. 손가락으로 젓기
-  await page.locator('button[data-make=mackerel_stew]').tap(); await frames(4);
+  await tapMake('mackerel_stew'); await frames(4);
   const scrollBefore = (await panel()).scrollTop;
   await stir(1);
   w = await panel();
@@ -128,7 +136,7 @@ export default async function cookTour(page, { out, logs }) {
   // 4. 손질하다 창을 닫기, 단추만으로 끝내기
   const farmMid = await stored(FARM_KEY);
   await page.waitForTimeout(500); // 손질에서 돌아온 뒤 0.4초는 만들기 단추를 받지 않는다
-  await page.locator('button[data-make=crucian_stew]').tap(); await frames(4);
+  await tapMake('crucian_stew'); await frames(4);
   await page.locator('#cook-assist').tap(); await frames(2);
   w = await panel();
   say('찜은 끼얹기 단추 한 번에 여섯째 몫이 찬다', w.type === 'cook' && w.heading === '붕어찜 찌기' && Math.abs(w.stage.progress - 1 / 6) < 0.01, { 제목: w.heading, 찬정도: w.stage.progress });
@@ -136,8 +144,7 @@ export default async function cookTour(page, { out, logs }) {
   say('손질하다 창을 닫으면 만들어지지 않고 재료는 그대로다', (await g(() => document.getElementById('village-life-panel').open)) === false && !(await made()).crucian_stew && (await stored(FARM_KEY)) === farmMid);
   // 다 됐다는 글이 뜬 바로 그때 닫는다(만들기 직전의 짧은 틈. 독립 검토 2026-12-23: 덜 된 때 닫는 것만으로는 이 틈을 보지 못한다)
   await openBench();
-  await page.waitForTimeout(500); // 손질 창을 닫은 뒤에도 0.4초는 만들기 단추를 받지 않는다. 빠른 실행기에서는 다시 여는 데 그보다 덜 걸린다(2026-12-23 CI 에서 한 번 실패)
-  await page.locator('button[data-make=crucian_stew]').tap(); await frames(4);
+  await tapMake('crucian_stew'); await frames(4);
   const lateClose = await g(() => {
     const d = document.getElementById('village-life-panel'), b = document.getElementById('cook-assist');
     for (let i = 0; i < 6; i++) b.click();
@@ -149,8 +156,7 @@ export default async function cookTour(page, { out, logs }) {
   say('다 됐다는 글이 뜬 틈에 닫아도 뒤늦게 만들어지지 않고 재료는 그대로다', lateClose.done === 'true' && lateClose.line === '붕어찜이 다 됐습니다' && lateClose.locked === true && lateClose.open === false
     && !(await made()).crucian_stew && (await stored(FARM_KEY)) === farmMid, { 닫을때: lateClose, 만든것: await made() });
   await openBench();
-  await page.waitForTimeout(500); // 손질 창을 닫은 뒤에도 0.4초는 만들기 단추를 받지 않는다. 빠른 실행기에서는 다시 여는 데 그보다 덜 걸린다(2026-12-23 CI 에서 한 번 실패)
-  await page.locator('button[data-make=crucian_stew]').tap(); await frames(4);
+  await tapMake('crucian_stew'); await frames(4);
   // 손질을 마치고 작업대로 돌아온 바로 그때 같은 자리의 다른 단추가 눌려도 받지 않는지 본다(이어 누르던 손가락)
   await g(() => {
     window.__benchClick = null;
@@ -180,7 +186,7 @@ export default async function cookTour(page, { out, logs }) {
   // 5. 구이
   const farmGrill = await stored(FARM_KEY);
   await page.waitForTimeout(500);
-  await page.locator('button[data-make=porgy_grill]').tap();
+  await tapMake('porgy_grill');
   await page.waitForFunction(() => document.getElementById('cook-stage')?.dataset.kind === 'flip', null, { timeout: 15000 }).catch(() => {});
   // 열리자마자 누른다. 누른 그때의 익은 정도와 글을 함께 읽어, 덜 익은 때였는지를 따로 확인한다
   const rush = await g(() => { const st = document.getElementById('cook-stage'); const heat = +st.dataset.heat; document.getElementById('cook-assist').click(); return { heat, side: st.dataset.side, line: document.getElementById('cook-line').textContent }; });
@@ -209,7 +215,7 @@ export default async function cookTour(page, { out, logs }) {
 
   // 6. 요리가 아닌 것
   await page.waitForTimeout(500);
-  await page.locator('button[data-make=medaka_bowl]').tap();
+  await tapMake('medaka_bowl');
   await page.waitForFunction(() => window.__game.farm.store.state.made.medaka_bowl === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
   w = await panel();
