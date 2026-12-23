@@ -281,3 +281,20 @@ export const trailRabbitSpots = once(() => trailSideSpots({ off: TRAIL_RABBIT_OF
 } }));
 export const trailSnailSpots = once(() => trailSideSpots({ off: TRAIL_SNAIL_OFF, from: TRAIL_CHASE_S + 5, to: TRAIL_LENGTH - 7, gap: 14, count: 2,
   fits: (x, z) => trailTreeFree(x, z, 0.9) && trailGatherFree(x, z, 1.5) && !trailRabbitSpots().some((r) => Math.hypot(r.x - x, r.z - z) < 3) }));
+
+// 비 올 때 물이 고이는 자리 (2026-12-23, 14단계. 화면은 puddles.js, 젖은 정도는 weather.js 의 wetNow).
+// 숲과 숲 들머리의 흙길 네 곳, 쉼터로 가는 숲길의 흙길 세 곳이다. 마당 칸에는 두지 않는다(가구를 놓는 곳이다).
+// r 은 크기(칸. 화면에서는 긴 쪽이 1.25배, 짧은 쪽이 0.8배이고 가장자리가 울퉁불퉁하다), turn 은 길쭉한 쪽의 방향.
+// 주울 거리, 오늘의 발견 자리, 동물 자리와 겹치지 않는다(단위 시험이 본다). 걷기를 막지 않는다.
+// 숲길의 세 곳은 주울 거리와 토끼·달팽이 자리를 피해 처음 쓸 때 한 번 셈한다
+const FOREST_PUDDLES = Object.freeze([[-3.8, -3.0, 0.5, 0.2], [-8.15, -6.9, 0.46, 1.5], [-8.0, -12.0, 0.55, 0.6], [-1.0, -12.0, 0.48, 0.1]]);
+export const puddleSpots = once(() => {
+  const critters = [...trailRabbitSpots(), ...trailSnailSpots()];
+  const onPath = trailSideSpots({ off: 0.25, from: TRAIL_CHASE_S + 4, to: TRAIL_LENGTH - 6, gap: 9, count: 3,
+    fits: (x, z) => trailGatherFree(x, z, 1.3) && !critters.some((c) => Math.hypot(c.x - x, c.z - z) < 1.6) });
+  return Object.freeze([
+    ...FOREST_PUDDLES.map(([x, z, r, turn]) => Object.freeze({ x, z, r, turn, where: 'forest' })),
+    // 길쭉한 쪽(웅덩이의 X 축)이 길이 나아가는 쪽을 따른다
+    ...onPath.map((p, i) => Object.freeze({ x: p.x, z: p.z, r: +(0.42 + 0.04 * i).toFixed(2), turn: +Math.atan2(p.ox, p.oz).toFixed(2), where: 'trail' })),
+  ]);
+});
