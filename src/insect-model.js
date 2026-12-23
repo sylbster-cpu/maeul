@@ -10,7 +10,8 @@ const limb=new THREE.CylinderGeometry(.72,1,1,6,1).toNonIndexed();
 const up=new THREE.Vector3(0,1,0);
 const dark=0x332d24;
 
-function builder(){
+// 정점 색상 한 묶음으로 합치는 도우미. 연못가 개구리(pond-frogs.js)도 쓴다
+export function builder(){
   const positions=[],normals=[],colors=[];
   const matrix=new THREE.Matrix4(),normalMatrix=new THREE.Matrix3();
   const v=new THREE.Vector3(),n=new THREE.Vector3(),color=new THREE.Color();

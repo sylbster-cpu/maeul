@@ -237,3 +237,35 @@ export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&has
 export function changeLook(old,cmd){if(cmd?.type!=='look'||!hasOwn(COATS,cmd.coat)||!hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
 export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,quality==='light'?1:2);}
 export function browserQuality(){try{return window.localStorage.getItem(QUALITY_KEY)==='light'?'light':'standard';}catch{return 'standard';}}
+
+// ---- 연못가 개구리 (14단계 동물과 생태, 2026-12-23) ----
+// 비가 오면 세 마리, 맑은 저녁과 밤에는 두 마리, 새벽에는 한 마리가 연못가에 나와 앉는다. 맑은 낮에는 없다.
+// 가까이 가면 물로 뛰어들고, 멀어지면 조금 뒤에 다시 나온다. 기록하지 않고 저장하지 않는다(새와 반딧불이 같은 바탕의 생명이다).
+// 누를 수 없고 걷기를 막지 않는다. 게임 안의 규칙이며 실제 생태를 옮긴 것이 아니다
+export const FROG_MAX=3;
+const FROG_CLEAR=Object.freeze({night:2,dusk:2,dawn:1});
+export const frogCount=(phase,weather='clear')=>weather==='rain'?FROG_MAX:(own(FROG_CLEAR,phase)?FROG_CLEAR[phase]:0);
+export const FROG_FLEE=1.7; // 이만큼(칸) 가까이 오면 뛰어든다
+export const FROG_BACK=4.5; // 이만큼 멀어져야 다시 나온다
+export const FROG_REST=10; // 뛰어든 뒤 다시 나오기까지(초)
+export const FROG_JUMP=.55; // 뛰어드는 시간(초)
+export const FROG_RISE=.4; // 나와 앉는 시간(초)
+export const FROG_HEAR=11; // 연못에서 이만큼(칸) 안에 있어야 울음과 뛰어드는 소리가 들린다
+export const FROG_STAGGER=.7; // 때가 바뀌어 여럿이 드나들 때 한 마리씩 이만큼(초) 어긋난다
+// 연못 둘레의 앉는 자리. 물가에서 조금 바깥이고 얼굴은 바깥을 본다. a 는 연못 가운데에서 본 방향
+// 셋 모두 연못의 서쪽 물가(남서, 북서, 서)다. 동쪽과 남쪽은 바위와 갈대, 나무에 가린다(화면으로 확인 2026-12-23)
+export const FROG_ANGLES=Object.freeze([2.45,4.05,3.25]);
+export function frogSpots(pond,out=.32){
+  return FROG_ANGLES.map(a=>Object.freeze({x:pond.x+(pond.rx+out)*Math.cos(a),z:pond.z+(pond.rz+out)*Math.sin(a),a}));
+}
+export const newFrog=(sitting=false)=>({state:sitting?'sit':'away',t:sitting?FROG_RISE:FROG_REST});
+// 개구리 한 마리의 한 화면. want: 지금 나와 있어야 하는가, dist: 주민까지의 거리(마당에 없으면 null).
+// 상태를 고치고, 물에 닿은 화면에는 'plop'을, 나와 앉기 시작한 화면에는 'rise'를 돌려준다
+export function frogStep(frog,dt,want,dist){
+  const step=Number.isFinite(dt)&&dt>0?dt:0,far=dist===null||dist===undefined||!Number.isFinite(dist)?Infinity:dist;
+  frog.t+=step;
+  if(frog.state==='sit'){if(far<FROG_FLEE||!want){frog.state='jump';frog.t=0;}return null;}
+  if(frog.state==='jump'){if(frog.t>=FROG_JUMP){frog.state='away';frog.t=0;return 'plop';}return null;}
+  if(want&&far>FROG_BACK&&frog.t>=FROG_REST){frog.state='sit';frog.t=0;return 'rise';}
+  return null;
+}

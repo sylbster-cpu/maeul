@@ -28,6 +28,8 @@ const SOUNDS = {
     { noise: 900, len: 0.12, gain: 0.09, at: 0.02 }],
   // 연못가의 작은 퐁 소리(바탕 소리). 입질 소리(nibble)보다 낮고 작고 둥글다. 기다리는 동안에는 내지 않는다
   plop: [tone(420, 240, 0.09, 'sine', 0.035), { noise: 700, len: 0.07, gain: 0.02 }],
+  // 연못가 개구리 울음(14단계): 낮고 짧은 두 마디. 입질 소리(nibble, 높고 맑다)와 헷갈리지 않게 낮고 거칠다. 낚시로 기다리는 동안에는 내지 않는다(pond-frogs.js)
+  croak: [tone(196, 150, 0.08, 'square', 0.03), tone(212, 158, 0.11, 'square', 0.034, 0.12)],
   // 숲에서 오늘의 발견을 처음 찾았을 때: 잎 스치는 소리 뒤에 올라가는 두 음. 드문 물고기의 종소리(chime, 세 음)보다 작고 짧다
   find: [{ noise: 3200, len: 0.08, gain: 0.04 }, tone(880, 880, 0.08, 'sine', 0.085, 0.02), tone(1175, 1760, 0.22, 'sine', 0.085, 0.1)],
   // 숲에서 보통 주울 거리를 주울 때: 톡 하고 올라가는 짧은 소리. 오늘의 발견(find)보다 작다
@@ -43,7 +45,7 @@ export function createAudio() {
   let muted = false;
   // 바탕 물소리: 낮게 거른 잡음을 이어 틀고, 천천히 크기를 출렁이게 한다.
   // 연못의 물소리(ambient)와 바닷가의 파도 소리(surf, 2026-11-22)가 따로 있다. 파도는 더 낮고, 더 크게 천천히 밀려온다
-  function makeBed({ cutoff, rate, swell }) {
+  function makeBed({ cutoff, rate, swell, bright = false }) {
     const bed = { node: null, target: -1, ducked: false, level: 0, swell };
     bed.ensure = () => {
       if (bed.node || !ctx) return bed.node;
@@ -51,14 +53,20 @@ export function createAudio() {
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = buf.getChannelData(0);
       let v = 0;
-      for (let i = 0; i < len; i++) { v = v * 0.985 + (Math.random() * 2 - 1) * 0.015; d[i] = v * 7; }
-      const fade = Math.floor(ctx.sampleRate * 0.05); // 이어 틀 때 끊기는 소리가 나지 않게 양 끝을 줄인다
+      // 물소리는 낮게 고른 잡음, 빗소리(bright)는 고르지 않은 잡음에서 낮은 쪽을 걸러 낸 쏴 소리다
+      if (bright) for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+      else for (let i = 0; i < len; i++) { v = v * 0.985 + (Math.random() * 2 - 1) * 0.015; d[i] = v * 7; }
+      // 이어 틀 때 끊기는 소리가 나지 않게 양 끝을 줄인다. 빗소리는 고르지 않은 잡음이라 이음매에서 튀지 않으므로 줄이지 않는다
+      // (줄이면 3초마다 소리가 꺼지는 틈이 생긴다. 독립 검토 2026-12-23)
+      const fade = bright ? 0 : Math.floor(ctx.sampleRate * 0.05);
       for (let i = 0; i < fade; i++) { const k = i / fade; d[i] *= k; d[len - 1 - i] *= k; }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
       const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
+      // 빗소리는 가운데 높이의 넓은 띠만 남긴다(아주 높은 쪽의 치직거림을 덜어 낸다)
+      filter.type = bright ? 'bandpass' : 'lowpass';
+      if (bright) filter.Q.value = 0.5;
       filter.frequency.value = cutoff;
       const gain = ctx.createGain();
       gain.gain.value = 0;
@@ -93,6 +101,8 @@ export function createAudio() {
   const water = makeBed({ cutoff: 650, rate: 0.17, swell: 0.35 });
   // 파도: 바닷가 그림의 파도(4.2초)와 같은 박자로 크게 밀려왔다 빠진다
   const surfBed = makeBed({ cutoff: 420, rate: 1 / 4.2, swell: 0.8 });
+  // 빗소리(14단계 날씨, 2026-12-23): 2.6kHz 둘레의 쏴 소리가 아주 조금 출렁인다. 작게 깔리게 했으나 실제 크기와 음색은 들어 보지 못했다(사용자 확인 필요)
+  const rainBed = makeBed({ cutoff: 2600, rate: 0.11, swell: 0.12, bright: true });
   function noiseBuffer() {
     if (noise) return noise;
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
@@ -128,19 +138,28 @@ export function createAudio() {
   }
   return {
     get muted() { return muted; },
-    setMuted(value) { muted = value; water.target = -1; surfBed.target = -1; },
+    setMuted(value) { muted = value; water.target = -1; surfBed.target = -1; rainBed.target = -1; },
     // 소리 상자(첫 조작 전에는 null). 숲길 음악(trail-music.js)이 같은 상자를 쓴다
     get context() { return ctx; },
     // 연못 물소리의 크기(0~1). ducked 면 작게 줄인다(진짜로 물기 직전의 잠잠함)
     ambient(level, ducked = false) { water.set(level, ducked, 0.05); },
     // 바닷가 파도 소리의 크기(0~1). 연못 물소리보다 조금 크다
     surf(level, ducked = false) { surfBed.set(level, ducked, 0.07); },
+    // 빗소리의 크기(0~1). 밖에서는 가득, 집 안에서는 작게(fishing-play.js). 낚시의 잠잠한 순간에는 함께 줄인다
+    rain(level, ducked = false) { rainBed.set(level, ducked, 0.03); },
     // 자동 시험이 읽는다
     get ambience() { return water.state(); },
+    get raining() { return rainBed.state(); },
     get surfing() { return surfBed.state(); },
     unlock() {
       if (ctx) return;
       try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; }
+      // 화면을 숨기면(다른 앱으로 가거나 화면을 끄면) 소리 상자를 멈추고, 돌아오면 다시 켠다.
+      // 빗소리는 집 안에서도 깔리므로, 멈추지 않으면 숨긴 동안에도 이어질 수 있다(독립 검토 2026-12-23)
+      if (ctx && typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+        if (document.hidden) ctx.suspend?.().catch(() => {});
+        else ctx.resume?.().catch(() => {});
+      });
     },
     // pitch: 높이를 곱한다(1 보다 작으면 낮게). gain: 크기를 곱한다
     play(name, { pitch = 1, gain = 1 } = {}) {

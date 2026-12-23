@@ -5,7 +5,7 @@
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
 import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS, fishWhen } from './fishing.js';
 import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 것의 이름과 수만 읽는다
-import { GATHER, GATHER_ORDER, foundCounts } from './gathering.js';
+import { GATHER, GATHER_ORDER, foundCounts, gatherWhen } from './gathering.js';
 import { drawFishPortrait } from './fish-art.js';
 function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
 
@@ -80,6 +80,9 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
         const record = document.createElement('small');
         record.textContent = `가장 큰 것 ${entry.best}cm · 처음 주운 날 ${dayText(entry.first)}`;
         row.append(record);
+        // 주워 본 것에만 더 많이 놓이는 때를 적는다(14단계). 아직 줍지 못한 것은 찾아가며 알게 둔다
+        const timing = gatherWhen(id);
+        if (timing) { const when = document.createElement('small'); when.dataset.when = id; when.textContent = timing; row.append(when); }
       }
       glist.append(row);
     }
