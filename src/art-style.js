@@ -135,8 +135,10 @@ export function addGroundBlooms(parent,patches,{seed=891,y=-.023}={}){
   // 마당 전체의 꽃을 한 묶음으로 두면 한 송이만 보여도 모든 꽃을 그린다.
   // 같은 위치·색·크기·회전을 보존하면서 가까운 공간끼리 묶는다.
   const group=new THREE.Group();group.name='GroundBlooms';parent.add(group);
-  natureBatches(THREE,group,blossomGeometry(.14),items.map(p=>({...p,y})),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}),{chunk:10});
-  return compactVisibleDecoration(THREE,group);
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide});
+  natureBatches(THREE,group,blossomGeometry(.14),items.map(p=>({...p,y})),material,{chunk:10});
+  // 꽃의 재질을 함께 내준다(계절에 따라 빛깔을 바꾼다, view.js)
+  const out=compactVisibleDecoration(THREE,group);out.userData.bloomMaterial=material;return out;
 }
 let planterKit=null;
 export function windowPlanter(width){

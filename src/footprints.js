@@ -8,6 +8,7 @@ import { GATHER, CRAFT, GATHER_KEY, parseGather } from './gathering.js';
 import { CROPS, MAKES, FARM_KEY, parseFarm } from './farming.js';
 import { INSECTS, PHASE_LABELS, BOOK_KEY, readBook, frogCount, squirrelCount, rabbitCount, snailCount } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
+import { SEASONS, SEASON_LABELS, SEASON_KEY, readSeasonBook, metSeasons, skyWord } from './season.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -104,16 +105,40 @@ export const footprintDay = (day) => (typeof day === 'string' && DAY.test(day) ?
 // wet: 땅이 젖은 정도(weather.js wetNow). 비가 그친 뒤 웅덩이가 남아 있으면 그렇다고 적는다.
 // 거의 마른 웅덩이(WET_SEEN 아래)는 화면에서 흐려 잘 보이지 않으므로 말하지 않는다(puddles.js 가 젖은 정도만큼 옅게 그린다)
 export const WET_SEEN = 0.15;
-export function villageNowText(phase, weather = 'clear', wet = 0) {
+// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(동물은 비 오는 때와 같다)
+export function villageNowText(phase, weather = 'clear', wet = 0, season = null) {
   if (!own(PHASE_LABELS, phase)) return '';
   const rain = weather === 'rain';
   const places = [];
   if (frogCount(phase, weather) > 0) places.push('연못가');
   if (squirrelCount(phase, weather) > 0) places.push('숲');
   if (rabbitCount(phase, weather) + snailCount(phase, weather) > 0) places.push('쉼터로 가는 숲길');
-  const parts = [`지금은 ${rain ? '비 오는 ' : ''}${PHASE_LABELS[phase]}입니다.`];
+  const snow = rain && season === 'winter';
+  const parts = [`지금은 ${skyWord(weather, season)}${PHASE_LABELS[phase]}입니다.`];
   if (places.length) parts.push(`${places.join(', ')}에 동물이 나와 있습니다.`);
-  if (rain) parts.push('길에 물이 고였습니다.');
-  else if (Number.isFinite(wet) && wet >= WET_SEEN) parts.push('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.');
+  if (rain) parts.push(snow ? '길에 눈 녹은 물이 고였습니다.' : '길에 물이 고였습니다.');
+  else if (Number.isFinite(wet) && wet >= WET_SEEN) parts.push(season === 'winter' ? '눈이 그친 지 얼마 되지 않아 길에 눈 녹은 물이 남아 있습니다.' : '비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.');
   return parts.join(' ');
+}
+
+// 계절을 알리는 글(수첩 발자취 칸). info: season.js 의 seasonInfoNow() 가 준 것. book: 맞은 계절의 기록(없으면 맞은 계절은 적지 않는다).
+// 돌려주는 것: { now: 지금 계절과 다음 계절까지 남은 날, met: 이 마을에서 맞은 계절과 처음 맞은 날(없으면 빈 글) }
+export function seasonLines(info, book = null) {
+  if (!plain(info) || !SEASONS.includes(info.id)) return { now: '', met: '' };
+  const label = SEASON_LABELS[info.id], next = SEASON_LABELS[info.next] ?? '';
+  // 계절 이름은 모두 받침으로 끝나 '이'를 붙인다. nth, left 가 없으면(확인용으로 계절을 정해 둔 때) 며칠째인지는 적지 않는다
+  const dated = Number.isSafeInteger(info.nth) && Number.isSafeInteger(info.left) && next;
+  const now = dated ? `계절은 ${label}입니다(${info.nth}일째). ${info.left === 0 ? '내일' : `${info.left + 1}일 뒤`} ${next}이 됩니다.` : `계절은 ${label}입니다.`;
+  const list = metSeasons(book).map((id) => `${SEASON_LABELS[id]}(${footprintDay(book.met[id])})`);
+  return { now, met: list.length ? `이 마을에서 맞은 계절: ${list.join(', ')}` : '' };
+}
+// 저장된 계절 기록을 읽기만 한다(getItem 만 부른다). { book, problem }. 저장소가 없거나 저장된 것이 없으면 held(이 화면이 들고 있는 것)를 쓴다
+export function readSeasonRecord(storage, held = null) {
+  if (!storage) return { book: held, problem: false };
+  try {
+    const text = storage.getItem(SEASON_KEY);
+    if (text === null) return { book: held, problem: false };
+    const r = readSeasonBook(text);
+    return r.ok ? { book: r.state, problem: false } : { book: held, problem: true };
+  } catch { return { book: held, problem: true }; }
 }

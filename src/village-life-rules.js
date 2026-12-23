@@ -1,5 +1,6 @@
 // 마을 생활(광장의 연주대·작업대, 초원의 곤충, 주민 외형, 화면 품질)의 규칙과 자료. three.js를 불러오지 않는다.
 // 체험판 V6(preview/v6)에서 만들어 2026-12-16 운영으로 옮겼다. 곤충 기록은 집 저장, 낚시·채집 기록과 섞지 않는다.
+import { skyWord } from './season.js';
 export const FACILITIES=Object.freeze({
   stage:Object.freeze({x:8.5,z:-33.5,r:1.5,stand:Object.freeze({x:8.5,z:-30.5}),label:'광장 연주대'}),
   work:Object.freeze({x:16.5,z:-33.5,r:1.45,stand:Object.freeze({x:16.5,z:-30.5}),label:'광장 작업대'}),
@@ -121,9 +122,10 @@ export function bugWhen(id){
   return best.map(p=>PHASE_LABELS[p]).join('과 ')+(rain?', 그리고 비가 올 때':'에')+' 더 자주 보입니다';
 }
 // 지금(그 시간대와 날씨에) 더 자주 보이는 종을 알리는 글(수첩 곤충 칸의 머리). 아직 만나지 못한 종은 이름을 알리지 않고 수만 센다
-export function bugNowNote(phase,book,weather='clear'){
+// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(곤충의 몫은 비와 같다)
+export function bugNowNote(phase,book,weather='clear',season=null){
   if(!BUG_PHASES.includes(phase))return '';
-  const rain=weather==='rain',head='지금은 '+(rain?'비 오는 ':'')+PHASE_LABELS[phase]+'입니다.';
+  const head='지금은 '+skyWord(weather,season)+PHASE_LABELS[phase]+'입니다.';
   const now=INSECTS.filter(s=>bugOftenNow(s.id,phase,weather));if(!now.length)return head;
   const known=now.filter(s=>book?.entries?.[s.id]).map(s=>s.label),unknown=now.length-known.length;
   const parts=[...known];if(unknown)parts.push('아직 만나지 못한 곤충 '+unknown+'종');

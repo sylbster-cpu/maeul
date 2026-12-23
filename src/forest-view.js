@@ -9,12 +9,17 @@ import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
 import { buildFound, FOUND_COLORS } from './found-model.js';
 import { addWind } from './wind-shader.js';
 import { TREES, TREE_RADIUS, FOREST } from './parts.js';
+import { seasonColor, seasonTint, SNOW_BRIGHT, FEATHER_ON_SNOW } from './season.js';
 
 const LEAF_COLORS = [0xe2c35a, 0xd99a3e, 0xb8d36a, 0xf0dc8a]; // 풀밭에서 눈에 띄는 마른 잎 빛 (숲 잎과 같은 초록이면 풀에 묻힌다)
 
 // 숲 바닥의 풀빛 무늬. 씨앗을 준 값 노이즈 두 겹(옥타브)을 더해 이끼·흙·밝은 풀이 얼룩지게 한다
 // (docs/GAME_PRINCIPLES.md 지형 노이즈 편을 높이 없이 빛깔에만 씀). 격자가 돌아 이어지므로 반복해 깔아도 이음매가 없다
-function floorTexture(seed) {
+// [노이즈 값, r, g, b]: 흙 → 짙은 이끼 → 원래 숲 바닥(0x648c50) → 밝은 풀
+const FLOOR_STOPS = [[0, 118, 104, 70], [0.36, 84, 122, 68], [0.55, 100, 140, 80], [0.82, 124, 160, 92]];
+// 겨울의 숲 바닥: 같은 얼룩에 눈빛만 굽는다(초록과 흙빛이 구워진 무늬에 눈빛을 곱하면 흙빛 자리가 분홍으로 날아간다)
+const SNOW_STOPS = [[0, 206, 203, 196], [0.36, 226, 231, 234], [0.55, 240, 243, 247], [0.82, 250, 251, 253]];
+function floorTexture(seed, stops = FLOOR_STOPS) {
   const rand = seededRandom(seed);
   const grid = (n) => ({ n, v: Array.from({ length: n * n }, () => rand()) });
   const g1 = grid(5), g2 = grid(11);
@@ -27,7 +32,6 @@ function floorTexture(seed) {
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
   // [노이즈 값, r, g, b]: 흙 → 짙은 이끼 → 원래 숲 바닥(0x648c50) → 밝은 풀
-  const stops = [[0, 118, 104, 70], [0.36, 84, 122, 68], [0.55, 100, 140, 80], [0.82, 124, 160, 92]];
   const size = 128;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -168,12 +172,16 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   const COLORS = FOUND_COLORS;
   const sizeK = (f) => (f.size - GATHER[f.kind].min) / (GATHER[f.kind].max - GATHER[f.kind].min);
   const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+  // 눈 덮인 바닥에서는 크림빛 깃털이 보이지 않아 푸른 잿빛으로 칠한다(주운 뒤의 그림과 집에 놓은 것은 그대로다)
+  let season = 'summer';
+  const paintFound = (g) => { if (g.userData.kind === 'feather') g.traverse((o) => o.material?.color?.setHex(season === 'winter' ? FEATHER_ON_SNOW : COLORS.feather)); };
   function smallItem(f) {
     const g = buildFound(f.kind); // 집에 놓을 때와 같은 모양 (found-model.js)
     g.scale.setScalar(0.85 + 0.75 * sizeK(f)); // 가장 작은 것도 풀 포기보다 크게
     g.position.set(f.x, 0, f.z);
     g.rotation.y = (f.size * 7.3) % (Math.PI * 2);
-    g.userData = { id: f.id };
+    g.userData = { id: f.id, kind: f.kind };
+    paintFound(g);
     return g;
   }
   const disposeAll = (obj) => obj.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
@@ -304,8 +312,23 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
       if (bubbleT > 1.4) bubble.visible = false;
     }
   }
+  // 계절의 빛깔(2026-12-23, src/season.js). 바닥은 무늬에 초록이 구워져 있어 재질의 빛깔을 배수로 곱한다(1보다 클 수 있다)
+  const setTint = (material, tint) => material.color.setRGB(tint[0], tint[1], tint[2]);
+  const floorMap = earth.map; let snowMap = null;
+  function setSeason(next) {
+    season = next;
+    if (season === 'winter') { if (!snowMap) snowMap = floorTexture(FOREST_SEED, SNOW_STOPS); earth.map = snowMap; earth.color.setRGB(SNOW_BRIGHT, SNOW_BRIGHT, SNOW_BRIGHT); }
+    else { earth.map = floorMap; setTint(earth, seasonTint('ground', 0x6f9a55, season)); }
+    for (const g of items.children) paintFound(g);
+    leafMat.color.setHex(seasonColor('bush', 0x477f49, season));
+    setTint(decor.tufts.material, seasonTint('grass', 0x5e9a4a, season));
+    setTint(decor.flowers.material, seasonTint('flower', 0xf2c6d0, season));
+  }
   return {
     update,
+    setSeason,
+    get season() { return season; },
+    get snowFloor() { return earth.map === snowMap; }, // 확인용: 바닥에 눈빛 무늬가 끼워졌는가
     // 발견물이 솟거나 주운 것이 날아오는 중인가(그 동안은 그림자를 매 화면 다시 그린다, view.js shadowNeeded)
     get busy() { return !!pop || anims.length > 0; },
     // 오늘의 발견을 이번에 처음 찾았다

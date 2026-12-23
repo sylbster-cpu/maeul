@@ -17,6 +17,8 @@ import { windUniforms } from './wind-shader.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 import { weatherNow, rainLight, rainSky } from './weather.js';
 import { createRain, RAIN_TOP } from './rain-art.js';
+import { createSnow } from './snow-art.js';
+import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround, seasonMark, dimGround } from './season.js';
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
@@ -224,7 +226,8 @@ export function createView({ canvas, assets, store }) {
   outside.add(yardGrid);
 
   const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
-  const leafMats = [0x6b9a59,0x88b66c,0x548b60].map(color=>flat(color,{roughness:1,vertexColors:true}));
+  const LEAF_BASE = [0x6b9a59,0x88b66c,0x548b60]; // 여름의 잎 빛깔. 계절에 따라 그루마다 다시 칠한다(applySeason)
+  const leafMats = LEAF_BASE.map(color=>flat(color,{roughness:1,vertexColors:true}));
   const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
   const leafGeo=canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true}),midLeafGeo=canopyGeometry(1.5,{medium:true});
   const leafLevels={high:leafGeo,medium:midLeafGeo,low:farLeafGeo};
@@ -253,7 +256,7 @@ export function createView({ canvas, assets, store }) {
     outside.add(tree);
     const s=tree.scale.x;
     const bound=new THREE.Sphere(new THREE.Vector3(x,3.25*s,z),s*Math.max(leafOuter+.65,Math.hypot(.3,.65,.2)+.62*leafOuter)+.5);
-    trees.push({ crown, top, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
+    trees.push({ crown, top, index: i, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
     trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
@@ -263,6 +266,7 @@ export function createView({ canvas, assets, store }) {
   const trail = createTrailView(outside, { calm, fx }); // 쉼터로 가는 숲길과 쉼터 집 (src/trail-view.js)
   const commons = createCommonsView(outside, { calm }); // 광장과 초원 (src/commons-view.js, 10단계)
   const birds = createBirds(outside, { calm }); // 가끔 날아가는 새 (src/birds.js, 정돈 둘째 묶음)
+  const snow = createSnow(outside, { quality }); // 겨울의 눈 (src/snow-art.js. 한 번의 그리기)
   const rain = createRain(outside, { quality }); // 빗줄기 (src/rain-art.js, 14단계 날씨. 한 번의 그리기, 많아야 300줄)
   // 숲길에서 멀리 있는 것은 안개로 흐리게 한다. 평소(내려다보는 카메라)에는 닿지 않는 거리라 보이지 않는다.
   // 안개를 켰다 껐다 하면 모든 재질을 다시 만들어 잠깐 멈추므로, 늘 두고 거리만 바꾼다
@@ -913,19 +917,20 @@ export function createView({ canvas, assets, store }) {
   }
   // 빗줄기가 덮을 상자: 화면에 보이는 땅(내려다보는 카메라는 보이는 범위를 땅에 비춘 것, 숲길의 따라가는 카메라는 주민 앞쪽)에 여유를 둔다.
   // 높이 RAIN_TOP 에서 떨어지는 줄은 화면에서 위쪽으로 올라가 보이므로 아래쪽 깊이를 그만큼 늘린다
+  // 겨울에는 같은 상자에 빗줄기 대신 눈송이를 그린다(src/snow-art.js)
+  const fall = (dt, at, on, frame) => { const snowy = on && season === 'winter'; rain.update(dt, at, on && !snowy, frame); snow.update(dt, at, snowy, frame); };
   function rainStep(dt, who) {
     const raining = weather === 'rain' && !calm && place === 'yard' && !!who;
-    if (!raining) { rain.update(dt, null, false, null); return; }
-    if (chase.on) { const b = basis(); rain.update(dt, who, true, { right: b.right, forward: b.forward, half: 12, front: 24, back: chase.dist + 2 }); return; }
+    if (!raining) { fall(dt, null, false, null); return; }
+    if (chase.on) { const b = basis(); fall(dt, who, true, { right: b.right, forward: b.forward, half: 12, front: 24, back: chase.dist + 2 }); return; }
     // 초점이 땅보다 높으면(낚시로 가까이 볼 때) 화면 가운데의 땅은 그만큼 앞쪽이다
     const a = cam.azimuth, s = Math.sin(elevation), ahead = Math.max(0, cam.target.y) / Math.tan(elevation);
-    rain.update(dt, cam.target, true, {
+    fall(dt, cam.target, true, {
       right: { x: Math.cos(a), z: -Math.sin(a) }, forward: { x: -Math.sin(a), z: -Math.cos(a) },
       half: camera.right + 2, front: camera.top / s + ahead + 2, back: -camera.bottom / s + RAIN_TOP / Math.tan(elevation) + 2,
     });
   }
   let leafWait = 3 + Math.random() * 3, flyWait = 0;
-  const LEAF_TONES = [0xb8c95a, 0xd9b450, 0x9fbf5a, 0xe0a24a];
   function living(dt, who) {
     lightWait -= dt;
     if (lightWait <= 0) { lightWait = 5; applyDaylight(); }
@@ -937,14 +942,16 @@ export function createView({ canvas, assets, store }) {
     const outdoors = place === 'yard' && who;
     birds.update(dt, who, !!outdoors && weather !== 'rain'); // 비가 오면 새는 날지 않는다
     if (!outdoors) return;
-    // 숲과 숲길에서 4~7초에 한 잎. 캐릭터가 바라보는 앞쪽 나무 높이에서 떨어진다
-    if (chase.on || inForest(who)) {
+    // 숲과 숲길에서 가끔 한 잎(여름은 4~7초에 한 잎, 봄은 꽃잎, 가을은 낙엽이 더 자주, 겨울에는 없다. src/season.js seasonFall).
+    // 캐릭터가 바라보는 앞쪽 나무 높이에서 떨어진다
+    const falling = seasonFall(season);
+    if (falling && (chase.on || inForest(who))) {
       leafWait -= dt;
       if (leafWait <= 0) {
-        leafWait = 4 + Math.random() * 3;
+        leafWait = falling.wait + Math.random() * falling.spread;
         const b = basis(), ahead = 3 + Math.random() * 3, side = (Math.random() - 0.5) * 4;
         const x = who.x + b.forward.x * ahead + b.right.x * side, z = who.z + b.forward.z * ahead + b.right.z * side;
-        if (fx.emit(PRESETS.windLeaf(x, 3.2 + Math.random() * 1.2, z, LEAF_TONES[Math.floor(Math.random() * LEAF_TONES.length)]), outside, { decor: true })) livingCount.leaves++;
+        if (fx.emit(PRESETS.windLeaf(x, 3.2 + Math.random() * 1.2, z, falling.tones[Math.floor(Math.random() * falling.tones.length)]), outside, { decor: true })) livingCount.leaves++;
       }
     }
     // 밤: 캐릭터 둘레 6칸 안에 반딧불이(초당 2마리쯤, 반딧불이 몫만큼)
@@ -967,10 +974,31 @@ export function createView({ canvas, assets, store }) {
   // 날씨(src/weather.js). 시간대 빛과 함께 5초마다 다시 본다. 비가 오면 낮의 빛이 조금 흐려지고 하늘이 잿빛을 띤다(weather.js rainLight, rainSky).
   // 새벽·저녁·밤에는 더 어둡히지 않는다("밤에도 어두워 안 보이지 않게 밝기는 둔다")
   let weather = weatherNow(window.location.search);
+  // 계절(src/season.js). 날짜가 넘어가 계절이 바뀌면 빛을 다시 셈할 때(5초마다) 풍경을 다시 칠한다
+  let season = seasonNow(window.location.search);
+  const seasonWatchers = [];
+  const groundBase = { grass: 0x8fc46f, lawn: 0xa9d684 }; // 테마가 정한 땅의 빛깔(여름). applyTheme 이 읽어 둔다
+  function applySeason() {
+    const dim = dimGround(groundBase.grass); // 어두운 테마의 마당 땅은 계절의 빛깔을 낮춰 넣는다
+    grassMat.color.setRGB(...seasonGround(groundBase.grass, season, dim));
+    lawnMat.color.setRGB(...seasonGround(groundBase.lawn, season, dim));
+    marker.material.color.setHex(seasonMark('tap', 0xffffff, season)); // 누른 자리의 흰 고리는 눈 위에서 보이지 않는다
+    for (const t of trees) {
+      // 한 그루의 두 덩이가 같은 빛깔 무리에 들게(꽃나무는 통째로 분홍) 그루의 번호로 고른다
+      t.crown.material.color.setHex(seasonColor('leaf', LEAF_BASE[t.index % 3], season, t.index));
+      t.top.material.color.setHex(seasonColor('leaf', LEAF_BASE[(t.index + 1) % 3], season, t.index));
+      t.color = t.crown.material.color.getHex(); // 스칠 때 떨어지는 잎의 빛깔
+    }
+    const bloom = groundBlooms.userData.bloomMaterial, tint = seasonTint('flower', 0xf0d5f2, season);
+    if (bloom) bloom.color.setRGB(tint[0], tint[1], tint[2]);
+    forest.setSeason(season); trail.setSeason(season); commons.setSeason(season);
+    for (const fn of seasonWatchers) fn(season);
+  }
   const glowColor = new THREE.Color(0xffc66a);
   function applyTheme() {
-    grassMat.color.set(cssVar('--scene-grass') || '#8fc46f');
-    lawnMat.color.set(cssVar('--scene-lawn') || '#a9d684');
+    groundBase.grass = hexOf(cssVar('--scene-grass') || '#8fc46f');
+    groundBase.lawn = hexOf(cssVar('--scene-lawn') || '#a9d684');
+    applySeason();
     gridMat.color.set(cssVar('--scene-grid') || '#1d4035');
     themeBase.sun.set(cssVar('--scene-sun') || '#fff1d6');
     themeBase.sunPower = Number(cssVar('--scene-sun-power')) || 2.4;
@@ -984,6 +1012,8 @@ export function createView({ canvas, assets, store }) {
   function applyDaylight() {
     light = daylight(hourOf());
     weather = weatherNow(window.location.search);
+    const nowSeason = seasonNow(window.location.search);
+    if (nowSeason !== season) { season = nowSeason; applySeason(); }
     const wet = rainLight(light, weather);
     sun.color.copy(themeBase.sun).multiply(new THREE.Color(light.sunTint));
     sun.intensity = themeBase.sunPower * light.sunK * wet.sunK;
@@ -1055,11 +1085,18 @@ export function createView({ canvas, assets, store }) {
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
     commons, // 광장과 초원 (src/commons-view.js)
+    trail, // 숲길 (src/trail-view.js. 자동 시험이 계절의 빛깔을 읽는다)
+    get season() { return season; },
+    // 계절이 바뀔 때(와 지금 한 번) 부른다. 화면 밖에서 만든 것(연못가 fishing-view.js)이 빛깔을 맞춘다
+    onSeason(fn) { seasonWatchers.push(fn); fn(season); },
+    // 자동 시험이 읽는다: 마당의 땅과 나무 잎의 지금 빛깔, 눈이 오는지
+    get seasonTones() { return { grass: grassMat.color.getHex(), lawn: lawnMat.color.getHex(), leaves: trees.map((t) => t.crown.material.color.getHex()), mark: marker.material.color.getHex() }; },
+    get snow() { return { on: snow.on, count: snow.count, frame: snow.frame, size: snow.size }; },
     setLifeTargets(targets){lifeTargets=targets;},
     addLifeTargets(targets){lifeTargets=[...lifeTargets,...targets];}, // 밭 칸(farming-view.js)
     setQuality(next){
       quality=next==='light'?'light':'standard';
-      rain.setQuality(quality);
+      rain.setQuality(quality);snow.setQuality(quality);
       renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
       const size=shadowSize(quality);
       if(sun.shadow.mapSize.x!==size){

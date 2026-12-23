@@ -40,9 +40,11 @@ import { createForestSquirrels } from './forest-squirrels.js';
 import { createTrailCritters } from './trail-critters.js';
 import { createPuddles } from './puddles.js';
 import { drawFootprints } from './footprints-ui.js';
-import { readFootprintRecords } from './footprints.js';
+import { readFootprintRecords, readSeasonRecord } from './footprints.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow, wetNow } from './weather.js';
+import { seasonInfoNow, SEASON_LABELS } from './season.js';
+import { createSeasonBook } from './season-book.js';
 import { createFarming } from './farming-play.js';
 import { createFarmView } from './farming-view.js';
 
@@ -439,6 +441,18 @@ async function start(saved = {}) {
   } }); // 처음 놓인 가구는 기록에 넣지 않는다
   // 낚시. 기록은 이 브라우저에 집과 따로 저장한다. 친구 집을 구경하는 중에도 내 낚시 기록에 남는다
   const pondView = createPondView({ view, figure: character.figure });
+  view.onSeason((season) => pondView.setSeason(season)); // 연못가의 풀과 갈대도 계절의 빛깔로(src/season.js)
+  // 맞은 계절의 기록(maeul:seasons, src/season-book.js). 처음 열 때와 계절이 바뀔 때 지금의 계절을 처음 맞았으면 적는다.
+  // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다.
+  // 열 때 맞은 계절은 첫 화면을 그린 뒤에 알린다(아래 firstHint 와 같은 까닭. 기록은 이미 적혀 다시 알릴 기회가 없다)
+  const seasonBook = createSeasonBook({ storage });
+  let seasonNews = null, firstDrawn = false;
+  view.onSeason(() => {
+    const met = seasonBook.meet();
+    if (!met || met.first) return;
+    const text = `마을에 ${SEASON_LABELS[met.season]}이 왔습니다`;
+    if (firstDrawn) ui.toast(text); else seasonNews = text;
+  });
   const fishing = createFishing({
     character, ui, audio, haptics, storage: openStorage(), catchCard: createCatchCard(),
     pondView,
@@ -575,6 +589,7 @@ async function start(saved = {}) {
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
+  view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
   farm=createFarming({character,view,input,ui,art:farmArt,storage,fishing,guest,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
   if(!guest)view.addLifeTargets(farmArt.targets);
@@ -590,7 +605,8 @@ async function start(saved = {}) {
   fishingUI.setTab('prints', (body) => {
     const search = window.location.search;
     const { records, problems } = readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state });
-    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search) }, problems);
+    const seasons = readSeasonRecord(storage, seasonBook.state);
+    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book, seasonProblem: seasons.problem }, problems);
   });
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
@@ -676,14 +692,18 @@ async function start(saved = {}) {
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
-    if (firstHint) { firstHint(); firstHint = null; }
+    if (firstHint) {
+      firstHint(); firstHint = null; firstDrawn = true;
+      // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
+      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
   window.__ready = true;
 }
 

@@ -56,6 +56,9 @@ test('물웅덩이 자리: 숲의 흙길 네 곳과 숲길의 흙길 세 곳이�
   for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) assert.ok(Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z) > 3);
 });
 
+// 계절을 여름으로 정해 둔다(src/season.js seasonOverride). 겨울에는 비 대신 눈이 와서 빗방울 물결이 없으므로,
+// 정해 두지 않으면 아래 시험의 날짜가 든 주의 계절에 따라 결과가 달라진다. 겨울은 맨 아래에서 따로 본다
+globalThis.__when = { season: 'summer' };
 const seeded = () => { let s = 99; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 function world({ when = '?weather=rain', calm = false, date = minutesInto(DRY, 10), pos = { x: 12, z: 8 }, place = 'yard' } = {}) {
   const w = { search: when, date, character: { place, pos: { ...pos } }, view: { outside: new THREE.Group() } };
@@ -201,4 +204,18 @@ test('물웅덩이: 밟고 지나가면 발밑에 물결이 일고, 움직임 �
   k.character.pos = { x: NaN, z: NaN }; k.run(1); k.date = new Date(NaN); k.run(3);
   assert.ok(Number.isFinite(k.puddles.state.level) && k.puddles.state.level >= 0 && k.puddles.state.level <= 1);
   for (let i = 0; i < 7; i++) { const { p, s } = scaleOf(k.puddles.meshes.water, i); assert.ok([p.x, p.y, p.z, s.x, s.z].every(Number.isFinite)); }
+});
+
+test('물웅덩이: 겨울에는 비 대신 눈이 와서, 웅덩이는 차지만 빗방울 물결은 번지지 않는다', () => {
+  globalThis.__when = { season: 'winter' };
+  try {
+    const w = world(); w.run(PUDDLE_FILL + 3);
+    const s = w.puddles.state;
+    assert.equal(s.raining, false, '눈이 오는 때에는 빗방울이 없다');
+    assert.ok(s.visible && s.level > 0.9, '눈 녹은 물은 그대로 찬다');
+    // 정해 둔 계절이 없으면 날짜의 계절을 따른다: 2026-12-23(겨울 주)에는 빗방울이 없고 2026-12-29(봄 주)에는 있다
+    delete globalThis.__when;
+    const at = (text) => { const v = world({ date: new Date(text + 'T12:00:00+09:00') }); v.run(3); return v.puddles.state.raining; };
+    assert.equal(at('2026-12-23'), false); assert.equal(at('2026-12-29'), true);
+  } finally { globalThis.__when = { season: 'summer' }; }
 });

@@ -217,6 +217,10 @@ jobs:
           # 가로 화면의 낚시(카드가 구석에 붙고 연출이 달라진다). 2026-12-23까지 세로만 돌아 가로의 흔들림이 꺼진 것을 몰랐다
           run_trail fishing-landscape 844 390 test/fishing.mjs 420
           run_trail beach-landscape 844 390 test/beach.mjs 420
+          # 계절(풍경의 빛깔, 겨울의 눈, 수첩의 계절 글, 맞은 계절의 기록. 2026-12-23)
+          run_trail season 390 844 test/season.mjs 420
+          run_trail season-landscape 844 390 test/season.mjs 420
+          run_trail season-calm 360 640 test/season.mjs 420 1
 
       - name: 숲길 시험 로그·화면 보관
         if: always()

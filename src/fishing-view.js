@@ -16,6 +16,7 @@ import { fishHoldLayout, fishGripTargets, fishReceiveTargets } from './fish-hold
 import { reelPose, rodPose, receiveBlend, catchDisplayOffset } from './fishing-motion.js';
 import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
 import { applyVillagerMotion, ROD_GRIPS } from './villager-motion.js';
+import { seasonColor, seasonTint } from './season.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -50,17 +51,26 @@ export function createPondView({ view, figure }) {
     const a=-1.35+i*.245;reeds.push({...rim(a,.22+rng()*.24),y:-.035,s:.63+rng()*.35,a:rng()*6.28,color:0xffffff});
   }
   natureBatches(THREE,group,roundedRockGeometry(THREE),stones,flat(0xffffff,{vertexColors:true,roughness:.98}));
-  natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),{cast:true});
+  const reedMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),shoreTuftMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1}),shoreFlowerMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85});
+  natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,reedMat,{cast:true});
   // 물가의 풀과 들꽃(2026-12-23, pond-shore.js). 모래 띠가 잔디로 넘어가는 자리를 풀어 준다. 그림자는 드리우지 않는다(낮고 많다)
   const shorePlants=pondShorePlants(POND);
-  for(const m of natureBatches(THREE,group,grassTuftGeometry(THREE),shorePlants.tufts,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1})))m.userData.shore='tuft';
-  for(const m of natureBatches(THREE,group,shoreFlowerGeometry(THREE),shorePlants.flowers,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85})))m.userData.shore='flower';
+  for(const m of natureBatches(THREE,group,grassTuftGeometry(THREE),shorePlants.tufts,shoreTuftMat))m.userData.shore='tuft';
+  for(const m of natureBatches(THREE,group,shoreFlowerGeometry(THREE),shorePlants.flowers,shoreFlowerMat))m.userData.shore='flower';
+  // 계절의 빛깔(2026-12-23, src/season.js). 풀과 갈대의 초록은 모양에 구워져 있어 재질의 빛깔을 배수로 곱한다(1보다 클 수 있다)
+  const PAD=0x79a952,setTint=(material,tint)=>material.color.setRGB(tint[0],tint[1],tint[2]);
+  let season='summer';
+  function setSeason(next){
+    season=next;
+    setTint(reedMat,seasonTint('grass',0x8bae62,season));setTint(shoreTuftMat,seasonTint('grass',0x7cad58,season));
+    setTint(shoreFlowerMat,seasonTint('flower',0xf2c6d0,season));padMat.color.setHex(seasonColor('grass',PAD,season));
+  }
   // 물 아래의 잔돌을 낮은 대비의 평면으로 그려 깊이를 느끼게 한다. 움직이는 입질 신호는 만들지 않는다.
   for(let i=0;i<22;i++){const a=rng()*Math.PI*2,r=.79+rng()*.13,x=POND.x+Math.cos(a)*POND.rx*r,z=POND.z+Math.sin(a)*POND.rz*r;
     underwater.push({x,z,y:WATER_Y+.0008,sx:.055+rng()*.09,sy:.008,sz:.04+rng()*.07,a:rng()*6.28,color:[0x6daea4,0x83b9ad,0x97c1b3][i%3]});}
   natureBatches(THREE,group,roundedRockGeometry(THREE),underwater,flat(0xffffff,{vertexColors:true,roughness:1}),{receive:false});
   // 수련은 먼 쪽에만 모아 찌를 가리지 않는다. 꽃과 잎의 가운데에 얕은 음영을 준다.
-  const padMat=flat(0x79a952,{roughness:.84,vertexColors:true});
+  const padMat=flat(PAD,{roughness:.84,vertexColors:true});
   const padGeo=new THREE.CircleGeometry(1,20,.35,Math.PI*2-.7),pc=[];
   for(let i=0;i<padGeo.attributes.position.count;i++){const x=padGeo.attributes.position.getX(i),y=padGeo.attributes.position.getY(i),k=.84+.14*Math.max(0,Math.min(1,(x+y+1.4)/2.8));pc.push(k,k,k*.97);}
   padGeo.setAttribute('color',new THREE.Float32BufferAttribute(pc,3));
@@ -453,6 +463,8 @@ export function createPondView({ view, figure }) {
   }
 
   return {
+    setSeason,
+    get season(){return season;},
     group,
     shorePlants, // 물가의 풀과 들꽃이 놓인 자리(자동 시험이 읽는다)
     get bobberVisible() { return bobber.visible && !under; },

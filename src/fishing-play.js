@@ -8,6 +8,7 @@ import {
 import { POND, shoreZ } from './parts.js';
 import { phaseNow, PHASE_LABELS } from './daylight.js';
 import { weatherNow } from './weather.js';
+import { seasonNow, skyWord, snowing } from './season.js';
 
 const CAST_TIME = 0.7; // 뒤로 젖히는 예비동작(0.26초)과 날아가는 시간. fishing-view.js 와 같다
 const RESULT_TIME = 0.8; // 놓쳤을 때 결과를 보이는 시간
@@ -74,7 +75,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
   // 지금 더 자주 낚이는 물고기를 알리는 글(수첩 낚시 칸). 아직 잡아 보지 못한 물고기는 이름을 밝히지 않고 물마다 한 번만 적는다
   function nowText() {
     const { phase: p, weather } = when();
-    const head = `지금은 ${weather === 'rain' ? '비 오는 ' : ''}${PHASE_LABELS[p]}입니다.`;
+    const head = `지금은 ${skyWord(weather, seasonNow(globalThis.location?.search || '', new Date(now())))}${PHASE_LABELS[p]}입니다.`;
     // 물마다 한 문장으로 적는다(한 문장에 이으면 물 사이와 이름 사이의 쉼표가 헷갈린다. 독립 검토 2026-12-23)
     const parts = [];
     for (const w of WATER_ORDER) {
@@ -222,7 +223,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     // 빗소리(14단계): 비가 오면 밖에서는 가득, 집 안에서는 작게 들린다. 잠잠한 순간에는 함께 줄여 입질 신호를 가리지 않는다.
     // 날씨는 1초(게임 시계)에 한 번만 다시 읽는다
     wetWait -= dt;
-    if (wetWait <= 0) { wetWait = 1; wet = when().weather === 'rain'; }
+    // 겨울에는 비 대신 눈이 오고, 눈은 소리가 없다(season.js)
+    if (wetWait <= 0) { wetWait = 1; const weather = when().weather; wet = weather === 'rain' && !snowing(seasonNow(globalThis.location?.search || '', new Date(now())), weather); }
     audio.rain?.(wet ? (character.place === 'yard' ? 1 : 0.3) : 0, ducked);
     if (level > 0.4 && phase === 'idle') {
       plopWait -= dt;

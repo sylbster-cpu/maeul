@@ -3,6 +3,7 @@
 // 흙과 고랑은 낮아서 그 위로 걸어 다닌다(길 찾기는 밭을 막힌 곳으로 보지 않는다).
 import * as THREE from './three.js';
 import { FARM, PLOTS, PLOT_SIZE, SLOT_SEEDS } from './farming.js';
+import { seasonMark } from './season.js';
 
 const TIE = { turnip: 0xb99ad6, strawberry: 0xd8504c, sunflower: 0xf1c232 }; // 씨앗 주머니의 끈 색
 
@@ -143,13 +144,13 @@ export function createFarmView(parent, calm = false) {
   function clear(g) { for (const child of [...g.children]) g.remove(child); }
 
   // 씨앗 주머니: 한 시간대에 놓이는 수만큼 만들어 두고 자리만 옮긴다
-  const seeds = [];
+  const seeds = [], SEED_RING = 0xfff2c4;
   for (let i = 0; i < SLOT_SEEDS; i++) {
     const g = new THREE.Group(); g.name = 'FarmSeed'; g.visible = false; g.scale.setScalar(1.7); root.add(g); // 풀밭에서 눈에 띄게 크게 그린다
     part(g, ball, sack, 0, 0.13, 0, 0.15, 0.13, 0.15);
     part(g, rod, sack, 0, 0.27, 0, 0.05, 0.08, 0.05);
     const tie = part(g, rod, mat(0xffffff), 0, 0.235, 0, 0.066, 0.03, 0.066);
-    const glint = part(g, ringGeo, ringMat(0xfff2c4), 0, 0.02, 0, 0.62, 1, 0.62, false);
+    const glint = part(g, ringGeo, ringMat(SEED_RING), 0, 0.02, 0, 0.62, 1, 0.62, false);
     seeds.push({ g, tie, glint, on: false, phase: i * 1.7 });
   }
 
@@ -157,6 +158,8 @@ export function createFarmView(parent, calm = false) {
   const lift = new THREE.Group(); root.add(lift);
   let elapsed = 1;
   return {
+    // 계절(src/season.js): 씨앗 주머니의 밝은 고리는 눈 덮인 땅과 누런 가을 풀밭에서 옅어져 빛깔을 바꾼다
+    setSeason(season) { for (const s of seeds) s.glint.material.color.setHex(seasonMark('seed', SEED_RING, season)); },
     // 저장이 성공했을 때만 방금 거둔 작물이 잠시 솟았다가 사라진다.
     celebrate(index, crop) {
       if (calm) return;

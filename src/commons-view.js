@@ -8,6 +8,7 @@ import { FARM } from './farming.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
+import { seasonColor, seasonTint, seasonGround } from './season.js';
 
 const SEED = 20261209;
 
@@ -98,7 +99,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 0.2, FOUNTAIN.r + 3.4, 40), mat(0xe7dec8), FOUNTAIN.x, -0.04, FOUNTAIN.z);
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 3.4, FOUNTAIN.r + 3.7, 40), mat(0xc3b79b), FOUNTAIN.x, -0.038, FOUNTAIN.z);
   // 울타리 나무는 걷는 범위 바로 밖에 두른다. 길이 드나드는 곳은 비운다
-  const hedgeMat = windy(mat(0x4f9d5d, { flatShading: true }), { from: 0.2, amount: 0.03, key: 'plaza-hedge' });
+  const HEDGE = 0x4f9d5d, MEADOW_GROUND = 0xa6d279;
+  const hedgeMat = windy(mat(HEDGE, { flatShading: true }), { from: 0.2, amount: 0.03, key: 'plaza-hedge' });
   const hedge = (x0, z0, x1, z1) => {
     const w = Math.abs(x1 - x0) || 0.6, d = Math.abs(z1 - z0) || 0.6;
     add(new THREE.BoxGeometry(w, 0.75, d), hedgeMat, (x0 + x1) / 2, 0.37, (z0 + z1) / 2);
@@ -156,7 +158,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
 
   // ---- 초원: 밝은 풀밭, 둘레의 덤불, 네 서식처 ----
   const mw = MEADOW.x1 - MEADOW.x0, md = MEADOW.z1 - MEADOW.z0, mcx = (MEADOW.x0 + MEADOW.x1) / 2, mcz = (MEADOW.z0 + MEADOW.z1) / 2;
-  flatOn(new THREE.PlaneGeometry(mw + 1.4, md + 1.4), mat(0xa6d279,{map:surfaceMap('grass',mw+1.4,md+1.4)}), mcx, -0.048, mcz);
+  const meadowMat = mat(MEADOW_GROUND,{map:surfaceMap('grass',mw+1.4,md+1.4)});
+  flatOn(new THREE.PlaneGeometry(mw + 1.4, md + 1.4), meadowMat, mcx, -0.048, mcz);
   // 둘레의 덤불(걷는 범위 바로 밖). 길이 드나드는 곳은 비운다
   const bushes = [];
   const BUSH = [0x4c8a48, 0x5e9a4a, 0x3d7a44];
@@ -216,13 +219,31 @@ export function createCommonsView(parent, { calm = false } = {}) {
     add(trunkGeo, trunkMat, x, 0.5 * s, z).scale.setScalar(s);
     const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true }), x, 1.55 * s, z);
     crown.scale.setScalar(s); crown.rotation.set(Math.sin(i)*.12,i*2.1,Math.cos(i)*.09);
-    return { x, z, crown, see: 1, size: s, low:false };
+    return { x, z, crown, base: LEAF[i % 3], see: 1, size: s, low:false };
   });
 
-  const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' }), stems);
-  const blossomMesh = scatter(blossomGeometry(.12), windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' }), blossoms);
-  const bladeMesh = scatter(new THREE.ConeGeometry(0.075, 0.9, 4), windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.14, key: 'meadow-grass' }), blades);
-  const bushMesh = scatter(canopyGeometry(.62,{dense:true}), windy(mat(0xffffff), { from: 0, amount: 0.06, key: 'meadow-bush' }), bushes, { cast: true });
+  const stemMat = windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' });
+  const blossomMat = windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' });
+  const bladeMat = windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.14, key: 'meadow-grass' });
+  const bushMat = windy(mat(0xffffff), { from: 0, amount: 0.06, key: 'meadow-bush' });
+  const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), stemMat, stems);
+  const blossomMesh = scatter(blossomGeometry(.12), blossomMat, blossoms);
+  const bladeMesh = scatter(new THREE.ConeGeometry(0.075, 0.9, 4), bladeMat, blades);
+  const bushMesh = scatter(canopyGeometry(.62,{dense:true}), bushMat, bushes, { cast: true });
+  // 계절의 빛깔(2026-12-23, src/season.js). 묶음(줄기, 꽃, 풀, 덤불)은 화면 범위가 바뀔 때마다 안쪽 색 배열에서 색을 다시 옮기므로
+  // 하나씩 다시 칠하지 않고 재질의 빛깔을 배수로 바꾼다(1보다 클 수 있다). 나무는 그루마다 재질이 따로라 바로 칠한다
+  const setTint = (material, tint) => material.color.setRGB(tint[0], tint[1], tint[2]);
+  let season = 'summer';
+  function setSeason(next) {
+    season = next;
+    hedgeMat.color.setHex(seasonColor('bush', HEDGE, season));
+    meadowMat.color.setRGB(...seasonGround(MEADOW_GROUND, season));
+    setTint(stemMat, seasonTint('grass', 0x5a9a4c, season));
+    setTint(blossomMat, seasonTint('flower', 0xf7a1c4, season));
+    setTint(bladeMat, seasonTint('grass', 0x6fae55, season));
+    setTint(bushMat, seasonTint('bush', 0x4c8a48, season));
+    grove.forEach((t, i) => t.crown.material.color.setHex(seasonColor('leaf', t.base, season, i)));
+  }
 
   // ---- 길잡이 팻말 ----
   const boardGeo = new THREE.BoxGeometry(2.1, 0.86, 0.08), faceGeo = new THREE.PlaneGeometry(2.02, 0.8);
@@ -244,6 +265,10 @@ export function createCommonsView(parent, { calm = false } = {}) {
     // 자동 시험이 읽는다
     counts: { flowers: blossoms.length, blades: blades.length, bushes: bushes.length, rocks: ROCKS.length, grove: grove.length, signs: signs.length, benches: BENCHES.length },
     meshes: { stemMesh, blossomMesh, bladeMesh, bushMesh },
+    setSeason,
+    get season() { return season; },
+    // 자동 시험이 읽는다: 초원의 땅과 첫 나무 잎의 지금 빛깔
+    get tones() { return { ground: meadowMat.color.getHex(), leaf: grove[0].crown.material.color.getHex() }; },
     get groveSee() { return grove.map((t) => t.see); },
     // who: 캐릭터 자리(마당에 있을 때만). cam: 카메라가 있는 쪽 { x, z }(땅 위의 방향)과 가리는 거리의 배수 reach
     update(dt, who = null, cam = null,quality='standard',forceShadow=()=>{}) {
