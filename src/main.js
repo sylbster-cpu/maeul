@@ -38,6 +38,7 @@ import { createVillageLife } from './village-life.js';
 import { createPondFrogs } from './pond-frogs.js';
 import { createForestSquirrels } from './forest-squirrels.js';
 import { createTrailCritters } from './trail-critters.js';
+import { createPuddles } from './puddles.js';
 import { createFarming } from './farming-play.js';
 import { createFarmView } from './farming-view.js';
 
@@ -139,6 +140,7 @@ async function start(saved = {}) {
   let frogs = null; // 연못가 개구리(pond-frogs.js, 14단계)
   let squirrels = null; // 숲의 다람쥐(forest-squirrels.js, 14단계)
   let trailCritters = null; // 숲길의 토끼와 달팽이(trail-critters.js, 14단계)
+  let puddles = null; // 비 올 때 길에 고이는 물웅덩이(puddles.js, 14단계)
   let farm = null;
   let fishingUI = null;
   // 걷기 안내를 처음 몇 번의 접속에만 보이기 위한 기억. 집 저장과 따로 둔다(src/hint-memory.js)
@@ -564,6 +566,7 @@ async function start(saved = {}) {
   frogs = createPondFrogs({ view, character, fishing, calm, sound: (name, options) => audio.play(name, options) });
   squirrels = createForestSquirrels({ view, character, calm });
   trailCritters = createTrailCritters({ view, character, calm });
+  puddles = createPuddles({ view, character, calm });
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
@@ -657,6 +660,7 @@ async function start(saved = {}) {
     frogs?.update(dt);
     squirrels?.update(dt);
     trailCritters?.update(dt);
+    puddles?.update(dt);
     farm?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
@@ -668,7 +672,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, farm, farmArt };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
   window.__ready = true;
 }
 

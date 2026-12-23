@@ -1,6 +1,6 @@
 // 날씨 (2026-12-23, 14단계 "같은 길에서도 시간과 날씨에 따라 다른 생물을 발견한다"). three.js 를 부르지 않는다.
 // 한국 시각을 두 시간씩 끊어 그 토막마다 맑음이나 비로 정한다. 시각만으로 정하므로 모두에게 같고 저장하지 않는다.
-// 비가 와도 못 하는 일은 없다. 비는 물고기와 곤충의 몫을 조금 바꾸고(fishing.js FISH_RAIN, village-life-rules.js BUG_RAIN) 화면에 빗줄기로 보일 뿐이다.
+// 비가 와도 못 하는 일은 없다. 비는 물고기와 곤충의 몫을 조금 바꾸고(fishing.js FISH_RAIN, village-life-rules.js BUG_RAIN) 화면에 빗줄기와 길의 물웅덩이(아래 wetAt)로 보일 뿐이다.
 // 확인용으로 주소에 ?weather=rain 이나 ?weather=clear 를 붙이면 그 날씨로 본다(메뉴에는 없다).
 export const WEATHER_BLOCK_HOURS = 2;
 // 비 오는 토막의 몫. 다섯 토막에 하나쯤(하루 열두 토막 가운데 두세 토막)
@@ -68,4 +68,32 @@ export function rainSky(hex, weather) {
   if (weather !== 'rain') return hex;
   const [r, g, b] = rgb(hex), grey = (0.2126 * r + 0.7152 * g + 0.0722 * b) * 0.94;
   return blend(hex, hexOf([grey, grey, grey]), 0.55);
+}
+
+// ---- 젖은 땅 (2026-12-23, 14단계. 화면은 puddles.js 의 물웅덩이) ----
+// 비가 오는 동안에는 땅이 젖어 있고(1), 비가 그친 다음 토막에서는 DRY_MINUTES 분에 걸쳐 마른다(0). 시각만으로 정하므로 모두에게 같고 저장하지 않는다.
+// 비 갠 뒤에도 한동안 웅덩이가 남아, 맑음·비에 더해 "비 갠 뒤"의 풍경이 생긴다. 못 하는 일은 없다
+export const DRY_MINUTES = 40;
+export function wetAt(date = new Date()) {
+  const block = weatherBlock(date);
+  if (weatherOfBlock(block) === 'rain') return 1;
+  if (weatherOfBlock(block - 1) !== 'rain') return 0;
+  const into = (date.getTime() + 9 * 3600e3) / 60000 - block * WEATHER_BLOCK_HOURS * 60; // 이 토막에 들어선 지 몇 분
+  return Math.max(0, Math.min(1, 1 - into / DRY_MINUTES));
+}
+// 주소의 ?wet= (확인용, 0~1. 메뉴에는 없다). 비 갠 뒤의 모습을 보려면 ?weather=clear&wet=0.6 처럼 연다. 없거나 수가 아니면 null
+export function wetOverride(search = '') {
+  try {
+    const v = new URLSearchParams(search).get('wet');
+    if (v === null || v.trim() === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null;
+  } catch { return null; }
+}
+// 지금 땅이 젖은 정도. ?wet= 이 먼저이고, 확인용 날씨(?weather= 나 자동 시험이 정해 둔 날씨)가 있으면 비는 1, 맑음은 0 이다. 잘못된 날짜를 받아도 던지지 않는다
+export function wetNow(search = '', date = new Date()) {
+  try {
+    const wet = wetOverride(search); if (wet !== null) return wet;
+    const fixed = weatherOverride(search); return fixed ? (fixed === 'rain' ? 1 : 0) : wetAt(date);
+  } catch { return 0; }
 }

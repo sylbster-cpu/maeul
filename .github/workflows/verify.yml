@@ -330,6 +330,7 @@ jobs:
           run_trail frogs-calm 360 640 test/frogs.mjs 420 1
           run_trail squirrels-calm 360 640 test/squirrels.mjs 420 1
           run_trail trail-critters-calm 360 640 test/trail-critters.mjs 480 1
+          run_trail puddles-calm 360 640 test/puddles.mjs 480 1
 
       - name: 살아 있는 세계 시험 로그·화면 보관
         if: always()
@@ -394,6 +395,7 @@ jobs:
           run_trail insect-time-small 360 640 test/insect-time.mjs 420
           run_trail frogs 390 844 test/frogs.mjs 420
           run_trail squirrels 390 844 test/squirrels.mjs 420
+          run_trail puddles 390 844 test/puddles.mjs 480
           run_trail farm 390 844 test/farm.mjs 420
 
       - name: 넓힌 마을 시험 로그·화면 보관
