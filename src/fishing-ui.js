@@ -90,9 +90,9 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주운 것이 여기에 모입니다.';
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
-  // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
+  // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가, 발자취 칸(2026-12-23)은 footprints-ui.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
   // page.html 에 log-tab-이름 단추와 log-이름 칸을 둔다. 옛 화면 파일에는 곤충 칸이 없으므로 있는 칸만 쓴다
-  const TABS = ['gather', 'fish', 'insect', 'farm'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
+  const TABS = ['gather', 'fish', 'insect', 'farm', 'prints'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
   let tab = 'gather';
   const drawers = {}; // 칸 이름 → (칸) => void. 곤충 칸과 농사 칸(farming-play.js)은 밖에서 그린다
   function showTab(next) {
