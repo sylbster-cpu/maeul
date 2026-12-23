@@ -7,6 +7,7 @@ import * as THREE from './three.js';
 import { surfaceMap, blossomGeometry } from './art-style.js';
 import { pondWaterGeometry,pondBankGeometry,roundedRockGeometry,reedClumpGeometry,natureBatches,seeded } from './nature-art.js';
 import { POND } from './parts.js';
+import { pondShorePlants, grassTuftGeometry, shoreFlowerGeometry } from './pond-shore.js';
 import { FISH, inWater, waterAt } from './fishing.js';
 import { wobble } from './fx.js';
 import { PRESETS } from './particles.js';
@@ -50,6 +51,10 @@ export function createPondView({ view, figure }) {
   }
   natureBatches(THREE,group,roundedRockGeometry(THREE),stones,flat(0xffffff,{vertexColors:true,roughness:.98}));
   natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),{cast:true});
+  // 물가의 풀과 들꽃(2026-12-23, pond-shore.js). 모래 띠가 잔디로 넘어가는 자리를 풀어 준다. 그림자는 드리우지 않는다(낮고 많다)
+  const shorePlants=pondShorePlants(POND);
+  for(const m of natureBatches(THREE,group,grassTuftGeometry(THREE),shorePlants.tufts,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1})))m.userData.shore='tuft';
+  for(const m of natureBatches(THREE,group,shoreFlowerGeometry(THREE),shorePlants.flowers,flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85})))m.userData.shore='flower';
   // 물 아래의 잔돌을 낮은 대비의 평면으로 그려 깊이를 느끼게 한다. 움직이는 입질 신호는 만들지 않는다.
   for(let i=0;i<22;i++){const a=rng()*Math.PI*2,r=.79+rng()*.13,x=POND.x+Math.cos(a)*POND.rx*r,z=POND.z+Math.sin(a)*POND.rz*r;
     underwater.push({x,z,y:WATER_Y+.0008,sx:.055+rng()*.09,sy:.008,sz:.04+rng()*.07,a:rng()*6.28,color:[0x6daea4,0x83b9ad,0x97c1b3][i%3]});}
@@ -449,6 +454,7 @@ export function createPondView({ view, figure }) {
 
   return {
     group,
+    shorePlants, // 물가의 풀과 들꽃이 놓인 자리(자동 시험이 읽는다)
     get bobberVisible() { return bobber.visible && !under; },
     get presenting(){return !!(slim&&leap&&leap.t>=.65);},
     // 나무에 가리면 안 되는 점: 떠 있는 찌(꼭지까지), 끌어올리는 동안의 물고기 그림자
