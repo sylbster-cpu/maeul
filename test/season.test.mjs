@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SEASONS, SEASON_LABELS, SEASON_DAYS, YEAR_DAYS, kstDay, seasonOfDay, seasonAt, kstDayText, seasonOverride, seasonNow, seasonInfoNow, snowing, skyWord,
+  SEASONS, SEASON_LABELS, SEASON_DAYS, YEAR_DAYS, kstDay, seasonOfDay, seasonAt, kstDayText, seasonOverride, seasonNow, seasonInfoNow, seasonToRecord, snowing, skyWord,
   seasonColor, seasonTint, seasonGround, seasonFall, SEASON_KINDS, TINT_MAX, SNOW_BRIGHT,
   SEASON_KEY, SEASON_VERSION, emptySeasonBook, readSeasonBook, validateSeason, inverseSeason, applySeason, serializeSeasonBook, metSeasons,
 } from '../src/season.js';
@@ -43,7 +43,10 @@ test('계절: 한국 날짜의 월요일에 바뀌고 한 주가 한 계절, 네
   }
   assert.equal(kstDay(kst('1970-01-01T00:00:00')), 0);
   assert.equal(kstDayText(new Date('2026-12-27T15:00:00Z')), '2026-12-28');
-  assert.throws(() => seasonOfDay(1.5)); assert.throws(() => kstDay(new Date(NaN)));
+  assert.throws(() => seasonOfDay(1.5)); assert.throws(() => kstDay(new Date(NaN))); assert.throws(() => kstDay(NaN)); assert.throws(() => kstDay('2026-12-23'));
+  // 날짜는 밀리초(수)로 넘겨도 같다(now() 가 수를 돌려주는 곳이 있다)
+  const ms = kst('2026-12-23T12:00:00').getTime();
+  assert.equal(kstDay(ms), kstDay(new Date(ms))); assert.equal(kstDayText(ms), '2026-12-23'); assert.equal(seasonAt(ms), 'winter');
 });
 
 test('계절: 주소의 ?season= 이 먼저이고, 그다음이 자동 시험이 정해 둔 계절, 없으면 날짜다. 잘못된 값은 무시한다', () => {
@@ -64,6 +67,16 @@ test('계절: 주소의 ?season= 이 먼저이고, 그다음이 자동 시험이
     assert.deepEqual(seasonInfoNow('', kst('2026-12-23T12:00:00')), { id: 'winter', index: 3, nth: 3, left: 4, next: 'spring' });
     assert.deepEqual(seasonInfoNow('?season=autumn', kst('2026-12-23T12:00:00')), { id: 'autumn', index: 2, nth: null, left: null, next: 'winter' }, '정해 둔 계절은 며칠째인지 모른다');
     assert.equal(seasonInfoNow('', new Date(NaN)).id, 'summer');
+    assert.equal(seasonNow('', kst('2026-12-23T12:00:00').getTime()), 'winter', '수로 넘긴 날짜도 읽는다');
+    // 기록에 적을 계절: 주소의 ?season= 으로 보는 동안에는 적지 않는다. 자동 시험이 정해 둔 계절과 날짜의 계절은 적는다
+    assert.equal(seasonToRecord('', kst('2026-12-23T12:00:00')), 'winter');
+    for (const preview of ['?season=autumn', '?season=winter', '?season=snow', '?season=', '?hour=3&season=spring']) assert.equal(seasonToRecord(preview, kst('2026-12-23T12:00:00')), null, preview);
+    assert.equal(seasonToRecord('?hour=3&weather=rain', kst('2026-12-29T12:00:00')), 'spring');
+    assert.equal(seasonToRecord('', new Date(NaN)), null);
+    globalThis.__when = { season: 'autumn' };
+    assert.equal(seasonToRecord('', kst('2026-12-23T12:00:00')), 'autumn');
+    assert.equal(seasonToRecord('?season=spring', kst('2026-12-23T12:00:00')), null);
+    delete globalThis.__when;
   } finally { if (before === undefined) delete globalThis.__when; else globalThis.__when = before; }
 });
 
@@ -135,6 +148,7 @@ test('맞은 계절의 기록: 명령을 지나야만 바뀌고, 반대 명령�
     assert.equal(applySeason(one, bad), null); assert.equal(inverseSeason(one, bad), null);
   }
   assert.equal(validateSeason({ version: 2, met: {} }, meet), false);
+  for (const met of [[], 'ab', 7, null]) { assert.equal(validateSeason({ version: 1, met }, meet), false, JSON.stringify(met)); assert.equal(applySeason({ version: 1, met }, meet), null); }
   // 맞은 차례로 늘어놓는다
   let s = empty;
   for (const [season, day] of [['winter', '2026-12-23'], ['spring', '2026-12-28'], ['summer', '2027-01-04']]) s = applySeason(s, { type: 'meet', season, day });
@@ -148,7 +162,7 @@ test('맞은 계절의 기록: 저장된 글을 그대로 읽고, 맞지 않는 
   assert.deepEqual(readSeasonBook(serializeSeasonBook(state)), { ok: true, state });
   assert.equal(serializeSeasonBook(state), '{"version":1,"met":{"spring":"2026-12-28","winter":"2026-12-23"}}');
   assert.deepEqual(readSeasonBook('{"version":2,"met":{},"more":1}'), { ok: false, newer: true });
-  for (const bad of ['', '{', 'null', '[]', '{"version":1}', '{"version":1,"met":[]}', '{"version":1,"met":{"monsoon":"2026-12-23"}}', '{"version":1,"met":{"winter":"어제"}}', '{"version":1,"met":{"winter":"2026-02-31"}}', '{"version":0,"met":{}}'])
+  for (const bad of ['', '{', 'null', '[]', '{"version":1}', '{"version":1,"met":{"__proto__":"2026-12-23"}}', '{"version":1,"met":{"constructor":"2026-12-23"}}', '{"version":1,"met":{"winter ":"2026-12-23"}}', '{"version":1,"met":[]}', '{"version":1,"met":{"monsoon":"2026-12-23"}}', '{"version":1,"met":{"winter":"어제"}}', '{"version":1,"met":{"winter":"2026-02-31"}}', '{"version":0,"met":{}}'])
     assert.deepEqual(readSeasonBook(bad), { ok: false, newer: false }, bad);
 });
 
@@ -165,8 +179,12 @@ test('맞은 계절의 기록 저장: 처음 맞은 계절만 적고, 읽지 못
   // 다른 탭이 먼저 적었으면 그것을 읽고 다시 적지 않는다
   const other = createSeasonBook({ storage, now: () => clock.t, search: () => '' });
   assert.equal(other.meet(), null); assert.equal(storage.writes, 2);
-  // 확인용 주소의 계절도 적는다(그 계절로 보고 있다)
-  assert.deepEqual(createSeasonBook({ storage, now: () => clock.t, search: () => '?season=autumn' }).meet(), { season: 'autumn', first: false });
+  // 확인용 주소(?season=)로 보는 계절은 적지 않는다(한 번 열어 본 것으로 그 계절을 맞은 것이 되면 안 된다)
+  assert.equal(createSeasonBook({ storage, now: () => clock.t, search: () => '?season=autumn' }).meet(), null); assert.equal(storage.writes, 2);
+  // 시계가 뒤로 가도 이미 맞은 계절의 날은 그대로다
+  clock.t = kst('2026-12-22T09:00:00').getTime();
+  assert.equal(other.meet(), null); assert.equal(storage.map.get(SEASON_KEY), '{"version":1,"met":{"spring":"2026-12-28","winter":"2026-12-23"}}');
+  clock.t = kst('2026-12-28T00:00:01').getTime();
   // 깨진 기록과 더 새 판의 기록은 그대로 둔다
   for (const raw of ['{깨짐', '{"version":2,"met":{"winter":"2026-12-23"},"more":true}']) {
     const kept = memory({ [SEASON_KEY]: raw }), b = createSeasonBook({ storage: kept, now: () => clock.t, search: () => '' });
@@ -180,7 +198,7 @@ test('맞은 계절의 기록 저장: 처음 맞은 계절만 적고, 읽지 못
   const denied = { getItem: () => { throw new Error('거부'); }, setItem: () => { throw new Error('거부'); } };
   assert.equal(createSeasonBook({ storage: denied }).meet(), null);
   assert.deepEqual(readSeasonRecord(denied, null), { book: null, problem: true });
-  assert.deepEqual(readSeasonRecord(storage, null).book.met, { winter: '2026-12-23', spring: '2026-12-28', autumn: '2026-12-28' });
+  assert.deepEqual(readSeasonRecord(storage, null).book.met, { winter: '2026-12-23', spring: '2026-12-28' });
   assert.deepEqual(readSeasonRecord(memory(), emptySeasonBook()), { book: emptySeasonBook(), problem: false });
 });
 
@@ -197,6 +215,9 @@ test('수첩의 글: 계절과 다음 계절까지 남은 날, 맞은 계절. �
   assert.equal(villageNowText('day', 'rain', 1, 'summer'), villageNowText('day', 'rain', 1));
   assert.equal(villageNowText('day', 'rain', 1, 'winter'), '지금은 눈 오는 낮입니다. 연못가, 쉼터로 가는 숲길에 동물이 나와 있습니다. 길에 눈 녹은 물이 고였습니다.');
   assert.equal(villageNowText('night', 'clear', 0, 'winter'), villageNowText('night', 'clear', 0));
+  assert.ok(villageNowText('day', 'clear', 0.6, 'winter').endsWith('눈이 그친 지 얼마 되지 않아 길에 눈 녹은 물이 남아 있습니다.'));
+  assert.ok(villageNowText('day', 'clear', 0.6, 'spring').endsWith('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.'));
+  assert.equal(villageNowText('day', 'clear', 0.6, 'summer'), villageNowText('day', 'clear', 0.6));
   assert.ok(bugNowNote('night', { entries: {} }, 'rain', 'winter').startsWith('지금은 눈 오는 밤입니다.'));
   assert.equal(bugNowNote('night', { entries: {} }, 'rain', 'summer'), bugNowNote('night', { entries: {} }, 'rain'));
 });

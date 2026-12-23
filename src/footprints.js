@@ -117,7 +117,7 @@ export function villageNowText(phase, weather = 'clear', wet = 0, season = null)
   const parts = [`지금은 ${skyWord(weather, season)}${PHASE_LABELS[phase]}입니다.`];
   if (places.length) parts.push(`${places.join(', ')}에 동물이 나와 있습니다.`);
   if (rain) parts.push(snow ? '길에 눈 녹은 물이 고였습니다.' : '길에 물이 고였습니다.');
-  else if (Number.isFinite(wet) && wet >= WET_SEEN) parts.push('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.');
+  else if (Number.isFinite(wet) && wet >= WET_SEEN) parts.push(season === 'winter' ? '눈이 그친 지 얼마 되지 않아 길에 눈 녹은 물이 남아 있습니다.' : '비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.');
   return parts.join(' ');
 }
 

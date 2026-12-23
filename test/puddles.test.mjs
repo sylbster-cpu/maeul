@@ -213,5 +213,9 @@ test('물웅덩이: 겨울에는 비 대신 눈이 와서, 웅덩이는 차지�
     const s = w.puddles.state;
     assert.equal(s.raining, false, '눈이 오는 때에는 빗방울이 없다');
     assert.ok(s.visible && s.level > 0.9, '눈 녹은 물은 그대로 찬다');
+    // 정해 둔 계절이 없으면 날짜의 계절을 따른다: 2026-12-23(겨울 주)에는 빗방울이 없고 2026-12-29(봄 주)에는 있다
+    delete globalThis.__when;
+    const at = (text) => { const v = world({ date: new Date(text + 'T12:00:00+09:00') }); v.run(3); return v.puddles.state.raining; };
+    assert.equal(at('2026-12-23'), false); assert.equal(at('2026-12-29'), true);
   } finally { globalThis.__when = { season: 'summer' }; }
 });

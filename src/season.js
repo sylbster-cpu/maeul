@@ -14,8 +14,10 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const mod = (a, m) => ((a % m) + m) % m;
 
 // 한국 날짜의 번호(1970-01-01 이 0)
+// 날짜는 Date 로도, 1970년부터의 밀리초(수)로도 받는다
+const timeOf = (date) => (typeof date === 'number' ? date : date.getTime());
 export function kstDay(date = new Date()) {
-  const t = date.getTime();
+  const t = timeOf(date);
   if (!Number.isFinite(t)) throw new TypeError('올바른 날짜가 필요합니다');
   return Math.floor((t + 9 * 3600e3) / 86400e3);
 }
@@ -29,7 +31,7 @@ export function seasonOfDay(day) {
 export const seasonAt = (date = new Date()) => seasonOfDay(kstDay(date)).id;
 // 한국 날짜를 'YYYY-MM-DD' 로
 export function kstDayText(date = new Date()) {
-  const t = date.getTime();
+  const t = timeOf(date);
   if (!Number.isFinite(t)) throw new TypeError('올바른 날짜가 필요합니다');
   return new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 }
@@ -53,6 +55,13 @@ export function seasonInfoNow(search = '', date = new Date()) {
     if (forced) { const index = SEASONS.indexOf(forced); return { id: forced, index, nth: null, left: null, next: SEASONS[(index + 1) % SEASONS.length] }; }
     return seasonOfDay(kstDay(date));
   } catch { return { id: 'summer', index: 1, nth: null, left: null, next: 'autumn' }; }
+}
+// 기록에 적을 계절(season-book.js). 주소의 ?season= 으로 본 계절은 확인용이라 적지 않는다(null):
+// 적으면 확인 주소를 한 번 연 것만으로 그 계절을 맞은 것이 되고, 진짜로 그 계절이 왔을 때 알리지 못한다.
+// 자동 시험이 정해 둔 계절(globalThis.__when.season)과 날짜의 계절은 적는다
+export function seasonToRecord(search = '', date = new Date()) {
+  try { if (new URLSearchParams(search).has('season')) return null; } catch { return null; }
+  try { return seasonOverride('') ?? seasonAt(date); } catch { return null; }
 }
 // 겨울에는 비 대신 눈이 온다(날씨의 값은 그대로 'rain' 이다. 그림과 글만 눈으로 바꾼다)
 export const snowing = (season, weather) => season === 'winter' && weather === 'rain';
@@ -139,7 +148,7 @@ export function readSeasonBook(raw) {
 // 명령: { type: 'meet', season, day } 아직 맞지 않은 계절을 그 날에 맞았다고 적는다.
 //       { type: 'forget', season } 맞은 계절의 기록을 지운다(meet 의 반대 명령)
 export function validateSeason(state, cmd) {
-  if (state?.version !== SEASON_VERSION || !state.met || !SEASONS.includes(cmd?.season)) return false;
+  if (state?.version !== SEASON_VERSION || !state.met || typeof state.met !== 'object' || Array.isArray(state.met) || !SEASONS.includes(cmd?.season)) return false;
   if (cmd.type === 'meet') return !own(state.met, cmd.season) && realDay(cmd.day);
   return cmd.type === 'forget' && own(state.met, cmd.season);
 }

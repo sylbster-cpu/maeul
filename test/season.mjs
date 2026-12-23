@@ -1,7 +1,8 @@
 // 계절(14단계, 2026-12-23): 계절에 따라 풍경의 빛깔이 바뀌고, 겨울에는 비 대신 눈이 오며, 수첩의 발자취 칸이 계절과 맞은 계절을 알린다.
 // 실행: node tools/serve.mjs 를 띄워 두고
 //   TOUCH=1 node tools/shot.mjs / shots/season 390 844 test/season.mjs
-// 자동 시험은 여름으로 열린다(tools/shot.mjs). 여름의 빛깔은 계절이 생기기 전 그대로다. 주소의 ?season= 으로 계절을 바꿔 가며 본다.
+// 자동 시험은 여름으로 열린다(tools/shot.mjs 의 window.__when.season). 여름의 빛깔은 계절이 생기기 전 그대로다.
+// 계절은 그 값을 바꿔 가며 본다. 주소의 ?season= 은 확인용이라 풍경만 바꾸고 기록에는 적지 않는다(그것도 본다).
 import { SEASON_KEY, seasonColor, kstDayText } from '../src/season.js';
 
 export default async function seasonTour(page, { out, logs }) {
@@ -13,9 +14,9 @@ export default async function seasonTour(page, { out, logs }) {
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
   const lum = (n) => 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
   const red = (n) => ((n >> 16) & 255) > ((n >> 8) & 255);
-  // 쪽을 다시 열지 않고 주소만 바꾼다. 화면은 빛을 다시 셈할 때(게임 시계 5초마다) 계절을 다시 읽는다
-  const turn = async (search, season) => {
-    await g((s) => window.history.replaceState(null, '', window.location.pathname + s), search);
+  // 쪽을 다시 열지 않고 자동 시험이 정해 둔 계절(과 주소)만 바꾼다. 화면은 빛을 다시 셈할 때(게임 시계 5초마다) 계절을 다시 읽는다
+  const turn = async (search, season, forced = season) => {
+    await g(([s, f]) => { window.__when.season = f; window.history.replaceState(null, '', window.location.pathname + s); }, [search, forced]);
     await page.waitForFunction((want) => window.__game.view.season === want, season, { timeout: 30000 });
     await frames(4);
   };
@@ -53,8 +54,13 @@ export default async function seasonTour(page, { out, logs }) {
   say('처음 연 마을은 지금의 계절을 말없이 적는다(이 브라우저에만)', summer.stored === JSON.stringify({ version: 1, met: { summer: today } }) && !summer.toast.includes('왔습니다'), { stored: summer.stored, toast: summer.toast });
   await page.screenshot({ path: `${out}-1-summer.png` });
 
+  // 1-1. 확인용 주소(?season=)로 본 계절은 풍경만 바꾸고 기록에 적지 않으며 알리지도 않는다
+  await turn('?season=spring', 'spring', 'summer');
+  const preview = await look();
+  say('확인용 주소로 본 계절은 풍경만 바꾼다(기록에 적지 않고 알리지 않는다)', preview.season === 'spring' && preview.leaves.some(red) && preview.stored === summer.stored && !preview.toast.includes('왔습니다'), { season: preview.season, stored: preview.stored, toast: preview.toast });
+
   // 2. 가을: 단풍이 들고 땅이 누레진다. 새 계절을 맞았다고 알린다
-  await turn('?season=autumn', 'autumn');
+  await turn('', 'autumn');
   const autumn = await look();
   say('가을: 나무 잎이 모두 붉거나 누런 단풍이고 그루마다 빛깔이 섞인다', autumn.leaves.every(red) && new Set(autumn.leaves).size >= 3 && red(autumn.trail.leaf) && red(autumn.commons.leaf), { leaves: [...new Set(autumn.leaves)].map(hex), trail: hex(autumn.trail.leaf), commons: hex(autumn.commons.leaf) });
   say('가을: 마당과 숲길, 초원의 땅이 여름과 다른 빛깔이다', autumn.grass !== summer.grass && autumn.lawn !== summer.lawn && autumn.trail.floor !== summer.trail.floor && autumn.commons.ground !== summer.commons.ground && autumn.grass === seasonColor('ground', summer.grass, 'autumn'),
@@ -64,12 +70,12 @@ export default async function seasonTour(page, { out, logs }) {
   await page.screenshot({ path: `${out}-2-autumn.png` });
 
   // 3. 겨울: 눈 덮인 땅, 비 올 토막에는 빗줄기 대신 눈
-  await turn('?season=winter', 'winter');
+  await turn('', 'winter');
   const winter = await look();
   say('겨울: 땅이 눈빛으로 밝고 나무에 눈이 얹힌다', lum(winter.grass) > 225 && lum(winter.lawn) > 225 && lum(winter.trail.floor) > 215 && lum(winter.commons.ground) > 225 && winter.leaves.every((c) => lum(c) > 180),
     { grass: hex(winter.grass), trail: hex(winter.trail.floor), commons: hex(winter.commons.ground), leaf: hex(winter.leaves[0]) });
   say('겨울의 맑은 때에는 눈이 오지 않는다', !winter.snow && winter.rain === 0);
-  await g(() => window.history.replaceState(null, '', window.location.pathname + '?season=winter&weather=rain'));
+  await g(() => window.history.replaceState(null, '', window.location.pathname + '?weather=rain'));
   await page.waitForFunction(() => window.__game.view.snow.on, null, { timeout: 30000 }).catch(() => {});
   await page.waitForFunction(() => window.__game.puddles.state.target > 0, null, { timeout: 15000 }).catch(() => {});
   await frames(6);
@@ -96,7 +102,7 @@ export default async function seasonTour(page, { out, logs }) {
   await close();
 
   // 4. 봄: 꽃나무가 섞이고, 비는 다시 빗줄기다
-  await turn('?season=spring&weather=rain', 'spring');
+  await turn('?weather=rain', 'spring');
   await page.waitForFunction(() => !window.__game.view.snow.on, null, { timeout: 15000 }).catch(() => {});
   await frames(6);
   const spring = await look();
@@ -111,16 +117,36 @@ export default async function seasonTour(page, { out, logs }) {
   say('네 계절을 모두 맞은 기록이 계절의 차례로 적힌다', spring.stored === kept, spring.stored);
   await page.goto(page.url().split('?')[0] + '?season=autumn', { waitUntil: 'domcontentloaded' }); await ready(); await frames(8);
   const again = await look();
-  say('다시 열면 처음부터 그 계절의 빛깔이고, 이미 맞은 계절은 다시 알리지 않으며 기록이 그대로다', again.season === 'autumn' && again.leaves.every(red) && again.stored === kept && !again.toast.includes('왔습니다'), { season: again.season, toast: again.toast });
+  say('확인용 주소로 다시 열면 처음부터 그 계절의 빛깔이고, 알리지 않으며 기록이 그대로다', again.season === 'autumn' && again.leaves.every(red) && again.stored === kept && !again.toast.includes('왔습니다'), { season: again.season, toast: again.toast });
 
-  // 6. 읽지 못하는 기록: 그대로 두고 쓰지 않으며, 수첩이 읽지 못했다고 알린다
+  // 6. 다시 온 사람이 새 계절에 열었을 때: 첫 화면이 나온 뒤에 알린다(열자마자 띄우면 화면이 나오기 전에 지나가거나 첫 안내에 덮인다)
+  const root = page.url().split('?')[0];
+  const watch = () => page.evaluate(() => new Promise((done) => {
+    // 알림 칸의 글이 바뀔 때마다 적는다: 글, 그때 로딩 화면이 걷혔는가
+    const el = document.getElementById('toast'), seen = [];
+    const note = () => { if (!el.hidden && el.textContent && seen[seen.length - 1]?.text !== el.textContent) seen.push({ text: el.textContent, drawn: document.getElementById('loading').hidden, at: Math.round(performance.now()) }); };
+    new MutationObserver(note).observe(el, { attributes: true, childList: true, characterData: true, subtree: true }); note();
+    const t0 = performance.now(), tick = () => { if (seen.some((s) => s.text.includes('왔습니다')) || performance.now() - t0 > 20000) done(seen); else setTimeout(tick, 100); }; tick();
+  }));
+  const before = JSON.stringify({ version: 1, met: { winter: '2026-12-16' } });
+  for (const [name, hinted] of [['안내를 이미 본 사람', true], ['첫 안내가 남은 사람', false]]) {
+    await g(([k, v, seen]) => { window.localStorage.setItem(k, v); for (const h of ['maeul:forest-hint-seen', 'maeul:commons-hint-seen']) { if (seen) window.localStorage.setItem(h, '1'); else window.localStorage.removeItem(h); } }, [SEASON_KEY, before, hinted]);
+    await page.goto(root, { waitUntil: 'domcontentloaded' });
+    const seen = await watch(); await ready();
+    const news = seen.find((s) => s.text === '마을에 여름이 왔습니다'), at = seen.indexOf(news);
+    const stored = await g((k) => window.localStorage.getItem(k), SEASON_KEY);
+    if (hinted) say(`${name}: 앞 계절이 적힌 채 새 계절에 열면 첫 화면이 나온 뒤에 알린다`, !!news && news.drawn && at === 0 && stored === JSON.stringify({ version: 1, met: { summer: today, winter: '2026-12-16' } }), { seen, stored });
+    else say(`${name}: 첫 안내를 먼저 보이고, 그것이 지나간 뒤에 새 계절을 알린다`, !!news && at === 1 && seen[0].text.includes('숲길') && news.at - seen[0].at >= 2600, seen);
+  }
+
+  // 7. 읽지 못하는 기록: 그대로 두고 쓰지 않으며, 수첩이 읽지 못했다고 알린다. 발자취의 요약은 그대로 보인다
   for (const [name, raw] of [['깨진 기록', '{깨짐'], ['더 새 판의 기록', '{"version":2,"met":{"winter":"2026-12-23"},"more":true}']]) {
     await g(([k, v]) => window.localStorage.setItem(k, v), [SEASON_KEY, raw]);
-    await page.goto(page.url().split('?')[0] + '?season=winter', { waitUntil: 'domcontentloaded' }); await ready(); await frames(8);
+    await page.goto(root, { waitUntil: 'domcontentloaded' }); await ready(); await frames(8);
     await open();
     p = await prints();
-    const left = await g((k) => ({ raw: window.localStorage.getItem(k), spare: Object.keys(window.localStorage).filter((x) => x.startsWith(k + ':')) }), SEASON_KEY);
-    say(`${name}: 원문을 그대로 두고 쓰지 않으며, 수첩이 계절 기록을 읽지 못했다고 알린다(계절의 빛깔은 그대로 바뀐다)`, left.raw === raw && left.spare.length === 0 && p.problem.includes('계절') && p.season === '계절은 겨울입니다.' && !p.met && (await look()).season === 'winter', { raw: left.raw, problem: p.problem, met: p.met });
+    const left = await g((k) => ({ raw: window.localStorage.getItem(k), spare: Object.keys(window.localStorage).filter((x) => x.startsWith(k + ':')), summary: document.getElementById('prints-summary')?.hidden === false }), SEASON_KEY);
+    say(`${name}: 원문을 그대로 두고 쓰지 않으며, 수첩이 계절 기록을 읽지 못했다고 알린다(계절 글과 발자취의 요약은 그대로)`, left.raw === raw && left.spare.length === 0 && p.problem === '저장된 계절 기록을 지금 읽지 못했습니다. 그 기록은 그대로 있고, 여기에는 읽은 것만 적었습니다.' && p.season === '계절은 여름입니다.' && !p.met && left.summary, { raw: left.raw, problem: p.problem, met: p.met, summary: left.summary });
     await close();
   }
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));

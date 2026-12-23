@@ -8,7 +8,7 @@ import {
 import { POND, shoreZ } from './parts.js';
 import { phaseNow, PHASE_LABELS } from './daylight.js';
 import { weatherNow } from './weather.js';
-import { seasonNow, skyWord } from './season.js';
+import { seasonNow, skyWord, snowing } from './season.js';
 
 const CAST_TIME = 0.7; // 뒤로 젖히는 예비동작(0.26초)과 날아가는 시간. fishing-view.js 와 같다
 const RESULT_TIME = 0.8; // 놓쳤을 때 결과를 보이는 시간
@@ -224,7 +224,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     // 날씨는 1초(게임 시계)에 한 번만 다시 읽는다
     wetWait -= dt;
     // 겨울에는 비 대신 눈이 오고, 눈은 소리가 없다(season.js)
-    if (wetWait <= 0) { wetWait = 1; wet = when().weather === 'rain' && seasonNow(globalThis.location?.search || '', new Date(now())) !== 'winter'; }
+    if (wetWait <= 0) { wetWait = 1; const weather = when().weather; wet = weather === 'rain' && !snowing(seasonNow(globalThis.location?.search || '', new Date(now())), weather); }
     audio.rain?.(wet ? (character.place === 'yard' ? 1 : 0.3) : 0, ducked);
     if (level > 0.4 && phase === 'idle') {
       plopWait -= dt;

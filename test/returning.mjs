@@ -9,10 +9,13 @@ import { SAVE_KEY, SAVE_VERSION, serialize, parse } from '../src/save.js';
 import { FISH, FISHING_KEY, FISHING_VERSION, parseFishing } from '../src/fishing.js';
 import { GATHER, GATHER_KEY, GATHER_VERSION, parseGather } from '../src/gathering.js';
 import { CROPS, PLOTS, FARM_KEY, FARM_VERSION, parseFarm } from '../src/farming.js';
+import { SEASON_KEY, readSeasonBook } from '../src/season.js';
 import { GATHER_SPOTS } from '../src/forest.js';
 import { footprints } from '../src/footprints.js';
 
 const BOOK_KEY = 'maeul:insects', MUSIC_KEY = 'maeul:music';
+// 맞은 계절의 기록(2026-12-23에 생김, 1판). 자동 시험은 여름으로 열리므로 여름을 이미 맞은 기록을 심으면 원문이 그대로 남는다
+const SEASONS_OLD = JSON.stringify({ version: 1, met: { summer: '2026-12-05', winter: '2026-12-21' } });
 const mid = (o) => +((o.min + o.max) / 2).toFixed(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -43,6 +46,7 @@ const OLD = {
   [FARM_KEY]: JSON.stringify({ format: 'farm-log', version: 1, ...FARM_OLD, day: null, picked: [] }), // 1판에는 만든 것, 나눈 것, 받은 씨앗이 없었다
   [BOOK_KEY]: JSON.stringify(BOOK),
   [MUSIC_KEY]: JSON.stringify(MUSIC),
+  [SEASON_KEY]: SEASONS_OLD,
 };
 const HOUSE_V1 = JSON.stringify({ format: 'house-lab', version: 1, state: { walls: [[0, 0, 4, 0]], floors: [[0, 0]] } });
 
@@ -94,7 +98,7 @@ export default async function returning(page, { out, logs }) {
     await page.locator('#fish-log').tap(); await page.waitForFunction(() => !document.getElementById('fish-layer').hidden, null, { timeout: 10000 }); await frames(3);
     await page.locator('#log-tab-prints').tap(); await frames(3);
     const got = await g(() => ({ rows: Object.fromEntries([...document.querySelectorAll('#prints-list li')].map((li) => [li.dataset.kind, li.querySelector('span').textContent])),
-      summary: document.getElementById('prints-summary')?.textContent || '', problem: document.getElementById('prints-problem')?.textContent || '' }));
+      met: document.getElementById('prints-met')?.textContent || '', summary: document.getElementById('prints-summary')?.textContent || '', problem: document.getElementById('prints-problem')?.textContent || '' }));
     await page.locator('#fish-close').tap(); await frames(3);
     return got;
   };
@@ -111,12 +115,14 @@ export default async function returning(page, { out, logs }) {
   say('읽지 못했다는 사본을 남기지 않는다', spare(raw1).length === 0, spare(raw1));
   say('저장소의 원문이 여전히 온전히 읽힌다(버린 것 없음)', read1.ok && read1.dropped === 0 && same(read1.house, WANT.house) && same(read1.fish, WANT.fish) && same(read1.gather, WANT.gather) && same(read1.farm, WANT.farm), read1.versions);
   say('곤충과 음악의 원문은 그대로다', raw1[BOOK_KEY] === OLD[BOOK_KEY] && raw1[MUSIC_KEY] === OLD[MUSIC_KEY]);
+  say('맞은 계절의 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[SEASON_KEY] === SEASONS_OLD && readSeasonBook(raw1[SEASON_KEY]).ok, raw1[SEASON_KEY]);
 
   // 2. 수첩의 발자취 칸이 옛 기록을 센다
   const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, music: MUSIC });
   const shown = await prints();
   const lines = want.rows.filter((r) => r.text); // 기록이 없는 생활(여기서는 만들기)은 줄을 그리지 않는다
   say('발자취 칸이 옛 기록을 센다(다섯 줄의 글이 규칙과 같다)', lines.length === 5 && lines.every((r) => shown.rows[r.id] === r.text) && Object.keys(shown.rows).length === lines.length && !shown.problem, shown);
+  say('발자취 칸이 맞은 계절을 처음 맞은 날과 함께 적는다', shown.met === '이 마을에서 맞은 계절: 여름(2026.12.05), 겨울(2026.12.21)', shown.met);
   await page.screenshot({ path: `${out}-1-prints.png` });
 
   // 3. 고쳐 쓴다: 숲에서 하나를 줍고(채집 기록이 새 판으로 적힌다) 집을 저장한다
@@ -135,7 +141,7 @@ export default async function returning(page, { out, logs }) {
   say('숲에서 하나를 주웠다(채집의 수가 늘었다)', count(second.gather) > before, { 전: before, 뒤: count(second.gather) });
   say('채집 기록이 새 판으로 적히고 옛 것이 남는다', read2.versions.gather === GATHER_VERSION && read2.ok && read2.dropped === 0 && keptOld(read2.gather, GATHER_LOG) && count(read2.gather) === count(second.gather), { 판: read2.versions.gather, 기록: read2.gather });
   say('집이 새 판으로 적히고 그대로다', saved !== false && read2.versions.house === SAVE_VERSION && same(read2.house, WANT.house), { saved, 판: read2.versions.house });
-  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악)', same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY], read2.versions);
+  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악, 계절)', same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY] && raw2[SEASON_KEY] === SEASONS_OLD, read2.versions);
   say('고쳐 쓴 뒤에도 사본을 남기지 않는다', spare(raw2).length === 0, spare(raw2));
 
   // 4. 다시 열어도 같다

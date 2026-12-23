@@ -443,9 +443,16 @@ async function start(saved = {}) {
   const pondView = createPondView({ view, figure: character.figure });
   view.onSeason((season) => pondView.setSeason(season)); // 연못가의 풀과 갈대도 계절의 빛깔로(src/season.js)
   // 맞은 계절의 기록(maeul:seasons, src/season-book.js). 처음 열 때와 계절이 바뀔 때 지금의 계절을 처음 맞았으면 적는다.
-  // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다
+  // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다.
+  // 열 때 맞은 계절은 첫 화면을 그린 뒤에 알린다(아래 firstHint 와 같은 까닭. 기록은 이미 적혀 다시 알릴 기회가 없다)
   const seasonBook = createSeasonBook({ storage });
-  view.onSeason(() => { const met = seasonBook.meet(); if (met && !met.first) ui.toast(`마을에 ${SEASON_LABELS[met.season]}이 왔습니다`); });
+  let seasonNews = null, firstDrawn = false;
+  view.onSeason(() => {
+    const met = seasonBook.meet();
+    if (!met || met.first) return;
+    const text = `마을에 ${SEASON_LABELS[met.season]}이 왔습니다`;
+    if (firstDrawn) ui.toast(text); else seasonNews = text;
+  });
   const fishing = createFishing({
     character, ui, audio, haptics, storage: openStorage(), catchCard: createCatchCard(),
     pondView,
@@ -598,7 +605,7 @@ async function start(saved = {}) {
     const search = window.location.search;
     const { records, problems } = readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state });
     const seasons = readSeasonRecord(storage, seasonBook.state);
-    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book }, seasons.problem ? [...problems, '계절'] : problems);
+    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book, seasonProblem: seasons.problem }, problems);
   });
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
@@ -684,7 +691,11 @@ async function start(saved = {}) {
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
-    if (firstHint) { firstHint(); firstHint = null; }
+    if (firstHint) {
+      firstHint(); firstHint = null; firstDrawn = true;
+      // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
+      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
