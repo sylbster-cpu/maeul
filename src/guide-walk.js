@@ -40,6 +40,16 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     }));
     box.hidden = false;
   }
+  // 이미 그곳에 서 있을 때(안내 목록의 "현재 위치"를 눌렀다): 걷지 않고 거기서 할 수 있는 일을 바로 보인다.
+  // 단추를 보였거나 할 일을 알렸으면 true. 그곳에 따로 보일 것이 없으면 false
+  function here(d) {
+    clear();
+    if (!canUse() || character.place !== 'yard' || fishing.phase !== 'idle') return false;
+    const current = trip = {d, remaining: character.trackWalk(), arrived: false};
+    if (current.remaining() !== 0) { clear(); return false; }
+    return arrive(current);
+  }
+  // 도착한 곳에서 할 수 있는 일을 단추로 보인다. 단추를 보였거나 할 일을 알렸으면 true
   function arrive(current) {
     const {d} = current;
     current.arrived = true;
@@ -60,7 +70,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       } else {
         clear();
         ui.toast(choice?.tip || '밭에서 원하는 칸을 눌러 보세요.');
-        return;
+        return true;
       }
     } else if (d.id === 'plaza') {
       for (const dest of destinations.filter(p => p.id === 'stage' || p.id === 'work'))
@@ -73,11 +83,13 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     }
     if (choices.length) {
       box.replaceChildren(...choices, button('닫기', clear));
-      return;
+      box.hidden = false;
+      return true;
     }
     clear();
     // 작업대·연주대·초원에는 가까이 가면 기존 활동 단추가 뜬다.
-    if (d.id === 'forest') ui.toast('숲 공터에 도착했어요. 버섯이나 솔방울에 다가가면 주울 수 있어요.');
+    if (d.id === 'forest') { ui.toast('숲 공터에 도착했어요. 버섯이나 솔방울에 다가가면 주울 수 있어요.'); return true; }
+    return false;
   }
   function update(walkingMode) {
     if (!trip) return;
@@ -100,5 +112,5 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     }
     arrive(trip);
   }
-  return {begin, update, clear, get visible() { return !box.hidden; }};
+  return {begin, here, update, clear, get visible() { return !box.hidden; }};
 }

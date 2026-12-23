@@ -78,3 +78,48 @@ test('마을 안내는 도착 전에는 낚시를 시작하지 않고, 경로 �
   assert.equal(casts.length,1);
   assert.equal(guide.visible,false);
 });
+
+test('이미 그곳에 서 있으면 걷지 않고 할 일을 바로 보이고, 보일 것이 없는 곳과 걷는 중에는 보이지 않는다', t => {
+  const character = walker(t);
+  const previous = globalThis.document;
+  const element = () => ({
+    children: [], hidden: false, setAttribute(){},
+    append(...items){ this.children.push(...items); },
+    replaceChildren(...items){ this.children=items; },
+    addEventListener(event,run){ if (event==='click') this.click=run; }
+  });
+  const root = element();
+  globalThis.document = { createElement:element, querySelector:()=>root };
+  t.after(() => { if (previous===undefined) delete globalThis.document; else globalThis.document=previous; });
+  const casts=[], told=[];
+  const guide=createGuideWalk({character,canUse:()=>true,go:d=>character.goTo(d.x,d.z),ui:{toast:m=>told.push(m)},
+    fishing:{phase:'idle',start:point=>casts.push(point)},destinations:DESTINATIONS});
+  const at=id=>{const d=DESTINATIONS.find(p=>p.id===id);character.setPlace('yard',d.x,d.z,0);return d;};
+  // 연못: 걷지 않고 낚시 단추가 나온다. 누르기 전에는 던지지 않는다
+  const pond=at('pond');
+  assert.equal(guide.here(pond),true);
+  assert.equal(character.walking,false);
+  assert.equal(guide.visible,true);
+  const button=root.children[0].children[0];
+  assert.equal(button.textContent,'민물낚시 시작');
+  assert.equal(casts.length,0);
+  guide.update(true);
+  assert.equal(guide.visible,true,'서 있는 동안 남는다');
+  // 다른 곳으로 걸어가면 사라지고, 남은 단추는 듣지 않는다
+  character.goTo(12,12.6);
+  button.click();
+  guide.update(true);
+  assert.equal(guide.visible,false);
+  assert.equal(casts.length,0);
+  // 걷는 중에는 보이지 않는다
+  assert.equal(character.walking,true);
+  assert.equal(guide.here(pond),false);
+  assert.equal(guide.visible,false);
+  // 따로 고를 것이 없는 곳
+  assert.equal(guide.here(at('meadow')),false);
+  assert.equal(guide.visible,false);
+  // 숲은 단추 없이 알리기만 한다
+  assert.equal(guide.here(at('forest')),true);
+  assert.equal(guide.visible,false);
+  assert.equal(told.length,1);
+});

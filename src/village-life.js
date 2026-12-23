@@ -75,9 +75,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const body=el('div');dialog.append(body);
     const end=btn('닫기',close);end.className='life-close';dialog.append(end);return body;
   }
-  function walk(p){
+  // 안내를 쓸 수 있는 때인지 보고, 하던 걷기와 낚시를 그만두고 걷기 방식으로 돌린다
+  function ready(){
     if(!canUse()||character.place!=='yard'){ui.toast('집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
-    travel.cancel();fishing.cancel();input.setMode('walk');character.stop();
+    travel.cancel();fishing.cancel();input.setMode('walk');character.stop();return true;
+  }
+  function walk(p){
+    if(!ready())return false;
     const moved=character.goTo(p.x,p.z);
     if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
     if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
@@ -107,7 +111,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
         if(character.place!=='yard')return;
         close();
         // 창을 연 뒤로 걷지 않았으니 표시는 그대로 맞다. 이미 그곳이면 걷지 않고, 거기서 할 수 있는 일을 바로 보인다(없으면 이미 그곳이라고만 알린다)
-        if(d===nearPlace){if(!guideWalk.here(d))ui.toast('이미 '+d.label+' 앞에 있습니다');return;}
+        if(d===nearPlace){if(ready()&&!guideWalk.here(d))ui.toast('이미 '+d.label+' 앞에 있습니다');return;}
         guideWalk.begin(d);
       });
       b.dataset.destination=d.id;b.disabled=!outside;

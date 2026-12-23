@@ -521,6 +521,7 @@ jobs:
           run_tour shelter-online 360 640 test/shelter-online.mjs /shelter.html?preview=1
           # 마을 안내의 목록(2026-12-23). 쉼터와 상관없지만 이 작업이 가장 짧아(5분쯤) 여기에 둔다
           run_tour village-guide 390 844 test/village-guide.mjs / 240
+          run_tour guide-walk 390 844 test/guide-walk.mjs / 300
 
       - name: 공동 쉼터 시험 로그·화면 보관
         if: always()
