@@ -200,8 +200,8 @@ test('곤충 도감: 서식처 넷 아래 두 종씩, 만난 종만 이름과 �
  assert.equal(JSON.stringify(book),raw,'읽기만 한다');
  const flowers=pages[0].cards,grove=pages[3].cards;
  assert.deepEqual(flowers[0],{found:false});
- assert.deepEqual(flowers[1],{found:true,id:'swallow',label:'호랑나비',hint:KIND_HINT.fly,count:3,best:8.1,first:'2026.12.13'});
- assert.deepEqual(grove[1],{found:true,id:'stag',label:'사슴벌레',hint:KIND_HINT.crawl,count:1,best:4.4,first:'2026.12.01'});
+ assert.deepEqual(flowers[1],{found:true,id:'swallow',label:'호랑나비',hint:KIND_HINT.fly,when:'낮에 더 자주 보입니다',count:3,best:8.1,first:'2026.12.13'});
+ assert.deepEqual(grove[1],{found:true,id:'stag',label:'사슴벌레',hint:KIND_HINT.crawl,when:'밤에 더 자주 보입니다',count:1,best:4.4,first:'2026.12.01'});
  const text=JSON.stringify(pages);
  for(const sp of INSECTS)if(!book.entries[sp.id]){assert.ok(!text.includes(sp.label),sp.label);assert.ok(!text.includes('"'+sp.id+'"'),sp.id);}
  assert.ok(!text.includes('rare'));
@@ -212,7 +212,7 @@ test('곤충 도감: 서식처 넷 아래 두 종씩, 만난 종만 이름과 �
  assert.deepEqual(all.map(c=>c.id),INSECTS.map(s=>s.id));
  // 잡으면 도감에 반영된다: 횟수와 가장 큰 기록은 바뀌고 처음 잡은 날은 남는다
  const a=applyInsect(emptyBook(),{type:'catch',id:'hopper',size:3.0,day:'2026-12-13'}),b=applyInsect(a,{type:'catch',id:'hopper',size:3.6,day:'2026-12-14'});
- assert.deepEqual(bookPages(b)[1].cards[0],{found:true,id:'hopper',label:'메뚜기',hint:KIND_HINT.hop,count:2,best:3.6,first:'2026.12.13'});
+ assert.deepEqual(bookPages(b)[1].cards[0],{found:true,id:'hopper',label:'메뚜기',hint:KIND_HINT.hop,when:'새벽과 낮에 더 자주 보입니다',count:2,best:3.6,first:'2026.12.13'});
  // 기록이 없거나 깨진 값을 받아도 던지지 않는다
  assert.ok(bookPages(null).every(p=>p.cards.every(c=>!c.found)));
 });
@@ -227,4 +227,68 @@ test('곤충 도감: 움직임 종류마다 다가가는 법이 있고 그림은
  const g=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
  for(const id of INSECT_ART_IDS)assert.equal(drawInsectPortrait({getContext:()=>g,width:300,height:225},id),true,id);
  assert.equal(drawInsectPortrait({getContext:()=>g,width:300,height:225},'nothing'),false);
+});
+
+// ---- 시간대에 따라 달라지는 곤충(2026-12-23, 14단계 첫 조각) ----
+import {BUG_TIMES,BUG_PHASES,PHASE_LABELS,bugChance,bugBestPhases,bugWhen,bugNowNote,bugsToTurn,BUG_TURN_FAR} from '../src/village-life-rules.js';
+import {daylight} from '../src/daylight.js';
+test('시간대별 곤충: 시간대 이름은 빛의 시간대와 같고, 서식처마다 네 시간대의 몫이 있다',()=>{
+ assert.deepEqual([...BUG_PHASES],['dawn','day','dusk','night']);
+ for(const h of [0,3,6,6.9,9,12,17,18,19,22,23.9])assert.ok(BUG_PHASES.includes(daylight(h).name),String(h));
+ assert.deepEqual(Object.keys(BUG_TIMES).sort(),[...new Set(INSECTS.map(i=>i.habitat))].sort());
+ for(const times of Object.values(BUG_TIMES))assert.deepEqual(Object.keys(times).sort(),[...BUG_PHASES].sort());
+ assert.deepEqual(Object.keys(PHASE_LABELS).sort(),[...BUG_PHASES].sort());
+});
+test('시간대별 곤충: 어느 때든 모든 종이 나온다. 흔한 종은 20% 이상, 드문 종은 10%~30%다',()=>{
+ for(const phase of BUG_PHASES)for(const habitat of Object.keys(BUG_TIMES)){
+  const pair=INSECTS.filter(i=>i.habitat===habitat);
+  assert.ok(Math.abs(bugChance(pair[0].id,phase)+bugChance(pair[1].id,phase)-1)<1e-9,habitat+phase);
+  for(const s of pair){const c=bugChance(s.id,phase);
+   if(s.rare)assert.ok(c>=.10-1e-9&&c<=.30+1e-9,s.label+phase+c);
+   else assert.ok(c>=.20-1e-9,s.label+phase+c);}
+ }
+ assert.equal(bugChance('nothing','day'),0);assert.equal(bugChance('cricket','noon'),0);
+});
+test('시간대별 곤충: 고르는 몫이 시간대를 따르고, 시간대를 주지 않으면 전과 같다',()=>{
+ for(const phase of BUG_PHASES)for(const [habitat,times] of Object.entries(BUG_TIMES)){
+  const pair=INSECTS.filter(i=>i.habitat===habitat),cut=times[phase];
+  assert.equal(bugSpecies(habitat,cut-.001,phase),pair[1],habitat+phase);
+  assert.equal(bugSpecies(habitat,cut+.001,phase),pair[0],habitat+phase);
+  assert.equal(bugSpecies(habitat,0,phase),pair[1]);assert.equal(bugSpecies(habitat,.999,phase),pair[0]);
+ }
+ // 밤의 풀밭에는 귀뚜라미가, 낮의 풀밭에는 메뚜기가 더 자주 나온다
+ assert.equal(bugSpecies('grass',.5,'night').id,'cricket');assert.equal(bugSpecies('grass',.5,'day').id,'hopper');
+ assert.equal(bugSpecies('grove',.5,'night').id,'stag');assert.equal(bugSpecies('grove',.5,'day').id,'dragonfly');
+ // 시간대가 없거나 모르는 이름이면 전의 몫(드문 종 20%, 나머지 반반)
+ for(const phase of [undefined,null,'','noon','toString']){
+  assert.equal(bugSpecies('flowers',.19,phase).id,'swallow');assert.equal(bugSpecies('flowers',.21,phase).id,'cabbage');
+  assert.equal(bugSpecies('grass',.49,phase).id,'cricket');assert.equal(bugSpecies('grass',.51,phase).id,'hopper');
+ }
+ assert.equal(bugSpecies('nowhere',.5,'day'),null);
+});
+test('시간대별 곤충: 수첩에 적는 자주 보이는 때',()=>{
+ assert.deepEqual(Object.fromEntries(INSECTS.map(s=>[s.id,bugWhen(s.id)])),{
+  cabbage:'때를 가리지 않고 보입니다',swallow:'낮에 더 자주 보입니다',hopper:'새벽과 낮에 더 자주 보입니다',cricket:'저녁과 밤에 더 자주 보입니다',
+  ladybird:'때를 가리지 않고 보입니다',beetle:'새벽과 저녁에 더 자주 보입니다',dragonfly:'낮에 더 자주 보입니다',stag:'밤에 더 자주 보입니다'});
+ // 어느 시간대에도 더 자주 보이는 종이 있다(언제 와도 그때의 볼거리가 있다)
+ for(const phase of BUG_PHASES)assert.ok(INSECTS.some(s=>bugBestPhases(s.id).includes(phase)),phase);
+ assert.deepEqual(bugBestPhases('nothing'),[]);
+});
+test('시간대별 곤충: 지금 자주 보이는 곤충을 알리되 만나지 못한 종의 이름은 알리지 않는다',()=>{
+ const met=ids=>({version:1,entries:Object.fromEntries(ids.map(id=>[id,{count:1,best:1,first:'2026-12-23'}]))});
+ assert.equal(bugNowNote('night',emptyBook()),'지금은 밤입니다. 아직 만나지 못한 곤충 2종이 더 자주 보입니다.');
+ assert.equal(bugNowNote('night',met(['cricket'])),'지금은 밤입니다. 귀뚜라미, 아직 만나지 못한 곤충 1종이 더 자주 보입니다.');
+ assert.equal(bugNowNote('night',met(['cricket','stag','hopper'])),'지금은 밤입니다. 귀뚜라미, 사슴벌레가 더 자주 보입니다.');
+ assert.equal(bugNowNote('day',met(INSECTS.map(i=>i.id))),'지금은 낮입니다. 호랑나비, 메뚜기, 잠자리가 더 자주 보입니다.');
+ assert.equal(bugNowNote('dawn',null),'지금은 새벽입니다. 아직 만나지 못한 곤충 2종이 더 자주 보입니다.');
+ for(const phase of BUG_PHASES){const text=bugNowNote(phase,emptyBook());for(const s of INSECTS)assert.ok(!text.includes(s.label),phase+s.label);}
+ assert.equal(bugNowNote('noon',emptyBook()),'');assert.equal(bugNowNote(undefined,emptyBook()),'');
+});
+test('시간대별 곤충: 시간대가 바뀌면 멀리 있는 곤충만 다시 고른다. 고른 곤충, 가까운 곤충, 떠나는 중이거나 쉬는 곤충은 그대로 둔다',()=>{
+ const me={x:0,z:0},far=BUG_TURN_FAR+1;
+ const bugs=[{x:far,z:0},{x:2,z:0},{x:far,z:0,leave:{why:'flee',t:0}},{x:far,z:0,cooldown:12},{x:0,z:far},{x:BUG_TURN_FAR,z:0}];
+ assert.deepEqual(bugsToTurn(bugs,bugs[4],me),[0],'멀리 있고 고르지 않은 것만');
+ assert.deepEqual(bugsToTurn(bugs,null,me),[0,4]);
+ assert.deepEqual(bugsToTurn(bugs,null,null),[0,1,4,5],'집 안에 있을 때는 거리를 보지 않는다');
+ assert.deepEqual(bugsToTurn([],null,me),[]);
 });
