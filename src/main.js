@@ -39,6 +39,10 @@ import { createPondFrogs } from './pond-frogs.js';
 import { createForestSquirrels } from './forest-squirrels.js';
 import { createTrailCritters } from './trail-critters.js';
 import { createPuddles } from './puddles.js';
+import { drawFootprints } from './footprints-ui.js';
+import { readFootprintRecords } from './footprints.js';
+import { phaseNow } from './daylight.js';
+import { weatherNow, wetNow } from './weather.js';
 import { createFarming } from './farming-play.js';
 import { createFarmView } from './farming-view.js';
 
@@ -581,6 +585,13 @@ async function start(saved = {}) {
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord()));
   store.subscribe(showMade);farm.subscribe(()=>{showMade();input.refreshCounts();});showMade();
   fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
+  // 수첩의 발자취 칸(2026-12-23): 열 때마다 저장된 기록들을 읽기만 해서 모아 보인다(읽지 못한 것은 그렇다고 알린다. footprints.js readFootprintRecords).
+  // 저장소가 없거나 읽지 못한 것은 이 화면이 들고 있는 기록을 쓴다. 구경하는 동안에도 내 기록을 보인다(구경용 life 에는 book 이 없다)
+  fishingUI.setTab('prints', (body) => {
+    const search = window.location.search;
+    const { records, problems } = readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state });
+    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search) }, problems);
+  });
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
   let last = performance.now();

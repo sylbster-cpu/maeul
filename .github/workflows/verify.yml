@@ -391,6 +391,8 @@ jobs:
           run_trail bench 390 844 test/bench.mjs 210
           run_trail insect-book 390 844 test/insect-book.mjs 360
           run_trail insect-book-landscape 844 390 test/insect-book.mjs 360
+          run_trail footprints 320 568 test/footprints.mjs 300
+          run_trail footprints-landscape 844 390 test/footprints.mjs 300
           run_trail insect-time 390 844 test/insect-time.mjs 420
           run_trail insect-time-small 360 640 test/insect-time.mjs 420
           run_trail frogs 390 844 test/frogs.mjs 420

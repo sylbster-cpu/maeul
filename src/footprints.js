@@ -1,0 +1,119 @@
+// 발자취 (2026-12-23, 수첩의 다섯째 칸). three.js 와 화면(DOM)을 부르지 않는다.
+// 낚시·채집·곤충·농사·음악의 기록을 읽기만 해서 한 쪽에 모아 보인다(21단계 "실제로 남긴 흔적으로 돌아본다"의 첫 조각).
+// 아무것도 저장하지 않고 기록을 바꾸지 않는다. 명령이 없다. 저장소에서는 읽기(getItem)만 한다.
+// 종류가 모두 몇 가지인지는 알리지 않는다(2026-11-26 사용자 결정. 수첩의 다른 칸과 같다): 만난 종 수와 모은 수만 적는다.
+// 지금 마을의 모습도 한 줄 적는다. 동물이 나와 있는 곳만 알리고 어떤 동물인지는 밝히지 않는다("너무 다 가르쳐주면 재미 없어요")
+import { FISH, FISHING_KEY, parseFishing } from './fishing.js';
+import { GATHER, CRAFT, GATHER_KEY, parseGather } from './gathering.js';
+import { CROPS, MAKES, FARM_KEY, parseFarm } from './farming.js';
+import { INSECTS, PHASE_LABELS, BOOK_KEY, readBook, frogCount, squirrelCount, rabbitCount, snailCount } from './village-life-rules.js';
+import { MUSIC_KEY, readMusic } from './music-state.js';
+
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const BUGS = Object.freeze(Object.fromEntries(INSECTS.map((s) => [s.id, s])));
+
+// { 이름: { count, first } } 꼴의 기록에서 아는 이름만 센다: 종 수, 모은 수, 가장 이른 날
+function tally(entries, known) {
+  let kinds = 0, count = 0, first = null;
+  if (plain(entries)) for (const id of Object.keys(entries)) {
+    const e = entries[id];
+    if (!own(known, id) || !plain(e) || !Number.isSafeInteger(e.count) || e.count < 1) continue;
+    kinds++; count += e.count;
+    if (typeof e.first === 'string' && DAY.test(e.first) && (!first || e.first < first)) first = e.first;
+  }
+  return { kinds, count, first };
+}
+// { 이름: 수 } 꼴의 기록(만든 것)
+function tallyCounts(map, known) {
+  let kinds = 0, count = 0;
+  if (plain(map)) for (const id of Object.keys(map)) {
+    if (!own(known, id) || !Number.isSafeInteger(map[id]) || map[id] < 1) continue;
+    kinds++; count += map[id];
+  }
+  return { kinds, count };
+}
+
+// 남아 있는 곡 가운데 가장 먼저 지은 날(한국 날짜). 2020년 이전이나 수가 아닌 때는 건너뛴다
+const SONG_FLOOR = Date.UTC(2020, 0, 1);
+function songDay(songs) {
+  let first = null;
+  if (plain(songs)) for (const id of Object.keys(songs)) {
+    const at = songs[id]?.createdAt;
+    if (!Number.isSafeInteger(at) || at < SONG_FLOOR || at > 8.64e15 - 9 * 3600e3) continue;
+    const day = new Date(at + 9 * 3600e3).toISOString().slice(0, 10);
+    if (!first || day < first) first = day;
+  }
+  return first;
+}
+
+export const FOOTPRINT_ORDER = Object.freeze(['gather', 'fish', 'insect', 'farm', 'make', 'music']);
+export const FOOTPRINT_LABELS = Object.freeze({ gather: '채집', fish: '낚시', insect: '곤충', farm: '농사', make: '만들기', music: '음악' });
+// 저장된 기록들을 읽는다(수첩을 열 때마다. 다른 탭에서 남긴 것도 보인다). 저장소에서는 getItem 만 부른다:
+// 저장기의 load 는 깨진 원문의 사본(:broken)을 남기기도 하므로 쓰지 않고 원문을 읽는 함수만 쓴다.
+// held = { fish, gather, insects, farm }: 이 화면이 들고 있는 기록. 저장소가 없거나 저장된 것을 읽지 못하면 이것을 쓴다(이번 접속의 기록).
+// 돌려주는 것: { records, problems }. problems 는 저장된 것을 읽지 못한 생활의 이름들이다(깨졌거나 더 새 판의 기록, 읽기 거부).
+// 읽지 못한 것을 말없이 0으로 보이면 기록이 사라진 것처럼 보이므로 화면이 그렇다고 알린다
+export function readFootprintRecords(storage, held = {}) {
+  const h = plain(held) ? held : {}, records = { fish: h.fish ?? null, gather: h.gather ?? null, insects: h.insects ?? null, farm: h.farm ?? null, music: null }, problems = [];
+  if (!storage) return { records, problems };
+  const read = (id, key, parse) => {
+    try {
+      const text = storage.getItem(key);
+      if (text === null) return; // 저장된 것이 없다: 들고 있는 기록(빈 기록이거나 아직 저장하지 못한 것)을 쓴다
+      const state = parse(text);
+      if (state) records[id] = state; else problems.push(FOOTPRINT_LABELS[id === 'insects' ? 'insect' : id]);
+    } catch { problems.push(FOOTPRINT_LABELS[id === 'insects' ? 'insect' : id]); }
+  };
+  const viaParser = (parse) => (text) => { const r = parse(text); return r?.ok ? r.state : null; };
+  read('fish', FISHING_KEY, viaParser(parseFishing));
+  read('gather', GATHER_KEY, viaParser(parseGather));
+  read('insects', BOOK_KEY, viaParser(readBook));
+  read('farm', FARM_KEY, viaParser(parseFarm));
+  read('music', MUSIC_KEY, (text) => readMusic(JSON.parse(text))); // 맞지 않으면 던진다
+  return { records, problems };
+}
+// 기록들(없거나 깨진 것은 빈 것으로 본다)에서 생활마다의 발자취를 낸다.
+// records = { fish: 낚시 기록, gather: 채집 기록, insects: 곤충 기록, farm: 농사 기록, music: 음악 기록 }
+// 돌려주는 것: { rows: [{ id, label, kinds, count, text }], first: 가장 이른 날('YYYY-MM-DD') 또는 null, any: 하나라도 있는가 }
+export function footprints(records = {}) {
+  const r = plain(records) ? records : {};
+  const gather = tally(r.gather?.log, GATHER), fish = tally(r.fish?.log, FISH), insect = tally(r.insects?.entries, BUGS), farm = tally(r.farm?.crops, CROPS);
+  const crafted = tallyCounts(r.gather?.made, CRAFT), cooked = tallyCounts(r.farm?.made, MAKES);
+  const make = { kinds: crafted.kinds + cooked.kinds, count: crafted.count + cooked.count };
+  const songs = plain(r.music?.songs) ? Object.keys(r.music.songs).length : 0;
+  const line = (id, t, unit, verb) => ({ id, label: FOOTPRINT_LABELS[id], kinds: t.kinds, count: t.count, text: t.kinds ? `${t.kinds}종 · 모두 ${t.count}${unit} ${verb}` : '' });
+  const rows = [
+    line('gather', gather, '개', '주움'),
+    line('fish', fish, '마리', '낚음'),
+    line('insect', insect, '마리', '만남'),
+    line('farm', farm, '개', '거둠'),
+    { id: 'make', label: FOOTPRINT_LABELS.make, kinds: make.kinds, count: make.count, text: make.kinds ? `${make.kinds}가지 · 모두 ${make.count}개 만듦` : '' },
+    // 곡은 지금 보관함에 남아 있는 수다(지우면 준다). 다른 줄의 수는 지금까지 모은 수다
+    { id: 'music', label: FOOTPRINT_LABELS.music, kinds: songs, count: songs, text: songs ? `${songs}곡 남김` : '' },
+  ];
+  // 처음 남긴 날: 채집·낚시·곤충·농사의 처음 날과 남아 있는 곡을 지은 날 가운데 가장 이른 날(한국 날짜).
+  // 만든 것에는 날이 없지만 재료를 먼저 줍거나 거둬야 하므로 더 이를 수 없다
+  const days = [gather.first, fish.first, insect.first, farm.first, songDay(r.music?.songs)].filter(Boolean).sort();
+  return { rows, first: days[0] || null, any: rows.some((row) => row.kinds > 0) };
+}
+export const footprintDay = (day) => (typeof day === 'string' && DAY.test(day) ? day.replaceAll('-', '.') : '');
+
+// 지금 마을의 모습 한 줄. 동물이 나와 있는 곳(연못가, 숲, 숲길)만 알린다. 규칙은 village-life-rules.js 의 수 그대로다
+// wet: 땅이 젖은 정도(weather.js wetNow). 비가 그친 뒤 웅덩이가 남아 있으면 그렇다고 적는다.
+// 거의 마른 웅덩이(WET_SEEN 아래)는 화면에서 흐려 잘 보이지 않으므로 말하지 않는다(puddles.js 가 젖은 정도만큼 옅게 그린다)
+export const WET_SEEN = 0.15;
+export function villageNowText(phase, weather = 'clear', wet = 0) {
+  if (!own(PHASE_LABELS, phase)) return '';
+  const rain = weather === 'rain';
+  const places = [];
+  if (frogCount(phase, weather) > 0) places.push('연못가');
+  if (squirrelCount(phase, weather) > 0) places.push('숲');
+  if (rabbitCount(phase, weather) + snailCount(phase, weather) > 0) places.push('쉼터로 가는 숲길');
+  const parts = [`지금은 ${rain ? '비 오는 ' : ''}${PHASE_LABELS[phase]}입니다.`];
+  if (places.length) parts.push(`${places.join(', ')}에 동물이 나와 있습니다.`);
+  if (rain) parts.push('길에 물이 고였습니다.');
+  else if (Number.isFinite(wet) && wet >= WET_SEEN) parts.push('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.');
+  return parts.join(' ');
+}
