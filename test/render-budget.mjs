@@ -1,0 +1,57 @@
+// 그리기 비용 예산(2026-12-23, 22단계 "모바일 최적화"의 준비). 장면마다 주민을 세우고 그리기 명령 수와 삼각형 수를 재어 예산과 견준다.
+//   TOUCH=1 node tools/shot.mjs / shots/render-budget 390 844 test/render-budget.mjs
+// 화면 속도(FPS)는 기기마다 다르지만 그리기 명령과 삼각형 수는 같은 화면 크기와 품질에서 같게 나오므로(view.js renderBudget) 견줄 수 있다.
+// 이것은 속도를 재는 시험이 아니다: 실제 휴대폰의 속도는 사용자만 확인할 수 있다. 장치를 더하다가 모르는 사이에 비용이 크게 느는 것을 막는 울타리다.
+//
+// MEASURED 는 2026-12-23 main `761942f`에서 이 컨테이너(390×844, 표준 품질)로 잰 값이다(맑은 낮과 비 오는 밤 가운데 큰 쪽, 화면 60장의 최댓값).
+// 예산은 그보다 20% 넉넉하다(새·낙엽·입자처럼 가끔 나오는 것 때문에 잴 때마다 그리기 명령이 8개쯤 오르내린다).
+// 14단계(비, 개구리, 다람쥐, 토끼·달팽이, 물웅덩이)를 넣기 전(`ee4df8c`)과 견주면 그리기 명령은 장면마다 많아야 11개, 삼각형은 많아야 3,400개쯤 늘었다.
+// 예산을 넘으면: 넘은 장면과 수를 보고 줄일 수 있는지 먼저 살핀다(같은 모양은 InstancedMesh 한 번으로, 그림자를 드리우지 않게).
+// 꼭 필요한 증가라면 다시 재어 MEASURED 를 고치고 작업 기록에 까닭을 적는다
+const SCENES = [
+  // 이름, 서는 자리(x, z), 잰 그리기 명령 수, 잰 삼각형 수
+  ['집 앞', 12, 14, 105, 45873],
+  ['숲', -6.5, -4.6, 131, 40369],
+  ['연못가', 24.6, 18, 123, 43680],
+  ['바닷가', 12, 28.5, 32, 30676],
+  ['숲길', -26.5, -3.2, 101, 49762],
+  ['광장', 12, -26, 91, 29592],
+  ['초원의 밭', 46, -32.5, 72, 39758],
+];
+const WHENS = [['맑은 낮', '?hour=12&weather=clear'], ['비 오는 밤', '?hour=21&weather=rain']];
+export const callBudget = (calls) => Math.ceil(calls * 1.2) + 4;
+export const triangleBudget = (triangles) => Math.ceil(triangles * 1.2 / 100) * 100;
+
+export default async function renderBudget(page, { logs }) {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const say = (name, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${name} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`);
+  const g = (fn, arg) => page.evaluate(fn, arg);
+  const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
+  const size = page.viewportSize(), first = await g(() => { const b = window.__game.view.renderBudget; return { quality: b.quality, shadowSize: b.shadowSize, pixelRatio: b.pixelRatio }; });
+  // 잰 조건이 다르면 수를 견줄 수 없다(품질이 다르면 나무의 삼각형과 그림자가 달라진다)
+  const comparable = size.width === 390 && size.height === 844 && first.quality === 'standard';
+  say('잰 조건이 같다(390×844, 표준 품질)', comparable, { size, ...first });
+  if (!comparable) return;
+  const worst = { calls: 0, triangles: 0 };
+  for (const [whenName, when] of WHENS) {
+    await g((q) => history.replaceState(null, '', q), when);
+    await frames(150); // 날씨와 시간대가 자리 잡게(비, 개구리, 물웅덩이)
+    for (const [name, x, z, calls, triangles] of SCENES) {
+      await g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+      await frames(50);
+      const m = await g(() => new Promise((done) => {
+        let c = 0, t = 0, i = 0;
+        const step = () => { const b = window.__game.view.renderBudget; c = Math.max(c, b.calls); t = Math.max(t, b.triangles); if (++i >= 60) return done({ calls: c, triangles: t }); requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      }));
+      const limit = { calls: callBudget(calls), triangles: triangleBudget(triangles) };
+      worst.calls = Math.max(worst.calls, m.calls / limit.calls); worst.triangles = Math.max(worst.triangles, m.triangles / limit.triangles);
+      // 그려지기는 해야 한다(0이면 화면이 비었거나 재는 길이 끊긴 것이다)
+      say(`${whenName} ${name}: 그리기 명령 ${m.calls}/${limit.calls}, 삼각형 ${m.triangles}/${limit.triangles}`,
+        m.calls > 10 && m.triangles > 5000 && m.calls <= limit.calls && m.triangles <= limit.triangles, { 잰값: m, 예산: limit });
+    }
+  }
+  logs.push(`측정  가장 빠듯한 장면이 예산의 그리기 명령 ${Math.round(worst.calls * 100)}%, 삼각형 ${Math.round(worst.triangles * 100)}%를 썼다`);
+  await g(() => history.replaceState(null, '', location.pathname));
+  say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
+}
