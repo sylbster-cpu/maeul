@@ -47,6 +47,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   @media(max-height:530px) and (orientation:landscape){
     .guide-walk:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:4;flex-direction:column;align-items:stretch;max-width:min(34vw,220px)}
     .guide-walk>div{padding:4px 8px 0}
+    /* 알림은 구석의 막대 오른쪽에 뜨게 민다(겹치면 알림의 왼쪽 글이 가린다) */
+    .float:has(.guide-walk:not([hidden])) .toast{margin-left:calc(min(34vw,220px) + env(safe-area-inset-left,0px))}
   }
   .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:calc(96dvh - 32px);padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -251,6 +253,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     }
     if(key.startsWith('life:bug:')){
       const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
+      // 안내를 따라 걷던 중이면 안내를 끝내고 선다: 곤충을 고른 것은 잡겠다는 뜻이고, 그대로 걸으면 곤충 단추가 숨은 채 곤충이 달아난다(독립 검토 2026-12-23)
+      if(guideWalk.visible){guideWalk.clear();character.stop();}
       selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
     }
   }

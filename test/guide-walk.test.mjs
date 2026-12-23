@@ -130,15 +130,16 @@ test('남은 길의 길이는 걸을수록 줄고, 길이 바뀌면 -1 이다', 
   c.goTo(d.x,d.z);
   const left = c.trackWalk();
   const total = left.distance();
-  assert.ok(total > Math.hypot(d.x-12,d.z-12.6)*0.9, '곧은 거리보다 짧을 수 없다');
+  assert.ok(total > Math.hypot(d.x-12,d.z-12.6)*0.9, '곧은 거리의 0.9배보다 짧을 수 없다(목적지 칸의 가운데에서 끝난다)');
   let last = total;
   for (let i=0; i<2400 && c.walking; i++) {
     c.update(1/60);
     const now = left.distance();
-    assert.ok(now <= last + 1e-6, '늘지 않는다');
+    assert.ok(now >= 0 && now <= last + 1e-6, '길이 그대로인 동안에는 0 이상이고 늘지 않는다');
     last = now;
   }
-  assert.ok(last < 0.2);
+  assert.equal(c.walking, false);
+  assert.ok(last < 0.2 && Math.hypot(c.pos.x-d.x,c.pos.z-d.z) < 2.1, '목적지에 닿았다');
   c.goTo(12,12.6);
   assert.equal(left.distance(),-1);
 });

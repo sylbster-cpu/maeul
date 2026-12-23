@@ -208,17 +208,17 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const order = PLOTS.map((_, i) => i).sort((a, b) =>
       dist(character.pos, PLOTS[a].stand) - dist(character.pos, PLOTS[b].stand));
     const ripe = order.find(i => plots[i]?.ripe);
-    if (ripe != null) return { index: ripe, kind: 'ripe', label: CROPS[plots[ripe].crop].label + ' 거두기' };
+    if (ripe != null) return { index: ripe, kind: 'ripe', crop: plots[ripe].crop, label: CROPS[plots[ripe].crop].label + ' 거두기' };
     const empty = order.find(i => !plots[i]);
     if (empty != null && CROP_ORDER.some(id => seedCount(store.state, id) || cropLeft(store.state, id)))
       return { index: empty, kind: 'empty', label: '빈 칸으로 가기' };
     if (plots.some(Boolean)) return { tip: '작물이 자라고 있습니다. 심은 칸을 누르면 남은 시간을 볼 수 있습니다' };
     return { tip: '초원에서 씨앗 주머니를 주워 빈 칸에 심어 보세요' };
   }
-  // 안내가 권한 칸이 누르는 순간에도 그대로인가(거둘 칸은 아직 다 자라 있고, 빈 칸은 아직 비어 있다). 읽기만 한다
+  // 안내가 권한 칸이 누르는 순간에도 그대로인가(거둘 칸에는 그 작물이 아직 다 자라 있고, 빈 칸은 아직 비어 있다). 읽기만 한다
   function guideStill(choice) {
     const g = growth()[choice?.index];
-    return choice?.kind === 'ripe' ? !!g?.ripe : choice?.kind === 'empty' ? !g : false;
+    return choice?.kind === 'ripe' ? !!g?.ripe && g.crop === choice.crop : choice?.kind === 'empty' ? !g : false;
   }
 
   // 밭 칸을 눌렀다(input.js → main.js). 그 칸 앞으로 걸어간다

@@ -55,8 +55,8 @@ export default async function guideWalk(page, { out, logs }) {
       // 글이 두 줄로 꺾인 단추(한 줄이면 44px 남짓)와 두 줄을 넘는 제목
       tall: buttons.filter((b) => b.offsetHeight > 50).map((b) => b.textContent), titleLines: box.querySelector('strong') ? Math.round(box.querySelector('strong').getBoundingClientRect().height / parseFloat(getComputedStyle(box.querySelector('strong')).lineHeight) || 1) : 0,
       covered, blocksTaps: !!under && box.contains(under),
-      // 화면의 다른 단추(위쪽 줄, 아래 쟁반, 다른 단추 줄)나 낚은 카드와 겹치지 않는다. 잠깐 떴다 지는 알림은 단추 뒤로 지나가도 된다(covered 가 본다)
-      overlaps: [...document.querySelectorAll('button, #catch-card:not([hidden])')].filter((b) => !box.contains(b) && !b.closest('dialog') && b.getClientRects().length).filter((b) => hit(b.getBoundingClientRect())).map((b) => (b.textContent.trim() || b.id).slice(0, 8)),
+      // 화면의 다른 단추(위쪽 줄, 아래 쟁반, 다른 단추 줄), 알림, 낚은 카드와 겹치지 않는다
+      overlaps: [...document.querySelectorAll('button, #toast:not([hidden]), #catch-card:not([hidden])')].filter((b) => !box.contains(b) && !b.closest('dialog') && b.getClientRects().length).filter((b) => hit(b.getBoundingClientRect())).map((b) => (b.textContent.trim() || b.id).slice(0, 8)),
       others: [...document.querySelectorAll('button')].filter((b) => !box.contains(b) && !b.closest('dialog') && b.getClientRects().length).length,
       coversBody: body.x > r.left && body.x < r.right && body.y > r.top && body.y < r.bottom, body: { x: Math.round(body.x), y: Math.round(body.y) }, box: { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) },
       hintShown: !!hint && !hint.hidden && hint.getClientRects().length > 0, live: document.querySelector('.guide-live')?.textContent || '', label: box.getAttribute('aria-label') || '',
@@ -91,14 +91,13 @@ export default async function guideWalk(page, { out, logs }) {
     const { character: c, life } = window.__game, left = c.trackWalk(), total = left.distance();
     let n = 0; while (left.distance() > total / 2 && n++ < 3000) c.update(1 / 60);
     life.update(1 / 60);
-    // 집 앞(12, 12.6)에서 연못까지는 거의 곧은 길이라 걸어온 거리를 곧은 거리로 잰다
+    // 집 앞(12, 12.6)에서 연못까지는 거의 곧은 길이라 걸어온 거리를 곧은 거리로 잰다. 막대의 값은 여기서 바로 읽는다(그사이 화면이 더 그려지면 값이 더 찬다)
     const walked = Math.hypot(c.pos.x - 12, c.pos.z - 12.6), rest = left.distance();
-    return { walked, rest, expected: Math.round(walked / (walked + rest) * 100) };
+    return { walked, rest, expected: Math.round(walked / (walked + rest) * 100), done: Number(document.querySelector('.guide-meter').getAttribute('data-done')) };
   });
-  await frames(2);
   s = await state();
   say('연못으로 걷기 시작한 직후에는 막대가 거의 비어 있다(25% 이하)', early !== null && early <= 25, { early });
-  say('길의 가운데쯤에서는 막대가 걸어온 몫만큼 차고(오차 8 이내, 30~80%), 그려진 너비가 그 값과 같다', s.shown && mid.rest > 0 && Math.abs(s.done - mid.expected) <= 8 && s.done >= 30 && s.done <= 80 && Math.abs(s.fill - s.done) <= 3, { 길: mid, done: s.done, fill: s.fill });
+  say('길의 가운데쯤에서는 막대가 걸어온 몫만큼 차고(오차 8 이내, 30~80%), 그려진 너비가 그 값과 같다', s.shown && mid.rest > 0 && Math.abs(mid.done - mid.expected) <= 8 && mid.done >= 30 && mid.done <= 80 && Math.abs(s.fill - s.done) <= 3, { 길: mid, done: s.done, fill: s.fill });
   await bar.getByText('멈추기').tap(); await frames(3);
   s = await state();
   say('멈추기를 누르면 그 자리에 서고 막대가 사라진다', !s.shown && !s.walking, { shown: s.shown, walking: s.walking });
@@ -121,10 +120,27 @@ export default async function guideWalk(page, { out, logs }) {
   await begin('farm');
   await g(() => { window.__game.travel.cancel(); window.__game.life.update(0.02); }); await frames(2);
   s = await state();
-  say('걷는 중에 길을 바꾸지 않는 것(곤충 고르기 등)을 눌러도 안내와 걸음이 이어진다', s.shown && s.walking && s.title === '초원의 밭 가는 길', { shown: s.shown, walking: s.walking, title: s.title });
-  await g(() => { const { character: c, life } = window.__game; c.goTo(12, 12); life.update(0.02); }); await frames(2);
+  say('걷는 중에 아무 일도 일어나지 않는 누름(쉬는 곤충, 설 자리 없는 의자)에는 안내와 걸음이 이어진다', s.shown && s.walking && s.title === '초원의 밭 가는 길', { shown: s.shown, walking: s.walking, title: s.title });
+  // 초원에서 안내를 따라 걷다가 곤충을 고르면 안내를 끝내고 서서 곤충 단추를 보인다
+  await g(() => window.__game.character.stop());
+  await standAt('meadow');
+  await begin('pond');
+  const bug = await g(() => {
+    const { life, travel, character: c } = window.__game, before = c.walking;
+    const i = life.insects.findIndex((b) => !b.cooldown);
+    travel.cancel(); travel.lifeAction('life:bug:' + i); life.update(1 / 60);
+    return { i, before, walking: c.walking };
+  });
+  await frames(3);
   s = await state();
-  say('안내 중에 다른 곳을 눌러 걸으면 막대가 사라지고 그 걸음은 이어진다', !s.shown && s.walking, { shown: s.shown, walking: s.walking });
+  say('안내를 따라 걷다가 초원의 곤충을 고르면 안내가 끝나고 서며 곤충 단추 줄이 뜬다', bug.i >= 0 && bug.before && !bug.walking && !s.shown && s.lifeActions, { bug, shown: s.shown, lifeActions: s.lifeActions });
+  await g(() => window.__game.life.cancel());
+  await home();
+  await begin('farm');
+  // 다른 곳: 광장(집 앞에서 멀다). 걷는지는 그 자리에서 읽는다
+  const other = await g(async () => { const { DESTINATIONS } = await import('./src/village-life-rules.js'); const d = DESTINATIONS.find((p) => p.id === 'plaza'), { character: c, life } = window.__game; c.goTo(d.x, d.z); life.update(0.02); return c.walking; }); await frames(2);
+  s = await state();
+  say('안내 중에 다른 곳을 눌러 걸으면 막대가 사라지고 그 걸음은 이어진다', !s.shown && other, { shown: s.shown, walking: other });
   await g(() => window.__game.character.stop());
   await begin('farm'); await begin('pond');
   s = await state();
@@ -155,11 +171,9 @@ export default async function guideWalk(page, { out, logs }) {
   say('"빈 칸으로 가기"를 누르면(그사이 다른 칸이 다 자랐어도) 빈 칸 앞으로 가 심을 씨앗을 고르게 하고, 고르기 전에는 씨앗이 그대로다', sow.offer && sow.seeds === 1 && sow.planted === 1 && !sow.bar && !(await toasts()).some((t) => t.includes('달라졌')), sow);
   // 칸 앞에서 그 칸의 단추 줄을 쓰는 중에 "현재 위치"(밭)를 눌러도 단추 줄이 둘이 되지 않는다
   const focus = await g(async () => { const { DESTINATIONS } = await import('./src/village-life-rules.js'); const d = DESTINATIONS.find((p) => p.id === 'farm'), c = window.__game.character; return { near: Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < 2.1, focused: window.__game.farm.focused }; });
-  if (focus.near && focus.focused) {
-    await begin('farm'); await frames(3);
-    s = await state();
-    say('밭 칸 앞에서 밭("현재 위치")을 눌러도 안내 단추를 겹쳐 띄우지 않는다', !s.shown && !s.walking, { shown: s.shown, walking: s.walking, toasts: await toasts() });
-  } else logs.push(`참고  밭 칸 앞 확인은 건너뜀(서 있는 칸이 밭 목적지에서 2.1칸 밖이거나 칸을 쓰는 중이 아님) ${JSON.stringify(focus)}`);
+  await begin('farm'); await frames(3);
+  s = await state();
+  say('밭 칸 앞에서 밭("현재 위치")을 눌러도 안내 단추를 겹쳐 띄우지 않는다', focus.near && focus.focused && !s.shown && !s.walking, { 전제: focus, shown: s.shown, walking: s.walking, toasts: await toasts() });
   await g(async () => {
     const { createFarmState, growMs } = await import('./src/farming.js');
     const st = createFarmState();
