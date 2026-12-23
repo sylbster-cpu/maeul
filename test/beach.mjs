@@ -48,6 +48,7 @@ export default async function beachTour(page, { out, logs }) {
     return {
       tier: card.dataset.tier, grade: grade.textContent, gradeHidden: grade.hidden, landed: card.classList.contains('landed'),
       shake: getComputedStyle(card).animationName.includes('card-shake'),
+      wide: matchMedia('(orientation:landscape) and (max-height:520px)').matches, pop: getComputedStyle(card).animationName.includes('catch-pop'),
       fireworks: window.__game.fishing.fx.fireworks, sparks: window.__game.view.fx.countOf('spark'),
     };
   });
@@ -198,7 +199,7 @@ export default async function beachTour(page, { out, logs }) {
   say('가장 드문 물고기를 처음 낚으면 불씨 하나가 오르고, 손에 떨어지는 때에 머리 위에서 불꽃이 터진다',
     porgy1.after.fireworks === 1 && porgy1.leap.seen && porgy1.leap.flying === 1 && porgy1.leap.burst >= 15 && porgy1.leap.burstAt >= 0.9, JSON.stringify({ fireworks: porgy1.after.fireworks, leap: porgy1.leap }));
   say('낚은 카드에 등급이 색과 글자로 나오고, 물고기가 떨어지는 때에 카드가 흔들린다',
-    porgy1.after.tier === '2' && porgy1.after.grade === '아주 드묾' && !porgy1.after.gradeHidden && porgy1.after.landed && porgy1.after.shake, JSON.stringify(porgy1.after));
+    porgy1.after.tier === '2' && porgy1.after.grade === '아주 드묾' && !porgy1.after.gradeHidden && porgy1.after.landed && porgy1.after.shake && porgy1.after.pop === !porgy1.after.wide, JSON.stringify(porgy1.after));
   // 바닷가에서는 물이 카메라와 캐릭터 사이에 있다. 솟는 물고기의 등줄기가 얼굴(머리 동그라미) 위를 지나지 않아야 한다(GPT 시각 의견 PR #62)
   say('솟는 큰 물고기가 캐릭터 얼굴을 가리지 않는다', porgy1.leap.seen && porgy1.leap.frames >= 3 && porgy1.leap.clear >= 1, JSON.stringify(porgy1.leap));
   await page.screenshot({ path: `${out}-3b-rare.png` });

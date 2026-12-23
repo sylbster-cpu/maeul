@@ -446,6 +446,12 @@ img { max-width: 100%; }
     .catch-card.pop,.catch-card.landed[data-tier]{animation:none;}
     .catch-card.pop #catch-size {animation:none;}
   }
+  /* 가로에서도 드문 물고기의 카드는 손에 떨어지는 때에 흔들린다(2026-12-23. 위에서 움직임을 모두 끄는 바람에 흔들림까지 꺼져 있었다).
+     튀어나오는 연출(catch-pop)은 가운데 맞춤 변형(translateX)을 써서 구석에 붙는 가로 카드에는 쓰지 않는다. 움직임 줄이기에서는 흔들지 않는다 */
+  @media (orientation:landscape) and (max-height:520px) and (prefers-reduced-motion: no-preference){
+    .catch-card.landed[data-tier="1"]{animation:card-shake 0.32s ease-out;}
+    .catch-card.landed[data-tier="2"]{animation:card-shake 0.45s ease-out;}
+  }
 
 
   .loading {
