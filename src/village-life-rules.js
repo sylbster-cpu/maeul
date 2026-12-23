@@ -261,11 +261,38 @@ export function frogSpots(pond,out=.32){
 export const newFrog=(sitting=false)=>({state:sitting?'sit':'away',t:sitting?FROG_RISE:FROG_REST});
 // 개구리 한 마리의 한 화면. want: 지금 나와 있어야 하는가, dist: 주민까지의 거리(마당에 없으면 null).
 // 상태를 고치고, 물에 닿은 화면에는 'plop'을, 나와 앉기 시작한 화면에는 'rise'를 돌려준다
-export function frogStep(frog,dt,want,dist){
+export const frogStep=(frog,dt,want,dist)=>critterStep(frog,dt,want,dist,FROG_WAYS);
+// 놀라면 달아났다가 돌아오는 작은 동물 한 마리의 한 화면(개구리와 다람쥐가 함께 쓴다).
+// ways: { flee: 이만큼 가까이 오면 달아난다, back: 이만큼 멀어져야 돌아온다, rest: 달아난 뒤 쉬는 시간, jump: 달아나는 시간 }
+export function critterStep(c,dt,want,dist,ways){
   const step=Number.isFinite(dt)&&dt>0?dt:0,far=dist===null||dist===undefined||!Number.isFinite(dist)?Infinity:dist;
-  frog.t+=step;
-  if(frog.state==='sit'){if(far<FROG_FLEE||!want){frog.state='jump';frog.t=0;}return null;}
-  if(frog.state==='jump'){if(frog.t>=FROG_JUMP){frog.state='away';frog.t=0;return 'plop';}return null;}
-  if(want&&far>FROG_BACK&&frog.t>=FROG_REST){frog.state='sit';frog.t=0;return 'rise';}
+  c.t+=step;
+  if(c.state==='sit'){if(far<ways.flee||!want){c.state='jump';c.t=0;}return null;}
+  if(c.state==='jump'){if(c.t>=ways.jump){c.state='away';c.t=0;return 'plop';}return null;}
+  if(want&&far>ways.back&&c.t>=ways.rest){c.state='sit';c.t=0;return 'rise';}
   return null;
 }
+const FROG_WAYS=Object.freeze({flee:FROG_FLEE,back:FROG_BACK,rest:FROG_REST,jump:FROG_JUMP});
+
+// ---- 숲의 다람쥐 (14단계 동물과 생태, 2026-12-23) ----
+// 맑은 낮에는 두 마리, 맑은 새벽과 저녁에는 한 마리가 숲의 나무 밑에 나와 있다. 밤과 비 오는 때에는 없다(개구리와 반대다:
+// 같은 마을에서도 때에 따라 만나는 동물이 다르다). 가까이 가면 나무로 달려가 줄기를 타고 올라가고, 멀어지면 조금 뒤에 나무 밑에 다시 나온다.
+// 자리는 세 곳이고 날마다 그 가운데 다른 곳에 나온다(squirrelRank).
+// 기록하지 않고 저장하지 않는다. 누를 수 없고 걷기를 막지 않는다. 소리를 내지 않는다. 게임 안의 규칙이다
+export const SQUIRREL_MAX=3;
+const SQUIRREL_CLEAR=Object.freeze({day:2,dawn:1,dusk:1});
+export const squirrelCount=(phase,weather='clear')=>weather==='rain'?0:(own(SQUIRREL_CLEAR,phase)?SQUIRREL_CLEAR[phase]:0);
+// 달아나는 거리 2칸: 숲의 길 한가운데를 걸어 지나가는 것만으로는 놀라지 않고(자리마다 길 가운데선에서 2.2칸 넘게 떨어져 있다),
+// 다람쥐 쪽으로 다가가야 달아난다(독립 검토 2026-12-23: 2.3칸에 길 곁 자리였을 때는 지나가기만 해도 늘 달아났다)
+export const SQUIRREL_FLEE=2,SQUIRREL_BACK=5,SQUIRREL_REST=12,SQUIRREL_RUN=.8,SQUIRREL_RISE=.5;
+export const SQUIRREL_WAYS=Object.freeze({flee:SQUIRREL_FLEE,back:SQUIRREL_BACK,rest:SQUIRREL_REST,jump:SQUIRREL_RUN});
+// 앉는 자리와 올라가는 나무(parts.js TREES 의 줄기 자리). 줄기에서 1칸쯤, 주울 거리에서 1.5칸·오늘의 발견 자리에서 2칸 넘게,
+// 숲 공터의 도착 자리와 쉼터로 가는 숲길에서 3칸 넘게, 숲의 길 가운데선에서 2.2칸 넘게 떨어져 있다(단위 시험이 본다).
+// 기본 방향의 화면에서 제 나무에 가리지 않게 줄기의 동쪽·남쪽에 둔다(카메라를 돌리면 가릴 수 있다)
+export const SQUIRREL_SPOTS=Object.freeze([
+  {x:-5.8,z:-6,tree:[-7,-6]},{x:-11.2,z:-8.4,tree:[-12,-8]},{x:-2.5,z:-6.2,tree:[-3,-7]},
+].map(s=>Object.freeze({...s,tree:Object.freeze(s.tree)})));
+// 날마다(한국 날짜) 나오는 자리가 돌아간다. 차례(0 이 먼저)가 나와야 하는 수보다 작은 자리에 나온다
+export const squirrelRank=(i,day)=>{const d=Number.isFinite(day)?Math.floor(day):0;return (((i-d)%SQUIRREL_MAX)+SQUIRREL_MAX)%SQUIRREL_MAX;};
+export const newSquirrel=(sitting=false)=>({state:sitting?'sit':'away',t:sitting?SQUIRREL_RISE:SQUIRREL_REST});
+export const squirrelStep=(c,dt,want,dist)=>critterStep(c,dt,want,dist,SQUIRREL_WAYS);
