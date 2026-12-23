@@ -57,6 +57,9 @@ export function seasonInfoNow(search = '', date = new Date()) {
 // 겨울에는 비 대신 눈이 온다(날씨의 값은 그대로 'rain' 이다. 그림과 글만 눈으로 바꾼다)
 export const snowing = (season, weather) => season === 'winter' && weather === 'rain';
 
+// 때를 알리는 글에 넣는 말: 맑으면 빈 글, 비가 오면 '비 오는 ', 겨울에 비가 올 토막이면 '눈 오는 '
+export const skyWord = (weather, season = null) => (weather === 'rain' ? (season === 'winter' ? '눈 오는 ' : '비 오는 ') : '');
+
 // ---- 계절의 빛깔 (화면이 쓴다. 단위 시험이 여름은 그대로이고 계절마다 다른지를 본다) ----
 const rgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 const hexOf = (c) => (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]);

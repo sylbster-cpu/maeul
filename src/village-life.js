@@ -8,6 +8,7 @@ import { createLifeView } from './village-life-view.js';
 import { COOK, cooked } from './cooking.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
+import { seasonNow } from './season.js';
 import { openCook } from './cook-ui.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
@@ -157,7 +158,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     // 쓸 수 있는지는 잡을 때 잠금 안에서 다시 읽어 정한다. 이번 접속의 기록만 들고 있을 때(bookWritable=false)는 읽지 않는다(덮지 않는다)
     let stale=false;
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
-    showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather()),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
+    showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather(),seasonNow(globalThis.location?.search||'')),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   // settle: 요리 손질에서 돌아온 때다. 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
   function craftPanel(settle=false){

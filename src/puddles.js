@@ -5,6 +5,7 @@
 // 소리를 내지 않는다. 기록하지 않고 저장하지 않는다. 움직임 줄이기를 켜면 물결이 없다
 import * as THREE from './three.js';
 import { wetNow, weatherNow } from './weather.js';
+import { seasonNow } from './season.js';
 import { puddleSpots } from './forest.js';
 
 export const PUDDLE_FILL = 20, PUDDLE_DRY = 12; // 화면에서 차오르고 마르는 데 걸리는 시간(초). 실제로 마르는 40분은 wetNow 가 정한다
@@ -40,7 +41,8 @@ export function createPuddles({ view, character, calm = false, random = Math.ran
   // 웅덩이의 방향(길쭉한 쪽이 X 축)과 지금의 반지름 둘
   const turns = spots.map((s) => ({ cos: Math.cos(s.turn), sin: Math.sin(s.turn) }));
   const base = new THREE.Object3D(), tint = new THREE.Color(), waterTint = new THREE.Color(WATER), foamTint = new THREE.Color(FOAM);
-  const read = () => ({ wet: wetNow(search(), now()), raining: weatherNow(search(), now()) === 'rain' });
+  // 겨울에는 비 대신 눈이 온다(season.js): 웅덩이는 눈 녹은 물로 그대로 차지만 빗방울 물결은 없다
+  const read = () => ({ wet: wetNow(search(), now()), raining: weatherNow(search(), now()) === 'rain' && seasonNow(search(), now()) !== 'winter' });
   let want = read(), level = want.wet, whenWait = 0, splashes = 0, last = null;
   // 물결 하나: t 는 지난 시간(life 를 넘으면 쉬는 중), (x, z) 는 가운데, max 는 끝 반지름
   const ripples = spots.map(() => Array.from({ length: RIPPLES }, (_, k) => ({ t: RIPPLE_LIFE + (k + random()) * 0.5, x: 0, z: 0, max: 0.2 })));

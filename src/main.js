@@ -40,9 +40,11 @@ import { createForestSquirrels } from './forest-squirrels.js';
 import { createTrailCritters } from './trail-critters.js';
 import { createPuddles } from './puddles.js';
 import { drawFootprints } from './footprints-ui.js';
-import { readFootprintRecords } from './footprints.js';
+import { readFootprintRecords, readSeasonRecord } from './footprints.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow, wetNow } from './weather.js';
+import { seasonInfoNow, SEASON_LABELS } from './season.js';
+import { createSeasonBook } from './season-book.js';
 import { createFarming } from './farming-play.js';
 import { createFarmView } from './farming-view.js';
 
@@ -440,6 +442,10 @@ async function start(saved = {}) {
   // 낚시. 기록은 이 브라우저에 집과 따로 저장한다. 친구 집을 구경하는 중에도 내 낚시 기록에 남는다
   const pondView = createPondView({ view, figure: character.figure });
   view.onSeason((season) => pondView.setSeason(season)); // 연못가의 풀과 갈대도 계절의 빛깔로(src/season.js)
+  // 맞은 계절의 기록(maeul:seasons, src/season-book.js). 처음 열 때와 계절이 바뀔 때 지금의 계절을 처음 맞았으면 적는다.
+  // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다
+  const seasonBook = createSeasonBook({ storage });
+  view.onSeason(() => { const met = seasonBook.meet(); if (met && !met.first) ui.toast(`마을에 ${SEASON_LABELS[met.season]}이 왔습니다`); });
   const fishing = createFishing({
     character, ui, audio, haptics, storage: openStorage(), catchCard: createCatchCard(),
     pondView,
@@ -591,7 +597,8 @@ async function start(saved = {}) {
   fishingUI.setTab('prints', (body) => {
     const search = window.location.search;
     const { records, problems } = readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state });
-    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search) }, problems);
+    const seasons = readSeasonRecord(storage, seasonBook.state);
+    drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book }, seasons.problem ? [...problems, '계절'] : problems);
   });
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
@@ -684,7 +691,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
+  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt };
   window.__ready = true;
 }
 
