@@ -59,7 +59,8 @@ export default async function puddleTour(page, { out, logs }) {
   const far = spots.filter((v) => v.where === 'trail')[1], from = trailPoint(trailNearest(far.x, far.z).s - 3);
   await place(from.x, from.z); await frames(20);
   const fp = await settledPoint(far.x, far.z);
-  const onScreen = fp.x > 10 && fp.x < page.viewportSize().width - 10 && fp.y > 70 && fp.y < page.viewportSize().height - 150;
+  // 화면 안이다. 단추에 가리지 않았는지는 아래에서 그 자리를 눌러 걸어가는 것으로 본다(가로 화면은 아래 여유가 좁다)
+  const onScreen = fp.x > 10 && fp.x < page.viewportSize().width - 10 && fp.y > 60 && fp.y < page.viewportSize().height - 60;
   const beforeFar = await look();
   await tap(fp.x, fp.y);
   await page.waitForFunction(() => window.__game.character.walking, null, { timeout: 10000 }).catch(() => {});
