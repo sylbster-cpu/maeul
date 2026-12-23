@@ -381,3 +381,56 @@ test('개구리: 가까이 가면 뛰어들고, 멀어진 뒤 쉬고 나서 다�
  assert.equal(k.state,'sit');assert.ok(Number.isFinite(k.t));
  assert.ok(FROG_JUMP>0&&FROG_RISE>0);
 });
+
+// ---- 숲의 다람쥐 (14단계, 2026-12-23) ----
+test('다람쥐: 맑은 낮에는 둘, 맑은 새벽과 저녁에는 하나, 밤과 비 오는 때에는 없다(개구리와 반대다)',async()=>{
+ const {squirrelCount,squirrelRank,frogCount,SQUIRREL_SPOTS,SQUIRREL_MAX,SQUIRREL_FLEE,SQUIRREL_BACK}=await import('../src/village-life-rules.js');
+ const {TREES,TREE_RADIUS}=await import('../src/parts.js'),{GATHER_SPOTS,FOREST_SITES,FOREST_PATHS,inForest,trailNearest}=await import('../src/forest.js');
+ assert.deepEqual(['dawn','day','dusk','night'].map(p=>squirrelCount(p,'clear')),[1,2,1,0]);
+ for(const p of ['dawn','day','dusk','night',undefined,'toString'])assert.equal(squirrelCount(p,'rain'),0);
+ assert.equal(squirrelCount('day'),2);assert.equal(squirrelCount(undefined),0);assert.equal(squirrelCount('toString','clear'),0);
+ // 어느 때 어느 날씨에도 개구리나 다람쥐 가운데 하나는 나와 있고, 나오는 때가 서로 다르다
+ for(const p of ['dawn','day','dusk','night'])for(const w of ['clear','rain'])assert.ok(squirrelCount(p,w)+frogCount(p,w)>0,p+w);
+ assert.ok(squirrelCount('day','clear')>frogCount('day','clear'));assert.ok(frogCount('night','clear')>squirrelCount('night','clear'));
+ assert.equal(SQUIRREL_SPOTS.length,SQUIRREL_MAX);
+ for(const s of SQUIRREL_SPOTS){
+  assert.ok(inForest(s),'숲 안이다');
+  assert.ok(TREES.some(([x,z])=>x===s.tree[0]&&z===s.tree[1]),'올라가는 나무가 실제로 있다');
+  const d=Math.hypot(s.x-s.tree[0],s.z-s.tree[1]);
+  assert.ok(d>TREE_RADIUS+.3&&d<1.6,`줄기 곁 ${d}`);
+  for(const [x,z] of TREES)assert.ok(Math.hypot(s.x-x,s.z-z)>TREE_RADIUS+.3,'줄기 속이 아니다');
+  for(const g of GATHER_SPOTS)assert.ok(Math.hypot(s.x-g.x,s.z-g.z)>1.5,'주울 거리와 떨어져 있다');
+  for(const g of FOREST_SITES)assert.ok(Math.hypot(s.x-g.x,s.z-g.z)>2,'오늘의 발견 자리와 떨어져 있다');
+  // 지나가기만 해서는 놀라지 않는다: 숲의 길 가운데선, 숲 공터의 도착 자리, 쉼터로 가는 숲길이 달아나는 거리 밖이다
+  const line=Math.min(...FOREST_PATHS.map(([cx,cz,w,d])=>w>d?Math.hypot(Math.max(0,Math.abs(s.x-cx)-w/2),s.z-cz):Math.hypot(s.x-cx,Math.max(0,Math.abs(s.z-cz)-d/2))));
+  assert.ok(line>SQUIRREL_FLEE+.15,`길 가운데선에서 ${line.toFixed(2)}칸`);
+  assert.ok(line<4,'길에서 보이는 거리다');
+  assert.ok(Math.hypot(s.x+8.5,s.z+3.5)>3,'숲 공터의 도착 자리에서 멀다');
+  assert.ok(trailNearest(s.x,s.z).d>3,'쉼터로 가는 숲길에서 멀다');
+ }
+ for(let i=0;i<SQUIRREL_SPOTS.length;i++)for(let j=i+1;j<SQUIRREL_SPOTS.length;j++)assert.ok(Math.hypot(SQUIRREL_SPOTS[i].x-SQUIRREL_SPOTS[j].x,SQUIRREL_SPOTS[i].z-SQUIRREL_SPOTS[j].z)>SQUIRREL_FLEE,`${i} ${j}`);
+ assert.ok(SQUIRREL_FLEE<SQUIRREL_BACK);
+ // 날마다 나오는 자리가 돌아간다: 어느 날에도 차례는 0·1·2 가 하나씩이고, 사흘이면 모든 자리가 첫째 차례를 한 번씩 맡는다
+ for(const day of [0,1,2,20810,-1,-7]){assert.deepEqual([0,1,2].map(i=>squirrelRank(i,day)).sort(),[0,1,2],String(day));}
+ assert.deepEqual([0,1,2].map(d=>[0,1,2].findIndex(i=>squirrelRank(i,d)===0)).sort(),[0,1,2]);
+ assert.deepEqual([0,1,2].map(i=>squirrelRank(i,NaN)),[0,1,2]);assert.equal(squirrelRank(0,3.7),squirrelRank(0,3));
+});
+test('다람쥐와 개구리는 같은 걸음 규칙을 쓴다: 달아나고, 쉬고, 멀어지면 돌아온다',async()=>{
+ const {critterStep,squirrelStep,newSquirrel,frogStep,newFrog,SQUIRREL_WAYS,SQUIRREL_FLEE,SQUIRREL_BACK,SQUIRREL_REST,SQUIRREL_RUN,FROG_FLEE}=await import('../src/village-life-rules.js');
+ const s=newSquirrel(true);
+ assert.equal(squirrelStep(s,.016,true,SQUIRREL_FLEE+.1),null);assert.equal(s.state,'sit');
+ squirrelStep(s,.016,true,SQUIRREL_FLEE-.1);assert.equal(s.state,'jump');
+ let events=[];for(let i=0;i<80;i++){const e=squirrelStep(s,.016,true,.5);if(e)events.push(e);}
+ assert.deepEqual(events,['plop']);assert.equal(s.state,'away');
+ for(let i=0;i<1000;i++)squirrelStep(s,.05,true,SQUIRREL_BACK-.1);assert.equal(s.state,'away');
+ assert.equal(squirrelStep(s,.05,true,SQUIRREL_BACK+.1),'rise');
+ squirrelStep(s,.05,false,30);assert.equal(s.state,'jump','나와 있을 때가 아니면 멀리 있어도 들어간다');
+ // 다람쥐는 개구리보다 멀리서 놀란다. 개구리의 걸음은 전과 같다
+ assert.ok(SQUIRREL_FLEE>FROG_FLEE);
+ const f=newFrog(true),c=newFrog(true);
+ for(const [dt,want,dist] of [[.016,true,3],[.016,true,1],[.3,true,1],[.3,true,1],[5,true,9],[6,true,9],[.1,false,9],[1,false,9]]){
+  assert.equal(frogStep(f,dt,want,dist),critterStep(c,dt,want,dist,{flee:1.7,back:4.5,rest:10,jump:.55}));assert.deepEqual(f,c);
+ }
+ assert.equal(SQUIRREL_WAYS.jump,SQUIRREL_RUN);assert.equal(SQUIRREL_WAYS.rest,SQUIRREL_REST);
+ assert.equal(newSquirrel(false).state,'away');
+});
