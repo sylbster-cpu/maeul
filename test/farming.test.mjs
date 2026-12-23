@@ -673,12 +673,12 @@ test('만들 것: 재료를 글로 적는다', () => {
 });
 
 // ---- 붕어찜 (2026-12-22 사용자 결정 "붕어찜 추가", 13단계, 농사 기록 6판) ----
-test('붕어찜: 순무 2개와 연못에서 낚은 붕어 1마리로 만든다. 집에만 놓고 씨앗은 나눠 주지 않는다', () => {
+test('붕어찜: 순무 2개와 연못에서 낚은 붕어 1마리로 만든다. 씨앗은 나눠 주지 않는다', () => {
   assert.deepEqual(MAKE_ORDER.slice(0, 5), ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew']);
-  assert.deepEqual(MAKES.crucian_stew, { label: '붕어찜', cost: { turnip: 2 }, fish: { crucian: 1 }, noShare: true, homeOnly: true });
+  assert.deepEqual(MAKES.crucian_stew, { label: '붕어찜', cost: { turnip: 2 }, fish: { crucian: 1 }, noShare: true });
   assert.equal(makeCostText('crucian_stew'), '순무 2개, 붕어 1마리');
   assert.equal(SHARE_MAKES.includes('crucian_stew'), false);
-  assert.equal(SHELTER_MAKES.includes('crucian_stew'), false);
+  assert.equal(SHELTER_MAKES.includes('crucian_stew'), true, '공동 쉼터에도 놓는다(2026-12-22)');
   assert.equal(shareCrop('crucian_stew'), null);
   const state = harvested({ turnip: 2 });
   assert.equal(makeCheck(state, 'crucian_stew', {}).reason, '붕어 1마리가 필요합니다 (가진 것 0마리) · 연못에서 낚습니다');
@@ -731,11 +731,11 @@ test('저장: 5판 기록은 그대로 지금 판으로 읽힌다. 만든 붕어
 });
 
 // ---- 낚은 물고기만으로 만드는 것 (2026-12-22 사용자 결정 "요리 추가", 13단계, 농사 기록 7판) ----
-test('구이와 어항: 작물 없이 낚은 물고기만으로 만든다. 집에만 놓고 씨앗은 나눠 주지 않는다', () => {
+test('구이와 어항: 작물 없이 낚은 물고기만으로 만든다. 씨앗은 나눠 주지 않는다', () => {
   assert.equal(FARM_VERSION, 7);
   assert.deepEqual([...MAKE_ORDER], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
-  assert.deepEqual(MAKES.porgy_grill, { label: '감성돔 구이', cost: {}, fish: { porgy: 1 }, noShare: true, homeOnly: true });
-  assert.deepEqual(MAKES.medaka_bowl, { label: '송사리 어항', cost: {}, fish: { medaka: 3 }, noShare: true, homeOnly: true });
+  assert.deepEqual(MAKES.porgy_grill, { label: '감성돔 구이', cost: {}, fish: { porgy: 1 }, noShare: true });
+  assert.deepEqual(MAKES.medaka_bowl, { label: '송사리 어항', cost: {}, fish: { medaka: 3 }, noShare: true });
   assert.deepEqual([makeCostText('porgy_grill'), makeCostText('medaka_bowl')], ['감성돔 1마리', '송사리 3마리']);
   for (const item of ['porgy_grill', 'medaka_bowl']) assert.deepEqual([SHARE_MAKES.includes(item), shareCrop(item)], [false, null]);
   // 밭을 한 번도 가꾸지 않은 기록에서 만든다

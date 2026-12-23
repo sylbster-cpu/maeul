@@ -15,7 +15,7 @@ const farm = (made) => ({ ...createFarmState(), made });
 const place = (id, part, x, y = 1, space = 'yard') => ({ type: 'placeObject', id, space, part, x, y, rot: 0 });
 const houseWith = (...cmds) => { const store = createStore(createState()); for (const c of cmds) assert.ok(store.dispatch(c).ok, JSON.stringify(c)); return store; };
 
-test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고 그림이 있다. 집에만 놓는 것 말고는 쉼터 가구 종류다. 조림과 찜은 씨앗을 나눠 주지 않는다', () => {
+test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서가 같고 그림이 있다. 모두 쉼터 가구 종류다. 조림·찜·구이·어항은 씨앗을 나눠 주지 않는다', () => {
   assert.deepEqual([...MADE_PARTS], [...MAKE_ORDER]);
   assert.deepEqual([...MADE_MODELS], [...MAKE_ORDER]);
   for (const id of MAKE_ORDER) {
@@ -24,11 +24,10 @@ test('만든 것의 부품은 농사 기록의 만드는 것과 이름·순서�
     assert.equal(SHELTER_KINDS.includes(id), !MAKES[id].homeOnly, id);
   }
   assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].noShare), ['mackerel_stew', 'crucian_stew', 'porgy_grill', 'medaka_bowl']);
-  // 붕어찜, 감성돔 구이, 송사리 어항은 집에만 놓는다(2026-12-22). 쉼터 가구 종류와 운영 규칙의 목록에 없다
-  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), ['crucian_stew', 'porgy_grill', 'medaka_bowl']);
-  for (const id of ['porgy_grill', 'medaka_bowl']) assert.equal(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes(id), false);
-  assert.deepEqual([...SHELTER_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase', 'mackerel_stew']);
-  assert.equal(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes('crucian_stew'), false);
+  // 집에만 놓는 것은 이제 없다(2026-12-22 운영 규칙 게시 뒤). 일곱 모두 쉼터 가구 종류이고 운영 규칙의 목록에 있다
+  assert.deepEqual(MAKE_ORDER.filter((id) => MAKES[id].homeOnly), []);
+  for (const id of MAKE_ORDER) assert.ok(fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes(`'${id}'`), id);
+  assert.deepEqual([...SHELTER_MAKES], [...MAKE_ORDER]);
   assert.deepEqual([...SHARE_MAKES], ['turnip_basket', 'berry_basket', 'sunflower_vase']);
 });
 test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 보지 않는다). 저장하고 되읽어도 남는다', () => {

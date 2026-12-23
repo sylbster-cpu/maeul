@@ -92,7 +92,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
   w = await bench();
   const saved = JSON.parse(await stored(FARM_KEY));
   say('어항을 만들면 7판 농사 기록에 만든 수만 적힌다(거둔 것은 없다)', FARM_VERSION === 7 && saved.version === 7 && saved.made.medaka_bowl === 1 && Object.keys(saved.crops).length === 0 && !('caught' in saved), { 판: saved.version, 만든것: saved.made, 거둔것: saved.crops });
-  say('알림이 집 꾸미기의 소품 목록에서 놓는다고 알린다', (await toasts()).includes('송사리 어항을 만들었습니다. 집 꾸미기의 소품 목록에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
+  say('알림이 집 꾸미기나 공동 쉼터에서 놓는다고 알린다', (await toasts()).includes('송사리 어항을 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
   say('만든 뒤에는 가진 송사리가 0마리라 다시 잠긴다', byId('medaka_bowl').disabled === true && byId('medaka_bowl').text.includes('송사리 3마리가 필요합니다 (가진 것 0마리)'), byId('medaka_bowl'));
   say('만들어도 낚시 기록과 집, 채집·곤충 기록은 바뀌지 않는다', (await stored(FISHING_KEY)) === fishBefore
     && (await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]))) === houseBefore);
@@ -126,7 +126,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
   const farmBook = await g(() => ({ made: [...document.querySelectorAll('#log-farm li[data-made]')].map((li) => li.textContent),
     recipes: [...document.querySelectorAll('#farm-recipes li')].map((li) => `${li.dataset.recipe}:${li.dataset.ready}:${li.textContent}`),
     overflow: document.getElementById('log-farm').scrollWidth - document.getElementById('log-farm').clientWidth }));
-  say('농사 칸에 거둔 것이 없어도 만든 구이와 어항이 적힌다', farmBook.made.length === 2 && farmBook.made[0].includes('감성돔 구이') && farmBook.made[1].includes('송사리 어항') && farmBook.made.every((text) => text.includes('집 꾸미기의 소품 목록에서 놓을 수 있습니다')), farmBook.made);
+  say('농사 칸에 거둔 것이 없어도 만든 구이와 어항이 적힌다', farmBook.made.length === 2 && farmBook.made[0].includes('감성돔 구이') && farmBook.made[1].includes('송사리 어항') && farmBook.made.every((text) => text.includes('집 꾸미기와 공동 쉼터에 놓을 수 있습니다')), farmBook.made);
   say('만들 것에는 낚아 본 물고기가 드는 것만 적히고 모자란 수가 적힌다', farmBook.recipes.length === 2 && farmBook.recipes[0].startsWith('porgy_grill:false') && farmBook.recipes[0].includes('감성돔 1마리 더 필요합니다')
     && farmBook.recipes[1].startsWith('medaka_bowl:false') && farmBook.recipes[1].includes('송사리 3마리 더 필요합니다') && farmBook.overflow <= 0, farmBook.recipes);
   await page.screenshot({ path: `${out}-4-farm-book.png` });
