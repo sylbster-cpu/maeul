@@ -37,6 +37,20 @@ export default async function livingCalm(page, { out, logs }) {
     return { bow, made, sparks: view.fx.countOf('spark'), animation };
   });
   say('움직임 줄이기: 주울 때 몸을 숙이지 않고, 불꽃을 뿜지 않고, 낚은 카드가 흔들리지 않는다', moment.bow === 0 && moment.made === 0 && moment.sparks === 0 && moment.animation === 'none', JSON.stringify(moment));
+  // 가로 화면에는 드문 물고기의 흔들림을 켜는 규칙이 따로 있다(page.html, 2026-12-23). 움직임 줄이기에서는 그 규칙도 꺼져 있어야 한다
+  const tall = page.viewportSize();
+  await page.setViewportSize({ width: 844, height: 390 });
+  const wideCard = await g(() => {
+    const card = document.getElementById('catch-card'), was = { hidden: card.hidden, tier: card.dataset.tier };
+    const read = (tier) => { card.dataset.tier = tier; return getComputedStyle(card).animationName; };
+    card.hidden = false; card.classList.add('landed');
+    const animation = [read('1'), read('2')];
+    card.hidden = was.hidden; card.classList.remove('landed');
+    if (was.tier === undefined) delete card.dataset.tier; else card.dataset.tier = was.tier;
+    return { animation, wide: matchMedia('(orientation:landscape) and (max-height:520px)').matches };
+  });
+  await page.setViewportSize(tall);
+  say('움직임 줄이기: 가로 화면에서도 낚은 카드가 흔들리지 않는다', wideCard.wide && wideCard.animation.every((a) => a === 'none'), JSON.stringify(wideCard));
   const near = trailPoint(TRAIL_LENGTH - 6);
   await place(near.x, near.z);
   await frames(160);

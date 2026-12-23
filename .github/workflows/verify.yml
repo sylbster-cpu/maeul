@@ -193,7 +193,7 @@ jobs:
           cat /tmp/maeul-server.log
           exit 1
 
-      - name: 숲길 시험(세로 조작)
+      - name: 숲길 시험(세로 조작)과 연못가, 그리기 비용, 가로 낚시
         shell: bash
         run: |
           set -euo pipefail
@@ -214,6 +214,9 @@ jobs:
           # 그리기 비용 두 가지. village 작업이 25분 한도에 가까워(22분) 여기로 옮겼다(2026-12-23)
           run_trail render-budget 390 844 test/render-budget.mjs 600
           run_trail coast-render 390 844 test/coast-render.mjs 300
+          # 가로 화면의 낚시(카드가 구석에 붙고 연출이 달라진다). 2026-12-23까지 세로만 돌아 가로의 흔들림이 꺼진 것을 몰랐다
+          run_trail fishing-landscape 844 390 test/fishing.mjs 420
+          run_trail beach-landscape 844 390 test/beach.mjs 420
 
       - name: 숲길 시험 로그·화면 보관
         if: always()

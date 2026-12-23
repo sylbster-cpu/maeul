@@ -55,6 +55,8 @@ export default async function fishingTour(page, { out, logs }) {
     return {
       tier: card.dataset.tier, grade: grade.textContent, gradeHidden: grade.hidden, landed: card.classList.contains('landed'),
       shake: getComputedStyle(card).animationName.includes('card-shake'), fireworks: window.__game.fishing.fx.fireworks,
+      // 가로 화면(높이 520px 이하)인지, 튀어나오는 연출이 걸려 있는지
+      wide: matchMedia('(orientation:landscape) and (max-height:520px)').matches, pop: getComputedStyle(card).animationName.includes('catch-pop'),
     };
   });
   const ambience = () => g(() => window.__game.fishing.ambience);
@@ -243,6 +245,8 @@ export default async function fishingTour(page, { out, logs }) {
   const rare = await cardState();
   say('드문 물고기의 카드는 등급이 색과 글자("드묾")로 나오고, 떨어지는 때에 약하게 흔들린다. 불꽃은 가장 드문 것을 처음 낚을 때만이다',
     rare.tier === '1' && rare.grade === '드묾' && !rare.gradeHidden && rare.landed && rare.shake && rare.fireworks === 0, JSON.stringify(rare));
+  // 가로 카드는 화면 가운데가 아니라 오른쪽에 붙는다. 튀어나오는 연출(catch-pop)은 가운데 맞춤 변형을 써서 가로에서는 쓰지 않는다(쓰면 카드가 반 너비만큼 밀린다)
+  say('튀어나오는 연출은 세로에서만 쓰고, 가로 화면에서는 흔들림만 쓴다', rare.pop === !rare.wide, JSON.stringify({ 가로: rare.wide, 튀어나옴: rare.pop, 흔들림: rare.shake }));
   say('큰 물고기일수록 멈춤·흔들림·물보라·나는 시간이 크다', fx6.weight > fx2.fx.weight + 0.3 && fx6.freeze > fx2.fx.freeze && fx6.shake > fx2.fx.shake && fx6.splash > fx2.fx.splash && fx6.leapTime > fx2.fx.leapTime, JSON.stringify({ medaka: fx2.fx.weight, carp: fx6.weight }));
   // 게임 시계로 0.6초를 기다린다. 화면 수가 적은 환경에서는 게임 시계가 실제 시간보다 느리다
   await page.waitForFunction(() => window.__game.fishing.phase === 'result' && window.__game.fishing.elapsed >= 0.6, null, { timeout: 10000, polling: 'raf' }).catch(() => {});
