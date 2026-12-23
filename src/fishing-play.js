@@ -201,6 +201,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     setPhase('result');
   }
 
+  let wet = false, wetWait = 0; // 지금 비가 오는가(빗소리)
   // 바탕 소리: 연못에 가까울수록 물소리가 들린다(방 안에서는 없다). 낚시하는 동안은 가득,
   // 진짜로 물기 직전 잠잠할 때는 작게 줄인다(완전히 끄지는 않는다, docs/GAME_PRINCIPLES.md 1-2).
   // 기다리는 동안에는 퐁 소리를 내지 않는다. 입질 소리와 헷갈리면 속이는 신호가 되기 때문이다(1-8)
@@ -218,6 +219,11 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     const ducked = phase === 'wait' && hushedAt !== null;
     audio.ambient(level, ducked && water === 'pond');
     audio.surf?.(surf, ducked && water === 'sea');
+    // 빗소리(14단계): 비가 오면 밖에서는 가득, 집 안에서는 작게 들린다. 잠잠한 순간에는 함께 줄여 입질 신호를 가리지 않는다.
+    // 날씨는 1초(게임 시계)에 한 번만 다시 읽는다
+    wetWait -= dt;
+    if (wetWait <= 0) { wetWait = 1; wet = when().weather === 'rain'; }
+    audio.rain?.(wet ? (character.place === 'yard' ? 1 : 0.3) : 0, ducked);
     if (level > 0.4 && phase === 'idle') {
       plopWait -= dt;
       if (plopWait <= 0) { audio.play('plop', { gain: level, pitch: 0.85 + Math.random() * 0.3 }); plopWait = 2.5 + Math.random() * 4; }
@@ -288,6 +294,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     get pressPending() { return pressed !== null; },
     get ambience() { return audio.ambience ?? null; }, // 바탕 물소리 상태 (자동 시험이 읽는다)
     get surf() { return audio.surfing ?? null; }, // 바닷가 파도 소리 상태 (자동 시험이 읽는다)
+    get rainSound() { return audio.raining ?? null; }, // 빗소리 상태 (자동 시험이 읽는다)
     // 기다리지 않고 바로 당긴다 (마우스, 자동 시험)
     pull() { this.press(); this.commitPress(); },
     cancel() {

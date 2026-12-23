@@ -332,3 +332,52 @@ test('때에 따른 곤충: 고른 때가 지금과 다른 곤충 가운데 멀�
  assert.deepEqual(bugsToTurn(bugs.map(b=>({...b,stamp:now})),null,null,now),[]);
  assert.deepEqual(bugsToTurn([],null,me,now),[]);assert.deepEqual(bugsToTurn([null],null,me,now),[]);
 });
+
+// ---- 연못가 개구리 (14단계, 2026-12-23) ----
+test('개구리: 비가 오면 셋, 맑은 저녁과 밤에는 둘, 새벽에는 하나, 맑은 낮에는 없다',async()=>{
+ const {frogCount,frogSpots,FROG_MAX,FROG_ANGLES,FROG_FLEE,FROG_BACK}=await import('../src/village-life-rules.js');
+ const {POND}=await import('../src/parts.js'),{waterAt}=await import('../src/fishing.js');
+ assert.deepEqual(['dawn','day','dusk','night'].map(p=>frogCount(p,'clear')),[1,0,2,2]);
+ for(const p of ['dawn','day','dusk','night',undefined,'nothing'])assert.equal(frogCount(p,'rain'),FROG_MAX);
+ assert.equal(frogCount('day'),0);assert.equal(frogCount(undefined),0);assert.equal(frogCount('toString','clear'),0);
+ const spots=frogSpots(POND);
+ assert.equal(spots.length,FROG_MAX);assert.equal(FROG_ANGLES.length,FROG_MAX);
+ for(const s of spots){
+  const r=Math.hypot((s.x-POND.x)/POND.rx,(s.z-POND.z)/POND.rz);
+  assert.ok(r>1.05&&r<1.25,`물 밖의 연못가 ${r}`);
+  assert.equal(waterAt(s.x,s.z),null,'앉는 자리는 물이 아니다');
+ }
+ // 서로 한 마리씩 따로 놀라게 떨어져 있다. 달아나는 거리는 다시 나오는 거리보다 짧다
+ for(let i=0;i<spots.length;i++)for(let j=i+1;j<spots.length;j++)assert.ok(Math.hypot(spots[i].x-spots[j].x,spots[i].z-spots[j].z)>FROG_FLEE,`${i} ${j}`);
+ assert.ok(FROG_FLEE<FROG_BACK);
+});
+test('개구리: 가까이 가면 뛰어들고, 멀어진 뒤 쉬고 나서 다시 나온다',async()=>{
+ const {frogStep,newFrog,FROG_FLEE,FROG_BACK,FROG_REST,FROG_JUMP,FROG_RISE}=await import('../src/village-life-rules.js');
+ const f=newFrog(true);
+ assert.equal(f.state,'sit');
+ assert.equal(frogStep(f,.016,true,FROG_FLEE+.1),null);assert.equal(f.state,'sit');
+ assert.equal(frogStep(f,.016,true,null),null);assert.equal(f.state,'sit','주민이 마당에 없으면 그대로 앉아 있다');
+ assert.equal(frogStep(f,.016,true,FROG_FLEE-.1),null);assert.equal(f.state,'jump');assert.equal(f.t,0);
+ // 뛰는 동안에는 다시 놀라지 않고, 물에 닿는 화면에 한 번만 'plop'을 알린다
+ let events=[];for(let i=0;i<60;i++){const e=frogStep(f,.016,true,.2);if(e)events.push(e);}
+ assert.deepEqual(events,['plop']);assert.equal(f.state,'away');
+ // 곁에 서 있으면 아무리 기다려도 나오지 않는다
+ for(let i=0;i<2000;i++)assert.equal(frogStep(f,.05,true,FROG_BACK-.1),null);
+ assert.equal(f.state,'away');
+ // 멀어지면 나온다(이미 충분히 쉬었다)
+ assert.equal(frogStep(f,.05,true,FROG_BACK+.1),'rise');assert.equal(f.state,'sit');assert.equal(f.t,0);
+ // 나와 있을 때가 아니게 되면 멀리 있어도 물로 들어가고, 다시 나오지 않는다
+ frogStep(f,.05,false,20);assert.equal(f.state,'jump');
+ events=[];for(let i=0;i<4000;i++){const e=frogStep(f,.05,false,20);if(e)events.push(e);}
+ assert.deepEqual(events,['plop']);assert.equal(f.state,'away');
+ // 다시 나올 때가 되어도 쉬는 시간(FROG_REST)을 채워야 나온다
+ const g=newFrog(true);frogStep(g,.016,true,.1);while(g.state==='jump')frogStep(g,.05,true,.1);
+ let waited=0;while(g.state==='away'&&waited<60){frogStep(g,.05,true,30);waited+=.05;}
+ assert.ok(Math.abs(waited-FROG_REST)<.11,String(waited));
+ // 처음에 나와 있지 않은 개구리는 때가 되면 바로 나올 수 있다
+ const h=newFrog(false);assert.equal(h.state,'away');assert.equal(frogStep(h,.016,true,30),'rise');
+ // 잘못된 시간과 거리에도 상태가 깨지지 않는다
+ const k=newFrog(true);for(const dt of [NaN,-1,Infinity,0])frogStep(k,dt,true,NaN);
+ assert.equal(k.state,'sit');assert.ok(Number.isFinite(k.t));
+ assert.ok(FROG_JUMP>0&&FROG_RISE>0);
+});
