@@ -136,6 +136,7 @@ export default async function cookTour(page, { out, logs }) {
   say('손질하다 창을 닫으면 만들어지지 않고 재료는 그대로다', (await g(() => document.getElementById('village-life-panel').open)) === false && !(await made()).crucian_stew && (await stored(FARM_KEY)) === farmMid);
   // 다 됐다는 글이 뜬 바로 그때 닫는다(만들기 직전의 짧은 틈. 독립 검토 2026-12-23: 덜 된 때 닫는 것만으로는 이 틈을 보지 못한다)
   await openBench();
+  await page.waitForTimeout(500); // 손질 창을 닫은 뒤에도 0.4초는 만들기 단추를 받지 않는다. 빠른 실행기에서는 다시 여는 데 그보다 덜 걸린다(2026-12-23 CI 에서 한 번 실패)
   await page.locator('button[data-make=crucian_stew]').tap(); await frames(4);
   const lateClose = await g(() => {
     const d = document.getElementById('village-life-panel'), b = document.getElementById('cook-assist');
@@ -148,6 +149,7 @@ export default async function cookTour(page, { out, logs }) {
   say('다 됐다는 글이 뜬 틈에 닫아도 뒤늦게 만들어지지 않고 재료는 그대로다', lateClose.done === 'true' && lateClose.line === '붕어찜이 다 됐습니다' && lateClose.locked === true && lateClose.open === false
     && !(await made()).crucian_stew && (await stored(FARM_KEY)) === farmMid, { 닫을때: lateClose, 만든것: await made() });
   await openBench();
+  await page.waitForTimeout(500); // 손질 창을 닫은 뒤에도 0.4초는 만들기 단추를 받지 않는다. 빠른 실행기에서는 다시 여는 데 그보다 덜 걸린다(2026-12-23 CI 에서 한 번 실패)
   await page.locator('button[data-make=crucian_stew]').tap(); await frames(4);
   // 손질을 마치고 작업대로 돌아온 바로 그때 같은 자리의 다른 단추가 눌려도 받지 않는지 본다(이어 누르던 손가락)
   await g(() => {
