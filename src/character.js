@@ -576,6 +576,19 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       return true;
     },
     get place() { return place; },
+    // 지금 걷는 길을 잡아 둔다(마을 안내, guide-walk.js). 돌려주는 함수는 남은 지점의 수를, 멈추거나 다른 길로 바꿔 길 객체가 바뀌었으면 -1 을 준다.
+    // .distance() 는 지금 자리에서 남은 지점을 차례로 이은 길이(칸)이고, 길이 바뀌었으면 -1 이다
+    trackWalk() {
+      const route = path;
+      const left = () => route === path ? route.length : -1;
+      left.distance = () => {
+        if (route !== path) return -1;
+        let d = 0, x = pos.x, z = pos.z;
+        for (const [px, pz] of route) { d += Math.hypot(px - x, pz - z); x = px; z = pz; }
+        return d;
+      };
+      return left;
+    },
     get walking() { return path.length > 0; },
     get routeBlocked() { return routeBlocked; },
     // 앉은 자리 { id, index }. 올라앉기 시작한 때부터이고, 앉으러 걸어가는 동안은 아니다
