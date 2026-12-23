@@ -208,6 +208,7 @@ jobs:
             fi
           }
           run_trail trail 390 844 test/trail.mjs 1300
+          run_trail returning 390 844 test/returning.mjs 300
 
       - name: 숲길 시험 로그·화면 보관
         if: always()
