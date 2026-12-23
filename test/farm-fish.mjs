@@ -9,6 +9,7 @@
 // 9. 붕어찜(2026-12-22 사용자 결정, 농사 기록 6판): 5판 기록이 지금 판으로 읽히고, 연못의 붕어와 순무로 만들어 집에 놓는다. 공동 쉼터에도 놓는다고 알린다(같은 날 운영 규칙 게시 뒤)
 // 8. 수첩 농사 칸에 지금 만들 수 있는 것과 모자란 재료가 적히고, 같은 순무를 두고 겨루면 수첩과 작업대가 하나만 된다고 알린다(2026-12-22, 13단계)
 import { uiClick } from './helpers/menu.mjs';
+import { finishCook } from './helpers/cook.mjs';
 import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { FACILITIES } from '../src/village-life-rules.js';
@@ -98,6 +99,7 @@ export default async function farmFishTour(page, { out, logs }) {
   say('고등어를 낚으면 조림 단추가 열린다', byId('mackerel_stew').disabled === false && byId('mackerel_stew').text.includes('만든 것 0개'), byId('mackerel_stew'));
   say('순무 5개면 바구니와 조림을 모두 만들 수 있어 고르라는 안내가 없다', !w.choice && byId('turnip_basket').disabled === false, w.choice);
   await page.locator('button[data-make=mackerel_stew]').tap();
+  await finishCook(page); // 요리는 손질을 거쳐 만든다(2026-12-23)
   await page.waitForFunction(() => window.__game.farm.store.state.made.mackerel_stew === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
   w = await bench();
@@ -258,6 +260,7 @@ export default async function farmFishTour(page, { out, logs }) {
   // 조림을 고르면 순무가 1개 남아 바구니까지 2개가 모자란다. 고르라는 안내는 사라진다
   await openBench();
   await page.locator('button[data-make=mackerel_stew]').tap();
+  await finishCook(page); // 요리는 손질을 거쳐 만든다(2026-12-23)
   await page.waitForFunction(() => window.__game.farm.store.state.made.mackerel_stew === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
   w = await bench();
@@ -289,6 +292,7 @@ export default async function farmFishTour(page, { out, logs }) {
   say('붕어를 낚으면 붕어찜 단추가 열리고 조림은 잠겨 있다', byId('crucian_stew').disabled === false && byId('crucian_stew').text.includes('만든 것 0개') && byId('mackerel_stew').disabled === true && !w.choice, w.makes);
   await page.screenshot({ path: `${out}-9-bench.png` });
   await page.locator('button[data-make=crucian_stew]').tap();
+  await finishCook(page); // 요리는 손질을 거쳐 만든다(2026-12-23)
   await page.waitForFunction(() => window.__game.farm.store.state.made.crucian_stew === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
   w = await bench();

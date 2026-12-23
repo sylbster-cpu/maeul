@@ -555,7 +555,7 @@ async function start(saved = {}) {
     canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
   });
 
-  life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,sound:(name,options)=>audio.play(name,options),
+  life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);

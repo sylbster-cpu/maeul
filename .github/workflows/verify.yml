@@ -146,6 +146,8 @@ jobs:
           run_tour farm-place 390 844 test/farm-place.mjs yes
           run_tour farm-fish 390 844 test/farm-fish.mjs yes
           run_tour farm-fishonly 390 844 test/farm-fishonly.mjs yes
+          run_tour cook 390 844 test/cook.mjs yes
+          run_tour cook-small 360 640 test/cook.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes
           run_tour hud 360 640 test/hud.mjs yes
           run_tour hud-build 360 640 test/hud-build.mjs yes
