@@ -53,7 +53,83 @@ export function pickBugSpot(habitat,player,roll,current=null){
   if(open.length)return open[Math.min(open.length-1,Math.max(0,Math.floor(roll*open.length)))];
   return player?spots.reduce((far,s)=>distance(s,player)>distance(far,player)?s:far):spots[0];
 }
-export function bugSpecies(habitat,roll){const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];}
+// 시간대와 날씨에 따라 자주 보이는 종이 달라진다(2026-12-23, 14단계 "같은 길에서도 시간과 날씨에 따라 다른 생물을 발견한다").
+// 값은 그 서식처의 둘째 종이 나올 몫이다. phase 는 daylight.js 의 시간대 이름(새벽 dawn, 낮 day, 저녁 dusk, 밤 night).
+// 어느 때든 두 종 모두 나온다: 흔한 종은 20% 이상, 드문 종은 15% 이상(특정 시간에 접속하지 못해도 수첩을 채울 수 있다. 로드맵 14단계의 완료 기준).
+// 밤(한국 시각 저녁 6시 반쯤부터 새벽 5시 반쯤까지)이 가장 길고 접속도 많을 때라, 드문 종의 밤 몫을 너무 낮추지 않는다(독립 검토 2026-12-23).
+// 시간대의 길이로 고르게 본 드문 종의 몫은 호랑나비 약 19%, 비단벌레 약 17%다(전에는 늘 20%). 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
+export const BUG_PHASES=Object.freeze(['dawn','day','dusk','night']);
+export const PHASE_LABELS=Object.freeze({dawn:'새벽',day:'낮',dusk:'저녁',night:'밤'});
+export const BUG_TIMES=Object.freeze({
+  flowers:Object.freeze({dawn:.18,day:.25,dusk:.15,night:.15}), // 호랑나비(드묾): 낮
+  grass:Object.freeze({dawn:.35,day:.20,dusk:.65,night:.80}),   // 귀뚜라미: 저녁과 밤. 메뚜기: 새벽과 낮
+  rocks:Object.freeze({dawn:.30,day:.15,dusk:.30,night:.15}),   // 비단벌레(드묾): 새벽과 저녁
+  grove:Object.freeze({dawn:.50,day:.20,dusk:.50,night:.80}),   // 사슴벌레: 밤. 잠자리: 낮
+});
+// 비가 오면(weather.js) 둘째 종의 몫이 적어도 이만큼이 된다: 바위의 비단벌레와 나무 군락의 사슴벌레가 더 자주 나온다
+export const BUG_RAIN=Object.freeze({rocks:.30,grove:.65});
+const own=(object,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(object,key);
+// 그 서식처의 둘째 종이 나올 몫. 시간대를 모르면 null
+export function bugShare(habitat,phase,weather='clear'){
+  if(!BUG_PHASES.includes(phase)||!own(BUG_TIMES,habitat))return null;
+  const timed=BUG_TIMES[habitat][phase];
+  return weather==='rain'&&own(BUG_RAIN,habitat)?Math.max(timed,BUG_RAIN[habitat]):timed;
+}
+// phase 를 주지 않으면 시간대를 가리지 않던 전의 고르기 그대로다(드문 종 20%, 나머지는 반반. 주사위와 종의 대응도 전과 같다)
+export function bugSpecies(habitat,roll,phase,weather){
+  const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;
+  const second=bugShare(habitat,phase,weather);
+  if(second==null)return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];
+  return candidates[roll<second?1:0];
+}
+// 그 종이 그 시간대와 날씨에 나올 몫(0~1)
+export function bugChance(id,phase,weather='clear'){
+  const s=INSECTS.find(i=>i.id===id);if(!s)return 0;
+  const second=bugShare(s.habitat,phase,weather);if(second==null)return 0;
+  return INSECTS.filter(i=>i.habitat===s.habitat)[1]===s?second:1-second;
+}
+// 그 종이 더 자주 보이는 시간대들(가장 큰 몫의 4분의 3 이상인 때). 가장 큰 몫이 가장 작은 몫의 1.5배가 안 되면 때를 가리지 않는 것으로 본다(빈 목록)
+export function bugBestPhases(id){
+  const chances=BUG_PHASES.map(p=>bugChance(id,p)),max=Math.max(...chances),min=Math.min(...chances);
+  if(!(max>0)||max<min*1.5)return [];
+  return BUG_PHASES.filter((p,i)=>chances[i]>=max*.75-1e-9);
+}
+// 비가 올 때 더 자주 보이는 종인가(BUG_RAIN 에 든 서식처의 둘째 종)
+export function bugLikesRain(id){const s=INSECTS.find(i=>i.id===id);return !!s&&own(BUG_RAIN,s.habitat)&&INSECTS.filter(i=>i.habitat===s.habitat)[1]===s;}
+// 지금(그 시간대와 날씨에) 그 종이 더 자주 보이는가: 때를 가리는 종이고, 지금의 실제 몫이 맑은 날 가장 큰 몫의 4분의 3 이상일 때.
+// 비 오는 낮의 잠자리처럼, 맑은 날에는 자주 보이는 때라도 비 때문에 짝(사슴벌레)에게 몫을 내준 종은 빠진다(독립 검토 2026-12-23)
+export function bugOftenNow(id,phase,weather='clear'){
+  if(!bugBestPhases(id).length&&!bugLikesRain(id))return false;
+  const max=Math.max(...BUG_PHASES.map(p=>bugChance(id,p)));
+  return max>0&&bugChance(id,phase,weather)>=max*.75-1e-9;
+}
+// 곤충을 고른 때의 표시(시간대와 날씨). 이것이 달라지면 멀리 있는 곤충을 다시 고른다
+export const bugStamp=(phase,weather)=>phase+'/'+weather;
+// 다시 고를 곤충의 자리 번호들: 고른 때(stamp)가 지금과 다른 곤충 가운데, 고른 곤충·떠나는 중이거나 쉬는 곤충·가까이(BUG_TURN_FAR 칸 안) 있는 곤충을 뺀 것.
+// 가까이 있던 곤충은 주민이 멀어진 뒤의 확인 때 다시 골라진다. BUG_TURN_FAR 은 화면 가장자리보다 가까워, 멀리 보이는 곤충이 사라졌다
+// 다른 자리에 나타나는 일은 있다(달아난 곤충이 다시 나타나는 것과 같은 모습이다). player 가 없으면(집 안 등) 거리를 보지 않는다
+export const BUG_TURN_FAR=8;
+export function bugsToTurn(bugs,selected,player,stamp){
+  const out=[];
+  bugs.forEach((b,i)=>{if(b&&b.stamp!==stamp&&b!==selected&&!b.leave&&!b.cooldown&&(!player||distance(b,player)>BUG_TURN_FAR))out.push(i);});
+  return out;
+}
+// 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다
+export function bugWhen(id){
+  const best=bugBestPhases(id),rain=bugLikesRain(id);
+  if(!best.length)return rain?'비가 올 때 더 자주 보입니다':'때를 가리지 않고 보입니다';
+  return best.map(p=>PHASE_LABELS[p]).join('과 ')+(rain?', 그리고 비가 올 때':'에')+' 더 자주 보입니다';
+}
+// 지금(그 시간대와 날씨에) 더 자주 보이는 종을 알리는 글(수첩 곤충 칸의 머리). 아직 만나지 못한 종은 이름을 알리지 않고 수만 센다
+export function bugNowNote(phase,book,weather='clear'){
+  if(!BUG_PHASES.includes(phase))return '';
+  const rain=weather==='rain',head='지금은 '+(rain?'비 오는 ':'')+PHASE_LABELS[phase]+'입니다.';
+  const now=INSECTS.filter(s=>bugOftenNow(s.id,phase,weather));if(!now.length)return head;
+  const known=now.filter(s=>book?.entries?.[s.id]).map(s=>s.label),unknown=now.length-known.length;
+  const parts=[...known];if(unknown)parts.push('아직 만나지 못한 곤충 '+unknown+'종');
+  // 곤충 이름은 모두 받침 없이 끝나 '가', "몇 종"은 받침으로 끝나 '이'(단위 시험이 이름의 끝 글자를 본다)
+  return head+' '+parts.join(', ')+(unknown?'이':'가')+' 더 자주 보입니다.';
+}
 // 종류마다 통하는 방법이 다르다(2026-12-11 Claude, 10단계 끝나는 조건 ② "다른 방법으로 도전하는가").
 //   나는 곤충(fly): 움직임에 민감하다. 보통 걸음이면 달아나고, 살금살금이면 어느 쪽에서 가도 된다.
 //   뛰는 곤충(hop): 정면에 민감하다. 살금살금이어도 정면이면 달아난다. 뒤나 옆에서 살금살금 간다.
@@ -121,7 +197,7 @@ export const bookDay=first=>String(first).replaceAll('-','.');
 export function bookPages(book){
   return Object.keys(HABITAT_LABELS).map(habitat=>({habitat,label:HABITAT_LABELS[habitat],cards:INSECTS.filter(s=>s.habitat===habitat).map(s=>{
     const e=book?.entries?.[s.id];
-    return e?{found:true,id:s.id,label:s.label,hint:KIND_HINT[s.kind],count:e.count,best:e.best,first:bookDay(e.first)}:{found:false};
+    return e?{found:true,id:s.id,label:s.label,hint:KIND_HINT[s.kind],when:bugWhen(s.id),count:e.count,best:e.best,first:bookDay(e.first)}:{found:false};
   })}));
 }
 

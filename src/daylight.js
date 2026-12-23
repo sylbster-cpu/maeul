@@ -52,14 +52,24 @@ export function daylight(hours) {
   return out;
 }
 
-// 주소의 ?hour= (확인용). 없거나 잘못되면 null
+// 주소의 ?hour= (확인용). 없거나 잘못되면 자동 시험이 정해 둔 시각(globalThis.__when.hour)을 보고, 그것도 없으면 null.
+// 자동 시험(tools/shot.mjs)은 낮 12시와 맑음으로 정해 둔다: 2026-12-23부터 물고기와 곤충의 몫, 새와 반딧불이가 시각과 날씨를 따르므로,
+// 정해 두지 않으면 시험을 돌린 시각에 따라 결과가 달라진다
+const validHour = (n) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 24 ? n : null);
 export function hourOverride(search = '') {
   try {
     const v = new URLSearchParams(search).get('hour');
-    if (v === null || v === '') return null;
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 && n <= 24 ? n : null;
-  } catch { return null; }
+    if (v !== null && v !== '') { const n = validHour(Number(v)); if (n !== null) return n; }
+  } catch { /* 주소를 읽지 못하면 아래로 */ }
+  try { return validHour(globalThis.__when?.hour); } catch { return null; }
+}
+
+// 지금의 시간대 이름(dawn, day, dusk, night). 주소의 ?hour= 를 따르고, 잘못된 값을 받아도 던지지 않고 낮으로 본다.
+// 물고기와 곤충이 시간대에 따라 달라지는 데 쓴다(fishing.js FISH_TIMES, village-life-rules.js BUG_TIMES)
+export const PHASE_NAMES = Object.freeze(['dawn', 'day', 'dusk', 'night']);
+export const PHASE_LABELS = Object.freeze({ dawn: '새벽', day: '낮', dusk: '저녁', night: '밤' });
+export function phaseNow(search = '', date = new Date()) {
+  try { return daylight(hourOverride(search) ?? kstHours(date)).name; } catch { return 'day'; }
 }
 
 export { mixHex };

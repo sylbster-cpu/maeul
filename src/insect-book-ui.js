@@ -19,6 +19,7 @@ function style() {
   .bug-book dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;line-height:1.45}
   .bug-book dt{color:var(--ink-soft,#6b5a48);white-space:nowrap}.bug-book dd{margin:0}
   .bug-book .bug-back{min-height:44px;padding:0 14px}
+  .bug-book .bug-now{padding:8px 10px;border-radius:10px;background:#eef3df;border:1px solid #c9d6a8;color:#3f4a2c}
   .share-panel[data-tab=insect] #fish-close{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 10px 2px var(--panel),0 18px 0 6px var(--panel)}
   @media (orientation:landscape) and (max-height:520px){
     .share-panel[data-tab=insect]{width:min(660px,100%)}
@@ -36,13 +37,15 @@ function picture(id, w) {
   return c;
 }
 
-// body: 창의 내용 칸. pages: bookPages(book). notice: 저장된 기록을 읽지 못했을 때의 안내(없으면 null)
-export function showInsectBook(body, pages, notice = null) {
+// body: 창의 내용 칸. pages: bookPages(book). now: 지금 시간대에 자주 보이는 곤충을 알리는 글(없으면 빈 글).
+// notice: 저장된 기록을 읽지 못했을 때의 안내(없으면 null)
+export function showInsectBook(body, pages, now = '', notice = null) {
   style();
   body.classList.add('bug-book');
   const top = () => { const d = body.closest('.share-panel, dialog'); if (d) d.scrollTop = 0; };
   function list(focusId = null) {
     body.replaceChildren(el('p', '초원에서 관찰하고 놓아준 곤충입니다.'));
+    if (now) { const p = el('p', now, 'bug-now'); p.id = 'bug-now'; body.append(p); }
     if (notice) body.append(el('p', notice));
     const groups = el('div', null, 'bug-groups');
     let focus = null;
@@ -76,7 +79,7 @@ export function showInsectBook(body, pages, notice = null) {
     const back = el('button', '‹ 목록으로', 'bug-back'); back.type = 'button';
     back.addEventListener('click', () => list(card.id));
     const wrap = el('div', null, 'bug-detail'), text = el('div'), dl = el('dl');
-    for (const [k, v] of [['사는 곳', page.label], ['다가가는 법', card.hint], ['잡아서 놓아준 횟수', card.count + '회'], ['가장 큰 기록', card.best + 'cm'], ['처음 잡은 날', card.first]]) dl.append(el('dt', k), el('dd', v));
+    for (const [k, v] of [['사는 곳', page.label], ['자주 보이는 때', card.when], ['다가가는 법', card.hint], ['잡아서 놓아준 횟수', card.count + '회'], ['가장 큰 기록', card.best + 'cm'], ['처음 잡은 날', card.first]]) dl.append(el('dt', k), el('dd', v));
     const name = el('h3', card.label); name.style.marginTop = '0';
     text.append(name, dl);
     wrap.append(picture(card.id, 320), text);

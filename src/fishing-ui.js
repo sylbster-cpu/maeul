@@ -3,7 +3,7 @@
 // 걷기와 꾸미기 어디서나 한 번에 연다. 잡아 보거나 주워 본 것만 보여 준다.
 // 처음에는 가진 것 칸을 따로 두었으나, 가진 수는 주운 수와 같아 채집 칸과 겹쳤다. 사용자가 휴대폰으로 보고
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
-import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS } from './fishing.js';
+import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS, fishWhen } from './fishing.js';
 import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 것의 이름과 수만 읽는다
 import { GATHER, GATHER_ORDER, foundCounts } from './gathering.js';
 import { drawFishPortrait } from './fish-art.js';
@@ -35,8 +35,8 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       const best = document.createElement('span');
       best.textContent = `가장 큰 것 ${entry.best}cm`;
       const more = document.createElement('small');
-      const use = fishUseText(id);
-      more.textContent = `${WATERS[FISH[id].water].label} · ${entry.count}마리 · 처음 잡은 날 ${dayText(entry.first)}${use ? ` · 작업대에서 만들 것: ${use}` : ''}`;
+      const use = fishUseText(id), timing = fishWhen(id);
+      more.textContent = `${WATERS[FISH[id].water].label} · ${entry.count}마리 · 처음 잡은 날 ${dayText(entry.first)}${timing ? ` · ${timing}` : ''}${use ? ` · 작업대에서 만들 것: ${use}` : ''}`;
       row.append(name, best, more);
       list.append(row);
     }
@@ -46,6 +46,9 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     summary.textContent = caught.length ? '' : '아직 잡은 물고기가 없습니다. 마당 옆 연못이나 남쪽 바닷가의 물을 눌러 보세요.';
     summary.hidden = caught.length > 0;
     $('fish-today').textContent = `오늘 잘 잡히는 물고기는 ${WATER_ORDER.map((w) => `${WATERS[w].label}에서 ${fishing.todayLabel(w)}`).join(', ')}입니다. 한국 날짜로 날마다 바뀝니다.`;
+    // 옛 쪽(page.html)이 남아 있는 동안 새 코드만 받은 경우에는 이 칸이 없다(독립 검토 2026-12-23)
+    const nowLine = $('fish-now');
+    if (nowLine) nowLine.textContent = fishing.nowText();
   }
   // 채집 칸. 주워 본 것(또는 집에 놓여 있는 것)마다 가진 수, 집에 놓은 수와 더 놓을 수 있는 수,
   // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수에서 만드는 데 쓴 수를 뺀 것이다(gathering.js ownedFound).

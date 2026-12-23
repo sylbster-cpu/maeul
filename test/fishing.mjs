@@ -269,10 +269,12 @@ export default async function fishingTour(page, { out, logs }) {
     const { rollFish, todaysFish, kstDay } = await import('./src/fishing.js');
     const id = todaysFish(kstDay());
     const rs = [];
-    for (let i = 0; i < 1000; i++) { const r = (i + 0.5) / 1000; if (rollFish(() => r, id) === id && rollFish(() => r) !== id) rs.push(r); }
+    // 지금의 시간대와 날씨(자동 시험은 낮, 맑음으로 정해 둔다)에서의 몫으로 견준다(2026-12-23: 물고기의 몫이 때를 따른다)
+    const when = window.__game.fishing.when;
+    for (let i = 0; i < 1000; i++) { const r = (i + 0.5) / 1000; if (rollFish(() => r, id, 'pond', when) === id && rollFish(() => r, null, 'pond', when) !== id) rs.push(r); }
     const r = rs[Math.floor(rs.length / 2)];
     window.__game.fishing.setRandom(() => r);
-    return { id, r, normally: rollFish(() => r) };
+    return { id, r, normally: rollFish(() => r, null, 'pond', when) };
   });
   await groundTap(26.6, 18.2);
   await waitPhase('wait', 10000);
