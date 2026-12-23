@@ -1149,6 +1149,7 @@ export function createView({ canvas, assets, store }) {
       if (snap) { chase.pos.copy(chase.goalPos); chase.look.copy(chase.goalLook); chaseCam.position.copy(chase.pos); chaseCam.lookAt(chase.look); }
     },
     get chasing() { return chase.on && place === 'yard'; },
+    get activeCamera() { return active(); }, // 지금 화면을 그리는 카메라 (자동 시험이 읽는다)
     get chaseDistance() { return chase.dist; },
     trailTrees: trail.treeCount,
     // 화면 위쪽과 오른쪽이 세계에서 어느 방향인지 (걷기 입력에 쓴다)

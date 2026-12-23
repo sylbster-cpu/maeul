@@ -14,7 +14,9 @@ function strip(){
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
   g.setIndex(indices);
   const mesh=new T.Mesh(g);
-  return {mesh,clip:prepareStrip(mesh,49)};
+  const clip=prepareStrip(mesh,49);
+  clip(cameraAt(12,-10)); // 처음 한 번은 줄이지 않는다(아래 시험이 따로 본다)
+  return {mesh,clip};
 }
 function cameraAt(x,z){
   const cam=new T.OrthographicCamera(-1,1,1,-1,.1,30);
@@ -37,4 +39,15 @@ test('파도가 움직이면 위치를 다시 계산하고 부모의 회전과 �
   mesh.position.z=3.2;group.updateMatrixWorld();clip(f);assert.equal(mesh.visible,false);
   mesh.position.z=.1;group.updateMatrixWorld();clip(f);assert.ok(mesh.visible);
   assert.deepEqual(mesh.geometry.drawRange,{start:0,count:72});
+});
+test('처음 한 번은 화면 밖이어도 숨기지 않고 모두 그린다(재질이 첫 화면에 준비되게)',()=>{
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,0,1,1,0,0,1,0,1],3));
+  g.setIndex([0,1,2,2,1,3]);
+  const mesh=new T.Mesh(g),clip=prepareStrip(mesh,1);
+  clip(cameraAt(12,-10));
+  assert.equal(mesh.visible,true);
+  assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
+  clip(cameraAt(12,-10));
+  assert.equal(mesh.visible,false);
 });
