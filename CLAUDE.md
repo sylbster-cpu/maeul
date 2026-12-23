@@ -18,6 +18,8 @@ Claude의 클라우드 세션에서 2026-11-22까지 확인한 것입니다(아�
 - 내려받은 저장소는 `main`만 따라갑니다. 다른 브랜치는 `git fetch origin 브랜치:refs/remotes/origin/브랜치`로 받습니다. 새 브랜치를 올린 뒤에는 `git config --add remote.origin.fetch '+refs/heads/브랜치:refs/remotes/origin/브랜치'`, `git fetch origin`, `git branch -u origin/브랜치`로 추적을 맞춥니다. 안 하면 끝날 때 "원격 브랜치가 없다"는 경고가 뜹니다. 올리기는 `git -c push.negotiate=true push -u origin 브랜치`.
 - 브라우저 시험이 만드는 `shots/` 폴더는 저장소에 올리지 않습니다. 끝내기 전에 지웁니다(추적되지 않은 파일이 있으면 경고가 뜹니다).
 - GPT는 의견을 이슈 #4뿐 아니라 해당 PR의 댓글로도 답니다. 이슈와 열린 PR의 댓글을 함께 읽습니다(2026-11-22에 PR #21 댓글을 놓쳤다).
+- 2026-12-23부터 AGENTS.md의 「Claude 단독 진행」을 따릅니다. 예약 작업 `마을 1.0 자동 진행 (1시간마다)`가 그 설정을 한 대화로 매시간 메시지를 보냅니다. 그 대화가 아닌 새 세션에서 일하게 되면 먼저 열린 PR과 이슈 #4를 보고, 다른 세션이 하던 조각과 겹치지 않게 합니다. 사용자가 멈추라고 하면 예약 작업을 끕니다(`update_trigger`의 `enabled: false`).
+- 운영 Firestore 규칙을 바이트 그대로 내려받는 법(2026-12-23): 로그인한 뒤 `~/.config/configstore/firebase-tools.json`의 `tokens.access_token`으로 `https://firebaserules.googleapis.com/v1/projects/maeul-d8ec0/releases/cloud.firestore`를 읽어 `rulesetName`을 얻고, `https://firebaserules.googleapis.com/v1/<rulesetName>`의 `.source.files[0].content`를 `jq -j`로 받아 `cmp`로 견줍니다. 토큰은 출력하지 않습니다. `firebase_deploy`는 바로 끝나지 않으므로 `firebase_deploy_status`로 끝난 것을 본 뒤에 내려받습니다.
 - 2026-12-19부터 정식판 1.0까지 AGENTS.md의 위임 범위와 병합 기준을 따릅니다. 실행 환경의 자동 승인 검사가 막으면 우회하지 말고 해당 PR에 미병합 상태와 사유를 남깁니다.
 - CI의 `test/tour.mjs`가 가끔 흔들립니다. 실패한 작업만 다시 돌리려면 MCP 도구 `actions_run_trigger`의 `rerun_failed_jobs`를 씁니다. 없으면 `gh api -X POST repos/sylbster-cpu/maeul/actions/runs/실행번호/rerun-failed-jobs`.
 - 이 컨테이너는 넓은 화면(1280×800)을 느리게 그립니다. 게임 시계는 한 화면에 0.05초까지만 세므로 실제 시간보다 느리게 갑니다. 낚시처럼 시간이 중요한 시험은 실제 시간이 아니라 게임 상태(`window.__game.fishing.elapsed` 등)를 보고 기다립니다. 누를 시간 안에 화면을 찍지 않습니다. 화면 좌표는 카메라가 멈춘 뒤에 구합니다.
