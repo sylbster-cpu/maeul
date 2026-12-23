@@ -4,8 +4,12 @@ import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT } from './gathering.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
+import { COOK, cooked } from './cooking.js';
+import { openCook } from './cook-ui.js';
 
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,farmFocus=()=>false,farmGoods=()=>null}){
+// 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
+const BENCH_SETTLE=400;
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmFocus=()=>false,farmGoods=()=>null}){
   const art=createLifeView(view.outside,calm);
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
   const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,Math.random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,Math.random()),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
@@ -25,10 +29,10 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
   const actions=el('div');actions.className='life-actions';actions.hidden=true;
   const dock=document.querySelector('.bottom .dock');dock.before(actions);
-  let actionSignature='',panelType='',craftBusy=false,openOrigin=null;
+  let actionSignature='',panelType='',craftBusy=false,openOrigin=null,cooking=null,benchGuard=0;
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
-  dialog.addEventListener('close',()=>{panelType='';if(openOrigin?.isConnected)openOrigin.focus();openOrigin=null;});
+  dialog.addEventListener('close',()=>{cooking?.stop();cooking=null;panelType='';if(openOrigin?.isConnected)openOrigin.focus();openOrigin=null;});
   function panel(title,description,type){
     if(!canUse())return null;
     if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
@@ -73,12 +77,14 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
     showInsectBook(body,bookPages(book),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
-  function craftPanel(){
+  // settle: 요리 손질에서 돌아온 때다. 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
+  function craftPanel(settle=false){
+    if(settle)benchGuard=performance.now()+BENCH_SETTLE;
     const body=panel('광장 작업대','주운 재료로 공동 쉼터에 놓을 가구를 만듭니다. 지금 집에 놓은 재료는 사용할 수 없습니다.','craft');if(!body)return;
     if(!saveNow()){body.append(el('p','현재 집을 안전하게 저장하지 못했습니다. 제작을 시작할 수 없습니다.'));return;}
     const crafting=createCrafting({storage});
     for(const id of crafting.items){const check=crafting.check(id);const b=btn(CRAFT[id].label+' · '+crafting.costText(id),async()=>{
-      if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+      if(craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
       if(!saveNow()){ui.toast('집을 저장하지 못했습니다','error');return;}
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
       let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
@@ -92,15 +98,28 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     body.append(el('p','밭에서 거둔 것과 낚은 물고기로도 만들 수 있습니다. 만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다. 바구니와 화병을 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 단추는 그대로 둘 다 누를 수 있다(farming.js makePlan)
     const choice=goods.choice?.();if(choice){const note=el('p',choice+' 만들 것을 골라 보세요.');note.id='farm-make-choice';body.append(note);}
-    for(const id of goods.items){const check=goods.check(id);const b=btn(goods.label(id)+' · '+goods.costText(id),async()=>{
-      if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
-      craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
-      let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
-      craftBusy=false;
-      if(result.ok)ui.toast(result.text);
-      else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-      if(dialog.open)craftPanel();
-    });b.dataset.make=id;b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+goods.made(id)+'개':check.reason));body.append(b);}
+    // 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js). 바구니, 화병, 어항은 바로 만든다
+    for(const id of goods.items){const check=goods.check(id);const b=btn(goods.label(id)+' · '+goods.costText(id),()=>{
+      if(craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+      if(cooked(id))cookPanel(goods,id);else makeGoods(goods,id);
+    });b.dataset.make=id;b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+goods.made(id)+'개'+(cooked(id)?' · 손질해서 만듭니다':''):check.reason));body.append(b);}
+  }
+  async function makeGoods(goods,id,settle=false){
+    if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+    craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
+    let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
+    craftBusy=false;
+    if(result.ok)ui.toast(result.text);
+    else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
+    if(dialog.open)craftPanel(settle);
+  }
+  // 요리 손질. 재료는 손질을 마친 뒤 makeGoods 에서만 줄어든다. 그만두거나 창을 닫으면 그대로다
+  function cookPanel(goods,id){
+    const body=panel(COOK[id].title,COOK[id].guide,'cook');if(!body)return;
+    cooking?.stop();
+    cooking=openCook({body,item:id,calm,sound,haptics,
+      onDone:()=>{cooking=null;if(dialog.open&&panelType==='cook')makeGoods(goods,id,true);},
+      onCancel:()=>{cooking=null;if(dialog.open)craftPanel(true);}});
   }
   function stage(){if(!canUse())return;goMusic();}
   function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}

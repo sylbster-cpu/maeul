@@ -6,6 +6,7 @@
 // 4. 수첩: 낚시 칸은 물고기마다 작업대에서 만들 것을 적고, 농사 칸은 만든 것과 만들 것을 적는다(거둔 것이 없어도)
 // 5. 꾸미기 소품 탭에 구이와 어항이 그림과 함께 보이고 마당에 놓인다
 import { uiClick } from './helpers/menu.mjs';
+import { finishCook } from './helpers/cook.mjs';
 import { FARM_KEY, FARM_VERSION } from '../src/farming.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { FACILITIES } from '../src/village-life-rules.js';
@@ -104,6 +105,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
   say('감성돔을 낚으면 작업대에서 구이를 만들 수 있다고 알린다', (await toasts()).includes('광장 작업대에서 감성돔 구이를 만들 수 있어요.'), await toasts());
   await openBench();
   await page.locator('button[data-make=porgy_grill]').tap();
+  await finishCook(page); // 요리는 손질을 거쳐 만든다(2026-12-23)
   await page.waitForFunction(() => window.__game.farm.store.state.made.porgy_grill === 1, null, { timeout: 30000 }).catch(() => {});
   await frames(6);
   w = await bench();
