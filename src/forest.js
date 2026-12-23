@@ -242,3 +242,42 @@ export const TRAIL_GATHER_SPOTS = (() => {
     return Object.freeze({ x: +(p.x - p.tz * side * off).toFixed(2), z: +(p.z + p.tx * side * off).toFixed(2) });
   }));
 })();
+
+// 숲길 가장자리의 동물 자리 (2026-12-23, 14단계. 화면은 trail-critters.js, 규칙은 village-life-rules.js).
+// 흙길 바로 옆의 풀 가장자리(걷는 띠 안)에 있다. 길가 덤불(중심선에서 1.85칸부터, trail-view.js)보다 안쪽이라 뒤따르는 카메라에서 덤불에 가리지 않는다
+// (덤불 띠에 두었을 때는 귀만 보였다. 화면으로 확인). 걷기를 막지 않는다.
+// (ox, oz) 는 길 바깥쪽(숲 속)을 보는 단위 방향이다. 씨앗이 고정된 나무(trailTrees)에서 셈하므로 모두에게 같다.
+// 토끼 자리 세 곳: 토끼가 바깥쪽으로 TRAIL_RABBIT_RUN 칸을 뛰어 덤불 띠를 지나 나무 사이로 달아나므로 그 길에 나무 줄기가 없는 곳만 고른다. 길을 따라 8칸 넘게 떨어져 있다.
+// 달팽이 자리 두 곳: 토끼 자리와 주울 거리에서 떨어져 있다.
+// 둘 다 뒤따르는 카메라 구간(TRAIL_CHASE_S 뒤)에 있다. 내려다보는 카메라에서는 작아서 보이지 않는다.
+// 처음 쓸 때 한 번 셈한다(숲길 나무를 훑으므로 10ms쯤 든다. forest.js 를 불러오기만 하는 쉼터 화면과 규칙 코드가 그 값을 치르지 않게 한다)
+export const TRAIL_RABBIT_OFF = 1.2, TRAIL_RABBIT_RUN = 2.6, TRAIL_SNAIL_OFF = 1.35;
+const TRAIL_RABBIT_CLEAR = 0.7; // 달아나는 길과 나무 줄기 가운데 사이의 거리(칸). 굵은 줄기의 밑동 반지름이 0.53칸이다
+function trailSideSpots({ off, from, to, gap, count, fits }) {
+  const out = [];
+  for (let s = from; s < to && out.length < count; s += 0.5) {
+    if (out.length && s - out[out.length - 1].s < gap) continue;
+    const p = trailPoint(s), side = out.length % 2 ? 1 : -1; // 될 수 있으면 길의 양쪽에 번갈아 놓는다
+    for (const k of [side, -side]) {
+      const ox = -p.tz * k, oz = p.tx * k, x = p.x + ox * off, z = p.z + oz * off;
+      // 굽은 길에서 길의 다른 곳과 가까워지지 않는다
+      if (trailNearest(x, z).d < off - 0.1 || !fits(x, z, ox, oz)) continue;
+      out.push(Object.freeze({ x: +x.toFixed(2), z: +z.toFixed(2), s: +s.toFixed(1), ox: +ox.toFixed(4), oz: +oz.toFixed(4) }));
+      break;
+    }
+  }
+  return Object.freeze(out);
+}
+const once = (make) => { let value = null; return () => (value ||= make()); };
+const trailTreeList = once(() => trailTrees());
+const trailTreeFree = (x, z, r) => !trailTreeList().some((t) => Math.hypot(t.x - x, t.z - z) < r);
+const trailGatherFree = (x, z, r) => !TRAIL_GATHER_SPOTS.some((g) => Math.hypot(g.x - x, g.z - z) < r);
+export const trailRabbitSpots = once(() => trailSideSpots({ off: TRAIL_RABBIT_OFF, from: TRAIL_CHASE_S + 6, to: TRAIL_LENGTH - 9, gap: 8, count: 3, fits(x, z, ox, oz) {
+  if (!trailGatherFree(x, z, 1.5)) return false;
+  // 달아나는 길을 0.1칸마다 끝까지 본다(소수 걸음으로 세면 끝이 빠진다. 독립 검토 2026-12-23)
+  const steps = Math.round(TRAIL_RABBIT_RUN / 0.1);
+  for (let i = 0; i <= steps; i++) { const r = TRAIL_RABBIT_RUN * i / steps; if (!trailTreeFree(x + ox * r, z + oz * r, TRAIL_RABBIT_CLEAR) || trailNearest(x + ox * r, z + oz * r).d < TRAIL_RABBIT_OFF + r - 0.4) return false; }
+  return true;
+} }));
+export const trailSnailSpots = once(() => trailSideSpots({ off: TRAIL_SNAIL_OFF, from: TRAIL_CHASE_S + 5, to: TRAIL_LENGTH - 7, gap: 14, count: 2,
+  fits: (x, z) => trailTreeFree(x, z, 0.9) && trailGatherFree(x, z, 1.5) && !trailRabbitSpots().some((r) => Math.hypot(r.x - x, r.z - z) < 3) }));
