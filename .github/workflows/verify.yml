@@ -211,6 +211,9 @@ jobs:
           run_trail returning 390 844 test/returning.mjs 300
           run_trail pond-shore 390 844 test/pond-shore.mjs 300
           run_trail pond-shore-landscape 844 390 test/pond-shore.mjs 300
+          # 그리기 비용 두 가지. village 작업이 25분 한도에 가까워(22분) 여기로 옮겼다(2026-12-23)
+          run_trail render-budget 390 844 test/render-budget.mjs 480
+          run_trail coast-render 390 844 test/coast-render.mjs 300
 
       - name: 숲길 시험 로그·화면 보관
         if: always()
@@ -396,7 +399,6 @@ jobs:
           run_trail insect-book-landscape 844 390 test/insect-book.mjs 360
           run_trail footprints 320 568 test/footprints.mjs 300
           run_trail footprints-landscape 844 390 test/footprints.mjs 300
-          run_trail render-budget 390 844 test/render-budget.mjs 480
           run_trail insect-time 390 844 test/insect-time.mjs 420
           run_trail insect-time-small 360 640 test/insect-time.mjs 420
           run_trail frogs 390 844 test/frogs.mjs 420
