@@ -118,5 +118,5 @@ test('몇 항목만 걸러 낸 기록도 원문을 옆에 남긴다', () => {
   const map = new Map(), storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) };
   const text = JSON.stringify({ ...JSON.parse(care.serializeCare(care.createCareState())), got: { apple: { count: 3, first: '2026-12-24' }, pear: { count: 1, first: '2026-12-24' } } });
   map.set(care.CARE_KEY, text); const r = care.createCareSaver(storage).load();
-  assert.deepEqual([r.ok, r.dropped, r.state.got.apple.count, map.get(care.CARE_KEY + ':broken')], [true, 1, 3, text]);
+  assert.deepEqual([r.ok, r.dropped, r.state.got.apple.count, map.get(care.CARE_KEY + ':dropped')], [true, 1, 3, text]);
 });

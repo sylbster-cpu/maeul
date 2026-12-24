@@ -68,7 +68,7 @@ test('무작위로 만 번 해도 가진 수가 어긋나지 않고, 저장했�
 test('망가진 항목은 그것만 빼고 읽고 원문을 남긴다. 더 새로운 판은 덮어쓰지 않는다', () => {
   const st = memory(), good = { ...JSON.parse(serializeIsle(run(createIsleState(), { type: 'shell', spot: 0, day: D }))) };
   st.setItem(ISLE_KEY, JSON.stringify({ ...good, made: { shell_chime: 3, nope: 1 }, left: { star: D }, lit: ['zz'] }));
-  const r = createIsleSaver(st).load(); assert.equal(r.ok, true); assert.equal(r.dropped, 4); assert.equal(foundCount(r.state, 'shell'), 1); assert.ok(st.getItem(`${ISLE_KEY}:broken`));
+  const r = createIsleSaver(st).load(); assert.equal(r.ok, true); assert.equal(r.dropped, 4); assert.equal(foundCount(r.state, 'shell'), 1); assert.ok(st.getItem(`${ISLE_KEY}:dropped`));
   st.setItem(ISLE_KEY, JSON.stringify({ format: 'isle-log', version: 99 })); const saver = createIsleSaver(st); assert.equal(saver.load().newer, true); assert.equal(saver.save(createIsleState()), false); assert.equal(saver.newerStored(), true);
   for (const t of ['', '{', '[]', 'null', '{"format":"isle-log"}']) assert.equal(parseIsle(t).ok, false);
 });

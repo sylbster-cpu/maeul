@@ -1,6 +1,7 @@
 // 숲에서 줍기의 흐름 (4단계 채집). 주울 거리에 가까이 가면 줍는다. 주울 거리를 누르면 그 곁으로 걸어간다.
 // 기록은 gathering.js 의 명령으로만 바꾸고, 집 저장·낚시 기록과 다른 열쇠에 둔다.
 // 숲 화면(forest-view.js)이 지금 어느 날·시간대의 것을 그릴지는 여기서 정해 알린다(시계는 여기 하나).
+import { recordCommand } from './records.js';
 import {
   GATHER, SPECIAL_ID, PICK_RADIUS, SPECIAL_RADIUS, findsForDay, pickedOn, kstSlot, createGatherStore, createGatherSaver, GATHER_KEY,
 } from './gathering.js';
@@ -43,21 +44,8 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
   // 다른 탭에서 주운 기록을 먼저 읽고 더한다. 웹 잠금이 있으면 탭끼리 차례를 지킨다(낚시 기록과 같다).
   // 저장소가 있는데 쓰지 못했으면 줍기 전으로 되돌린다. 메모리에만 남기면 다음 줍기가 저장소의 옛 기록을 읽어
   // 앞서 주운 것을 소리 없이 지운다(PR #41 GPT 검토 2). 저장소가 아예 없는 브라우저에서는 이번 접속 동안만 메모리에 남긴다
-  function record(cmd) {
-    const run = () => {
-      const latest = saver.load();
-      if (latest?.ok) store.replace(latest.state);
-      const before = store.state;
-      const r = store.dispatch(cmd);
-      if (!r.ok) return 'already'; // 다른 탭에서 먼저 주웠으면 'already'
-      const saved = saver.save(store.state);
-      if (!saved && saver.available) store.replace(before);
-      return saved;
-    };
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    if (locks?.request) return locks.request(GATHER_KEY, run).catch(() => run());
-    return Promise.resolve(run());
-  }
+  let why = null; // 저장하지 못한 까닭(records.js)
+  const record = (cmd) => recordCommand({ key: GATHER_KEY, saver, store }, cmd).then((r) => { why = r.why; return r.why === 'rule' ? 'already' : r.ok && r.saved; }); // 다른 탭에서 먼저 주웠으면 'already'
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
       if (event.key !== GATHER_KEY) return;
@@ -96,7 +84,7 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
       if (saved === false) {
         failed.add(f.id);
         ui.toast(!saver.available ? '이 브라우저에서는 채집 기록이 저장되지 않습니다. 이번 접속 동안만 남습니다'
-          : saver.newerStored() ? '더 새로운 판의 채집 기록이 있어 줍지 못했습니다. 새로 고쳐 주세요'
+          : why === 'read' ? '채집 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요' : why === 'newer' ? '더 새로운 판의 채집 기록이 있어 줍지 못했습니다. 새로 고쳐 주세요'
             : '채집 기록을 저장하지 못해 줍지 못했습니다. 저장 공간을 확인해 주세요', 'error');
       }
     });
@@ -111,7 +99,7 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
     // 장터에 파는 것(sell, market-play.js)도 같은 길이다. verb: 하지 못했을 때 알리는 말
     give(cmd, verb = '건네지') {
       return Promise.resolve(record(cmd)).then((saved) => (saved === 'already' ? { ok: false, reason: store.can(cmd).reason || '지금은 할 수 없습니다' }
-        : saved || !saver.available ? { ok: true, saved } : { ok: false, reason: saver.newerStored() ? '더 새로운 판의 채집 기록이 있어 ' + verb + ' 못했습니다. 새로 고쳐 주세요' : '채집 기록을 저장하지 못해 ' + verb + ' 못했습니다. 저장 공간을 확인해 주세요' }));
+        : saved || !saver.available ? { ok: true, saved } : { ok: false, reason: why === 'read' ? '채집 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요' : why === 'newer' ? '더 새로운 판의 채집 기록이 있어 ' + verb + ' 못했습니다. 새로 고쳐 주세요' : '채집 기록을 저장하지 못해 ' + verb + ' 못했습니다. 저장 공간을 확인해 주세요' }));
     },
     get day() { return day; },
     get slot() { return slot; },

@@ -35,8 +35,8 @@ export default async function beachTour(page, { out, logs }) {
   const shore = (x) => g(async (v) => (await import('./src/parts.js')).shoreZ(v), x);
   const hint = () => g(() => document.getElementById('hint').textContent);
   // 낚시 중에는 화면 어디를 눌러도 줄을 당긴다. 손가락이면 두 번째 손가락이 오는지 0.07초 본 뒤 판정이 매듭지어진다
-  const pull = async () => {
-    const p = await screenOf(14, 33);
+  const pull = async (at = null) => {
+    const p = at || await screenOf(14, 33);
     await tap(p.x, p.y);
     await page.waitForFunction(() => !window.__game.fishing.pressPending, null, { timeout: 3000, polling: 'raf' }).catch(() => {});
   };
@@ -122,10 +122,11 @@ export default async function beachTour(page, { out, logs }) {
   say('바다를 누르면 물가로 걸어가 바다에 던진다', cast && castInfo.water === 'sea', JSON.stringify(castInfo));
   say('바다에서는 바다 물고기만 온다', ['goby', 'mackerel', 'porgy'].includes(castInfo.fish), castInfo.fish);
   await waitPhase('wait');
+  const pullAt = await screenOf(14, 33); // 누를 자리는 입질 전에 구해 둔다
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}-2-cast.png` });
   const bit = await waitPhase('bite');
-  await pull();
+  await pull(pullAt);
   const reeled = await waitPhase('result', 15000);
   const caught = await g(() => ({ last: window.__game.fishing.last, log: window.__game.fishing.store.state.log, card: document.getElementById('catch-name').textContent }));
   say('찌가 잠길 때 누르면 바다 물고기를 낚아 기록한다', bit && reeled && caught.log.goby?.count === 1 && caught.card === '망둥어', JSON.stringify(caught));
@@ -171,14 +172,16 @@ export default async function beachTour(page, { out, logs }) {
 
   // 6-2) 가장 드문 바다 물고기(감성돔)를 처음 낚으면 주변을 약하게 어둡게 하고 이름을 강조한다.
   // 크기는 낮고 묵직한 소리, 드문 정도는 높은 종소리로 나눈다 (2026-11-23 사용자 결정). 두 번째부터는 어둡게 하지 않는다
-  const catchPorgy = async () => {
+  // 찌가 잠긴 1.3초 안에 시험이 누르지 못한 때(기계가 멈칫한 때)에만 다시 던진다. 세 번까지이고, 놓친 것은 결과에 함께 적는다
+  const catchPorgy = async (missed = []) => {
     await page.waitForFunction(() => window.__game.fishing.phase === 'idle', null, { timeout: 15000, polling: 200 }).catch(() => {});
     await g(() => { window.__game.character.teleport(9, 27.5); window.__game.view.snapFocus(9, 27.5); window.__game.fishing.setRandom(() => 0.99); });
     await groundTap(10, 33.2);
     await startLeapProbe(); // 입질 뒤에 걸면 느린 기계에서 당길 때를 놓친다(2026-12-24 PR #148)
-    const bit2 = await waitPhase('bite', 30000);
-    await pull();
-    const got = await waitPhase('result', 20000);
+    await waitPhase('wait', 30000); const at0 = await screenOf(14, 33), bit2 = await waitPhase('bite', 30000);
+    await pull(at0);
+    const got = await waitPhase('result', 20000), verdict = await g(() => window.__game.fishing.last?.verdict);
+    if (verdict === 'late' && missed.length < 2) { await g(() => window.__game.fishing.cancel()); return catchPorgy([...missed, verdict]); }
     await frames(2);
     const at = await g((ok) => ({
       ok,
@@ -189,7 +192,7 @@ export default async function beachTour(page, { out, logs }) {
       name: document.getElementById('catch-name').textContent,
     }), bit2 && got);
     const leap = await g(() => window.__leapProbe);
-    return { ...at, leap, after: await cardState() };
+    return { ...at, verdict, missed, leap, after: await cardState() };
   };
   const porgy1 = await catchPorgy();
   say('감성돔을 처음 낚으면 주변이 약하게 어두워지고 이름이 강조된다', porgy1.ok && porgy1.fish === 'porgy' && porgy1.landing?.rareFirst && porgy1.dim && porgy1.card && porgy1.name === '감성돔', JSON.stringify(porgy1));

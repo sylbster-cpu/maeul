@@ -1,6 +1,7 @@
 // 낚시 놀이의 흐름. 물(연못이나 바다)을 누르면 물가로 걸어가 찌를 던지고, 찌가 완전히 잠길 때 누르면 낚는다.
 // 흐름: idle → walk(물가로) → cast(던짐) → wait(다가오고 건드림) → bite(잠김) → result → idle
 // 기록은 fishing.js 의 명령으로만 바꾸고, 집 저장과 다른 열쇠에 둔다.
+import { recordCommand } from './records.js';
 import {
   FISH, WATERS, WATER_ORDER, HUSH, inWater, waterAt, rollFish, rollSize, planBite, judge, kstDay, todaysFish, catchWeight, sizeFeel, fishTier, fishNow,
   createFishingStore, createFishingSaver, FISHING_KEY,
@@ -101,21 +102,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
   // 없는 브라우저에서는 차례를 지킬 수 없어, 두 탭에서 거의 동시에 낚으면 하나가 빠질 수 있다.
   // 저장소가 있는데 쓰지 못했으면 기록을 낚기 전으로 되돌린다. 메모리에만 남기면 다음 낚시가 저장소의 옛 기록을 읽어
   // 앞서 낚은 것을 소리 없이 지운다(2026-11-25 사용자 결정, PR #41 GPT 검토 2와 같은 문제). 저장소가 아예 없으면 이번 접속 동안만 남긴다
-  function record(cmd) {
-    const run = () => {
-      const latest = saver.load();
-      if (latest?.ok) store.replace(latest.state);
-      const before = store.state;
-      const r = store.dispatch(cmd);
-      if (!r.ok) return false;
-      const saved = saver.save(store.state);
-      if (!saved && saver.available) store.replace(before);
-      return saved;
-    };
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    if (locks?.request) return locks.request(FISHING_KEY, run).catch(() => run());
-    return Promise.resolve(run());
-  }
+  let why = null; // 저장하지 못한 까닭(records.js)
+  const record = (cmd) => recordCommand({ key: FISHING_KEY, saver, store }, cmd).then((r) => { why = r.why; return r.ok && r.saved; });
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
       if (event.key !== FISHING_KEY) return;
@@ -162,7 +150,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
       record({ type: 'recordCatch', fish, size, day: kstDay(now()) }).then((saved) => {
         if (saved) return;
         ui.toast(!saver.available ? '이 브라우저에서는 낚시 기록이 저장되지 않습니다. 이번 접속 동안만 남습니다'
-          : saver.newerStored() ? '더 새로운 판의 낚시 기록이 있어 저장하지 않았습니다. 새로 고쳐 주세요'
+          : why === 'read' ? '낚시 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요' : why === 'newer' ? '더 새로운 판의 낚시 기록이 있어 저장하지 않았습니다. 새로 고쳐 주세요'
             : '낚시 기록을 저장하지 못해 이번 물고기는 기록에 남지 않았습니다. 저장 공간을 확인해 주세요', 'error');
       });
       const note = !was ? '처음 잡은 물고기입니다' : size > was.best ? '최고 기록입니다' : '';

@@ -1,5 +1,6 @@
 // 농원을 돌보는 흐름(2026-12-24, 16단계). 나무, 벌통 자리, 양을 누르면 그 앞으로 걸어가고, 앞에 서면 할 수 있는 일이 단추로 나온다. 가까이 멈춰 서기만 해도 나온다.
 // 기록은 care.js 의 명령으로만 바꾸고 다른 기록과 다른 열쇠(maeul:care)에 둔다. 그림은 건네받은 art(care-view.js)가 그린다. three.js 를 부르지 않는다
+import { recordCommand } from './records.js';
 import { TREE_SPOTS, HIVE_SPOTS, HIVE_ORDER, SHEEP, APPLE, HONEY, WOOL, YIELDS, YIELD_ORDER, CARE_MAKES, CARE_MAKE_ORDER, CARE_KEY, beesAt, treeGrowth, hiveGrowth, sheepGrowth, careSpend, gotCount, careLeft, careMade, careSold, careNeeds, careCostText, careMakeCheck, settleClock, createCareState, createCareStore, createCareSaver } from './care.js';
 import { giftCount } from './gifts.js';
 import { kstSlot } from './gathering.js';
@@ -67,17 +68,8 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
   store.subscribe(redraw);
   // 다른 탭이 저장한 기록을 먼저 읽고 명령을 더한다(농사 기록과 같다). 저장소가 있는데 쓰지 못했으면 명령 전으로 되돌린다
   // cmd: 명령, 또는 막 읽은 기록을 보고 명령을 만드는 함수
-  function record(cmd) {
-    const run = () => {
-      const latest = saver.load(); if (latest?.ok) store.replace(latest.state);
-      const before = store.state, want = typeof cmd === 'function' ? cmd() : cmd; if (!want) return { ok: true, saved: true }; const r = store.dispatch(want); if (!r.ok) return { ok: false, again: r.again, reason: r.reason };
-      const saved = saver.save(store.state);
-      if (!saved && saver.available) { store.replace(before); return { ok: false, reason: saver.newerStored() ? '더 새로운 판의 농원 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요' : '농원 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요' }; }
-      return { ok: true, saved };
-    };
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    return locks?.request ? locks.request(CARE_KEY, run).catch(() => run()) : Promise.resolve(run());
-  }
+  const WHY = { newer: '더 새로운 판의 농원 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요', full: '농원 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요', read: '농원 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요' };
+  const record = (cmd) => recordCommand({ key: CARE_KEY, saver, store }, cmd).then((r) => (r.ok || r.why === 'rule' ? r : { ok: false, reason: WHY[r.why] }));
   const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => { if (e.key === CARE_KEY) reload(); });

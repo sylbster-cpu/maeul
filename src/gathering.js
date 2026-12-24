@@ -6,6 +6,7 @@
 // 기록은 집 저장·공유 링크·Firebase 와 섞지 않고 따로 둔다. 집에 놓기는 이번에 넣지 않는다.
 // 만들기(아래 CRAFT)는 주운 것을 써서 쉼터 가구를 얻는다. 쓴 수와 만든 수만 이 기록에 적는다.
 // three.js 를 부르지 않는다.
+import { createRecordStore, createRecordSaver } from './records.js';
 import { FOREST_DISCOVERIES, GATHER_SPOTS, TRAIL_GATHER_SPOTS, discoveryForDay, discoverySiteForDay, seededRandom } from './forest.js';
 import { PARTS } from './parts.js';
 import { weatherOfBlock, WEATHER_BLOCK_HOURS, BLOCKS_PER_DAY } from './weather.js';
@@ -341,26 +342,7 @@ export function inverseOf(state, cmd) {
   return { type: 'setPicked', day: state.day, picked: [...state.picked] };
 }
 
-export function createGatherStore(initial = createGatherState()) {
-  let state = initial;
-  const listeners = new Set();
-  return {
-    get state() { return state; },
-    can: (cmd) => validate(state, cmd),
-    // 검증하고 적용한다. 통과하면 되돌리는 명령(inverse)도 돌려준다
-    dispatch(cmd) {
-      const result = validate(state, cmd);
-      if (!result.ok) return result;
-      const inverse = inverseOf(state, cmd);
-      state = apply(state, cmd);
-      for (const fn of listeners) fn(cmd);
-      return { ok: true, inverse };
-    },
-    // 다른 탭이 저장한 기록으로 바꾼다
-    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  };
-}
+export const createGatherStore = (initial = createGatherState()) => createRecordStore(initial, { validate, apply, inverseOf });
 
 // ---- 저장 ----
 export const GATHER_KEY = 'maeul:gathering';
@@ -445,45 +427,8 @@ function readGather(text) {
   return repaired ? { ok: true, state: store.state, dropped, repaired } : { ok: true, state: store.state, dropped };
 }
 
-function isNewerRecord(text) {
-  try { const data = JSON.parse(text); return data?.format === 'gather-log' && Number(data.version) > GATHER_VERSION; } catch { return false; }
-}
-
-// 저장소 하나에 읽고 쓴다. 낚시 기록(fishing.js createFishingSaver)과 같은 규칙이다.
-// 읽지 못한 기록은 지우지 않고 옆(:broken)에 남긴다. 더 새로운 판의 기록은 읽지도 덮어쓰지도 않는다
-export function createGatherSaver(storage, key = GATHER_KEY) {
-  return {
-    available: !!storage,
-    load() {
-      if (!storage) return null;
-      let text = null;
-      try { text = storage.getItem(key); } catch { return null; }
-      if (text === null) return { ok: true, state: createGatherState(), dropped: 0 };
-      const result = parseGather(text);
-      if (!result.ok && !result.newer) {
-        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ }
-      }
-      // 만들기 기록을 고쳐 읽었으면 원문을 따로 남긴다(처음 한 번). 고친 기록은 다음 저장 때 적힌다
-      if (result.ok && result.repaired) {
-        try { if (storage.getItem(`${key}:crafted`) === null) storage.setItem(`${key}:crafted`, text); } catch { /* 남기지 못해도 계속한다 */ }
-      }
-      return result;
-    },
-    save(state) {
-      if (!storage) return false;
-      try {
-        const now = storage.getItem(key);
-        if (now !== null && isNewerRecord(now)) return false;
-        storage.setItem(key, serializeGather(state));
-        return true;
-      } catch { return false; }
-    },
-    newerStored() {
-      if (!storage) return false;
-      try { const now = storage.getItem(key); return now !== null && isNewerRecord(now); } catch { return false; }
-    },
-  };
-}
+// 저장소 하나에 읽고 쓴다. 읽지 못한 기록을 옆(:broken)에 남기고 더 새 판을 덮어쓰지 않는 규칙은 records.js 에 있다
+export const createGatherSaver = (storage, key = GATHER_KEY) => createRecordSaver(storage, key, { format: 'gather-log', version: GATHER_VERSION, empty: createGatherState, parse: parseGather, serialize: serializeGather, aside: (r) => (r.repaired ? 'crafted' : null) });
 
 // ---- 집에 놓기 (4단계, 2026-11-25 사용자 결정) ----
 // 가진 수는 채집 기록의 종류별 count(주운 수)다. 놓을 수 있는 수는 "가진 수 − 집에 놓인 수"로 센다(GPT 제안, 이슈 #4 글 107).

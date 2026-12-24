@@ -5,6 +5,7 @@
 // 밭에서 거둔 것으로 만드는 것(순무 바구니 등, 2026-12-16)은 농사 기록(farming.js)의 명령(make)으로 만든다. 광장 작업대에서 만든 것과 같은 기록이다
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병에서 씨앗을 나눠 받는다. 농사 기록의 명령(takeShare)으로 적고,
 // 이것도 쉼터 서버에는 아무것도 보내지 않는다(놓은 사람은 누가 받았는지 모른다)
+import { withLock } from './records.js';
 import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot, ownedFound } from './gathering.js';
 import { MAKES, SHELTER_MAKES, SHARE_MAKES, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
   CROPS, shareKey, shareCheck, caughtFrom } from './farming.js';
@@ -12,14 +13,8 @@ import { createFishingSaver } from './fishing.js'; // 낚은 수를 읽기만 �
 import { parse as parseHouse, SAVE_KEY } from './save.js';
 
 const farmItem = (item) => SHELTER_MAKES.includes(item); // 쉼터에 놓는 것만(집에만 놓는 것은 여기서 만들지 않는다)
-// 잠금 안에서 한 번에 읽고 저장한다. 잠금이 없거나 얻지 못하면 잠금 없이 한다(이미 했으면 다시 하지 않는다)
-function locked(key, work, failed) {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-  if (!locks?.request) return Promise.resolve(work());
-  let ran = false;
-  const run = () => { ran = true; return work(); };
-  return Promise.resolve(locks.request(key, run)).catch(() => (ran ? failed : work()));
-}
+// 잠금 안에서 한 번에 읽고 저장한다(records.js)
+const locked = (key, work, failed) => withLock(key, work, { failed });
 
 // storage: 기기 저장소(없으면 만들 수 없다). trial: { 종류: 수 } 를 주면 저장소 대신 체험용 재료로 만든다(조작 체험 화면).
 // trialCrops: { 작물: 수 } 는 체험용으로 거둔 것, trialFish: { 물고기: 수 } 는 체험용으로 낚은 것(trial 과 함께 줄 때만 쓴다).

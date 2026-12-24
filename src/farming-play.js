@@ -2,6 +2,7 @@
 // 씨앗 주머니에 다가가면 줍는다. 밭 칸을 누르면 그 앞으로 걸어가, 빈 칸이면 심을 씨앗을 고르고 다 자란 칸이면 거둔다.
 // 기록은 farming.js 의 명령으로만 바꾸고(AGENTS.md 규칙 4), 집 저장·낚시·채집 기록과 다른 열쇠(maeul:farming)에 둔다.
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
+import { recordCommand } from './records.js';
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, growMs, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
   MAKES, MAKE_ORDER, madeCount, makeCheck, makeNeeds, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD, makePlan,
@@ -22,6 +23,7 @@ const iga = (word) => (closed(word) ? '이' : '가');
 const ina = (word) => (closed(word) ? '이나' : '나');
 const eun = (word) => (closed(word) ? '은' : '는');
 const WHY = {
+  read: '농사 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요',
   none: '기록되지 않았습니다',
   newer: '더 새로운 판의 농사 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요',
   full: '농사 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요',
@@ -71,21 +73,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
 
   // 다른 탭이 저장한 기록을 먼저 읽고 명령을 더한다. 웹 잠금이 있으면 탭끼리 차례를 지킨다(채집 기록과 같다).
   // 저장소가 있는데 쓰지 못했으면 명령 전으로 되돌린다. 저장소가 아예 없는 브라우저에서는 이번 접속 동안만 남는다
-  function record(cmd) {
-    const run = () => {
-      const latest = saver.load();
-      if (latest?.ok) store.replace(latest.state);
-      const before = store.state;
-      const r = store.dispatch(cmd);
-      if (!r.ok) return { ok: false, reason: r.reason };
-      const saved = saver.save(store.state);
-      if (!saved && saver.available) { store.replace(before); return { ok: false, reason: saver.newerStored() ? WHY.newer : WHY.full }; }
-      return { ok: true, saved };
-    };
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-    if (locks?.request) return locks.request(FARM_KEY, run).catch(() => run());
-    return Promise.resolve(run());
-  }
+  const record = (cmd) => recordCommand({ key: FARM_KEY, saver, store }, cmd).then((r) => (r.ok || r.why === 'rule' ? r : { ok: false, reason: WHY[r.why] }));
   const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => { if (event.key === FARM_KEY) reload(); });

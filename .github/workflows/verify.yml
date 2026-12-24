@@ -77,6 +77,9 @@ jobs:
           run_tour online 390 844 test/online.mjs yes
           run_tour account-home 360 640 test/account-home.mjs yes
           run_tour online-timeout 390 844 test/online-timeout.mjs yes
+          # 요리(play 가 24분 걸려 옮겼다. 2026-12-24)
+          run_tour cook 390 844 test/cook.mjs yes
+          run_tour cook-small 360 640 test/cook.mjs yes
 
       - name: 브라우저 시험 로그·화면 보관
         if: always()
@@ -146,8 +149,6 @@ jobs:
           run_tour farm-place 390 844 test/farm-place.mjs yes
           run_tour farm-fish 390 844 test/farm-fish.mjs yes
           run_tour farm-fishonly 390 844 test/farm-fishonly.mjs yes
-          run_tour cook 390 844 test/cook.mjs yes
-          run_tour cook-small 360 640 test/cook.mjs yes
           run_tour wreath 390 844 test/wreath.mjs yes
           run_tour hud 360 640 test/hud.mjs yes
           run_tour hud-build 360 640 test/hud-build.mjs yes

@@ -1,5 +1,6 @@
 // 거래할 때 내 기록을 읽고 고친다(농사·채집·농원). 셈은 trade-log.js, 차례는 trade-book.js 에 있다. 서버에는 아무것도 보내지 않는다.
 // 고칠 때마다 그 기록의 웹 잠금 안에서 새로 읽고 저장한다(마을에서 거두고 파는 것과 차례를 지킨다). three.js 를 부르지 않는다.
+import { withLock } from './records.js';
 import { CROPS, CROP_ORDER, FARM_KEY, caughtFrom, createFarmSaver, createFarmStore, cropLeft, fishLeft } from './farming.js';
 import { GATHER, GATHER_KEY, GATHER_ORDER, createGatherSaver, createGatherStore, ownedFound, placedFound } from './gathering.js';
 import { CARE_KEY, YIELDS, YIELD_ORDER, careLeft, createCareSaver, createCareStore } from './care.js';
@@ -11,12 +12,7 @@ export const TRADE_KINDS = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHE
 export const tradeInfo = (id) => (own(CROPS, id) ? { label: CROPS[id].label, unit: CROPS[id].unit } : own(FISH, id) ? { label: FISH[id].label, unit: '마리' } : own(GATHER, id) ? { label: GATHER[id].label, unit: GATHER[id].unit } : own(YIELDS, id) ? { label: YIELDS[id].label, unit: YIELDS[id].unit } : { label: id, unit: '개' });
 export const goodsText = (g) => { const { label, unit } = tradeInfo(g.id); return `${label} ${g.n}${unit}`; };
 
-function locked(key, work) {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : null, failed = { ok: false, reason: '기록을 저장하지 못했습니다' };
-  if (!locks?.request) return Promise.resolve(work());
-  let ran = false; const run = () => { ran = true; return work(); };
-  return Promise.resolve(locks.request(key, run)).catch(() => (ran ? failed : work()));
-}
+const locked = (key, work) => withLock(key, work, { failed: { ok: false, reason: '기록을 저장하지 못했습니다' } });
 
 export function createTradeBag({ storage }) {
   const farm = { key: FARM_KEY, saver: createFarmSaver(storage), store: createFarmStore }, found = { key: GATHER_KEY, saver: createGatherSaver(storage), store: createGatherStore }, care = { key: CARE_KEY, saver: createCareSaver(storage), store: createCareStore };

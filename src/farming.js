@@ -4,6 +4,7 @@
 // 주운 씨앗을 밭 여섯 칸에 심으면 실제 시간이 흘러 자라고, 다 자라면 거둔다. 게임을 닫아도 자란다.
 // 기록을 바꾸는 것은 모두 명령을 거친다: validate → apply, 그리고 되돌리는 명령(inverseOf) (AGENTS.md 규칙 4).
 // 기록은 집 저장·공유 링크·Firebase·채집 기록과 섞지 않고 따로 둔다(maeul:farming). three.js 를 부르지 않는다.
+import { createRecordStore, createRecordSaver } from './records.js';
 import { seededRandom } from './forest.js';
 import { validDay, SLOT_HOURS } from './gathering.js';
 import { FISH, WATERS } from './fishing.js'; // 물고기의 이름과 사는 물만 읽는다. 낚시 기록은 바꾸지 않는다
@@ -460,26 +461,7 @@ export function inverseOf(state) {
     sold: { ...(state.sold || {}) }, earned: state.earned || 0, spent: state.spent || 0, goods: { ...(state.goods || {}) }, thanks: { ...(state.thanks || {}) }, traded: copyTraded(state.traded) };
 }
 
-export function createFarmStore(initial = createFarmState()) {
-  let state = initial;
-  const listeners = new Set();
-  return {
-    get state() { return state; },
-    can: (cmd) => validate(state, cmd),
-    // 검증하고 적용한다. 통과하면 되돌리는 명령(inverse)도 돌려준다
-    dispatch(cmd) {
-      const result = validate(state, cmd);
-      if (!result.ok) return result;
-      const inverse = inverseOf(state, cmd);
-      state = apply(state, cmd);
-      for (const fn of listeners) fn(cmd);
-      return { ok: true, inverse };
-    },
-    // 다른 탭이 저장한 기록으로 바꾼다
-    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  };
-}
+export const createFarmStore = (initial = createFarmState()) => createRecordStore(initial, { validate, apply, inverseOf });
 
 // ---- 저장 ----
 export const FARM_KEY = 'maeul:farming';
@@ -574,38 +556,5 @@ function readFarm(text) {
   return { ok: true, state: store.state, dropped };
 }
 
-function isNewerRecord(text) {
-  try { const data = JSON.parse(text); return data?.format === 'farm-log' && Number(data.version) > FARM_VERSION; } catch { return false; }
-}
-
-// 저장소 하나에 읽고 쓴다. 채집 기록(gathering.js createGatherSaver)과 같은 규칙이다.
-// 읽지 못한 기록은 지우지 않고 옆(:broken)에 남긴다. 더 새로운 판의 기록은 읽지도 덮어쓰지도 않는다
-export function createFarmSaver(storage, key = FARM_KEY) {
-  return {
-    available: !!storage,
-    load() {
-      if (!storage) return null;
-      let text = null;
-      try { text = storage.getItem(key); } catch { return null; }
-      if (text === null) return { ok: true, state: createFarmState(), dropped: 0 };
-      const result = parseFarm(text);
-      if (!result.ok && !result.newer) {
-        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ }
-      }
-      return result;
-    },
-    save(state) {
-      if (!storage) return false;
-      try {
-        const now = storage.getItem(key);
-        if (now !== null && isNewerRecord(now)) return false;
-        storage.setItem(key, serializeFarm(state));
-        return true;
-      } catch { return false; }
-    },
-    newerStored() {
-      if (!storage) return false;
-      try { const now = storage.getItem(key); return now !== null && isNewerRecord(now); } catch { return false; }
-    },
-  };
-}
+// 저장소 하나에 읽고 쓴다. 읽지 못한 기록을 옆(:broken)에 남기고 더 새 판을 덮어쓰지 않는 규칙은 records.js 에 있다
+export const createFarmSaver = (storage, key = FARM_KEY) => createRecordSaver(storage, key, { format: 'farm-log', version: FARM_VERSION, empty: createFarmState, parse: parseFarm, serialize: serializeFarm });
