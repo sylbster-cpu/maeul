@@ -48,9 +48,9 @@ export function trimTraded(raw, known, got = () => Infinity) {
   const traded = {}; let dropped = 0;
   for (const [id, e] of Object.entries(raw)) if (validId(id) && entryFits(e, known)) traded[id] = { ...e }; else dropped++;
   const kinds = new Set(Object.values(traded).flatMap(Object.keys));
-  for (const kind of kinds) for (const id of Object.keys(traded).reverse()) {
-    if (got(kind) + tradedNet(traded, kind) >= 0) break;
-    if (traded[id][kind] < 0) { delete traded[id][kind]; dropped++; if (!Object.keys(traded[id]).length) delete traded[id]; }
-  }
+  for (const kind of kinds) { let left = got(kind) + tradedNet(traded, kind); for (const id of Object.keys(traded).reverse()) { // 남은 수를 이어 센다. 뺄 때마다 다시 더하면 긴 기록에서 화면이 멈춘다
+    if (left >= 0) break;
+    if (traded[id][kind] < 0) { left -= traded[id][kind]; delete traded[id][kind]; dropped++; if (!Object.keys(traded[id]).length) delete traded[id]; }
+  } }
   return { traded, dropped };
 }

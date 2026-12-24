@@ -120,11 +120,11 @@ async function start(saved = {}) {
   // 불러오는 순서: 공유 스냅샷 → 열어 둔 화면에서 넘겨받은 상태 → 브라우저에 저장된 집 → 처음 배치
   const storage = openStorage();
   // 보관한 마을로 바꾸다 끊겼으면 바꾸기 전으로 돌린다. 집과 기록을 읽기 전에 한다(src/keep.js)
-  const keepUndone = await recoverKeep(storage).catch(() => false);
-  // 집 교체 도중 브라우저가 종료됐어도 두 집을 보호한다.
   let transferError = '';
+  const keepUndone = await recoverKeep(storage).catch(() => { transferError = '마을을 바꾸다 끊겼는데 되돌리지 못했어요. 저장 공간을 비우고 새로 고쳐 주세요'; return false; });
+  // 집 교체 도중 브라우저가 종료됐어도 두 집을 보호한다.
   try { recoverInterruptedHouseTransfer(storage); }
-  catch (error) { transferError = error.message; }
+  catch (error) { transferError ||= error.message; }
   const saveGuard = createHouseSaveGuard(storage);
   const saver = createSaver(storage);
   // 더 새로운 판에서 저장한 집이면 이 화면은 그 집의 일부만 안다. 저장뿐 아니라 온라인 게시·공유 링크·집 가져오기도 하지 않는다.
@@ -585,7 +585,7 @@ async function start(saved = {}) {
     },
   });
   // 마을 보관(22단계, src/keep-ui.js). 집과 기록을 파일이나 글로 꺼내고 되살린다
-  createKeepUI({ guest, storage, toast: (message, kind) => ui.toast(message, kind), saveNow,
+  const keepUI = createKeepUI({ guest, storage, toast: (message, kind) => ui.toast(message, kind), saveNow, liveHouse: () => serialize(store.state, { place: character.place, pos: { x: standing().x, z: standing().z } }),
     blocked: () => (transferError || (newerHouse() ? lockText() : switchingHouse ? '새로 고친 뒤 다시 해 주세요' : '')),
     // 바꾸는 동안과 바꾼 뒤에는 이 화면의 옛 집이 새 마을을 덮지 않는다. 바꾸지 못했고 집이 그대로면 다시 저장한다
     hold: (on) => { switchingHouse = on || !saveGuard.isCurrent(); clearTimeout(saveTimer); saveTimer = 0; ui.setHouseTransition(switchingHouse); } });
@@ -609,7 +609,6 @@ async function start(saved = {}) {
   }
   ui.setSaveStatus(transferError ? 'conflict' : guest ? 'guest' : saver.locked ? (saver.lockReason === 'backup' ? 'held' : 'newer') : (saver.available ? 'saved' : 'off'));
   if (transferError) ui.toast(transferError, 'error');
-  if (keepUndone) ui.toast('마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요', 'error');
   if (shareError) ui.toast(`공유 링크 오류: ${shareError}. 내 집으로 열었습니다`, 'error');
   // 뺀 것의 원문을 남겼는지에 따라 알림이 다르다. 남기지 못했으면 남겼다고 말하지 않는다(PR #48 GPT 재검토)
   if (saver.locked && saver.lockReason === 'backup') ui.toast(`저장된 것 가운데 ${loaded.dropped}개는 지금 규칙에 맞지 않아 빼고 불러왔습니다. 원래 저장 내용을 따로 남기지 못해 이 화면에서는 저장하지 않습니다. 저장 공간을 비운 뒤 새로 고쳐 주세요`, 'error');
@@ -792,7 +791,9 @@ async function start(saved = {}) {
     tagCanvas?.update(); screenCanvas?.update();
     thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
-      firstHint(); firstHint = null; firstDrawn = true;
+      const news = keepUndone ? '마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요' : keepUI?.told;
+      if (news) ui.toast(news); else firstHint(); // 첫 안내는 다음에 열 때 한다
+      firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
       if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
     }

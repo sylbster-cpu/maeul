@@ -19,10 +19,11 @@ import { FOLLOW_KEY, parseFollow } from './follow.js';
 import { YEAR_KEY, parseYear } from './year.js';
 import { TRADES_KEY, parseTrades } from './trade-book.js';
 import { withLock } from './records.js';
+import { BEFORE_KEY } from './keep-busy.js';
 import { footprints, readFootprintRecords } from './footprints.js';
 
 export const KEEP_VERSION = 1;
-export const BEFORE_KEY = 'maeul:before-keep'; // 바꾸기 전의 마을 한 벌. 바꾸는 동안에는 busy 가 1 이라 끊긴 것을 알 수 있다
+export { BEFORE_KEY };
 const MAX_CODE = 4_000_000, MAX_RAW = 5_000_000; // 저장소 하나의 한도(약 5MB)보다 큰 것은 우리 글이 아니다
 const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -43,18 +44,22 @@ const KEYS = KEEP_PARTS.map((p) => p.key);
 
 const NEWER = '더 새로운 판의 기록이 있어요. 새로 고친 뒤 다시 해 주세요';
 const rawAll = (storage) => Object.fromEntries(KEYS.map((key) => [key, storage.getItem(key)]));
-export const sameRaw = (a, b) => !!a && !!b && KEYS.every((key) => a[key] === b[key]);
+
+// 같은 마을인가. 집은 자리와 저장한 때가 열 때마다 달라지므로 배치만 견준다
+const placed = (text) => { const d = text == null ? null : json(text); return d?.state ? JSON.stringify(d.state) : text ?? null; };
+export const sameVillage = (a, b) => KEYS.every((key) => (key === SAVE_KEY ? placed(a[key]) === placed(b[key]) : (a[key] ?? null) === (b[key] ?? null)));
 
 // 지금 마을을 담는다. { ok, pack, raw, skipped: [읽지 못해 뺀 것의 이름] }
-export function packVillage(storage, now = new Date()) {
+// house: 저장하지 못한 화면의 집(저장 공간이 찼을 때). 저장소의 옛 집 대신 담는다
+export function packVillage(storage, now = new Date(), { house: live = null } = {}) {
   if (!storage) return { ok: false, reason: '이 브라우저에는 저장된 마을이 없어요' };
   let raw; try { raw = rawAll(storage); } catch { return { ok: false, reason: '저장된 마을을 읽지 못했어요' }; }
-  const parts = {}, skipped = [];
+  const parts = {}, skipped = [], from = live === null ? raw : { ...raw, [SAVE_KEY]: live };
   for (const { key, name, check } of KEEP_PARTS) {
-    if (raw[key] === null) continue;
-    const state = check(raw[key]);
+    if (from[key] === null) continue;
+    const state = check(from[key]);
     if (state === 'newer') return { ok: false, reason: NEWER };
-    if (state === 'ok') parts[key] = raw[key]; else skipped.push(name);
+    if (state === 'ok') parts[key] = from[key]; else skipped.push(name);
   }
   if (!Object.keys(parts).length) return { ok: false, reason: '아직 담을 것이 없어요' };
   return { ok: true, pack: { format: 'maeul-keep', version: KEEP_VERSION, at: now.toISOString(), parts }, raw, skipped };
@@ -132,6 +137,7 @@ function swap(storage, parts, now) {
     if (openTrades(storage) !== 0) return no('나눔 좌판에 하던 거래가 있어요. 거두거나 마친 뒤 다시 해 주세요');
     const raw = rawAll(storage);
     if (KEEP_PARTS.some(({ key, check }) => raw[key] !== null && check(raw[key]) === 'newer')) return no(NEWER);
+    if (sameVillage(raw, parts)) return no('지금 마을과 같아요. 바꿀 것이 없어요'); // 같은 글을 두 번 열어도 바꾸기 전 마을을 잃지 않게
     const old = Object.fromEntries(KEYS.filter((k) => raw[k] !== null).map((k) => [k, raw[k]])), slot = (busy) => JSON.stringify({ version: 1, at: now.toISOString(), busy, parts: old }), last = storage.getItem(BEFORE_KEY);
     try { storage.setItem(BEFORE_KEY, slot(1)); } catch { return no('지금 마을을 남겨 둘 자리가 없어요. 마을은 그대로예요'); }
     try {

@@ -8,6 +8,8 @@ import { SAVE_KEY, serialize } from '../src/save.js';
 import { TRANSFER_JOURNAL_KEY } from '../src/house-transfer.js';
 import { FISH, FISH_ORDER, FISHING_KEY, FISHING_VERSION } from '../src/fishing.js';
 import { FARM_KEY, createFarmState, serializeFarm } from '../src/farming.js';
+import { keepBusy } from '../src/keep-busy.js';
+import { trimTraded, tradedNet } from '../src/trade-log.js';
 import { MUSIC_KEY } from '../src/music-state.js';
 import { TRADES_KEY, serializeTrades } from '../src/trade-book.js';
 
@@ -91,6 +93,25 @@ test('몇 번째 쓰기에서 막히든 마을은 그대로이거나, 다시 열
   }
 });
 
+test('같은 글을 두 번 열어도 바꾸기 전 마을을 잃지 않는다. 집의 자리와 저장한 때만 달라도 같은 마을이다', async () => {
+  const { pack } = packVillage(mine(), now), s = box({ [SAVE_KEY]: houseText() }); assert.ok((await restoreVillage(s, pack, { now })).ok); const first = beforeParts(s);
+  s.map.set(SAVE_KEY, JSON.stringify({ ...JSON.parse(s.getItem(SAVE_KEY)), savedAt: '2026-12-30T00:00:00.000Z', pos: { x: 1, z: 2 } }));
+  assert.match((await restoreVillage(s, pack, { now })).reason, /같아요/); assert.deepEqual(beforeParts(s), first);
+});
+
+test('저장하지 못한 화면의 집은 저장소의 옛 집 대신 담는다', () => {
+  const live = houseText('moss'), r = packVillage(mine(), now, { house: live }); assert.equal(r.pack.parts[SAVE_KEY], live); assert.ok(r.pack.parts[FISHING_KEY]);
+});
+
+test('바꾸다 끊긴 것을 다른 쪽도 안다', () => {
+  assert.equal(keepBusy(box({ [BEFORE_KEY]: '{"busy":1}' })), true); for (const s of [box(), box({ [BEFORE_KEY]: '{"busy":0}' }), box({ [BEFORE_KEY]: '{' }), null]) assert.equal(keepBusy(s), false);
+});
+
+test('주고받은 기록이 길고 셈이 맞지 않아도 오래 멈추지 않는다', () => {
+  const traded = {}; for (let i = 0; i < 20000; i++) traded[String(i).padStart(20, 'A')] = { carrot: -1 }; traded['Z'.repeat(20)] = { carrot: 3 };
+  const at = Date.now(), r = trimTraded(traded, () => true, () => 5); assert.equal(tradedNet(r.traded, 'carrot'), -5); assert.equal(r.dropped, 19992); assert.ok(Date.now() - at < 3000);
+});
+
 test('하던 거래나 하던 집 교환이 있으면 바꾸지 않는다', async () => {
   const { pack } = packVillage(mine(), now), line = { room: 'A'.repeat(20), uid: 'abcdef', side: 'post', mark: 'tree', give: { id: 'carrot', n: 1 }, want: null, claim: '', posted: true };
   const s = box({ [SAVE_KEY]: houseText(), [TRADES_KEY]: serializeTrades({ lines: { ['B'.repeat(20)]: line } }) }), old = all(s);
@@ -113,12 +134,13 @@ test('마을 한 줄은 집 단계와 가짓수를 적는다', () => {
 });
 
 // 새 기록을 더하고 여기에 담는 것을 잊으면, 휴대폰을 바꾼 사람이 그 기록만 잃는다
-test('이 브라우저에 두는 모든 기록이 담기거나, 담지 않는 까닭이 적혀 있다', () => {
-  const left = { 'maeul:trades': '내놓은 기기에서만 거둔다', 'maeul:quality': '기기의 성능', 'maeul:fps': '기기의 화면 표시', 'maeul:kept': '이 브라우저에서 담은 날', 'maeul:keep-told': '새로 연 뒤의 알림', 'maeul:before-keep': '바꾸기 전 마을',
-    'maeul:villager': '이 탭의 선택', 'house-lab-web:transfer-pending': '집 교환의 자취' };
+test('src 에 적힌 저장 열쇠는 모두 담기거나, 담지 않는 까닭이 적혀 있다', () => {
+  const left = { 'maeul:trades': '내놓은 기기에서만 거둔다', 'maeul:quality': '기기의 성능', 'maeul:fps': '기기의 화면 표시', 'maeul:keep-told': '새로 연 뒤의 알림', 'maeul:before-keep': '바꾸기 전 마을', 'maeul:villager': '이 탭의 선택', 'maeul:shelter:': '쉼터 주소와 계정',
+    'house-lab-web:transfer-pending': '집 교환의 자취', 'house-lab-web:probe': '저장되는지 보기', 'maeul.hints': '처음 안내', 'maeul:guide-hint-seen': '처음 안내', 'maeul:forest-hint-seen': '처음 안내', 'maeul:commons-hint-seen': '처음 안내', 'maeul:shelter-house-seen': '처음 안내', 'maeul:bell-hint-seen': '처음 안내',
+    'maeul:quality-preview': '체험판', 'maeul:insect-preview-v1': '체험판', 'maeul:resident-look-preview-v1': '체험판' };
   const dir = new URL('../src/', import.meta.url), found = new Set();
-  for (const f of readdirSync(dir)) if (f.endsWith('.js')) for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/_KEY\s*=\s*['"]((?:maeul|house-lab-web):[a-z-]+)['"]/g)) found.add(m[1]);
-  assert.ok(found.size >= 18, [...found].join());
+  for (const f of readdirSync(dir)) if (f.endsWith('.js')) for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n')) if (!line.trimStart().startsWith('//')) for (const m of line.matchAll(/['"`]((?:maeul|house-lab-web)[:.][A-Za-z0-9:.-]*)/g)) found.add(m[1]);
+  assert.ok(found.size >= 30, [...found].join());
   const kept = new Set(KEEP_PARTS.map((p) => p.key));
   for (const key of found) assert.ok(kept.has(key) || left[key], `${key} 가 마을 보관에 없다(src/keep.js 의 KEEP_PARTS)`);
 });

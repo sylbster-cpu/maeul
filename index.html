@@ -16,6 +16,7 @@ img { max-width: 100%; }
 <!-- 미리 받을 것: tools/preload.mjs 가 적는다. 손으로 고치지 않는다 -->
 <link rel="modulepreload" href="src/loading-canvas.js">
 <link rel="modulepreload" href="src/page-canvas.js">
+<link rel="modulepreload" href="src/keep-busy.js">
 <link rel="modulepreload" href="src/canvas-ui.js">
 <link rel="modulepreload" href="src/canvas-skins.js">
 <link rel="modulepreload" href="src/market-art.js">
@@ -477,12 +478,12 @@ img { max-width: 100%; }
   #share-copy { background: var(--moss); color: var(--on-moss); border-color: var(--panel-edge); }
   #share-restore-previous { width: 100%; min-height: 44px; margin-top: 8px; }
   /* 마을 보관. 칸을 바꿔도 창의 크기와 닫기의 자리가 그대로다 */
-  #keep-layer .share-panel { height: min(100%, 420px); display: flex; flex-direction: column; }
+  #keep-layer .share-panel { height: min(100%, 440px); display: flex; flex-direction: column; }
   #keep-layer .share-panel > * { flex: none; }
-  #keep-code { margin-top: 10px; }
-  #keep-last { margin-top: 10px; }
-  #keep-status { min-height: 1.4em; margin-top: 10px; }
-  #keep-close { min-height: 44px; margin-top: auto; }
+  #keep-layer .share-panel > div { flex: 1 1 auto; min-height: 0; overflow: auto; } /* 작은 화면에서는 가운데만 넘긴다. 알림과 닫기는 늘 보인다 */
+  #keep-home > p:last-child { margin: 10px 0 0; }
+  #keep-status { min-height: 1.4em; margin: 8px 0; }
+  #keep-close { min-height: 44px; }
 
   /* 온라인 대화창도 게임 화면 위에 나타나므로 3D 화면이 움직이지 않는다 */
   .online-layer {
@@ -871,13 +872,16 @@ img { max-width: 100%; }
           <button type="button" id="keep-send" hidden>보내기</button>
           <button type="button" id="keep-copy">글로 복사</button>
         </div>
-        <textarea id="keep-code" rows="3" readonly aria-label="보관한 마을의 글" hidden></textarea>
         <div class="share-actions">
           <button type="button" id="keep-open">보관한 마을 열기</button>
           <button type="button" id="keep-back" hidden>바꾸기 전 마을로</button>
         </div>
-        <p id="keep-last"></p>
         <p>계정과 공동 쉼터는 담기지 않아요. 담은 것은 나만 간직하세요.</p>
+      </div>
+      <div id="keep-out" hidden>
+        <p>아래 글을 길게 눌러 모두 고른 뒤 복사하세요.</p>
+        <textarea id="keep-code" rows="4" readonly aria-label="보관한 마을의 글"></textarea>
+        <div class="share-actions"><button type="button" id="keep-done">뒤로</button></div>
       </div>
       <div id="keep-read" hidden>
         <p>파일을 고르거나 복사한 글을 붙여 넣으세요.</p>
