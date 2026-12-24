@@ -326,6 +326,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
 
   return {
     store, loadProblem, update, action, bookTab, goods, guideChoice, guideStill,
+    // 주민에게 하나를 건넨다(15단계, neighbors-play.js). 명령 give 하나로 가진 수와 건넨 수를 함께 적는다
+    give: record, refreshFromStorage: reload,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // 밭 칸 앞에 서서 단추 줄을 쓰는 중인가. 그동안 초원의 곤충 단추는 숨긴다(village-life.js)
     get focused() { return focused; },

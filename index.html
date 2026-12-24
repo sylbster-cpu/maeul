@@ -340,12 +340,20 @@ img { max-width: 100%; }
   #account-home-copies { display: grid; gap: 6px; margin: 8px 0; }
   #account-home-copies button { text-align: left; }
   #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
-  /* 수첩(채집·낚시·곤충·농사·발자취 다섯 칸). 공유 창의 틀을 같이 쓴다 */
+  /* 수첩(채집·낚시·곤충·농사·이웃·발자취 여섯 칸). 공유 창의 틀을 같이 쓴다 */
   .log-tabs { display: flex; gap: 4px; margin: 0 0 6px; }
-  /* 칸이 다섯이라 좁은 화면(320px)에서도 글자가 꺾이거나 창 밖으로 나가지 않게 틈과 옆 여백을 줄인다 */
+  /* 칸이 여섯이라 좁은 화면(320px)에서도 글자가 꺾이거나 창 밖으로 나가지 않게 틈과 옆 여백을 줄이고, 아주 좁으면 세 칸씩 두 줄로 놓는다 */
   .log-tabs button { flex: 1 1 auto; min-width: 44px; min-height: 44px; padding-inline: 4px; white-space: nowrap; }
+  @media (max-width: 350px) { .log-tabs { display: grid; grid-template-columns: repeat(3, 1fr); } }
   /* 발자취 칸의 글은 읽는 글이라 창의 작은 안내 글(13px)보다 키운다 */
   #log-prints p { font-size: 15px; }
+  #neighbor-list li > div, #neighbor-list details { grid-column: 1 / -1; }
+  #neighbor-list summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; cursor: pointer; }
+  #neighbor-list summary::before { content: "▸"; margin-right: 6px; }
+  #neighbor-list details[open] summary::before { content: "▾"; }
+  #neighbor-list details p { margin: 0 0 8px; font-size: 15px; line-height: 1.55; word-break: keep-all; }
+  .neighbor-visit { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .neighbor-visit button { min-height: 44px; padding-inline: 14px; white-space: nowrap; flex: none; }
   #prints-now { margin: 4px 0 10px; }
   #fish-list, #gather-list, .log-list { list-style: none; margin: 0 0 10px; padding: 0; }
   #fish-list li, #gather-list li, .log-list li { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--tile-edge); }
@@ -681,6 +689,7 @@ img { max-width: 100%; }
         <button type="button" id="log-tab-fish" aria-pressed="false">낚시</button>
         <button type="button" id="log-tab-insect" aria-pressed="false">곤충</button>
         <button type="button" id="log-tab-farm" aria-pressed="false">농사</button>
+        <button type="button" id="log-tab-people" aria-pressed="false">이웃</button>
         <button type="button" id="log-tab-prints" aria-pressed="false">발자취</button>
       </div>
       <div id="log-gather">
@@ -696,6 +705,7 @@ img { max-width: 100%; }
       </div>
       <div id="log-insect" hidden></div>
       <div id="log-farm" hidden></div>
+      <div id="log-people" hidden></div>
       <div id="log-prints" hidden></div>
       <p>수첩은 이 브라우저에만 저장됩니다. 다른 기기나 브라우저와 이어지지 않고, 집 공유 링크에도 들어가지 않습니다.</p>
       <button type="button" id="fish-close">닫기</button>

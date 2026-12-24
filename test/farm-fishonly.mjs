@@ -92,7 +92,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
   await frames(6);
   w = await bench();
   const saved = JSON.parse(await stored(FARM_KEY));
-  say('어항을 만들면 7판 농사 기록에 만든 수만 적힌다(거둔 것은 없다)', FARM_VERSION === 7 && saved.version === 7 && saved.made.medaka_bowl === 1 && Object.keys(saved.crops).length === 0 && !('caught' in saved), { 판: saved.version, 만든것: saved.made, 거둔것: saved.crops });
+  say('어항을 만들면 지금 판의 농사 기록에 만든 수만 적힌다(거둔 것은 없다)', saved.version === FARM_VERSION && saved.made.medaka_bowl === 1 && Object.keys(saved.crops).length === 0 && !('caught' in saved), { 판: saved.version, 만든것: saved.made, 거둔것: saved.crops });
   say('알림이 집 꾸미기나 공동 쉼터에서 놓는다고 알린다', (await toasts()).includes('송사리 어항을 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
   say('만든 뒤에는 가진 송사리가 0마리라 다시 잠긴다', byId('medaka_bowl').disabled === true && byId('medaka_bowl').text.includes('송사리 3마리가 필요합니다 (가진 것 0마리)'), byId('medaka_bowl'));
   say('만들어도 낚시 기록과 집, 채집·곤충 기록은 바뀌지 않는다', (await stored(FISHING_KEY)) === fishBefore

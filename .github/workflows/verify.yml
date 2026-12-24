@@ -526,6 +526,10 @@ jobs:
           # 마을 안내의 목록(2026-12-23). 쉼터와 상관없지만 이 작업이 가장 짧아(5분쯤) 여기에 둔다
           run_tour village-guide 390 844 test/village-guide.mjs / 240
           run_tour guide-walk 390 844 test/guide-walk.mjs / 420
+          # 마을 주민(이야기, 건네기와 보유량, 두 탭, 수첩의 이웃 칸. 15단계, 2026-12-24)
+          run_tour neighbors 390 844 test/neighbors.mjs / 300
+          run_tour neighbors-small 320 568 test/neighbors.mjs / 300
+          run_tour neighbors-landscape 844 390 test/neighbors.mjs / 300
 
       - name: 공동 쉼터 시험 로그·화면 보관
         if: always()

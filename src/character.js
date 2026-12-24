@@ -139,6 +139,9 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {
   return group;
 }
 
+// 바뀌지 않는 지형의 셈(아래 terrainSolid 들). 나와 친구, 마을 주민이 같은 땅을 걸으므로 함께 쓴다(주민마다 따로 셈하면 첫 걸음이 끊긴다. 2026-12-24)
+const terrain = new Map(), terrainEdges = new Map(), terrainNear = new Map();
+
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
   let ownLook=readLook(null);
   if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
@@ -265,7 +268,6 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 마당의 바뀌지 않는 지형(숲길 밖의 서쪽, 쉼터 집, 물, 나무줄기, 광장·초원에 놓인 것)이 차지한 칸인지. 칸마다 한 번만 셈해 적어 둔다.
   // 길찾기는 누를 때마다 닿는 칸을 모두 훑는데, 10단계에 광장과 초원을 더하며 칸이 늘어 한 번에 드는 시간이 두 배를 넘었다
   // (이 컨테이너에서 7ms → 17ms). 가구와 집 크기는 바뀌므로 적어 두지 않는다
-  const terrain = new Map();
   function terrainSolid(cx, cy) {
     const key = cellKey(cx, cy);
     let solid = terrain.get(key);
@@ -280,7 +282,6 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 이웃한 두 칸의 가운데를 잇는 직선이 고정 지형에 걸리는지. 두 칸 가운데가 모두 열려 있어도 그 사이가 둥근 것의 막힌 둘레에 걸릴 수 있다
   // (2026-12-16 사용자 보고: 광장 벤치 앞의 두 설 칸 사이. 길은 찾았는데 걷지 못해 제자리에서 걸었다). 이음마다 한 번만 셈해 적어 둔다
   const terrainAt = (x, z) => inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
-  const terrainEdges = new Map(), terrainNear = new Map();
   function terrainClose(cx, cy) {
     const key = cellKey(cx, cy);
     let near = terrainNear.get(key);

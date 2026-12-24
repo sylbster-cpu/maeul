@@ -39,7 +39,7 @@ export default async function footprintsTour(page, { out, logs }) {
   const close = async () => { await page.locator('#fish-close').tap(); await frames(3); };
   const look = () => g(() => {
     const layer = document.getElementById('fish-layer'), d = layer.querySelector('.share-panel'), r = d.getBoundingClientRect(), box = document.getElementById('log-prints');
-    const tabs = [...d.querySelectorAll('.log-tabs button')].map((b) => { const q = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(q.width), h: Math.round(q.height), left: q.left, right: q.right }; });
+    const tabs = [...d.querySelectorAll('.log-tabs button')].map((b) => { const q = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(q.width), h: Math.round(q.height), left: q.left, right: q.right, top: q.top, bottom: q.bottom }; });
     // 창의 내용 상자(안쪽 여백을 뺀 곳). 단추가 여백으로 삐져나오면 안 된다
     const cs = getComputedStyle(d), inL = r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), inR = r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
     return {
@@ -50,7 +50,7 @@ export default async function footprintsTour(page, { out, logs }) {
       others: ['gather', 'fish', 'insect', 'farm'].filter((n) => !document.getElementById(`log-${n}`).hidden),
       inside: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth + 0.5 && r.bottom <= window.innerHeight + 0.5,
       sideways: d.scrollWidth > d.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1,
-      tabsInside: tabs.every((t) => t.left >= inL - 0.5 && t.right <= inR + 0.5), apart: tabs.every((t, i) => !i || t.left >= tabs[i - 1].right - 0.5),
+      tabsInside: tabs.every((t) => t.left >= inL - 0.5 && t.right <= inR + 0.5), apart: tabs.every((t, i) => !i || t.left >= tabs[i - 1].right - 0.5 || t.top >= tabs[i - 1].bottom - 0.5), // 아주 좁은 화면에서는 세 칸씩 두 줄이다
       tiny: [...box.querySelectorAll('p, span, strong')].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((f) => f < 14).length,
     };
   });
@@ -60,7 +60,7 @@ export default async function footprintsTour(page, { out, logs }) {
   await open();
   const empty = await look();
   say('수첩에 발자취 칸이 있고, 누르면 그 칸만 보인다', empty.open && empty.shown && empty.pressed === '발자취' && empty.others.length === 0, { pressed: empty.pressed, others: empty.others });
-  say('칸 단추 다섯이 창의 안쪽 여백 안에 겹치지 않고 들어가며 누를 크기다', empty.tabs.length === 5 && empty.tabsInside && empty.apart && empty.tabs.every((t) => t.h >= 44 && t.w >= 44) && !empty.sideways && empty.inside, empty.tabs);
+  say('칸 단추 여섯이 창의 안쪽 여백 안에 겹치지 않고 들어가며 누를 크기다', empty.tabs.length === 6 && empty.tabsInside && empty.apart && empty.tabs.every((t) => t.h >= 44 && t.w >= 44) && !empty.sideways && empty.inside, empty.tabs);
   say('빈 기록: 아직 남긴 발자취가 없다고 알리고 줄이 없다', Object.keys(empty.rows).length === 0 && empty.summary.startsWith('아직 남긴 발자취가 없습니다') && !empty.problem, { summary: empty.summary });
   // 자동 시험은 낮 12시·맑음으로 열린다(tools/shot.mjs)
   say('지금 마을의 모습: 맑은 낮에는 숲과 숲길을 알린다(동물 이름은 밝히지 않는다)', empty.now === '지금은 낮입니다. 숲, 쉼터로 가는 숲길에 동물이 나와 있습니다.', empty.now);

@@ -6,6 +6,7 @@
 import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS, fishWhen } from './fishing.js';
 import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 것의 이름과 수만 읽는다
 import { GATHER, GATHER_ORDER, foundCounts, gatherWhen } from './gathering.js';
+import { giftCount } from './gifts.js';
 import { drawFishPortrait } from './fish-art.js';
 function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
 
@@ -64,14 +65,14 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     for (const id of shown) {
       const entry = log[id];
       const c = counts[id] || { owned: entry?.count || 0, placed: 0, available: entry?.count || 0, spent: 0 };
-      const unit = GATHER[id].unit;
+      const unit = GATHER[id].unit, given = giftCount(gathering?.store.state.gifts, id);
       const row = document.createElement('li');
       row.dataset.kind = id;
       const name = document.createElement('strong');
       name.textContent = GATHER[id].label;
       const owned = document.createElement('span');
       // 만드는 데 쓴 것이 있으면 함께 적는다(2026-12-06 만들기). 가진 수는 주운 수에서 쓴 수를 뺀 것이다
-      owned.textContent = `가진 것 ${c.owned}${unit}` + (c.spent > 0 ? ` · 만드는 데 쓴 것 ${c.spent}${unit}` : '');
+      owned.textContent = `가진 것 ${c.owned}${unit}` + (c.spent > 0 ? ` · 만드는 데 쓴 것 ${c.spent}${unit}` : '') + (given > 0 ? ` · 주민에게 건넨 것 ${given}${unit}` : '');
       const place = document.createElement('small');
       place.textContent = guest ? '친구 집을 구경하는 동안에는 내 집에 놓은 수를 세지 않습니다'
         : `집에 놓은 것 ${c.placed}${unit} · 더 놓을 수 있는 것 ${c.available}${unit}`;
@@ -90,9 +91,9 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주운 것이 여기에 모입니다.';
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
-  // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가, 발자취 칸(2026-12-23)은 footprints-ui.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
+  // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가, 발자취 칸(2026-12-23)은 footprints-ui.js 가, 이웃 칸(2026-12-23, 15단계)은 neighbors-ui.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
   // page.html 에 log-tab-이름 단추와 log-이름 칸을 둔다. 옛 화면 파일에는 곤충 칸이 없으므로 있는 칸만 쓴다
-  const TABS = ['gather', 'fish', 'insect', 'farm', 'prints'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
+  const TABS = ['gather', 'fish', 'insect', 'farm', 'people', 'prints'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
   let tab = 'gather';
   const drawers = {}; // 칸 이름 → (칸) => void. 곤충 칸과 농사 칸(farming-play.js)은 밖에서 그린다
   function showTab(next) {

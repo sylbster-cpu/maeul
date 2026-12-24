@@ -233,7 +233,7 @@ test('1판 기록(미리 보기)은 종류별 기록을 남기고, 그날 주운
   assert.ok(r.ok && r.dropped === 0);
   assert.deepEqual(r.state.log, { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } });
   assert.equal(r.state.day, null);
-  assert.equal(GATHER_VERSION, 4);
+  assert.ok(GATHER_VERSION >= 4);
 });
 test('모르는 자리 id 가 섞인 기록은 아는 자리만 남긴다(숲길 자리를 늘이기 전 미리 보기 기록)', () => {
   const day = DAY, forest = findsForDay(day, 0).filter((f) => /:s\d+$/.test(f.id)).slice(0, 2).map((f) => f.id);
@@ -248,7 +248,7 @@ test('2판 기록은 그대로 3판을 거쳐 4판이 된다(숲길 주울 거�
   const old = JSON.stringify({ format: 'gather-log', version: 2, log: { pinecone: { best: 9.5, first: '2026-11-24', count: 2 } }, day, picked: ['special', id] });
   const r = parseGather(old);
   assert.ok(r.ok && r.dropped === 0);
-  assert.equal(r.state.version, 4);
+  assert.equal(r.state.version, GATHER_VERSION);
   assert.deepEqual(r.state.picked, ['special', id]);
   // 3판 게임이 쓴 숲길 것도 다시 읽힌다
   const t = findsForDay(day, 0).find((f) => /:t\d+$/.test(f.id)).id;
@@ -341,13 +341,13 @@ test('3판 기록은 쓴 것도 만든 것도 없는 4판이 되고, 4판은 쓴
   const old = JSON.stringify({ format: 'gather-log', version: 3, log: { pinecone: { best: 9.5, first: DAY, count: 6 } }, day: null, picked: [] });
   const r = parseGather(old);
   assert.ok(r.ok && r.dropped === 0);
-  assert.equal(r.state.version, 4);
+  assert.equal(r.state.version, GATHER_VERSION);
   assert.deepEqual(r.state.spent, {});
   assert.deepEqual(r.state.made, {});
   const store = createGatherStore(r.state);
   assert.ok(store.dispatch({ type: 'craft', item: 'campfire' }).ok);
   const text = serializeGather(store.state);
-  assert.equal(JSON.parse(text).version, 4);
+  assert.equal(JSON.parse(text).version, GATHER_VERSION);
   const again = parseGather(text);
   assert.ok(again.ok && again.dropped === 0);
   assert.deepEqual(again.state.spent, { pinecone: 4 });
