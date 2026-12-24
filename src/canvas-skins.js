@@ -4,6 +4,7 @@ export const PALETTE = {
   light: { wood: '#a8733f', woodLight: '#c08a52', woodDark: '#6b4423', grain: '#8a5a2e55', cream: '#fff8e4', paper: '#fff7e0', paperEdge: '#e3cd9c', shade: '#3b281455', nail: '#e9c46a', ring: '#ffd257', leather: '#7c4a34', line: '#dcc793' },
   dark: { wood: '#5f4229', woodLight: '#755236', woodDark: '#2e1e10', grain: '#2a1a0c66', cream: '#fdf1d3', paper: '#2b302a', paperEdge: '#4a5145', shade: '#0009', nail: '#b8924a', ring: '#ffd257', leather: '#4b2d20', line: '#4a5145' },
 };
+import { stallFront, benchFront, chalkboard, crate, tag, coin, pouch } from './market-art.js';
 const px = (v) => parseFloat(v) || 0;
 const box = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); };
 const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
@@ -115,6 +116,19 @@ const SKINS = [
   ['.talk-box, .talk-choices', (ctx, r) => framed(ctx, r, PALETTE.light, { side: 5 })],
   ['.talk-box h2', (ctx, r) => { wood(ctx, r.left, r.top, r.width, r.height, 9, PALETTE.light); return { ink: '#fff8e4' }; }],
   ['.talk-next', (ctx, r) => { const x = r.right - 25, y = r.bottom - 21; ctx.beginPath(); ctx.moveTo(x - 8, y - 5); ctx.lineTo(x + 8, y - 5); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = ctx.fillStyle = PALETTE.light.wood; ctx.stroke(); ctx.fill(); }],
+  // 장터(market-play.js): 줄무늬 차양을 친 좌판. 물건은 궤짝에, 값은 꼬리표에, 가진 잎전은 주머니에(그림은 market-art.js)
+  ['.life-panel[data-panel=market]', (ctx, r) => { dim('rgba(24,16,8,0.42)')(ctx); stallFront(ctx, r); }],
+  // 광장 작업대(bench-play.js)와 요리 손질: 연장이 걸린 벽. 창의 크기와 틀은 장터와 같다
+  ['.life-panel:is([data-panel=craft],[data-panel=cook])', (ctx, r) => { dim('rgba(24,16,8,0.42)')(ctx); benchFront(ctx, r); }],
+  ['.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) h2', (ctx, r) => { ctx.lineWidth = 2; ctx.strokeStyle = PALETTE.light.woodDark; for (const x of [r.left + 16, r.right - 16]) { ctx.beginPath(); ctx.moveTo(x, r.top - 9); ctx.lineTo(x, r.top + 3); ctx.stroke(); } wood(ctx, r.left, r.top, r.width, r.height, 8, PALETTE.light); }],
+  ['#market-coins', (ctx, r) => { box(ctx, r.left + 13, r.top + 6, r.width - 13, r.height - 12, 12); ctx.fillStyle = '#2b1809'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#c9963f'; ctx.stroke(); pouch(ctx, r.left + 18, r.top + r.height / 2 + 1, 20); }],
+  ['.market-board', (ctx, r) => chalkboard(ctx, r)],
+  ['.market-crate', (ctx, r, { el }) => crate(ctx, r, { hot: 'hot' in el.dataset, off: el.disabled || el.getAttribute('aria-disabled') === 'true' })],
+  ['.market-tag', (ctx, r, { el }) => { tag(ctx, r, 'hot' in el.dataset); if (!el.matches('.bench-tag')) coin(ctx, r.left + 14, r.top + r.height / 2, 5.5); }],
+  ['.market-plank, .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) .life-close', (ctx, r, { el, down }) => {
+    const on = el.getAttribute('aria-pressed') === 'true' || el.dataset.act === 'buy' || (el.matches('.cook-assist') && el.dataset.ready !== 'false'), { left: x, top: y, width: w } = r, h = r.height - 4; ctx.save(); box(ctx, x, y + (down ? 2 : 4), w, h, 9); ctx.fillStyle = '#26150a'; ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#ffe9b0' : '#94602f'); g.addColorStop(1, on ? '#f0c563' : '#7a4a22'); box(ctx, x, y, w, h, 9); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#33200f'; ctx.stroke(); nail(ctx, x + 8, y + h / 2, PALETTE.light); nail(ctx, x + w - 8, y + h / 2, PALETTE.light); ctx.restore();
+  }],
   ['.life-panel', (ctx, r) => { const c = PALETTE.light; dim('rgba(24,16,8,0.42)')(ctx); framed(ctx, r, c); for (const [x, y] of [[r.left + 10, r.top + 10], [r.right - 10, r.top + 10], [r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10]]) nail(ctx, x, y, c); return { inset: 7 }; }],
   // 딸린 화면(쉼터, 작은 연주): 위아래의 막대는 널빤지, 글은 그 위에 크림빛으로
   ['#app > header', (ctx, r, { colors: c }) => { plank(ctx, r, c, 1); }],

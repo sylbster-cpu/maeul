@@ -1,8 +1,9 @@
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
-import { CRAFT } from './gathering.js';
+import { CRAFT, kstSlot } from './gathering.js';
+import { stallOn } from './market.js';
 import { createCrafting } from './shelter-craft.js';
 import { createLifeView } from './village-life-view.js';
 import { COOK, cooked } from './cooking.js';
@@ -10,10 +11,12 @@ import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
 import { seasonNow, lifeSeasonNow } from './season.js';
 import { openCook } from './cook-ui.js';
+import { createShelf } from './shelf-ui.js';
+import { drawBench } from './bench-play.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,neighbor=()=>null}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,neighbor=()=>null,market=()=>null,thumb=()=>''}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨, 생물이 따르는 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다. 계절은 season.js lifeSeasonNow). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
@@ -26,7 +29,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
   // 친구 집을 구경하는 동안에도 수첩의 곤충 칸은 내 기록을 읽어 보여 준다(bookTab 은 읽기만 한다. GPT 검토 2026-12-16: 빠뜨려서 곤충 칸에서 예외가 났다)
-  if(guest){art.update(bugs,0,false);return {update(){},action(){},cancel(){},bookTab,get sneak(){return false;}};}
+  if(guest){art.update(bugs,0,false);art.setStall(stallOn(kstSlot(new Date()).day));return {update(){},action(){},cancel(){},bookTab,get sneak(){return false;}};}
   view.setLifeTargets(art.targets);
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};
@@ -74,6 +77,36 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel .talk-next::after{content:'▼';position:absolute;right:16px;bottom:10px;color:#a8733f}
   .life-panel:not([data-speaking]) .talk-next,.life-panel[data-speaking] :is(.talk-choices,#neighbor-status){display:none}
   body:has(.life-panel[data-panel=neighbor][open]) :is(.hint,.life-actions){visibility:hidden}
+  /* 장터(market-play.js)의 좌판과 광장 작업대(bench-play.js), 요리 손질(cook-ui.js)은 같은 틀을 쓴다. 창의 크기는 팔기, 사기, 고르기에서 늘 같다(2026-12-24 사용자 요청). 넘치는 것은 궤짝 자리 안에서만 넘긴다. 그림은 캔버스가 그리고(market-art.js) 여기서는 자리와 글 빛깔을 정한다 */
+  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]){box-sizing:border-box;width:min(calc(100vw - 16px),430px);max-width:none;height:min(580px,calc(100dvh - 20px));max-height:none;padding:44px 18px 14px;border:0;border-radius:12px;background:#6b4527;color:#fff4d8;overflow:visible}
+  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook])[open]{display:flex;flex-direction:column}
+  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) h2{align-self:center;margin:0 0 8px;padding:5px 22px 7px;font-size:18px;line-height:1.35;border-radius:8px;background:#8a5a2e;color:#fff8e4}
+  .life-panel:is([data-panel=craft],[data-panel=cook])>p:empty{display:none}
+  .market-body{display:flex;flex-direction:column;flex:1;min-height:0}
+  .life-panel #market-coins{position:absolute;left:18px;top:98px;display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;padding:0 14px 0 44px;font-size:17px;font-weight:bold;color:#ffe08a}
+  .market-tabs{display:flex;justify-content:flex-end;gap:8px}
+  .life-panel .market-plank,.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) .life-close{min-height:48px;margin:0;padding:2px 18px 6px;border:0;border-radius:9px;background:#85562d;color:#fff4d8;text-align:center;font-size:15px;font-weight:bold}
+  .life-panel .market-tabs button{width:86px;padding:2px 4px 6px}.life-panel .market-tabs [aria-pressed=true]{background:#f7d684;color:#4a2f1b}
+  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) .life-close{margin-top:4px}
+  .life-panel .market-board{text-wrap:balance;margin:10px 0 8px;padding:9px 14px;font-size:14px;line-height:1.45;color:#f3f7e6;background:#2f4a3d;border-radius:7px;text-align:center;word-break:keep-all}
+  .market-list{flex:1 1 0;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-content:start;padding:3px}
+  .market-list>p{grid-column:1/-1;margin:20px 6px;text-align:center;word-break:keep-all}
+  .market-list .market-plank{grid-column:1/-1}
+  .life-panel .market-crate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:124px;margin:0;padding:8px 3px 7px;border:0;border-radius:8px;background:#a06b3a;color:#fff4d8;text-align:center;opacity:1}
+  .life-panel .market-big .market-crate{height:168px}.life-panel .market-ask .market-crate{grid-column:2;height:138px}.market-ask .market-plank[data-act=buy]{background:#f7d684;color:#4a2f1b}
+  .market-art{display:block;flex:1;width:84%;min-height:0;margin:4px 0 7px}
+  .market-crate strong{font-size:14px;line-height:19px;white-space:nowrap;color:#fff8e4}
+  .life-panel .market-crate small{display:block;margin:0;font-size:12px;line-height:15px;color:#ffe6b0;white-space:nowrap}
+  .market-tag{position:absolute;right:-3px;top:5px;padding:0 7px 0 23px;font-size:13px;font-weight:bold;line-height:21px;color:#4a2f1b;background:#fff6dc}
+  .market-tag[data-hot]{color:#fff4d8;background:#b83c2c}
+  .life-panel .market-note{min-height:20px;margin:7px 2px 3px;font-size:14px;line-height:20px;text-align:center;color:#ffe9b0;word-break:keep-all}
+  .bench-list .market-crate{height:132px;padding-bottom:6px}
+  .bench-needs{display:flex;justify-content:center;gap:4px;height:20px;margin-top:1px}
+  .bench-need{display:flex;white-space:nowrap;align-items:center;gap:2px;font-size:12px;line-height:20px;font-weight:bold;color:#fff4d8}.bench-need[data-short]{color:#ffb39c}
+  .need-art{display:block;width:20px;height:20px}
+  .bench-tag{padding:0 8px 0 14px}
+  @media(max-width:350px){.bench-needs{gap:2px}.bench-need{gap:1px;letter-spacing:-.4px}.need-art{width:14px}.life-panel .market-shelf .market-crate{height:110px}.life-panel .market-ask .market-crate{height:120px}.life-panel .market-tabs button{width:68px}.market-crate strong{font-size:13px}}
+  @media(max-height:480px) and (orientation:landscape){.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]){width:min(96vw,680px)}.market-list{grid-template-columns:repeat(6,minmax(0,1fr))}.life-panel .market-crate{height:112px}.life-panel :is(.market-big,.market-ask) .market-crate{height:104px}.bench-need{letter-spacing:-.4px}.need-art{width:16px}.life-panel[data-panel=market] h2{position:absolute;top:36px;z-index:1}.life-panel:is([data-panel=craft],[data-panel=cook]){padding-top:26px}.bench-list .market-crate{height:116px}.life-panel #market-coins{top:46px}.life-panel .market-big .market-plank{grid-column:span 3;align-self:center}.life-panel .market-ask .market-crate{grid-column:1/3;grid-row:1/3}.life-panel .market-ask .market-plank{grid-column:3/-1;align-self:center}.life-panel .market-board{margin:6px 0;padding:6px 14px}}
   /* 낮은 세로 화면: 고를 것을 두 칸으로 넓게 펴서 주민을 가리지 않는다 */
   @media(max-height:640px) and (orientation:portrait){.life-panel .talk-choices{width:100%}.life-panel #neighbor-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel #neighbor-line{font-size:16px}.life-panel .talk-box{padding-right:26px}}
   .talk-choices{align-self:flex-end;box-sizing:border-box;width:min(250px,72vw);max-height:min(52dvh,330px);overflow:auto;padding:10px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
@@ -93,7 +126,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
   const actions=el('div');actions.className='life-actions';actions.hidden=true;
   const dock=document.querySelector('.bottom .dock');dock.before(actions);
-  let actionSignature='',panelType='',craftBusy=false,openOrigin=null,cooking=null,benchGuard=0;
+  const shelf=createShelf(thumb);
+  let actionSignature='',panelType='',craftBusy=false,openOrigin=null,cooking=null,benchGuard=0,benchPick='';
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
   dialog.addEventListener('close',()=>{cooking?.stop();cooking=null;panelType='';if(openOrigin?.isConnected)openOrigin.focus();openOrigin=null;});
@@ -116,10 +150,10 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(character.routeBlocked){ui.toast('그곳까지 이어진 길을 찾지 못했습니다','error');return false;}
     if(moved)view.showMarker(p.x,p.z);return moved||distance(character.pos,p)<.8;
   }
-  const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,farmStill,farmFocus,go:walk,destinations:DESTINATIONS});
+  const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,farmStill,farmFocus,go:walk,destinations:DESTINATIONS,stops:PLAZA_STOPS});
   // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
   const signs={
-    plaza:['분수와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
+    plaza:['장터와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
     stage:['악기 연주','#fbe5c1','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
     work:['요리와 제작','#fbe5c1','M3 7h18v4H3zM6 11v9m12-9v9M6 16h12M8 4h8'],
     meadow:['곤충 관찰','#e1edc8','M12 12C0-6-1 14 7 13c-8 8 4 9 5 0 1 9 13 8 5 0 8 1 7-19-5-1Zm0 0V8m0 0L9 4m3 4 3-4'],
@@ -177,48 +211,51 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
     showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather(),seasonNow(globalThis.location?.search||''),season()),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
-  // settle: 요리 손질에서 돌아온 때다. 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
+  // settle: 하나를 만들었거나 요리 손질에서 돌아온 때다. 이어 누른 손가락이 하나를 더 만들거나, 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
   function craftPanel(settle=false){
     if(settle)benchGuard=performance.now()+BENCH_SETTLE;
-    const body=panel('광장 작업대','주운 재료로 쉼터에 놓을 것을 만듭니다. 집에 놓아 둔 재료는 쓰지 않습니다.','craft');if(!body)return;
-    if(!saveNow()){body.append(el('p','현재 집을 안전하게 저장하지 못했습니다. 제작을 시작할 수 없습니다.'));return;}
-    const crafting=createCrafting({storage});
-    for(const id of crafting.items){const check=crafting.check(id);const b=btn(CRAFT[id].label+' · '+crafting.costText(id),async()=>{
-      if(craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+    const back=panelType==='craft'||panelType==='cook'?benchPick:'';benchPick='';
+    const top=panelType==='craft'?dialog.querySelector('.bench-list')?.scrollTop||0:0;
+    const body=panel('광장 작업대','','craft','나가기');if(!body)return;
+    if(!saveNow()){body.className='market-body';const p=el('p','집을 저장하지 못해 지금은 만들 수 없습니다.');p.className='market-board';body.append(p);return;}
+    const crafting=createCrafting({storage}),goods=farmGoods(),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1;
+    // 읽어 주는 글: 이름, 드는 것, 만들 수 있는지(없으면 까닭), 놓는 곳
+    const say=(name,cost,check,made,extra,where)=>name+' · '+cost+', '+(check.ok?'만든 것 '+made+'개'+extra:check.reason)+'. '+where;
+    const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{
+      if(away())return;
       if(!saveNow()){ui.toast('집을 저장하지 못했습니다','error');return;}
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
       let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
       craftBusy=false;
       if(result.ok){gathering.refreshFromStorage();ui.toast(CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다');}
       else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-      if(dialog.open)craftPanel();
-    });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
-    // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다
-    const goods=farmGoods();if(!goods)return;
-    body.append(el('p','거둔 것과 물고기로도 만듭니다. 집과 쉼터에 놓습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
-    // 같은 재료를 두고 겨루는 것이 있으면 알린다. 단추는 그대로 둘 다 누를 수 있다(farming.js makePlan)
-    const choice=goods.choice?.();if(choice){const note=el('p',choice+' 만들 것을 골라 보세요.');note.id='farm-make-choice';body.append(note);}
-    // 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js). 바구니, 화병, 어항은 바로 만든다
-    for(const id of goods.items){const check=goods.check(id);const b=btn(goods.label(id)+' · '+goods.costText(id),()=>{
-      if(craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
-      if(cooked(id))cookPanel(goods,id);else makeGoods(goods,id);
-    });b.dataset.make=id;b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+goods.made(id)+'개'+(cooked(id)?' · 손질해서 만듭니다':''):check.reason));body.append(b);}
+      if(dialog.open)craftPanel(true);
+    }};});
+    // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다. 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js)
+    if(goods)for(const id of goods.items){const check=goods.check(id),made=goods.made(id);items.push({id,name:goods.label(id),needs:goods.needs(id),made,ok:check.ok,reason:check.reason,attr:true,
+      say:say(goods.label(id),goods.costText(id),check,made,cooked(id)?' · 손질해서 만듭니다':'',goods.homeOnlyNote?.includes(goods.label(id))?'집에 놓습니다':'집과 쉼터에 놓습니다'),
+      make:()=>{if(away())return;if(cooked(id))cookPanel(goods,id);else makeGoods(goods,id);}});}
+    // 같은 재료를 두고 겨루는 것이 있으면 알린다. 둘 다 누를 수 있다(farming.js makePlan)
+    const choice=goods?.choice?.();
+    drawBench({body,items,choice:choice?choice+' 만들 것을 골라 보세요.':'',artOf:shelf.artOf,onPick:id=>{benchPick=id;}}).list.scrollTop=top;
+    if(back)body.querySelector('[data-make="'+back+'"],[data-craft="'+back+'"]')?.focus({preventScroll:true}); // 만든 뒤에도 초점이 그 자리에 남는다
   }
-  async function makeGoods(goods,id,settle=false){
+  async function makeGoods(goods,id){
     if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
     craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
     let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
     craftBusy=false;
     if(result.ok)ui.toast(result.text);
     else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-    if(dialog.open)craftPanel(settle);
+    if(dialog.open)craftPanel(true);
   }
   // 요리 손질. 재료는 손질을 마친 뒤 makeGoods 에서만 줄어든다. 그만두거나 창을 닫으면 그대로다
   function cookPanel(goods,id){
-    const body=panel(COOK[id].title,COOK[id].guide,'cook');if(!body)return;
+    const body=panel(COOK[id].title,'','cook','나가기');if(!body)return;
+    const how=el('p',COOK[id].guide);how.className='market-board';body.className='market-body cook-body';body.append(how);
     cooking?.stop();
     cooking=openCook({body,item:id,calm,sound,haptics,
-      onDone:()=>{cooking=null;if(dialog.open&&panelType==='cook')makeGoods(goods,id,true);},
+      onDone:()=>{cooking=null;if(dialog.open&&panelType==='cook')makeGoods(goods,id);},
       onCancel:()=>{cooking=null;if(dialog.open)craftPanel(true);}});
   }
   function stage(){if(!canUse())return;goMusic();}
@@ -259,8 +296,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function action(key){
     if(!canUse()||character.place!=='yard')return;
-    if(key==='life:stage'||key==='life:work'){
-      selected=null;const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else craftPanel();}
+    if(key==='life:stage'||key==='life:work'||key==='life:market'){
+      selected=null;const id=key.slice(5);if(near(id)&&!character.walking){if(id==='stage')stage();else if(id==='market')market()?.open();else craftPanel();}
       else if(walk(FACILITIES[id].stand))ui.toast(FACILITIES[id].label+' 앞까지 걸어갑니다');return;
     }
     // 광장 벤치: 누르면 앞까지 걸어가 앉는다. 앉은 벤치를 다시 누르면 일어난다(집의 의자와 같다). 다른 곳을 눌러 걸어도 일어난다
@@ -280,19 +317,23 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function drawActions(area,active){
     // 밭 칸 앞에서 심거나 거두는 동안에는 곤충 단추를 숨긴다(단추 줄이 두 줄이 되지 않게. farming-play.js)
     const visitor=active?neighbor():null;
-    const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow'&&!farmFocus();
+    const stageNear=active&&near('stage'),workNear=active&&near('work'),marketNear=active&&near('market'),meadow=active&&area==='meadow'&&!farmFocus();
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
     const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
-    const sig=[visitor?.label||'',stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
-    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!stageNear&&!workNear&&!meadow;
+    const sig=[visitor?.label||'',stageNear,workNear,marketNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
+    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!stageNear&&!workNear&&!marketNear&&!meadow;
     if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';actions.append(b);}
     if(stageNear)actions.append(btn('연주하기',stage));
     if(workNear)actions.append(btn('만들기',craftPanel));
+    if(marketNear)actions.append(btn('장터 보기',()=>market()?.open()));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
       const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
   }
+  let stallClock=9;
   function update(dt){
+    // 좌판에 그날의 물건을 올린다(market.js). 바뀌었는지만 이따금 본다
+    stallClock+=dt;if(stallClock>=5){stallClock=0;const goods=market()?.stall();if(goods)art.setStall(goods);}
     guideWalk.update(input.state.mode==='walk'&&!dialog.open);
     time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
     // 15초마다: 고른 때(시간대와 날씨, 계절)가 지금과 다른 곤충 가운데 멀리 있는 것을 지금의 몫으로 다시 고른다. 고른 곤충과 가까운 곤충은 멀어진 뒤에 바뀐다(bugsToTurn)

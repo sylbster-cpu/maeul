@@ -342,7 +342,7 @@ export default async function farmTour(page, { out, logs }) {
     const d = document.getElementById('village-life-panel');
     const fonts = [...d.querySelectorAll('h2, p, button, small')].map((e) => parseFloat(getComputedStyle(e).fontSize));
     return { open: d.open, minFont: Math.min(...fonts), overflow: d.scrollWidth - d.clientWidth,
-      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.textContent, disabled: b.disabled, h: b.getBoundingClientRect().height })) };
+      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.getAttribute('aria-label'), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', h: b.getBoundingClientRect().height })) };
   });
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};

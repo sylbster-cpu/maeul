@@ -61,7 +61,7 @@ export default async function cookTour(page, { out, logs }) {
       stage: stage ? { kind: stage.dataset.kind, progress: +stage.dataset.progress, step: stage.dataset.stage, side: stage.dataset.side, ready: stage.dataset.ready, done: stage.dataset.done,
         heat: +stage.dataset.heat, inView: s.top >= 0 && s.bottom <= innerHeight && s.left >= 0 && s.right <= innerWidth, w: s.width } : null,
       line: document.getElementById('cook-line')?.textContent, bar: document.querySelector('.cook-bar i')?.style.width,
-      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.textContent, disabled: b.disabled })) };
+      makes: [...d.querySelectorAll('button[data-make]')].map((b) => ({ id: b.dataset.make, text: b.getAttribute('aria-label'), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true' })) };
   });
   const byId = (w, id) => w.makes.find((m) => m.id === id) || {};
   // 냄비 위에서 손가락을 from 바퀴부터 turns 바퀴 돌린다(반지름의 0.65 자리). 끝에서 손을 뗀다
@@ -82,8 +82,10 @@ export default async function cookTour(page, { out, logs }) {
     && ['mackerel_stew', 'crucian_stew', 'porgy_grill'].every((id) => byId(w, id).disabled === false && byId(w, id).text.includes('손질해서 만듭니다'))
     && byId(w, 'medaka_bowl').disabled === false && !byId(w, 'medaka_bowl').text.includes('손질'), w.makes);
   const farmBefore = await stored(FARM_KEY), fishBefore = await stored(FISHING_KEY);
+  const benchAt = [w.top, w.bottom].map(Math.round).join();
   await tapMake('mackerel_stew'); await frames(4);
   w = await panel();
+  say('작업대와 손질 화면은 창의 크기와 자리가 같다', [w.top, w.bottom].map(Math.round).join() === benchAt, { 작업대: benchAt, 손질: [w.top, w.bottom].map(Math.round).join() });
   say('조림 단추를 누르면 끓이는 화면이 열리고 젓는 법이 적힌다', w.open && w.type === 'cook' && w.heading === '고등어 조림 끓이기' && w.stage?.kind === 'stir'
     && w.text.includes('손가락을 둥글게 돌려 저어 주세요') && w.line === '순무와 고등어를 냄비에 담았습니다' && w.stage.progress === 0, { 제목: w.heading, 글: w.line, 무대: w.stage });
   say('손질 화면이 화면 안에 있고 냄비가 다 보이며, 단추는 44px 이상, 글자는 12px 이상이고 가로로 넘치지 않는다',

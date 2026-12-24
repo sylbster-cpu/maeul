@@ -8,6 +8,7 @@ import { GATHER, CRAFT, GATHER_KEY, parseGather } from './gathering.js';
 import { CROPS, MAKES, FARM_KEY, parseFarm } from './farming.js';
 import { INSECTS, PHASE_LABELS, BOOK_KEY, readBook, frogCount, squirrelCount, rabbitCount, snailCount } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
+import { PRICES, GOODS } from './market.js';
 import { SEASONS, SEASON_LABELS, SEASON_KEY, readSeasonBook, metSeasons, skyWord } from './season.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -49,8 +50,8 @@ function songDay(songs) {
   return first;
 }
 
-export const FOOTPRINT_ORDER = Object.freeze(['gather', 'fish', 'insect', 'farm', 'make', 'music']);
-export const FOOTPRINT_LABELS = Object.freeze({ gather: '채집', fish: '낚시', insect: '곤충', farm: '농사', make: '만들기', music: '음악' });
+export const FOOTPRINT_ORDER = Object.freeze(['gather', 'fish', 'insect', 'farm', 'make', 'market', 'music']);
+export const FOOTPRINT_LABELS = Object.freeze({ gather: '채집', fish: '낚시', insect: '곤충', farm: '농사', make: '만들기', market: '장터', music: '음악' });
 // 저장된 기록들을 읽는다(수첩을 열 때마다. 다른 탭에서 남긴 것도 보인다). 저장소에서는 getItem 만 부른다:
 // 저장기의 load 는 깨진 원문의 사본(:broken)을 남기기도 하므로 쓰지 않고 원문을 읽는 함수만 쓴다.
 // held = { fish, gather, insects, farm }: 이 화면이 들고 있는 기록. 저장소가 없거나 저장된 것을 읽지 못하면 이것을 쓴다(이번 접속의 기록).
@@ -84,6 +85,9 @@ export function footprints(records = {}) {
   const crafted = tallyCounts(r.gather?.made, CRAFT), cooked = tallyCounts(r.farm?.made, MAKES);
   const make = { kinds: crafted.kinds + cooked.kinds, count: crafted.count + cooked.count };
   const songs = plain(r.music?.songs) ? Object.keys(r.music.songs).length : 0;
+  // 장터(2026-12-24): 판 수는 농사와 채집 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
+  const sold = [r.farm?.sold, r.gather?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
+  const market = { kinds: sold[0].kinds + sold[1].kinds + goods.kinds, count: sold[0].count + sold[1].count };
   const line = (id, t, unit, verb) => ({ id, label: FOOTPRINT_LABELS[id], kinds: t.kinds, count: t.count, text: t.kinds ? `${t.kinds}종 · 모두 ${t.count}${unit} ${verb}` : '' });
   const rows = [
     line('gather', gather, '개', '주움'),
@@ -91,6 +95,7 @@ export function footprints(records = {}) {
     line('insect', insect, '마리', '만남'),
     line('farm', farm, '개', '거둠'),
     { id: 'make', label: FOOTPRINT_LABELS.make, kinds: make.kinds, count: make.count, text: make.kinds ? `${make.kinds}가지 · 모두 ${make.count}개 만듦` : '' },
+    { id: 'market', label: FOOTPRINT_LABELS.market, kinds: market.kinds, count: market.count, text: [market.count && `${market.count}개 팖`, goods.count && `물건 ${goods.count}개 들임`].filter(Boolean).join(' · ') },
     // 곡은 지금 보관함에 남아 있는 수다(지우면 준다). 다른 줄의 수는 지금까지 모은 수다
     { id: 'music', label: FOOTPRINT_LABELS.music, kinds: songs, count: songs, text: songs ? `${songs}곡 남김` : '' },
   ];

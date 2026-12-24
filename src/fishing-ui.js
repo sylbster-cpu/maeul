@@ -5,7 +5,7 @@
 // "차이점이 크게 없는데 합칠 수 없나요?"라고 해 채집 칸 하나로 합쳤다(2026-11-27 사용자 결정, 칸 이름 "채집").
 import { FISH, FISH_ORDER, WATERS, WATER_ORDER, TIER_LABELS, fishWhen } from './fishing.js';
 import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 것의 이름과 수만 읽는다
-import { GATHER, GATHER_ORDER, foundCounts, gatherWhen } from './gathering.js';
+import { GATHER, GATHER_ORDER, foundCounts, gatherWhen, soldCount } from './gathering.js';
 import { giftCount } from './gifts.js';
 import { drawFishPortrait } from './fish-art.js';
 function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
@@ -65,14 +65,14 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     for (const id of shown) {
       const entry = log[id];
       const c = counts[id] || { owned: entry?.count || 0, placed: 0, available: entry?.count || 0, spent: 0 };
-      const unit = GATHER[id].unit, given = giftCount(gathering?.store.state.gifts, id);
+      const unit = GATHER[id].unit, given = giftCount(gathering?.store.state.gifts, id), sold = soldCount(gathering?.store.state, id);
       const row = document.createElement('li');
       row.dataset.kind = id;
       const name = document.createElement('strong');
       name.textContent = GATHER[id].label;
       const owned = document.createElement('span');
       // 만드는 데 쓴 것이 있으면 함께 적는다(2026-12-06 만들기). 가진 수는 주운 수에서 쓴 수를 뺀 것이다
-      owned.textContent = `가진 것 ${c.owned}${unit}` + (c.spent > 0 ? ` · 만드는 데 쓴 것 ${c.spent}${unit}` : '') + (given > 0 ? ` · 주민에게 건넨 것 ${given}${unit}` : '');
+      owned.textContent = `가진 것 ${c.owned}${unit}` + (c.spent > 0 ? ` · 만드는 데 쓴 것 ${c.spent}${unit}` : '') + (given > 0 ? ` · 주민에게 건넨 것 ${given}${unit}` : '') + (sold > 0 ? ` · 장터에서 판 것 ${sold}${unit}` : '');
       const place = document.createElement('small');
       place.textContent = guest ? '친구 집을 구경하는 동안에는 내 집에 놓은 수를 세지 않습니다'
         : `집에 놓은 것 ${c.placed}${unit} · 더 놓을 수 있는 것 ${c.available}${unit}`;

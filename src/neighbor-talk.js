@@ -17,6 +17,7 @@ export const LINES = Object.freeze({
     seen: { crops: '밭에서 거두신 것들 봤어요. 흙을 다루는 손이 꼼꼼하시네요.', insects: '초원에서 살금살금 걷는 분이 계시길래 누군가 했어요. 곤충을 보고 계셨군요.' },
     love: '어머, {을} 저한테요? 제가 제일 좋아하는 거예요. 오늘 저녁은 이걸로 정했어요.', gift: '{을} 주시는 거예요? 고마워요. 아껴서 쓸게요.',
     again: '오늘 주신 것만으로도 충분해요. 다음에 또 얘기해요.',
+    thanks: ['늘 받기만 해서 미안했어요. 밭에서 난 걸 판 돈이에요. 조금이지만 받아 주세요.', '이건 제가 만든 허수아비예요. 옷은 제가 입던 거예요. 우리 밭 식구니까 잘 부탁해요.', '올해는 덕분에 밭일이 즐거웠어요. 이건 제 마음이에요. 거절하면 서운해요.'],
   },
   haesol: {
     hello: '못 보던 얼굴이네요. 해솔이라고 해요. 물가에 오면 대개 제가 있을 거예요.',
@@ -28,6 +29,7 @@ export const LINES = Object.freeze({
     seen: { fish: '낚시 좀 하시는 것 같던데요. 물가에 선 모습만 봐도 알아요.', songs: '광장에서 들린 곡, 직접 만드신 거죠? 바닷가까지 흥얼거리면서 왔어요.' },
     love: '{을} 저 주는 거예요? 이야, 제가 이걸 얼마나 좋아하는데요. 오늘 운이 좋네요.', gift: '{을} 받았네요. 고마워요. 집에 잘 가져갈게요.',
     again: '오늘은 이미 받았잖아요. 다음에는 제가 뭐라도 들려드릴게요.',
+    thanks: ['받기만 하면 바다가 웃어요. 잎전 조금 넣었으니 받아 둬요.', '이 조개등은 제가 바닷가에서 주운 조개로 만들었어요. 밤에 켜 두면 파도 소리가 나는 것 같아요.', '좋은 물때를 함께 본 값이에요. 바다 사람은 빚을 안 져요.'],
   },
   boreum: {
     hello: '아, 안녕하세요. 저는 보름이에요. 풀숲을 보고 있어서 오시는 줄 몰랐어요.',
@@ -40,6 +42,7 @@ export const LINES = Object.freeze({
     seen: { insects: '곤충을 보고 놓아주시는 걸 봤어요. 그게 참 좋았어요.', found: '숲에서 오셨죠? 옷에 솔잎이 하나 붙어 있어요.' },
     love: '{을}요? 정말 저 주시는 거예요? 창가에 두고 매일 볼게요.', gift: '{을} 받는 날이 올 줄은 몰랐어요. 고마워요. 오늘 일은 오래 기억할게요.',
     again: '오늘 받은 걸 아직도 들여다보고 있어요. 또 받으면 어느 쪽을 볼지 모르겠어요.',
+    thanks: ['저도 뭔가 드리고 싶었어요. 상자 밑에 모아 둔 잎전이에요. 좋은 데 써 주세요.', '제 망원경이에요. 저는 하나 더 있어요. 같은 별을 보면 멀리 있어도 같이 보는 거잖아요.', '별똥별을 셀 때마다 하나씩 모은 거예요. 소원은 벌써 이뤄져서 이제 필요 없어요.'],
   },
 });
 
@@ -115,4 +118,6 @@ export function newsLine(who, { fish = '', ripe = 0, insect = '' } = {}) {
   return '';
 }
 export const giftLine = (who, id) => (knownNeighbor(who) && giftInfo(id) ? fill(loves(who, id) ? LINES[who].love : LINES[who].gift, giftInfo(id).label) : '');
+// 답례를 줄 때의 말. step: 몇 번째 답례인가(1부터. market.js THANKS)
+export const thanksLine = (who, step) => (knownNeighbor(who) ? LINES[who].thanks[step - 1] || '' : '');
 export const againLine = (who) => (knownNeighbor(who) ? LINES[who].again : '');

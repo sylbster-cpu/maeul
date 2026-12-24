@@ -279,6 +279,9 @@ jobs:
           run_trail trail-walk 844 390 test/trail-walk.mjs 1200
           run_trail trail-critters 390 844 test/trail-critters.mjs 480
           run_trail trail-critters-landscape 844 390 test/trail-critters.mjs 480
+          # 느티 장터(2026-12-24). 이 작업에 여유가 있어 여기에 둔다
+          run_trail market 390 844 test/market.mjs 300
+          run_trail market-small 360 640 test/market.mjs 300
 
       - name: 숲길 시험 로그·화면 보관
         if: always()

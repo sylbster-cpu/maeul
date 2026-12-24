@@ -4,7 +4,7 @@
 // three.js 를 부르지 않는다. 그림은 건네받은 art(farming-view.js)가 그린다. 단추 줄의 모양은 village-life.js 의 .life-actions 를 함께 쓴다.
 import {
   CROPS, CROP_ORDER, FARM, PLOTS, SEED_RADIUS, growMs, seedsForDay, pickedOn, seedCount, cropCount, cropLeft, plotGrowth,
-  MAKES, MAKE_ORDER, madeCount, makeCheck, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD, makePlan,
+  MAKES, MAKE_ORDER, madeCount, makeCheck, makeNeeds, makeCostText, caughtFrom, fishLeft, harvestHint, SEED_YIELD, makePlan,
   createFarmState, createFarmStore, createFarmSaver, FARM_KEY,
 } from './farming.js';
 import { kstSlot } from './gathering.js';
@@ -182,6 +182,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     items: MAKE_ORDER, label: (item) => MAKES[item].label, costText: makeCostText,
     // 집에만 놓는 것을 알리는 글(작업대 안내에 적는다). 없으면 빈 글
     homeOnlyNote: (() => { const names = MAKE_ORDER.filter((item) => MAKES[item].homeOnly).map((item) => MAKES[item].label); return names.length ? `${names.join(', ')}${eun(names.at(-1))} 집에만 놓습니다.` : ''; })(),
+    needs: (item) => makeNeeds(store.state, item, caught()).parts, // 재료마다 드는 수와 가진 수(작업대의 재료 표)
     check: (item) => makeCheck(store.state, item, caught()), made: (item) => madeCount(store.state, item), make,
     // 지금 만들 수 있는 것들이 같은 재료를 두고 겨룰 때 알릴 글(없으면 빈 글). 어느 것도 가리지 않고 고르게 한다
     choice: () => choiceText(makePlan(store.state, caught()).contested),

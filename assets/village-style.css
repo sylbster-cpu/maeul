@@ -39,3 +39,6 @@ button:focus-visible,a.back:focus-visible{outline:2px solid #ce9a36;outline-offs
 .farm-actions small { display:block; margin-top:3px; font:normal 12px/1.25 system-ui; word-break:keep-all }
 .farm-actions button[data-act=wait]::after{content:"";display:block;height:5px;margin-top:4px;border-radius:4px;background:linear-gradient(to right,#477441 var(--grown),#dfcfad var(--grown))}
 .farm-actions button:is([data-act=harvest],[data-act=next-harvest]){background:#365f3b;color:#fff9e6;border-color:#28492e}
+
+/* 꾸미기 목록: 아직 갖지 않은 장터의 물건은 보이지 않는다(ui.js setMade) */
+.tool[hidden] { display:none }

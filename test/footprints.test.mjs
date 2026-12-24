@@ -55,7 +55,7 @@ test('발자취: 빈 기록, 없는 기록, 깨진 기록은 빈 것으로 본�
   const empty = footprints({ fish: createFishingState(), gather: createGatherState(), insects: emptyBook(), farm: createFarmState(), music: createMusicState() });
   assert.equal(empty.any, false); assert.equal(empty.first, null); assert.ok(empty.rows.every((r) => r.kinds === 0 && r.count === 0 && r.text === ''));
   for (const bad of [undefined, null, {}, [], 'x', 3, { fish: null, gather: 5, insects: [], farm: 'a', music: { songs: [] } }, { fish: { log: [] }, gather: { log: 'x', made: [] }, farm: { crops: null, made: 3 } }]) {
-    const p = footprints(bad); assert.equal(p.any, false, JSON.stringify(bad)); assert.equal(p.rows.length, 6);
+    const p = footprints(bad); assert.equal(p.any, false, JSON.stringify(bad)); assert.equal(p.rows.length, 7);
   }
   const odd = footprints({
     fish: { log: { toString: entry(9, '2026-01-01'), dragon: entry(9, '2026-01-01'), [fishIds[0]]: entry(2, '2026-12-05'), [fishIds[1]]: { count: 0, first: '2026-01-01' }, [fishIds[2]]: { count: 1.5 }, [fishIds[3]]: null } },
@@ -114,7 +114,7 @@ test('저장된 기록 읽기: 다섯 기록을 읽고, 저장소에는 읽기�
   const { records, problems } = readFootprintRecords(storage, {});
   assert.deepEqual(problems, []);
   const p = footprints(records);
-  assert.deepEqual(p.rows.map((r) => [r.id, r.kinds, r.count]), [['gather', 1, 7], ['fish', 1, 4], ['insect', 1, 3], ['farm', 1, 6], ['make', 0, 0], ['music', 2, 2]]);
+  assert.deepEqual(p.rows.map((r) => [r.id, r.kinds, r.count]), [['gather', 1, 7], ['fish', 1, 4], ['insect', 1, 3], ['farm', 1, 6], ['make', 0, 0], ['market', 0, 0], ['music', 2, 2]]);
   assert.equal(p.first, '2026-11-22');
   assert.deepEqual([storage.calls.set, storage.calls.remove], [0, 0], '쓰지 않는다'); assert.equal(storage.calls.get, 5); assert.equal(JSON.stringify([...storage.map]), before);
   // 저장된 것이 들고 있는 것보다 먼저다(다른 탭에서 남긴 것이 보인다)

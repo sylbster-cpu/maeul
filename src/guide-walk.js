@@ -4,7 +4,7 @@
 // 길이 바뀌었는지는 character.trackWalk() 가 잡아 둔 길 객체로 안다(바뀌면 -1).
 import { POND, shoreZ } from './parts.js';
 
-export function createGuideWalk({character, travel, fishing, ui, canUse, farmGuide, farmStill = () => true, farmFocus = () => false, go, destinations}) {
+export function createGuideWalk({character, travel, fishing, ui, canUse, farmGuide, farmStill = () => true, farmFocus = () => false, go, destinations, stops = (destinations || []).filter(p => p.id === 'stage' || p.id === 'work')}) {
   const box = document.createElement('div');
   box.className = 'guide-walk';
   box.setAttribute('role', 'group');
@@ -102,7 +102,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
         return true;
       }
     } else if (d.id === 'plaza') {
-      for (const dest of destinations.filter(p => p.id === 'stage' || p.id === 'work'))
+      for (const dest of stops)
         choices.push(offer(dest.label + ' 가기', () => begin(dest)));
     } else if (d.id === 'shelter') {
       choices.push(offer('쉼터 들어가기', () => travel.walkToShelter()));
@@ -118,7 +118,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       return true;
     }
     clear();
-    // 작업대·연주대·초원에는 가까이 가면 기존 활동 단추가 뜬다.
+    // 작업대·연주대·장터·초원에는 가까이 가면 기존 활동 단추가 뜬다.
     if (d.id === 'forest') { ui.toast('숲 공터에 도착했습니다. 버섯과 솔방울을 주워 보세요'); return true; }
     return false;
   }

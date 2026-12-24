@@ -108,9 +108,10 @@ export function createGathering({ character, view, ui, audio, haptics = null, st
     // 같은 화면의 작업대가 기존 제작 규칙으로 저장한 직후 새 채집 기록을 읽는다.
     refreshFromStorage(){const latest=saver.load();if(latest?.ok){store.replace(latest.state);return true;}return false;},
     // 주민에게 하나를 건넨다(15단계, neighbors-play.js). 명령 give 하나로 가진 수와 건넨 수를 함께 적는다
-    give(cmd) {
-      return Promise.resolve(record(cmd)).then((saved) => (saved === 'already' ? { ok: false, reason: store.can(cmd).reason || '지금은 건넬 수 없습니다' }
-        : saved || !saver.available ? { ok: true, saved } : { ok: false, reason: saver.newerStored() ? '더 새로운 판의 채집 기록이 있어 건네지 못했습니다. 새로 고쳐 주세요' : '채집 기록을 저장하지 못해 건네지 못했습니다. 저장 공간을 확인해 주세요' }));
+    // 장터에 파는 것(sell, market-play.js)도 같은 길이다. verb: 하지 못했을 때 알리는 말
+    give(cmd, verb = '건네지') {
+      return Promise.resolve(record(cmd)).then((saved) => (saved === 'already' ? { ok: false, reason: store.can(cmd).reason || '지금은 할 수 없습니다' }
+        : saved || !saver.available ? { ok: true, saved } : { ok: false, reason: saver.newerStored() ? '더 새로운 판의 채집 기록이 있어 ' + verb + ' 못했습니다. 새로 고쳐 주세요' : '채집 기록을 저장하지 못해 ' + verb + ' 못했습니다. 저장 공간을 확인해 주세요' }));
     },
     get day() { return day; },
     get slot() { return slot; },

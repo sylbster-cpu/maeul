@@ -5,12 +5,16 @@
 // 주운 것(gathering.js checkFoundCommands)과 같이 이 제한은 놓는 사람의 새 조작(history.js guard)에서만 본다. 되돌리기·다시 하기,
 // 불러오기·공유 링크·친구 집 구경은 막지 않는다. 그래서 만든 것보다 많이 놓인 집은 그대로 두고 더 놓지만 못하게 한다.
 // three.js 를 부르지 않는다. 기록은 읽기만 한다.
-import { PARTS, MADE_PARTS } from './parts.js';
+import { PARTS, MADE_PARTS, GOOD_PARTS } from './parts.js';
 import { madeCount } from './farming.js';
+import { goodCount, isShop } from './market.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
 
-const madeKind = (part) => (typeof part === 'string' && Object.prototype.hasOwnProperty.call(PARTS, part) ? PARTS[part].made || null : null);
-const zero = () => Object.fromEntries(MADE_PARTS.map((k) => [k, 0]));
+// 만든 것과 장터의 물건(2026-12-24)을 같은 방식으로 센다. 가진 수가 모두 농사 기록에 있다
+const KINDS = Object.freeze([...MADE_PARTS, ...GOOD_PARTS]);
+const madeKind = (part) => (typeof part === 'string' && Object.prototype.hasOwnProperty.call(PARTS, part) ? PARTS[part].made || PARTS[part].good || null : null);
+const ownedOf = (farm, k) => (!farm ? 0 : PARTS[k].good ? goodCount(farm, k) : madeCount(farm, k));
+const zero = () => Object.fromEntries(KINDS.map((k) => [k, 0]));
 // 조사: 받침 있는 말 뒤에는 "을"·"이", 없는 말 뒤에는 "를"·"가"
 const closed = (word) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 !== 0;
 const eul = (word) => (closed(word) ? '을' : '를');
@@ -27,7 +31,7 @@ export function placedMade(house) {
 // 종류마다 만든 수·놓인 수·더 놓을 수 있는 수. 꾸미기 목록과 안내 줄이 함께 쓴다. farm: 농사 기록(없으면 만든 것이 없다고 본다)
 export function madeCounts(house, farm) {
   const placed = placedMade(house);
-  return Object.fromEntries(MADE_PARTS.map((k) => { const owned = farm ? madeCount(farm, k) : 0; return [k, { owned, placed: placed[k], available: Math.max(0, owned - placed[k]) }]; }));
+  return Object.fromEntries(KINDS.map((k) => { const owned = ownedOf(farm, k); return [k, { owned, placed: placed[k], available: Math.max(0, owned - placed[k]) }]; }));
 }
 // 꾸미기 목록의 버튼 아래 줄
 export function madeShort({ owned, available }) {
@@ -37,6 +41,12 @@ export function madeShort({ owned, available }) {
 // 그 버튼을 골랐을 때 안내 줄
 export function madeHint(kind, { owned, placed, available }) {
   const label = PARTS[kind].label;
+  if (PARTS[kind].good) { // 장터의 물건
+    const more = isShop(kind) ? ' 광장의 느티 장터에서 더 삽니다.' : '';
+    if (owned === 0) return `가진 ${label}${iga(label)} 없습니다.${more}`;
+    if (placed > owned) return `놓인 ${label} ${placed}개가 가진 ${owned}개보다 많습니다.${more}`;
+    return available === 0 ? `가진 ${label} ${owned}개를 모두 놓았습니다.${more}` : `${label} ${available}개를 더 놓을 수 있습니다.`;
+  }
   if (owned === 0) {
     return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 광장 작업대에서 만듭니다.`
       : `이 집에 ${label} ${placed}개가 놓여 있지만 만든 것은 없습니다. 광장 작업대에서 만들면 더 놓을 수 있습니다.`;
@@ -61,10 +71,11 @@ export function checkMadeCommands(house, farm, cmds) {
     derived = houseDerive(trial);
   }
   const count = placedMade(trial);
-  for (const k of MADE_PARTS) {
-    const owned = farm ? madeCount(farm, k) : 0;
+  for (const k of KINDS) {
+    const owned = ownedOf(farm, k);
     if (count[k] <= owned || count[k] <= start[k]) continue;
     const label = PARTS[k].label;
+    if (PARTS[k].good) return { ok: false, reason: owned === 0 ? `가진 ${label}${iga(label)} 없습니다${isShop(k) ? '. 광장의 느티 장터에서 삽니다' : ''}` : `가진 ${label} ${owned}개를 모두 놓았습니다` };
     return {
       ok: false,
       reason: owned === 0 ? `${label}${eul(label)} 아직 만들지 않았습니다. 광장 작업대에서 만듭니다`

@@ -133,10 +133,11 @@ export default async function seasonTour(page, { out, logs }) {
   await page.screenshot({ path: `${out}-5-spring.png` });
 
   // 5. 네 계절을 모두 맞은 기록. 여름으로 돌아오면 처음의 빛깔과 표시로 온전히 돌아온다
+  // 깃털은 빛깔만 본다: 놓이는 수가 세 시간마다 바뀌어, 시험이 그 경계(한국 시각 12시 등)에 걸치면 수가 달라진다(2026-12-24 main 검사가 이 때문에 한 번 실패했다)
   say('네 계절을 모두 맞은 기록이 계절의 차례로 적힌다', metIs(spring.stored, ['spring', 'summer', 'autumn', 'winter']), spring.stored);
   const kept = spring.stored;
   await turn('', 'summer');
-  const back = await look(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), tones = (v) => [v.grass, v.lawn, v.leaves, v.trail, v.commons, v.mark, v.seedRings, v.bugRings, v.feathers, v.snowFloor];
+  const back = await look(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), tones = (v) => [v.grass, v.lawn, v.leaves, v.trail, v.commons, v.mark, v.seedRings, v.bugRings, v.snowFloor, v.feathers.every((c) => c === 0xe6e2cf)];
   say('여름으로 돌아오면 땅, 잎, 숲길, 초원, 표시가 처음과 같고 다시 알리지 않는다', same(tones(back), tones(summer)) && back.stored === kept && !back.toast.includes('왔습니다'), { season: back.season, toast: back.toast });
   await page.goto(page.url().split('?')[0] + '?season=autumn', { waitUntil: 'domcontentloaded' }); await ready(); await frames(8);
   const again = await look();

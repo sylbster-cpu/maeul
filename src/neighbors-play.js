@@ -3,7 +3,9 @@
 // 건네기는 주민 기록의 잠금 안에서 농사나 채집 기록의 명령(give) 하나로 적는다. 가진 수와 건넨 수가 같은 기록에 한 번에 적히므로 반만 적히지 않는다
 import { NEIGHBORS, TALK_RADIUS, GIFT_ORDER, BONDS, giftKind, giftInfo, giftsOf, bondPoints, bondOf, loves, neighborPlace, talkedOn } from './neighbors.js';
 import { NEIGHBOR_IDS, giftedOn } from './gifts.js';
-import { speechPages, talkLine, giftLine, againLine, newsLine, storiesAt, andWith, josa } from './neighbor-talk.js';
+import { COIN } from './market.js';
+import { PARTS } from './parts.js';
+import { speechPages, talkLine, giftLine, againLine, thanksLine, newsLine, storiesAt, andWith, josa } from './neighbor-talk.js';
 import { createNeighborBook, withNeighborLock } from './neighbors-book.js';
 import { createNeighborTargets, createNeighborFigure } from './neighbors-view.js';
 import { drawNeighborTab } from './neighbors-ui.js';
@@ -21,7 +23,7 @@ const GREET = 5, TAG = 10; // 손을 흔드는 거리, 이름표가 보이는 �
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
-export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, storage, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
+export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
   let now = clock;
   const book = createNeighborBook({ storage });
   const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts];
@@ -188,6 +190,8 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
       const given = giftedToday(who), have = giftables().length;
       const kids = [];
       if (story) kids.push(btn(`${label}의 이야기 듣기`, story[0], () => { const [, text] = story; story = null; speak(text); tell('수첩의 이웃 칸에서 다시 읽을 수 있습니다.'); menu(); }));
+      // 가까워진 주민의 답례(market.js THANKS). 받을 것이 있을 때만 보이고, 무엇인지는 받아야 안다
+      if (market()?.thanks(who, bond(who))) { const b = btn('답례 받기', null, thank); b.dataset.act = 'thanks'; kids.push(b); }
       kids.push(btn('이야기 더 하기', null, () => { nth++; speak(talkLine(who, { ...context, nth })); tell(bondText()); }));
       const g = btn('가진 것 건네기', given ? '오늘은 이미 건넸습니다' : have ? '하루에 하나' : '아직 가진 것이 없습니다', choose);
       g.disabled = given || !have; g.dataset.act = 'gift'; kids.push(g);
@@ -198,6 +202,20 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
       const back = btn('건네지 않기', null, () => { tell(bondText()); menu(); }); back.dataset.act = 'back';
       tell('건넨 것은 돌려받지 않습니다.'); hush();
       choices.className = 'life-grid'; choices.replaceChildren(...kids, back); refocus();
+    }
+    async function thank() {
+      if (busy) return;
+      busy = true; for (const b of choices.querySelectorAll('button')) b.disabled = true;
+      let r, ready = null;
+      try { r = await withNeighborLock(async () => { farm?.refreshFromStorage?.(); gathering?.refreshFromStorage?.(); const at = bond(who); ready = market()?.thanks(who, at); return ready ? market().thank(who, at) : { ok: false, reason: '이미 받았습니다' }; }); } catch { r = { ok: false, reason: '받은 것을 저장하지 못했습니다. 다시 해 주세요' }; }
+      busy = false; emit();
+      if (r.ok) { p.character.bow(); character.bow?.(); haptics?.pulse(8); sound?.('find'); }
+      if (!alive()) { if (!r.ok) ui.toast(r.reason, 'error'); return; }
+      if (r.ok) {
+        speak(thanksLine(who, ready.step));
+        tell(`${ready.item ? `${josa(PARTS[ready.item].label, '을', '를')} 받았습니다. 꾸미기의 소품에 있습니다.` : `${COIN} ${ready.coins}개를 받았습니다.`}${r.saved === false ? ' 이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다.' : ''}`);
+      } else tell(r.reason);
+      menu();
     }
     async function give(id) {
       if (busy) return;
