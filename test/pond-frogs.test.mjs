@@ -10,7 +10,8 @@ import { frogSpots, FROG_REST, FROG_JUMP, FROG_HEAR, FROG_STAGGER } from '../src
 const seeded = () => { let s = 4242; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 const FAR = { x: POND.x - 9, z: POND.z }; // 연못에서 9칸: 소리는 들리고(11칸 안) 개구리는 나와 앉는다(자리마다 4.5칸 넘게 떨어져 있다)
 function world({ when = '?hour=13&weather=rain', pos = FAR, place = 'yard', phase = 'idle', calm = false } = {}) {
-  const w = { search: when, sounds: [], character: { place, pos: { ...pos } }, fishing: { phase }, view: { outside: new THREE.Group() } };
+  // 개구리는 겨울에 나오지 않으므로 계절을 여름으로 정해 둔다(정하지 않으면 시험을 돌린 날의 계절을 따른다)
+  const w = { search: when + '&season=summer', sounds: [], character: { place, pos: { ...pos } }, fishing: { phase }, view: { outside: new THREE.Group() } };
   w.frogs = createPondFrogs({ view: w.view, character: w.character, fishing: w.fishing, calm, sound: (name, options) => w.sounds.push({ name, ...options }), random: seeded(), search: () => w.search });
   w.run = (seconds, dt = 0.05) => { for (let t = 0; t < seconds; t += dt) w.frogs.update(dt); };
   w.sitting = () => w.frogs.state.frogs.filter((f) => f.state === 'sit').length;
@@ -72,13 +73,13 @@ test('개구리: 놀라서 뛰어든 때에만 퐁 소리가 나고, 때가 바�
   w.character.pos = { ...FAR }; w.run(0.2);
   assert.equal(w.sitting(), 3);
   // 때가 바뀌면(비가 그치고 낮) 한 마리씩 어긋나게 물로 들어가고, 퐁 소리는 내지 않는다
-  w.sounds.length = 0; w.search = '?hour=13&weather=clear';
+  w.sounds.length = 0; w.search = '?hour=13&weather=clear&season=summer';
   const gone = [];
   for (let t = 0; t < 8; t += 0.05) { w.frogs.update(0.05); w.frogs.state.frogs.forEach((f, i) => { if (f.state !== 'sit' && gone[i] === undefined) gone[i] = t; }); }
   assert.equal(w.sitting(), 0); assert.equal(w.count('plop'), 0);
   assert.ok(gone[1] - gone[0] > FROG_STAGGER - 0.11 && gone[2] - gone[1] > FROG_STAGGER - 0.11, JSON.stringify(gone));
   // 다시 나올 때도 한꺼번에 나오지 않는다
-  w.search = '?hour=22&weather=rain';
+  w.search = '?hour=22&weather=rain&season=summer';
   const back = [];
   for (let t = 0; t < FROG_REST + 8; t += 0.05) { w.frogs.update(0.05); w.frogs.state.frogs.forEach((f, i) => { if (f.state === 'sit' && back[i] === undefined) back[i] = t; }); }
   assert.equal(w.sitting(), 3);

@@ -277,7 +277,8 @@ export function browserQuality(){try{return window.localStorage.getItem(QUALITY_
 // 누를 수 없고 걷기를 막지 않는다. 게임 안의 규칙이며 실제 생태를 옮긴 것이 아니다
 export const FROG_MAX=3;
 const FROG_CLEAR=Object.freeze({night:2,dusk:2,dawn:1});
-export const frogCount=(phase,weather='clear')=>weather==='rain'?FROG_MAX:(own(FROG_CLEAR,phase)?FROG_CLEAR[phase]:0);
+// 겨울에는 개구리가 겨울잠을 자서 나오지 않는다(2026-12-24)
+export const frogCount=(phase,weather='clear',season=null)=>season==='winter'?0:weather==='rain'?FROG_MAX:(own(FROG_CLEAR,phase)?FROG_CLEAR[phase]:0);
 export const FROG_FLEE=1.7; // 이만큼(칸) 가까이 오면 뛰어든다
 export const FROG_BACK=4.5; // 이만큼 멀어져야 다시 나온다
 export const FROG_REST=10; // 뛰어든 뒤 다시 나오기까지(초)

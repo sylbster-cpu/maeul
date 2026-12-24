@@ -473,6 +473,8 @@ jobs:
           run_trail insect-time 390 844 test/insect-time.mjs 420
           run_trail insect-time-small 360 640 test/insect-time.mjs 420
           run_trail frogs 390 844 test/frogs.mjs 420
+          run_trail fishing-look 390 844 test/fishing-look.mjs 300
+          run_trail fishing-look-landscape 844 390 test/fishing-look.mjs 300
           run_trail squirrels 390 844 test/squirrels.mjs 420
           run_trail puddles 390 844 test/puddles.mjs 480
           # 계절에 따라 달라지는 생물(철 따라 찾아오는 곤충, 계절을 타는 물고기와 주울 거리. 2026-12-24. 이 작업은 2026-12-24에 7분쯤 걸려 여유가 있다)

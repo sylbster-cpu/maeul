@@ -84,7 +84,7 @@ function gripRod(T,art,rod,side,strength){
   if(full)art.setRodGrip?.(side,true);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,rodWatch=0}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),blend=clamp(walkBlend)*(1-k),angle=phase??Math.asin(clamp(swing,-1,1));
   const w=Math.sin(angle)*blend*(calm?.55:1);
@@ -132,6 +132,10 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
     const down=clamp((rod.rotation.x-.1)/.9),effort=clamp(rodEffort),brace=clamp(rodBrace);
     B('chest').rotation.x+=.10*down-.05*(1-down)-.105*effort;
     B('head').rotation.x+=.12*down-.20*(1-down)+.055*effort;
+    // 찌를 지켜보는 자세: 윗몸을 조금 숙이고 고개를 찌 쪽으로 내리며, 무게를 두 다리에 천천히 옮긴다
+    const watch=clamp(rodWatch),sway=calm?0:Math.sin(time*1.1)*watch;
+    B('chest').rotation.x+=.05*watch;B('head').rotation.x-=.03*watch;
+    B('hips').rotation.z+=.014*sway;B('chest').rotation.z-=.018*sway;B('head').rotation.z+=.012*sway;
     B('hips').position.y-=.014*effort;
     for(const n of ['L','R']){
       B('leg'+n).rotation.x-=.12*effort;

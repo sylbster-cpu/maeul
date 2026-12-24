@@ -116,12 +116,12 @@ export const footprintDay = (day) => (typeof day === 'string' && DAY.test(day) ?
 // wet: 땅이 젖은 정도(weather.js wetNow). 비가 그친 뒤 웅덩이가 남아 있으면 그렇다고 적는다.
 // 거의 마른 웅덩이(WET_SEEN 아래)는 화면에서 흐려 잘 보이지 않으므로 말하지 않는다(puddles.js 가 젖은 정도만큼 옅게 그린다)
 export const WET_SEEN = 0.15;
-// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(동물은 비 오는 때와 같다)
+// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(개구리는 겨울에 나오지 않고, 다른 동물은 비 오는 때와 같다)
 export function villageNowText(phase, weather = 'clear', wet = 0, season = null) {
   if (!own(PHASE_LABELS, phase)) return '';
   const rain = weather === 'rain';
   const places = [];
-  if (frogCount(phase, weather) > 0) places.push('연못가');
+  if (frogCount(phase, weather, season) > 0) places.push('연못가');
   if (squirrelCount(phase, weather) > 0) places.push('숲');
   if (rabbitCount(phase, weather) + snailCount(phase, weather) > 0) places.push('쉼터로 가는 숲길');
   const snow = rain && season === 'winter';

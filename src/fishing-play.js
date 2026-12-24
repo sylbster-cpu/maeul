@@ -6,6 +6,7 @@ import {
   createFishingStore, createFishingSaver, FISHING_KEY,
 } from './fishing.js';
 import { POND, shoreZ } from './parts.js';
+import { castSpot } from './fishing-spot.js';
 import { phaseNow, PHASE_LABELS } from './daylight.js';
 import { weatherNow } from './weather.js';
 import { seasonNow, lifeSeasonNow, skyWord, snowing } from './season.js';
@@ -20,7 +21,6 @@ const reelTime = (weight) => 0.6 + 0.9 * weight; // 송사리 약 0.65초 ~ 메�
 const REEL_SLOW = 0.35;
 // 드문 정도(fishing.js fishTier)에 따른 종소리 높이. 흔함 1.0, 드묾 1.26(장3도), 아주 드묾 1.5(완전5도)
 const CHIME_PITCH = [1, 1.26, 1.5];
-const REACH = 3.2; // 찌를 던지는 가장 먼 거리
 const SHORE = 1.4; // 물가에서 이만큼 안에 서 있어야 던질 수 있다
 
 // 받침이 있는지
@@ -124,21 +124,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     });
   }
 
-  // 찌가 떨어질 곳. 누른 쪽으로 던지되 너무 멀지 않게, 물가에서 조금 떨어진 물 위에 떨어지게 한다
-  function bobberSpot() {
-    const p = character.pos;
-    let dx = aim.x - p.x, dz = aim.z - p.z;
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len; dz /= len;
-    const d = Math.min(Math.max(len, 1.2), REACH);
-    const b = { x: p.x + dx * d, z: p.z + dz * d };
-    // 물가에서 너무 가까우면 물 안쪽으로 옮긴다. 연못은 가운데 쪽, 바다는 남쪽(먼바다 쪽)
-    for (let k = 0; k < 12 && waterAt(b.x, b.z, -0.45) !== water; k++) {
-      if (water === 'sea') { b.z = Math.max(b.z, shoreZ(b.x)) + 0.3; continue; }
-      b.x += (POND.x - b.x) * 0.2; b.z += (POND.z - b.z) * 0.2;
-    }
-    return b;
-  }
+  // 찌가 떨어질 곳. 누른 쪽으로 던지되 낚싯대 끝보다 바깥의 물 위에 떨어뜨린다(fishing-spot.js)
+  const bobberSpot = () => castSpot(character.pos, aim, water) || { x: aim.x, z: aim.z };
   function cast() {
     const spot = bobberSpot();
     character.face(spot.x, spot.z);
@@ -313,7 +300,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
       if (!stand || !aim || phase === 'walk') return null;
       if (Math.hypot(character.pos.x - stand.x, character.pos.z - stand.z) > 0.4) { stand = null; return null; }
       if(phase==='result'&&pondView.presenting)return {x:stand.x,z:stand.z,y:1.25};
-      return { x: (stand.x + aim.x) / 2, z: (stand.z + aim.z) / 2 };
+      // 찌 쪽을 조금 더 본다. 가로 화면에서 찌가 아래 안내 글에 가까워지지 않게 한다
+      return { x: stand.x + (aim.x - stand.x) * 0.62, z: stand.z + (aim.z - stand.z) * 0.62 };
     },
     hint() {
       switch (phase) {

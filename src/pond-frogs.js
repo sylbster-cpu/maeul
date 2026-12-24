@@ -7,6 +7,7 @@ import { POND } from './parts.js';
 import { builder } from './insect-model.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
+import { seasonNow } from './season.js';
 import { frogCount, frogSpots, frogStep, newFrog, FROG_MAX, FROG_JUMP, FROG_RISE, FROG_BACK, FROG_FLEE, FROG_HEAR, FROG_STAGGER } from './village-life-rules.js';
 
 const SIZE = 1.5; // 작은 화면에서 읽히도록 조금 키운다(몸길이 0.4칸쯤)
@@ -34,7 +35,7 @@ export function createPondFrogs({ view, character, fishing = null, calm = false,
   // 처음에는 나와 있어야 하는 만큼 이미 앉아 있다. 주민이 곁에서 시작하면(연못가에서 다시 열었을 때) 그 자리는 비워 둔다
   const whoAt = () => (character.place === 'yard' ? character.pos : null);
   const reach = (spot, who) => (who ? Math.hypot(who.x - spot.x, who.z - spot.z) : null);
-  let want = frogCount(phaseNow(search()), weatherNow(search()));
+  let want = frogCount(phaseNow(search()), weatherNow(search()), seasonNow(search()));
   const frogs = spots.map((spot, i) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.setScalar(SIZE);
@@ -71,7 +72,7 @@ export function createPondFrogs({ view, character, fishing = null, calm = false,
     const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
     time += step;
     whenWait -= step;
-    if (whenWait <= 0) { whenWait = 2; want = frogCount(phaseNow(search()), weatherNow(search())); }
+    if (whenWait <= 0) { whenWait = 2; want = frogCount(phaseNow(search()), weatherNow(search()), seasonNow(search())); }
     const who = whoAt(), far = who ? Math.hypot(who.x - POND.x, who.z - POND.z) : Infinity;
     let sitting = 0;
     frogs.forEach((f, i) => {

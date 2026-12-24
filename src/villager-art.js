@@ -1,5 +1,11 @@
 // 마을: 동화풍 주민 디자인 1차. Three.js r170. 움직일 수 있는 3D 미술 원본.
 // 게임의 이동, 충돌, 저장, 통신과 독립. THREE를 주입하며 외부 파일을 불러오지 않는다.
+// 해를 등지고 서도 얼굴이 읽히게 제 빛깔을 조금 더한다(2026-12-24 사용자 화면: 연못 쪽을 보면 머리카락 그늘에 얼굴이 어두웠다)
+export const FACE_FILL=.18;
+function faceFill(material){
+  material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*${FACE_FILL.toFixed(3)};`);};
+  material.customProgramCacheKey=()=>'villager-fill';
+}
 export function buildVillager(T, {coat=0xe5ad45}={}) {
   const root=new T.Group(); root.name='VillagerArt';
   const bones=[], rest=[], ids={};
@@ -147,7 +153,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   const hairEnd=pos.length/3;
   // 스킨 메시 하나와 두 재질. 재질 0은 고정 색, 재질 1은 표식별 상의.
   const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geom.setAttribute('color',new T.Float32BufferAttribute(col,3));geom.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));geom.setAttribute('skinWeight',new T.Float32BufferAttribute(jw,4));geom.setIndex(idx.flat());geom.addGroup(0,idx[0].length,0);geom.addGroup(idx[0].length,idx[1].length,1);geom.computeBoundingSphere();
-  const mats=[new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.88}),new T.MeshStandardMaterial({color:coat,vertexColors:true,roughness:.93})];mats[0].name='villager-fixed';mats[1].name='villager-coat';
+  const mats=[new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.88}),new T.MeshStandardMaterial({color:coat,vertexColors:true,roughness:.93})];for(const m of mats)faceFill(m);mats[0].name='villager-fixed';mats[1].name='villager-coat';
   const mesh=new T.SkinnedMesh(geom,mats);mesh.name='VillagerMesh';mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.add(bones[hip]);root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
   const bind=bones.map(b=>b.position.clone());
   // 게임이 위치/방향을 관리하고 이 함수는 주민의 관절만 움직인다. 초 단위 t.
