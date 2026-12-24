@@ -10,6 +10,7 @@
 import { validDay } from './gathering.js';
 import { SEASONS } from './season.js';
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js';
+import { copyTraded, isTradeStep, tradeApply, tradeCheck, tradedFits, tradedNet, trimTraded } from './trade-log.js';
 import { amount, countsHold, priceOf, sellCount, trimSold } from './market.js';
 
 export const HOUR = 3600000;
@@ -67,11 +68,12 @@ const knownSpot = (id) => typeof id === 'string' && own(HIVE_SPOTS, id);
 // ---- 기록 ----
 // state = { version, trees: [마지막으로 딴 때(ms) 또는 0], hive: { spot: 자리, at: 마지막으로 뜨거나 옮긴 때 또는 0 },
 //   sheep: [{ at: 마지막으로 깎은 때 또는 0, brushed: 깎은 뒤 빗어 준 날의 수, last: 마지막으로 빗은 날 또는 null }],
-//   got: { 거둔 것: { count, first: 처음 거둔 날 } }, made: { 만든 것: 수 }, gifts, sold: { 거둔 것: 판 수 }, earned: 받은 잎전 }
+//   got: { 거둔 것: { count, first: 처음 거둔 날 } }, made: { 만든 것: 수 }, gifts, sold: { 거둔 것: 판 수 }, earned: 받은 잎전, traded: 친구와 주고받은 것(trade-log.js) }
 // 0 인 때는 아직 한 번도 거두지 않았다는 뜻이고 처음부터 거둘 것이 있다(처음 온 날 기다리지 않게)
 export const CARE_KEY = 'maeul:care';
-export const CARE_VERSION = 1;
-export const createCareState = () => ({ version: CARE_VERSION, trees: TREE_SPOTS.map(() => 0), hive: { spot: 'wood', at: 0 }, sheep: SHEEP.map(() => ({ at: 0, brushed: 0, last: null })), got: {}, made: {}, gifts: {}, sold: {}, earned: 0 });
+// 2판(2026-12-24): 친구와 주고받은 것(traded)이 생겼다. 1판 기록은 그것을 비운 2판이다
+export const CARE_VERSION = 2;
+export const createCareState = () => ({ version: CARE_VERSION, trees: TREE_SPOTS.map(() => 0), hive: { spot: 'wood', at: 0 }, sheep: SHEEP.map(() => ({ at: 0, brushed: 0, last: null })), got: {}, made: {}, gifts: {}, sold: {}, earned: 0, traded: {} });
 
 const passed = (at, now, first) => (at === 0 ? first : Math.max(0, now - at)); // 기기 시계를 되돌리면 막 거둔 것으로 본다
 // stage: 0 잎만, 1 풋사과, 2 붉은 사과(딸 수 있다), 3 단물이 든 사과. left: 다음 모습까지 남은 ms
@@ -97,8 +99,10 @@ export function careSpend(made) {
 export const gotCount = (state, id) => (state?.got && own(state.got, id) ? state.got[id].count : 0);
 export const careMade = (state, item) => (state?.made && own(state.made, item) ? state.made[item] : 0);
 export const careSold = (state, id) => (state?.sold && own(state.sold, id) ? state.sold[id] : 0);
-// 가진 수 (거둔 수 − 만드는 데 쓴 수 − 주민에게 건넨 수 − 판 수)
-export const careLeft = (state, id) => (knownYield(id) ? Math.max(0, gotCount(state, id) - (careSpend(state?.made)[id] || 0) - giftCount(state?.gifts, id) - careSold(state, id)) : 0);
+// 거두거나 친구에게 받아 온 수(친구에게 보낸 것은 뺀다)
+const hadCount = (state, id) => gotCount(state, id) + tradedNet(state?.traded, id);
+// 가진 수 (거둔 수 + 친구와 주고받은 합 − 만드는 데 쓴 수 − 주민에게 건넨 수 − 판 수)
+export const careLeft = (state, id) => (knownYield(id) ? Math.max(0, hadCount(state, id) - (careSpend(state?.made)[id] || 0) - giftCount(state?.gifts, id) - careSold(state, id)) : 0);
 export const careNeeds = (state, item) => Object.entries(CARE_MAKES[item].cost).map(([id, need]) => ({ kind: 'care', id, need, have: careLeft(state, id) }));
 export const careCostText = (item) => Object.entries(CARE_MAKES[item].cost).map(([id, n]) => `${YIELDS[id].label} ${n}${YIELDS[id].unit}`).join(', ');
 
@@ -132,12 +136,13 @@ const entryFits = (e) => plain(e) && Object.keys(e).length === 2 && count(e.coun
 const gotFits = (got) => plain(got) && Object.entries(got).every(([id, e]) => knownYield(id) && entryFits(e));
 // 만들고 건네고 판 수의 합이 거둔 수를 넘지 않는가
 function usesHold(cmd) {
-  if (!countsHold(cmd.made, knownCareMake) || !giftsFit(cmd.gifts, knownYield) || !countsHold(cmd.sold, knownYield)) return false;
+  if (!tradedFits(cmd.traded ?? {}, knownYield) || !countsHold(cmd.made, knownCareMake) || !giftsFit(cmd.gifts, knownYield) || !countsHold(cmd.sold, knownYield)) return false;
   const spend = careSpend(cmd.made), given = giftSpend(cmd.gifts);
-  return YIELD_ORDER.every((id) => (spend[id] || 0) + (given[id] || 0) + (cmd.sold[id] || 0) <= gotCount(cmd, id));
+  return YIELD_ORDER.every((id) => (spend[id] || 0) + (given[id] || 0) + (cmd.sold[id] || 0) <= hadCount(cmd, id));
 }
 
 export function validate(state, cmd) {
+  if (isTradeStep(cmd?.type)) return tradeCheck(state.traded, cmd, knownYield, (id) => careLeft(state, id));
   const timed = () => validTime(cmd.at) && validDay(cmd.day);
   switch (cmd?.type) {
     case 'pickApple': // 명령에는 나무와 때, 날짜만 있다. 몇 개인지는 규칙이 정한다
@@ -166,7 +171,7 @@ export function validate(state, cmd) {
   }
 }
 
-const copy = (s) => ({ trees: [...s.trees], hive: { ...s.hive }, sheep: s.sheep.map((x) => ({ ...x })), got: Object.fromEntries(Object.entries(s.got).map(([k, e]) => [k, { ...e }])), made: { ...s.made }, gifts: copyGifts(s.gifts), sold: { ...s.sold }, earned: s.earned });
+const copy = (s) => ({ trees: [...s.trees], hive: { ...s.hive }, sheep: s.sheep.map((x) => ({ ...x })), got: Object.fromEntries(Object.entries(s.got).map(([k, e]) => [k, { ...e }])), made: { ...s.made }, gifts: copyGifts(s.gifts), sold: { ...s.sold }, earned: s.earned, traded: copyTraded(s.traded) });
 // 명령을 적용한 새 상태를 돌려준다. 받은 상태는 고치지 않는다
 export function apply(state, cmd) {
   if (cmd.type === 'setCare') return { version: CARE_VERSION, ...copy(cmd) };
@@ -179,6 +184,7 @@ export function apply(state, cmd) {
   else if (cmd.type === 'shear') { gain('wool', sheepGrowth(state, cmd.sheep, cmd.at, cmd.day).count); next.sheep[cmd.sheep] = { at: cmd.at, brushed: 0, last: state.sheep[cmd.sheep].last }; }
   else if (cmd.type === 'make') next.made[cmd.item] = (next.made[cmd.item] || 0) + 1;
   else if (cmd.type === 'give') next.gifts = addGift(next.gifts, cmd.who, cmd.id, cmd.day);
+  else if (isTradeStep(cmd.type)) next.traded = tradeApply(state.traded, cmd);
   else if (cmd.type === 'sell') { next.sold[cmd.id] = (next.sold[cmd.id] || 0) + cmd.n; next.earned += priceOf(cmd.id, cmd.day) * cmd.n; }
   return next;
 }
@@ -220,14 +226,15 @@ export function parseCare(text) {
     const d = JSON.parse(text);
     if (!plain(d) || d.format !== 'care-log') return no('농원 기록의 형식이 다릅니다');
     if (Number(d.version) > CARE_VERSION) return no('더 새로운 판에서 저장한 농원 기록이라 읽을 수 없습니다', { newer: true });
-    if (d.version !== CARE_VERSION) return no('농원 기록의 판을 알 수 없습니다');
+    if (d.version !== 1 && d.version !== CARE_VERSION) return no('농원 기록의 판을 알 수 없습니다');
     const blank = createCareState(); let dropped = 0;
     const pick = (value, fits, other) => { if (fits(value)) return value; dropped++; return other; };
     const trees = blank.trees.map((_, i) => pick(d.trees?.[i], (t) => t === 0 || validTime(t), 0));
     const hive = pick(d.hive, hiveFits, blank.hive), sheep = blank.sheep.map((s, i) => pick(d.sheep?.[i], oneSheepFits, s));
     const got = {}; for (const [id, e] of Object.entries(plain(d.got) ? d.got : {})) if (knownYield(id) && entryFits(e)) got[id] = { ...e }; else dropped++;
     // 만든 수, 건넨 수, 판 수는 거둔 수로 감당되는 만큼만 남긴다
-    const made = {}, used = {}, room = (id) => (got[id]?.count || 0) - (used[id] || 0);
+    const deals = trimTraded(d.traded, knownYield, (id) => got[id]?.count || 0);
+    const made = {}, used = {}, room = (id) => (got[id]?.count || 0) + tradedNet(deals.traded, id) - (used[id] || 0);
     for (const [item, n] of Object.entries(plain(d.made) ? d.made : {})) {
       const keep = knownCareMake(item) && count(n) ? Math.min(n, ...Object.entries(CARE_MAKES[item].cost).map(([id, need]) => Math.floor(room(id) / need))) : 0;
       if (keep >= 1) { made[item] = keep; for (const [id, need] of Object.entries(CARE_MAKES[item].cost)) used[id] = (used[id] || 0) + need * keep; }
@@ -235,8 +242,8 @@ export function parseCare(text) {
     }
     const gave = trimGifts(d.gifts, knownYield, room), sales = trimSold(d.sold, knownYield, (id) => room(id) - giftCount(gave.gifts, id));
     const earned = pick(d.earned, amount, 0), store = createCareStore();
-    const result = store.dispatch({ type: 'setCare', trees, hive, sheep, got, made, gifts: gave.gifts, sold: sales.sold, earned });
-    return result.ok ? { ok: true, state: store.state, dropped: dropped + gave.dropped + sales.dropped } : result;
+    const result = store.dispatch({ type: 'setCare', trees, hive, sheep, got, made, gifts: gave.gifts, sold: sales.sold, earned, traded: deals.traded });
+    return result.ok ? { ok: true, state: store.state, dropped: dropped + gave.dropped + sales.dropped + deals.dropped } : result;
   } catch { return no('농원 기록을 읽을 수 없습니다'); }
 }
 const isNewer = (text) => { try { const d = JSON.parse(text); return d?.format === 'care-log' && Number(d.version) > CARE_VERSION; } catch { return false; } };

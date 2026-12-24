@@ -96,7 +96,7 @@ test('저장: 그대로 되읽고, 깨진 항목만 거르며, 더 새로운 판
   const map = new Map(), storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) }, saver = care.createCareSaver(storage);
   assert.deepEqual(saver.load().state, care.createCareState()); assert.ok(saver.save(s)); assert.deepEqual(saver.load().state, s);
   map.set(care.CARE_KEY, '깨짐'); assert.equal(saver.load().ok, false); assert.equal(map.get(`${care.CARE_KEY}:broken`), '깨짐');
-  const newer = JSON.stringify({ ...raw, version: 2 }); map.set(care.CARE_KEY, newer); assert.equal(saver.load().newer, true); assert.equal(saver.save(s), false); assert.equal(map.get(care.CARE_KEY), newer);
+  const newer = JSON.stringify({ ...raw, version: care.CARE_VERSION + 1 }); map.set(care.CARE_KEY, newer); assert.equal(saver.load().newer, true); assert.equal(saver.save(s), false); assert.equal(map.get(care.CARE_KEY), newer);
 });
 test('손으로 빗기: 몸 위를 문지른 만큼 세고, 단추만 눌러도 끝난다', () => {
   let b = care.startBrush(); const at = (x, y = 0) => ({ x, y });

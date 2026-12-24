@@ -263,6 +263,52 @@ service cloud.firestore {
               && request.resource.data.get('clap', 0) >= resource.data.get('clap', 0)));
         allow delete: if false;
       }
+
+      // 친구 사이의 거래(15단계). 내놓은 것 하나가 문서 하나이고, 끝난 뒤에도 지우지 않는다(접속이 끊겨도 나중에 결과를 읽어 맞춘다).
+      // 상태는 open 에서 taken(친구가 받음)이나 cancelled(내놓은 사람이 거둠)로 한 번만 바뀐다. 그래서 두 사람이 함께 받을 수 없다.
+      // 담는 것은 물건의 종류와 수뿐이다. 정말 가졌는지는 각자의 기기 기록에만 있어 서버가 알지 못한다.
+      // claim 은 받은 기기의 표시다. 한 계정을 두 기기에서 써도 그 표시를 가진 기기만 물건을 넣는다.
+      // 처음부터 cancelled 로 만들 수 있다: 내놓기의 응답을 잃었을 때 번호를 먼저 막아, 늦게 도착한 내놓기가 열리지 못하게 한다.
+      // 종류의 목록은 두지 않는다: 물건이 늘 때마다 규칙을 다시 게시하지 않게 하고, 화면이 모르는 종류는 앱이 거른다(trade.js)
+      match /trades/{tradeId} {
+        function tradeMembers() {
+          return get(/databases/$(database)/documents/shelters/$(roomId)).data.members;
+        }
+        function goodsFit(g) {
+          return shelterKeys(g, ['id', 'n']) && g.id is string && g.id.matches('^[a-z][a-z0-9_]{0,31}$')
+            && g.n is int && g.n >= 1 && g.n <= 99;
+        }
+        function tradeNew(d) {
+          return shelterKeys(d, ['version','uid','mark','give','want','state','by','byMark','claim','createdAt','updatedAt'])
+            && d.version is int && d.version == 1
+            && d.uid == request.auth.uid && d.mark in marks() && tradeMembers()[d.mark] == request.auth.uid
+            && goodsFit(d.give) && (d.want == null || (goodsFit(d.want) && d.want.id != d.give.id))
+            && d.state in ['open', 'cancelled'] && d.by == '' && d.byMark == '' && d.claim == ''
+            && d.createdAt == request.time && d.updatedAt == request.time;
+        }
+        // 회원이면서 내놓은 사람이 아닌 사람만 받는다. 물건과 내놓은 사람은 바꾸지 못한다
+        function tradeTake(b, a) {
+          return a.state == 'taken' && request.auth.uid != b.uid
+            && a.by == request.auth.uid && a.byMark in marks() && tradeMembers()[a.byMark] == request.auth.uid
+            && a.claim is string && roomIdFits(a.claim)
+            && a.diff(b).affectedKeys().hasOnly(['state','by','byMark','claim','updatedAt']);
+        }
+        // 내놓은 사람은 쉼터를 나간 뒤에도 거둘 수 있다(물건이 묶여 있지 않게)
+        function tradeCancel(b, a) {
+          return a.state == 'cancelled' && request.auth.uid == b.uid
+            && a.diff(b).affectedKeys().hasOnly(['state','updatedAt']);
+        }
+        function tradeId20() { return signedIn() && roomIdFits(roomId) && roomIdFits(tradeId); }
+        // 거래한 두 사람은 쉼터를 나간 뒤에도 자기 거래의 결과를 읽는다. 없는 문서는 회원만 읽어 본다
+        allow get: if tradeId20() && ((resource != null && request.auth.uid in [resource.data.uid, resource.data.by])
+          || request.auth.uid in tradeMembers().values());
+        // 목록은 열린 것만, 한 번에 24개까지
+        allow list: if signedIn() && roomIdFits(roomId) && request.query.limit <= 24 && resource.data.state == 'open' && request.auth.uid in tradeMembers().values();
+        allow create: if tradeId20() && tradeNew(request.resource.data);
+        allow update: if tradeId20() && resource.data.state == 'open' && request.resource.data.updatedAt == request.time
+          && (tradeTake(resource.data, request.resource.data) || tradeCancel(resource.data, request.resource.data));
+        allow delete: if false;
+      }
     }
   }
 }
