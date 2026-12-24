@@ -29,7 +29,7 @@ export default async function canvasPages(page, { out }) {
       const want = squash(e.textContent), ratio = contrast(e); return { s, ok: !!want && squash(inside).endsWith(want) && r.width > 0 && ratio >= 3, inside, want, 명암: ratio };
     });
   }, [sels, page2]);
-  const check = async (name, sels, page2) => { await page.waitForTimeout(250); const all = []; for (const s of sels) { await g((s) => document.querySelector(s).scrollIntoView({ block: 'nearest' }), s); all.push(...await look([s], page2)); } say(name, all.every((x) => x.ok), all.filter((x) => !x.ok)); };
+  const check = async (name, sels, page2) => { await page.waitForTimeout(250); const all = []; for (const s of sels) { await g((s) => document.querySelector(s).scrollIntoView({ block: 'nearest' }), s); all.push(...await look([s], page2)); if (await g(() => ['#app', '#stage', 'body'].some((q) => (document.querySelector(q)?.scrollTop || 0) > 0))) all.push({ s, ok: false, why: '손가락으로 밀 수 없는 상자가 밀렸다' }); } say(name, all.every((x) => x.ok), all.filter((x) => !x.ok)); };
   // HTML 이 사람 눈에 보이지 않는가: 캔버스를 잠깐 감추고 찍어도 단추가 있던 자리가 뒤의 색과 같은지 대신, 요소에서 body 까지 투명한 조상이 있는지 본다
   const veiled = (sels) => g((sels) => sels.filter((s) => { for (let e = document.querySelector(s); e; e = e.parentElement) { const c = getComputedStyle(e); if (Number(c.opacity) === 0 || c.filter === 'opacity(0)') return false; } return true; }), sels);
   const hidden = async (name, sels) => { const seen = await veiled(sels); say(name, !seen.length, seen); };
@@ -68,8 +68,12 @@ export default async function canvasPages(page, { out }) {
   say('3D 화면은 가려지지 않는다', (await veiled(['#shelter-canvas'])).length === 1);
   say('여는 화면의 캔버스는 치워졌다', await g(() => !document.body.classList.contains('canvas-loading') && document.querySelectorAll('canvas.ui-canvas').length === 2));
   // 이름표만 움직이는 동안 큰 캔버스는 다시 그리지 않는다
-  await page.waitForTimeout(400); const drawn = await g(async () => { const tag = document.querySelector('#friend-tags .friend-tag'), a = window.__canvas.screen.painted, b = window.__canvas.names.painted, was = tag?.style.transform; for (let i = 0; i < 8; i++) { tag.style.transform = `translate(${100 + i * 5}px,200px)`; await new Promise((r) => requestAnimationFrame(r)); } tag.style.transform = was; return { 화면: window.__canvas.screen.painted - a, 이름표: window.__canvas.names.painted - b }; });
-  say('이름표가 움직여도 화면 캔버스는 다시 그리지 않는다', drawn.화면 <= 1 && drawn.이름표 >= 5, drawn);
+  await page.waitForTimeout(400); const once = () => g(async () => {
+    // 재는 동안 이름표가 아닌 글이 바뀌면(쉼터는 가만히 있어도 몇 초마다 상태 글을 다시 적는다) 그 그림까지 세므로 다시 재야 한다
+    let other = 0; const eye = new MutationObserver((list) => { for (const m of list) if (!m.target.parentElement?.closest('#friend-tags') && m.target.id !== 'friend-tags') other++; }); eye.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    await new Promise((r) => setTimeout(r, 120)); const tag = document.querySelector('#friend-tags .friend-tag'), a = window.__canvas.screen.painted, b = window.__canvas.names.painted, was = tag?.style.transform; for (let i = 0; i < 8; i++) { tag.style.transform = `translate(${100 + i * 5}px,200px)`; await new Promise((r) => requestAnimationFrame(r)); } tag.style.transform = was; eye.disconnect(); return { 화면: window.__canvas.screen.painted - a, 이름표: window.__canvas.names.painted - b, 다른변화: other }; });
+  let drawn = await once(); for (let i = 0; i < 5 && drawn.다른변화; i++) drawn = await once();
+  say('이름표가 움직여도 화면 캔버스는 다시 그리지 않는다', drawn.다른변화 === 0 && drawn.화면 <= 1 && drawn.이름표 >= 5, drawn);
   await page.locator('#talk-open').tap(); await check('말하기: 적는 칸이 구멍으로 보인다', ['#talk-send', '#talk-text']); await shot('4-shelter'); await page.locator('#talk-close').tap();
   await page.locator('#actions button').first().tap(); await page.waitForTimeout(200); const pick = page.locator('#actions button', { hasText: '가구' }).first(); if (await pick.count()) { await pick.tap(); await check('쉼터의 가구 창이 읽힌다', ['.sheet-head strong', '#sheet-close', '#choices button']); await page.locator('#sheet-close').tap(); }
   // 들어가기 전의 고르는 화면(로비)과 초대 창. 온라인에 닿지 않으므로 숨긴 것을 풀어 모양만 본다
