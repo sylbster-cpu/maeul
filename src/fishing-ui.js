@@ -46,10 +46,12 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     const summary = $('fish-summary');
     summary.textContent = caught.length ? '' : '아직 잡은 물고기가 없습니다. 연못이나 바다를 눌러 보세요.';
     summary.hidden = caught.length > 0;
+    // 한 마리도 잡지 않았으면 "아직 잡아 보지 못한 물고기"만 되풀이되므로 두 줄을 감춘다(2026-12-25)
+    $('fish-today').hidden = !caught.length;
     $('fish-today').textContent = `오늘 잘 잡히는 물고기는 ${WATER_ORDER.map((w) => `${WATERS[w].label}에서 ${fishing.todayLabel(w)}`).join(', ')}입니다. 한국 날짜로 날마다 바뀝니다.`;
     // 옛 쪽(page.html)이 남아 있는 동안 새 코드만 받은 경우에는 이 칸이 없다(독립 검토 2026-12-23)
     const nowLine = $('fish-now');
-    if (nowLine) nowLine.textContent = fishing.nowText();
+    if (nowLine) { nowLine.hidden = !caught.length; nowLine.textContent = fishing.nowText(); }
   }
   // 채집 칸. 주워 본 것(또는 집에 놓여 있는 것)마다 가진 수, 집에 놓은 수와 더 놓을 수 있는 수,
   // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수에서 만드는 데 쓴 수를 뺀 것이다(gathering.js ownedFound).
@@ -111,7 +113,8 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
   // 낚시하는 동안(물가로 걸어가는 때부터 결과를 보일 때까지)에는 열지 않는다. 열면 찌를 못 보고 놓친다.
   // 버튼은 없애지 않고 흐리게 둔 채, 누르면 왜 안 되는지 알린다(GPT 글 7210344502). 수첩을 닫아도 낚시는 그대로다
   const busy = () => fishing.phase !== 'idle';
-  function sync() { button.setAttribute('aria-disabled', String(busy())); }
+  const guide = $('open-guide'); // 쟁반의 안내도 낚시하는 동안에는 흐리게 둔다(누르면 village-life.js 가 까닭을 알린다)
+  function sync() { for (const b of [button, guide]) b?.setAttribute('aria-disabled', String(busy())); }
   function open() {
     if (busy()) { toast('낚시가 끝나면 수첩을 열 수 있습니다'); return; }
     render(); renderGather(); showTab(tab);

@@ -25,12 +25,11 @@ export default async function commons(page, { out, logs }) {
   // 1) 그려진 것과 처음의 길 안내
   const counts = await g(() => window.__game.view.commons.counts);
   say('광장과 초원이 그려져 있다', counts.flowers > 150 && counts.blades > 200 && counts.bushes > 40 && counts.rocks === 5 && counts.grove === 6 && counts.signs === 8 && counts.benches === 3, JSON.stringify(counts));
-  // 첫 접속에는 숲 안내가 뜬다(예전 그대로). 광장과 초원 안내는 그다음 접속에 한 번 뜬다
-  const first = await toast();
-  await page.reload();
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
-  const second = await toast();
-  say('숲 안내를 본 다음 접속에 광장과 초원으로 가는 길을 한 번 알린다', first.includes('숲길') && second.includes('광장과 초원'), JSON.stringify([first, second]));
+  // 첫 접속에는 「안내」 단추를, 그다음에는 숲을, 그다음에는 광장과 초원을 한 번씩 알린다
+  const told = await until(() => document.getElementById('toast').textContent) && await toast();
+  const again = async () => { await page.reload(); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); await until(() => document.getElementById('toast').textContent); return toast(); };
+  const first = await again(), second = await again();
+  say('숲 안내를 본 다음 접속에 광장과 초원으로 가는 길을 한 번 알린다', told.includes('「안내」') && first.includes('숲길') && second.includes('광장과 초원'), JSON.stringify([told, first, second]));
 
   // 걷는 동안 지나간 자리를 적는다. 걸을 수 있는 땅(기존 바깥, 광장, 초원, 잇는 길) 밖을 밟은 적이 있는지 본다
   await g(async () => {

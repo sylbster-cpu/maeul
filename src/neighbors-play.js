@@ -5,7 +5,7 @@ import { NEIGHBORS, TALK_RADIUS, GIFT_ORDER, BONDS, giftKind, giftInfo, giftsOf,
 import { NEIGHBOR_IDS, giftedOn } from './gifts.js';
 import { COIN } from './market.js';
 import { PARTS } from './parts.js';
-import { speechPages, talkLine, giftLine, againLine, thanksLine, newsLine, storiesAt, andWith, josa } from './neighbor-talk.js';
+import { speechPages, talkLine, giftLine, againLine, thanksLine, newsLine, inviteLine, storiesAt, andWith, josa } from './neighbor-talk.js';
 import { createNeighborBook, withNeighborLock } from './neighbors-book.js';
 import { createNeighborTargets, createNeighborFigure } from './neighbors-view.js';
 import { drawNeighborTab } from './neighbors-ui.js';
@@ -24,7 +24,7 @@ const GREET = 5, TAG = 10; // 손을 흔드는 거리, 이름표가 보이는 �
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
-export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
+export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
   let now = clock;
   const book = createNeighborBook({ storage });
   const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts];
@@ -188,7 +188,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     // 창이 닫히거나 다른 창으로 바뀌었으면 늦게 온 결과를 그리지 않는다
     const alive = () => talking === who && choices.isConnected;
     const met = !!book.state.met[who] || Object.keys(itemsOf(who)).length > 0, was = bond(who);
-    const context = { day: today(), now: when(), seen: seen(), news: news(who), met };
+    const context = { day: today(), now: when(), seen: seen(), news: news(who), invite: inviteLine(who, today(), unseen()), met };
     let nth = 0;
     speak(talkLine(who, { ...context, nth }));
     if (!talkedOn(book.state, who, context.day)) p.character.wave();

@@ -126,9 +126,12 @@ export default async function hud(page, { out, logs }) {
     const lock = { phase: window.__game.fishing.phase, disabled: button.getAttribute('aria-disabled') };
     button.click();
     const locked = { open: !document.getElementById('fish-layer').hidden, toast: document.getElementById('toast').textContent, phase: window.__game.fishing.phase };
+    const guide = document.getElementById('open-guide'), dim = guide.getAttribute('aria-disabled'); guide.click();
+    locked.guide = { dim, open: !!document.querySelector('dialog[open]'), toast: document.getElementById('toast').textContent, phase: window.__game.fishing.phase };
     return { lock, locked };
   });
   say('낚시하는 동안 수첩은 흐리게 보이고, 눌러도 열리지 않고 이유를 알린다', lock.phase !== 'idle' && lock.disabled === 'true' && !locked.open && locked.toast.includes('낚시가 끝나면') && locked.phase !== 'idle', JSON.stringify({ lock, locked }));
+  say('안내도 낚시하는 동안에는 열리지 않고, 낚시가 이어진다', locked.guide.dim === 'true' && !locked.guide.open && locked.guide.toast.includes('안내를 볼 수 있습니다') && locked.guide.phase !== 'idle', JSON.stringify(locked.guide));
   await g(() => window.__game.fishing.cancel());
   await frames(2);
   say('낚시를 그만두면 수첩을 다시 열 수 있다', await g(() => document.getElementById('fish-log').getAttribute('aria-disabled') === 'false'));

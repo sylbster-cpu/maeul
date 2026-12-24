@@ -67,6 +67,7 @@ export default async function care(page, { out, logs }) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   for (let i = 0; i < 6 && await page.locator('#brush-assist:not(:disabled)').count(); i++) await page.locator('#brush-assist').tap();
   say('다 빗으면 창이 닫히고 오늘 빗은 것으로 적힌다', await until((i) => !document.getElementById('village-life-panel').open && window.__game.care.store.state.sheep[i].brushed === 1, who));
+  say('오늘 빗었으면 내일 한 번 더 빗으라고 한다', await until((s) => /내일 한 번 더/.test(document.querySelector(s)?.textContent || ''), act('harvest')));
   say('빗은 양의 털은 두 뭉치다', await until((s) => /양털 2뭉치 깎기/.test(document.querySelector(s)?.textContent || ''), act('harvest')) && !(await page.locator(act('brush')).count()));
   await press('harvest'); say('양털 둘을 깎고 양이 홀쭉해진다', await until((i) => window.__game.care.store.state.got.wool?.count === 2 && window.__game.careArt.state.fluffs[i] === 0, who));
 

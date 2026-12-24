@@ -504,8 +504,14 @@ async function start(saved = {}) {
   // 시작 화면에는 숲 입구가 보이지 않는다. 표지판을 마당으로 옮기는 대신
   // 첫 방문에만 짧은 길 안내를 보여 가구 배치의 자유를 지킨다.
   // 첫 화면을 그린 뒤에 띄운다. 첫 화면은 그리는 데 오래 걸릴 수 있어, 그 전에 띄우면 화면이 나오기 전에 안내 시간이 지나간다
+  // 여는 동안 이미 알린 것(기록을 읽지 못했다는 말 등)이 있으면 덮지 않고 다음에 열 때 안내한다
   let firstHint = () => { try {
-    if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:forest-hint-seen')) {
+    if (document.getElementById('toast').textContent) return;
+    if (!guest && character.place === 'yard' && document.getElementById('open-guide') && !window.localStorage.getItem('maeul:guide-hint-seen')) { // 옛 쪽에는 그 단추가 없다
+      // 무엇을 할 수 있는지는 마을 안내가 모두 보인다. 가장 먼저 그 단추를 알린다(2026-12-25)
+      ui.toast('「안내」를 누르면 갈 곳을 고를 수 있습니다.');
+      window.localStorage.setItem('maeul:guide-hint-seen', '1');
+    } else if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:forest-hint-seen')) {
       ui.toast('집 왼편에 숲길이 있습니다. 날마다 다른 것을 만납니다.');
       window.localStorage.setItem('maeul:forest-hint-seen', '1');
     } else if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:commons-hint-seen')) {
@@ -665,6 +671,8 @@ async function start(saved = {}) {
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
   neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
+    // 아직 가 보지 않은 곳. 주민이 한 곳씩 일러 준다(neighbor-talk.js inviteLine)
+    unseen: () => { const none = (map) => !Object.keys(map || {}).length, m = market; return { orchard: none(care?.store?.state?.got), isle: none(dock?.store?.state?.found), wood: none(thicket?.state?.met), market: !!m && !m.used, stage: !festival?.used }; },
     tags: document.getElementById('friend-tags'), canUse: () => !switchingHouse && !busy && !trail.fading,
     // 찾아가기를 시작할 때는 마을 안내와 같이 하던 것을 내려놓고, 닿았을 때 다른 것을 하고 있으면 이야기를 열지 않는다
     begin: () => { travel.cancel(); fishing.cancel(); input.setMode('walk'); },

@@ -60,7 +60,7 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
   look();
 
   // ---- 장면 ----
-  const later = (work) => { if (calm) { work(); return; } const mine = show; fade(true); setTimeout(() => { if (show !== mine) return; work(); fade(false); }, FADE); }; // 그사이 그만두었으면 end 가 돌아온 뒤에 밝힌다
+  const later = (work) => { if (calm) { work(); return; } const mine = show; fade(true); setTimeout(() => { if (show !== mine || !mine.panel.open) return; work(); fade(false); }, FADE); }; // 그사이 그만두었으면 end 가 돌아온 뒤에 밝힌다. 창의 닫힘 알림은 늦게 올 수 있어 창이 열려 있는지도 본다
   function stand(area, mood) { const s = SCENES[area]; character.teleport(s.x, s.z); character.face(s.face.x, s.face.z); view.snapFocus(s.x, s.z); view.setMood(mood); }
   // 곡이 끝나면 조금 쉬었다 다시 튼다. 창을 닫거나 장면이 바뀌면 멈춘다
   function playTune(i) {

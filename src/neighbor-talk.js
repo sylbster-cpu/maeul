@@ -91,7 +91,8 @@ export function speechPages(text) {
 const dayNo = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000) || 0;
 // 그날 들려줄 말들. now: { phase, weather, season }, seen: { crops, fish, found, insects, songs } 해 본 생활(참이면 그 이야기가 섞인다)
 // news: 가까운 이웃이 되면 들려주는 오늘의 소식(newsLine). 없으면 뺀다
-export function dayLines(who, day, now = {}, seen = {}, news = '') {
+// invite: 아직 가 보지 않은 곳을 권하는 말(inviteLine). 날씨 다음으로 먼저 한다
+export function dayLines(who, day, now = {}, seen = {}, news = '', invite = '') {
   if (!knownNeighbor(who)) return [];
   const L = LINES[who], turn = dayNo(day) + NEIGHBOR_IDS.indexOf(who);
   const sky = now.weather === 'rain' ? (now.season === 'winter' ? L.snow : L.rain) : null;
@@ -102,13 +103,13 @@ export function dayLines(who, day, now = {}, seen = {}, news = '') {
   const chat = L.chat.map((_, i) => L.chat[(i + turn) % L.chat.length]).slice(0, 3);
   // 날마다 첫 말이 시간대와 계절로 번갈아 바뀐다. 비나 눈이 오면 그것이 먼저다
   const open = turn % 2 && season ? [season, phase] : [phase, season];
-  return [sky, open[0], news, open[1], ...(life.length ? [life[turn % life.length]] : []), ...chat].filter(Boolean);
+  return [sky, invite, open[0], news, open[1], ...(life.length ? [life[turn % life.length]] : []), ...chat].filter(Boolean);
 }
 // nth: 이번에 몇 번째로 말을 거는가(0부터). met: 전에 이야기한 적이 있는가
-export function talkLine(who, { day, now = {}, seen = {}, nth = 0, met = true, news = '' }) {
+export function talkLine(who, { day, now = {}, seen = {}, nth = 0, met = true, news = '', invite = '' }) {
   if (!knownNeighbor(who)) return '';
   if (!met && nth === 0) return LINES[who].hello;
-  const lines = dayLines(who, day, now, seen, news), at = met ? nth : nth - 1;
+  const lines = dayLines(who, day, now, seen, news, invite), at = met ? nth : nth - 1;
   return lines[at % lines.length];
 }
 // 가까운 이웃이 된 주민이 들려주는 오늘의 소식. 플레이어가 이미 볼 수 있는 것만 말한다(수첩의 오늘 잘 잡히는 물고기, 내 밭의 다 자란 칸, 만나 본 곤충)
@@ -117,6 +118,16 @@ export function newsLine(who, { fish = '', ripe = 0, insect = '' } = {}) {
   if (who === 'dani' && ripe > 0) return ripe > 1 ? `밭에 다 자란 칸이 ${ripe}칸 보이던데요. 거둘 때가 된 것 같아요.` : '밭에 다 자란 칸이 하나 보이던데요. 거둘 때가 된 것 같아요.';
   if (who === 'boreum' && insect) return `지금은 ${josa(insect, '을', '를')} 만나기 좋은 때예요. 아까도 하나 지나갔어요.`;
   return '';
+}
+// 아직 가 보지 않은 곳을 한 곳씩 권하는 말(2026-12-25). 사는 자리에 맞는 곳만 말하고, 가 보면 더 말하지 않는다. unseen: { orchard, market, isle, stage, wood } 가 보지 않았으면 참
+const INVITES = Object.freeze({
+  dani: [['orchard', '농원에 사과가 열렸어요. 따 가셔도 돼요.'], ['market', '남는 게 있으면 광장 장터에 가져가 보세요. 잎전으로 바꿔 줘요.']],
+  haesol: [['isle', '나루에서 배를 타 보셨어요? 조개섬까지 금방이에요.'], ['stage', '연주대에서 잔치를 열 수 있대요. 열리면 저도 갈게요.']],
+  boreum: [['wood', '숲 어귀 안쪽에서 그늘을 봤어요. 등불을 비추면 조용히 돌아가더라고요.']],
+});
+export function inviteLine(who, day, unseen = {}) {
+  const list = (INVITES[who] || []).filter(([place]) => unseen[place]);
+  return list.length ? list[dayNo(day) % list.length][1] : '';
 }
 export const giftLine = (who, id) => (knownNeighbor(who) && giftInfo(id) ? fill(loves(who, id) ? LINES[who].love : LINES[who].gift, giftInfo(id).label) : '');
 // 답례를 줄 때의 말. step: 몇 번째 답례인가(1부터. market.js THANKS)

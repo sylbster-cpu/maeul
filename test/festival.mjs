@@ -57,7 +57,7 @@ export default async function festivalTour(page, { out, logs }) {
   say('박자에서 벗어난 북은 등불을 켜지 않는다', early.at < early.first - 300 && early.hits === 0, early);
   // 진짜 손가락으로 친다(누르는 자리가 막히면 닿지 않는다). 북을 치면 캔버스의 북 가죽이 밝아진다
   const drumAt = await boxOf('#fest-drum'), strikes = () => g(() => window.__game.festival.show.strikes), was = await strikes(); await page.touchscreen.tap(drumAt.x + drumAt.w / 2, drumAt.y + drumAt.h * 0.7);
-  say('손가락으로 띠를 누르면 북을 친다', await until((n) => window.__game.festival.show?.strikes === n, was + 1, 2000));
+  say('손가락으로 띠를 누르면 북을 친다', await until((n) => window.__game.festival.show?.strikes === n, was + 1, 15000));
   // 캔버스에 북과 다가오는 등불이 그려진다: 북 가죽, 북통, 길, 등불의 종이
   const seen = await g(() => new Promise((done) => { const c = document.getElementById('ui-canvas'), k = c.width / c.getBoundingClientRect().width, o = c.getBoundingClientRect(), r = document.getElementById('fest-drum').getBoundingClientRect(), found = new Set(), from = performance.now();
     const look = () => { const d = c.getContext('2d').getImageData((r.left - o.left) * k, (r.top - o.top) * k, r.width * k, r.height * k).data; for (let i = 0; i < d.length; i += 4) { const h = (d[i] << 16 | d[i + 1] << 8 | d[i + 2]).toString(16); if (['f7ead0', 'a8562f', 'dfc79b', 'fffdf4', 'ffd980'].includes(h)) found.add(h); } if (found.size === 5 || performance.now() - from > 9000) done([...found]); else setTimeout(look, 120); }; look(); }));

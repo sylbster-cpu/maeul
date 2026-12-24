@@ -11,7 +11,6 @@ export default async function villageGuide(page, { out, logs }) {
   const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
   const start = page.viewportSize();
   const open = async () => {
-    await page.tap('#menu-toggle');
     await page.getByRole('button', { name: '마을 안내', exact: true }).tap();
     await page.locator('.guide-places').waitFor();
   };

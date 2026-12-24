@@ -85,6 +85,18 @@ export default async function woodTour(page, { out, logs }) {
   const fit = await g(() => { const r = document.getElementById('wood-panel').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; });
   say('수첩에 만난 그늘과 얻은 것이 적히고 모르는 그늘은 가린다', /토끼 그늘/.test(note) && /흩음 9 · 달램 9/.test(note) && !/부엉이/.test(note) && fit, note.slice(0, 160)); await page.locator('#wood-panel .life-close').tap(); await until(() => !document.getElementById('wood-panel').open);
 
+  // 7-1. 등불로만 흩어 온 사람에게 방울의 쓰임을 한 번 일러 준다. 처음 보는 그늘이 있으면 말하지 않는다
+  const only = async (kinds, seen) => {
+    await g(([k, v, s]) => { window.localStorage.setItem(k, v); if (s) window.localStorage.setItem('maeul:bell-hint-seen', '1'); else window.localStorage.removeItem('maeul:bell-hint-seen'); },
+      [WOOD_KEY, serializeWood({ ...createWoodState(), met: Object.fromEntries(kinds.map((k) => [k, { gone: 2, friend: 0, first: '2026-12-20' }])) }), seen]);
+    await page.reload(); await ready('__wood'); await still(); await go('deep'); await until(() => window.__wood.where === 0); await still(); await page.locator('#book-open').tap();
+    await until(() => window.__wood.where === 1); await still(); return text();
+  };
+  const allKinds = Object.keys(KINDS), heard = await only(allKinds, false), kept7 = await g(() => window.localStorage.getItem('maeul:bell-hint-seen')), later = await only(allKinds, true), fresh = await only(allKinds.filter((k) => !wood[1].includes(k)), false);
+  say('등불로만 흩어 온 사람에게 방울의 쓰임을 한 번만 일러 준다', /방울로 달래면/.test(heard) && kept7 === '1' && !/방울로 달래면/.test(later), { heard, later });
+  say('처음 보는 그늘이 있으면 방울 이야기를 하지 않는다', !/방울로 달래면/.test(fresh) && /그늘이 있습니다/.test(fresh), fresh);
+  await g(([k, v]) => window.localStorage.setItem(k, v), [WOOD_KEY, rich]); await page.reload(); await ready('__wood'); await still();
+
   // 8. 마을로 돌아와 작업대에서 만들고 집에 놓는다. 수첩의 발자취에도 적힌다
   await page.locator('#home').tap(); await page.waitForURL((u) => !/wood\.html/.test(u.href), { timeout: 20000 }); await ready('__game');
   const made = await g(() => window.__game.thicket.goods.make('moon_mobile')); say('작업대에서 달빛 모빌을 만든다', made.ok && /달빛 모빌/.test(made.text) && (await saved()).made.moon_mobile === 1, made);

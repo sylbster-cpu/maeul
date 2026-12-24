@@ -99,6 +99,8 @@ npm test
 
 한 해 돌아보기(돌등, 네 계절의 장면, 그만두기, 주민이 모이고 등불이 떠오르기, 수첩에서 다시 보기. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/year 390 844 test/year.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
 
+처음 온 사람이 길을 찾는 것들(첫 알림, 쟁반의 안내, 다가가기, 수첩의 크기, 작업대의 차례, 주민의 권하는 말, 동굴의 바람. 2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/first-steps 390 844 test/first-steps.mjs` 로, 가로 화면은 `844 390` 으로 돌립니다.
+
 쉼터의 나눔 좌판(친구와 바꾸기, 내놓기, 거두기. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" shots/trade 390 844 test/trade.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 접속이 끊기는 경우는 `test/trade.test.mjs`(단위)와 `test/shelter-online.mjs`가, 보안 규칙은 Firestore 에뮬레이터에서 `test/firestore-trades.mjs`가 봅니다.
 
 캔버스에 그린 화면(간판과 단추, 메뉴, 수첩, 이야기 창, 이름표, 목록 넘기기, 화면 돌리기, 그리지 못할 때. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/canvas-ui 390 844 test/canvas-ui.mjs` 로, 작은 화면은 `320 568`, 어두운 테마는 앞에 `SCHEME=dark` 를 붙여 돌립니다. 공유·온라인·계정·화환·요리 창과 쉼터, 작은 연주의 화면은 `test/canvas-pages.mjs` 로 같은 방식으로 확인합니다.

@@ -105,13 +105,14 @@ export default async function weatherTour(page, { out, logs }) {
   });
   await openFish();
   let v = await fishLook();
-  say('빈 기록, 비 오는 밤: 잡아 보지 못한 물고기는 이름 없이 알린다', v.now === '지금은 비 오는 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.' && NAMES.every((n) => !v.text.includes(n)), v.now);
-  say('알림 글이 보이고 창이 화면 안에 있으며 가로로 넘치지 않는다', v.shown && v.font >= 13 && v.inside && !v.sideways, { 글자: v.font, 안: v.inside, 넘침: v.sideways });
+  say('빈 기록, 비 오는 밤: 잡아 보지 못한 물고기의 이름을 적지 않는다', v.now === '지금은 비 오는 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.' && NAMES.every((n) => !v.text.includes(n)), v.now);
+  say('한 마리도 잡지 않았으면 그 글을 감춘다(이름을 모르는 물고기 이야기만 되풀이된다)', !v.shown, v.now);
   await close();
   await visit(22, 'clear', LOG);
   await openFish();
   v = await fishLook();
   say('잡아 본 메기는 이름으로 알린다(맑은 밤에는 바다에 더 자주 낚이는 물고기가 없다)', v.now === '지금은 밤입니다. 연못에서는 메기가 더 자주 낚입니다.', v.now);
+  say('알림 글이 보이고 창이 화면 안에 있으며 가로로 넘치지 않는다', v.shown && v.font >= 13 && v.inside && !v.sideways, { 글자: v.font, 안: v.inside, 넘침: v.sideways });
   say('잡아 본 물고기의 줄에 더 자주 낚이는 때가 적힌다', v.rows.length === 3 && v.rows.some((t) => t.includes('저녁과 밤, 그리고 비나 눈이 올 때 더 자주 낚입니다')) && v.rows.some((t) => t.includes('낮에 더 자주 낚입니다')) && v.rows.some((t) => t.includes('새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 낚입니다')), v.rows);
   await page.screenshot({ path: `${out}-3-fish-night.png` });
   await close();
@@ -138,6 +139,8 @@ export default async function weatherTour(page, { out, logs }) {
   const cast = async (hour, weather) => {
     await at(hour, weather);
     await g((r) => window.__game.fishing.setRandom(() => r), roll.r);
+    // 물가로 옮긴 뒤 누른다. 집 앞에서는 가로 화면의 연못이 쟁반 아래에 든다(물가에 서면 가리지 않는다)
+    await g(() => { const G = window.__game; G.character.setPlace('yard', 24.5, 18.5, 0); G.view.snapFocus(24.5, 18.5); });
     await groundTap(26.6, 18.2);
     const waiting = await page.waitForFunction(() => window.__game.fishing.phase === 'wait', null, { timeout: 60000, polling: 'raf' }).then(() => true, () => false);
     const fish = await g(() => window.__game.fishing.plan?.fish);

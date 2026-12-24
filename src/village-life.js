@@ -1,6 +1,6 @@
 import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT, kstSlot } from './gathering.js';
@@ -57,6 +57,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     /* 알림은 구석의 막대 오른쪽에 뜨게 민다(겹치면 알림의 왼쪽 글이 가린다) */
     .float:has(.guide-walk:not([hidden])) .toast{margin-left:calc(min(34vw,220px) + env(safe-area-inset-left,0px))}
   }
+  /* 폭도 좁으면 아래 쟁반(단추 셋)의 왼쪽 끝과 겹친다. 쟁반을 밀면 누르려던 단추가 움직이므로 걷는 동안의 막대를 쟁반 위로 올린다.
+     도착한 곳의 단추(guide-meter 가 없다)는 폭이 좁아 제자리에서 겹치지 않는다 */
+  @media(max-height:530px) and (max-width:720px) and (orientation:landscape){.guide-walk:not([hidden]):has(.guide-meter){bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}}
   .life-panel[data-panel=guide]{width:min(96vw,500px);max-height:98dvh;color:#4a2f1b;border-color:#5a3820;background:#fff4d9}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #dfc79b;color:#4a2f1b;background:#fffaec;text-align:center}
@@ -207,7 +210,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const crafting=createCrafting({storage}),sets=[farmGoods(),careGoods(),isleGoods(),woodGoods()].filter(Boolean),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1;
     // 읽어 주는 글: 이름, 드는 것, 만들 수 있는지(없으면 까닭), 놓는 곳
     const say=(name,cost,check,made,extra,where)=>name+' · '+cost+', '+(check.ok?'만든 것 '+made+'개'+extra:check.reason)+'. '+where;
-    const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{
+    const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,only:'쉼터에만',say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{
       if(away())return;
       if(!saveNow()){ui.toast('집을 저장하지 못했습니다','error');return;}
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
@@ -222,6 +225,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     for(const goods of sets)for(const id of goods.items){const check=goods.check(id),made=goods.made(id);items.push({id,name:goods.label(id),needs:goods.needs(id),made,ok:check.ok,reason:check.reason,attr:true,
       say:say(goods.label(id),goods.costText(id),check,made,cooked(id)?' · 손질해서 만듭니다':'',goods.homeOnlyNote?.includes(goods.label(id))?'집에 놓습니다':'집과 쉼터에 놓습니다'),
       make:()=>{if(away())return;if(cooked(id))cookPanel(goods,id);else makeGoods(goods,id);}});}
+    // 공동 쉼터에만 놓는 것은 뒤에 둔다. 집에 놓을 것을 찾는 사람이 첫 재료를 거기에 쓰지 않게 한다(2026-12-25)
+    items.sort((a,b)=>!!a.only-!!b.only);
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 둘 다 누를 수 있다(farming.js makePlan)
     const choice=sets[0]?.choice?.();
     drawBench({body,items,choice:choice?choice+' 만들 것을 골라 보세요.':'',artOf:shelf.artOf,onPick:id=>{benchPick=id;}}).list.scrollTop=top;
@@ -249,7 +254,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'품질 가볍게':'품질 기본';}
   const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(quality==='light'?'품질 가볍게':'품질 기본',qualityToggle);
   guideButton.dataset.art='guide';lookButton.dataset.art='look';qualityButton.dataset.art='quality';
-  for(const b of [guideButton,lookButton,qualityButton])menu.insertBefore(b,menu.querySelector('.menu-row'));
+  // 마을 안내는 아래 쟁반의 단추로 연다(2026-12-25). 쟁반에 그 단추가 없는 옛 쪽(page.html)에서는 전처럼 메뉴에 둔다
+  const dockGuide=document.getElementById('open-guide');dockGuide?.addEventListener('click',()=>{if(fishing.phase!=='idle')ui.toast('낚시가 끝나면 안내를 볼 수 있습니다');else guide();}); // 수첩과 같다(fishing-ui.js)
+  for(const b of dockGuide?[lookButton,qualityButton]:[guideButton,lookButton,qualityButton])menu.insertBefore(b,menu.querySelector('.menu-row'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
   function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,random(),phase(),weather(),season()),stamp:stamp(),face:random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
   // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
@@ -301,13 +308,32 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
     }
   }
+  // 다가가기: 살금살금 걸어 잡을 수 있는 곳까지 간다(전에는 알림만 떴다. 2026-12-25)
+  // 뛰는 곤충은 정면에 놀라지만 가만히 서 있으면 놀라지 않고 이따금 몸을 돌린다. 이쪽을 보는 동안에는 걷지 않고, 돌아설 때를 사람이 고르게 한다
+  const WARY=.45,REACH=1.1;let crept=false,creep=null;
+  const facing=(b,p,at=.55)=>{const d=distance(b,p);return d>.01&&((p.x-b.x)*Math.sin(b.face)+(p.z-b.z)*Math.cos(b.face))/d>at;};
+  const watching=b=>b.species.kind==='hop'&&distance(b,character.pos)>1.7&&facing(b,character.pos);
+  const calmDown=()=>{if(crept){sneak=crept=false;character.setPace(1);actionSignature='';}creep=null;};
+  function approach(b){
+    if(b.alert>WARY){ui.toast('잠깐 기다리면 진정합니다.');return;}
+    if(watching(b)){ui.toast('이쪽을 보고 있습니다. 돌아설 때 다가가세요.');return;}
+    const p=character.pos,a=Math.atan2(p.x-b.x,p.z-b.z);
+    travel.cancel();selected=b; // 하던 걷기를 내려놓되 고른 곤충은 그대로 둔다
+    // 바위 틈처럼 곧장 설 자리가 없으면 곁의 다른 쪽에 선다
+    for(const turn of [0,.6,-.6,1.2,-1.2,1.9,-1.9,2.5,-2.5]){
+      const to={x:b.x+Math.sin(a+turn)*REACH,z:b.z+Math.cos(a+turn)*REACH};if(turn&&b.species.kind==='hop'&&facing(b,to))continue;
+      character.goTo(to.x,to.z);creep=character.trackWalk();
+      if(character.walking&&creep.end&&distance(b,creep.end)<=CATCH_RADIUS){if(!sneak){sneak=crept=true;character.setPace(.5);}actionSignature='';return;}
+    }
+    character.stop();creep=null;ui.toast('곁에 설 자리가 없습니다. 자리를 옮길 때까지 기다려 보세요.');
+  }
   function drawActions(area,active){
     // 밭 칸 앞에서 심거나 거두는 동안에는 곤충 단추를 숨긴다(단추 줄이 두 줄이 되지 않게. farming-play.js)
     const visitor=active?neighbor():null,lamp=active&&!visitor?keepsake():null,feast=active&&near('stage')?festival()?.choice()||null:null;
     const stageNear=active&&near('stage'),workNear=active&&near('work'),marketNear=active&&near('market'),meadow=active&&area==='meadow'&&!farmFocus();
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
-    const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
+    const label=!valid?'가까운 곤충 찾기':can?'잡기':character.walking?'멈추기':selected.alert>WARY?'경계하는 중':watching(selected)?'이쪽을 보는 중':'다가가기';
     const sig=[visitor?.label||'',lamp?.label||'',stageNear,feast?.label||'',workNear,marketNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
     if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!lamp&&!stageNear&&!workNear&&!marketNear&&!meadow;
     if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';actions.append(b);}
@@ -316,8 +342,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(feast){const b=btn(feast.label,()=>festival()?.choice()?.run());b.dataset.act='fest';actions.append(b);}
     if(workNear)actions.append(btn('만들기',craftPanel));
     if(marketNear)actions.append(btn('장터 보기',()=>market()?.open()));
-    if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
-      const choose=btn(label,()=>{if(valid){if(can)catchBug();else ui.toast('곤충에게 천천히 접근하고 잠깐 멈춰 보세요');}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
+    if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;crept=false;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
+      const choose=btn(label,()=>{if(valid){if(can)catchBug();else if(character.walking)character.stop();else approach(selected);}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
     // 창을 닫았는데 열었던 단추가 다시 만들어졌으면 새 단추로 초점을 돌린다
     if(returnAct){const b=performance.now()<returnAct.until?actions.querySelector(`[data-act="${returnAct.act}"]`):null;if(b&&(!document.activeElement||document.activeElement===document.body))b.focus({preventScroll:true});if(b||performance.now()>=returnAct.until)returnAct=null;}
   }
@@ -330,7 +356,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     // 15초마다: 고른 때(시간대와 날씨, 계절)가 지금과 다른 곤충 가운데 멀리 있는 것을 지금의 몫으로 다시 고른다. 고른 곤충과 가까운 곤충은 멀어진 뒤에 바뀐다(bugsToTurn)
     phaseClock+=dt;if(phaseClock>=15){phaseClock=0;for(const i of bugsToTurn(bugs,selected,character.place==='yard'?p:null,stamp()))resetBug(bugs[i]);}
     const active=canUse()&&character.place==='yard'&&input.state.mode==='walk'&&fishing.phase==='idle'&&!dialog.open;
-    if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
+    if(area!=='meadow'||!active){if(sneak){sneak=crept=false;character.setPace(1);}creep=null;selected=null;}
+    // 다가가기가 켠 살금살금은 잡거나 놓치면, 또는 곤충 곁이 아닌 곳을 눌러 떠나면 끈다
+    if(crept&&!selected)calmDown();else if(crept&&character.walking&&creep?.()<0){const end=character.trackWalk().end;if(!end||distance(selected,end)>2.5)calmDown();}
     // 고른 곤충에게서 멀리(찾는 거리 6칸보다 넉넉히) 떠나면 고른 것을 푼다. 풀지 않으면 다른 서식처에 가서도 `가까운 곤충 찾기`가 나오지 않는다
     if(selected&&distance(selected,p)>9)selected=null;
     const speed=dt>0?distance(p,last)/dt:0;last={...p};
