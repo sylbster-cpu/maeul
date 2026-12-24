@@ -62,6 +62,9 @@ export const SIGNPOSTS = Object.freeze([
   [9.7, -35.3, 0, 'up', '농원'], [15.6, -39.2, Math.PI / 2, 'left', '광장'],
 ].map(Object.freeze));
 
+// 광장의 돌등(2026-12-24, 21단계). 한 해가 지나면 불이 켜지고, 그 앞에서 한 해를 돌아본다(year-play.js). stand 는 주인공이 서는 자리
+export const STONE_LAMP = Object.freeze({ x: 10.5, z: -20.5, r: 0.5, stand: Object.freeze({ x: 10.5, z: -18.5 }) });
+
 // 지나가지 못하는 둥근 것 [x, z, 반지름]
 export const COMMON_SOLIDS = Object.freeze([
   [FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r],
@@ -74,6 +77,7 @@ export const COMMON_SOLIDS = Object.freeze([
   ...TREE_SPOTS.map((t) => [t.x, t.z, 0.45]),
   ...Object.values(HIVE_SPOTS).map((h) => [h.x, h.z, 0.7]),
   ...ORCHARD_PROPS.map((p) => [p.x, p.z, p.r]),
+  [STONE_LAMP.x, STONE_LAMP.z, STONE_LAMP.r],
   ...DOCK_SOLIDS, // 바닷가의 돌단(17단계)
 ].map(Object.freeze));
 // (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지

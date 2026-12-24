@@ -61,6 +61,9 @@ import { createThicket } from './thicket-play.js';
 import { createThicketView } from './thicket-view.js';
 import { createFestival } from './festival-play.js';
 import { createFestivalView } from './festival-view.js';
+import { createYear } from './year-play.js';
+import { createYearView } from './year-view.js';
+import { createShelf } from './shelf-ui.js';
 
 watchShareHash(window);
 
@@ -161,7 +164,7 @@ async function start(saved = {}) {
   let squirrels = null; // 숲의 다람쥐(forest-squirrels.js, 14단계)
   let trailCritters = null; // 숲길의 토끼와 달팽이(trail-critters.js, 14단계)
   let puddles = null; // 비 올 때 길에 고이는 물웅덩이(puddles.js, 14단계)
-  let farm = null, care = null, dock = null, thicket = null, festival = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
+  let farm = null, care = null, dock = null, thicket = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
   // 마을 주민(15단계). 아래에서 만든다
   let neighbors = null;
   let market = null; // 느티 장터(market-play.js)
@@ -610,7 +613,7 @@ async function start(saved = {}) {
   trailCritters = createTrailCritters({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null,market:()=>market,festival:()=>festival,thumb:(id)=>thumbs[id]||''});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:(id)=>thumbs[id]||''});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
   view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
@@ -648,12 +651,14 @@ async function start(saved = {}) {
   fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
   // 수첩의 발자취 칸(2026-12-23): 열 때마다 저장된 기록들을 읽기만 해서 모아 보인다(읽지 못한 것은 그렇다고 알린다. footprints.js readFootprintRecords).
   // 저장소가 없거나 읽지 못한 것은 이 화면이 들고 있는 기록을 쓴다. 구경하는 동안에도 내 기록을 보인다(구경용 life 에는 book 이 없다)
+  const footprintRecords = () => readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state, care: care?.store?.state, isle: dock?.store?.state, wood: thicket?.state, fest: festival?.store?.state });
   fishingUI.setTab('prints', (body) => {
     const search = window.location.search;
-    const { records, problems } = readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state, care: care?.store?.state, isle: dock?.store?.state, wood: thicket?.state, fest: festival?.store?.state });
+    const { records, problems } = footprintRecords();
     const seasons = readSeasonRecord(storage, seasonBook.state);
     drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book, seasonProblem: seasons.problem }, problems);
     festival?.bookTab(body);
+    year?.bookTab(body, () => fishingUI.close());
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
   neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
@@ -667,6 +672,9 @@ async function start(saved = {}) {
   // 계절 잔치(19단계, src/festival-play.js). 연주대에서 연다. 기록은 이 브라우저에만 따로 둔다(maeul:festival)
   festival = createFestival({ character, view, life, neighbors: () => neighbors, ui, art: createFestivalView(view.outside, calm), storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading && character.place === 'yard' });
+  // 한 해 돌아보기(21단계, src/year-play.js). 광장의 돌등이나 수첩의 발자취 칸에서 연다. 적는 것은 돌아본 해뿐이다(maeul:year)
+  year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf((id) => thumbs[id] || ''), records: () => footprintRecords().records, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
+    muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading, fade: (on) => canvas.classList.toggle('fading', on) });
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
   let last = performance.now();
@@ -691,7 +699,7 @@ async function start(saved = {}) {
     character.update(dt, dir);
     fishing.update(dt);
     // 숲의 주울 거리: 가까이 가면 줍는다(4단계 채집). 오늘의 발견(금빛 고리)은 주울 때 발견하는 순간의 연출이 난다
-    gathering.update(dt);
+    if (!year?.playing) gathering.update(dt); // 한 해를 돌아보며 옮겨 다니는 동안에는 줍지 않는다
     forestCheckTime += dt;
     if (forestCheckTime >= 5) {
       forestCheckTime = 0;
@@ -712,7 +720,7 @@ async function start(saved = {}) {
     // 같은 곳은 한 번 알린 뒤 1분 안에는 다시 알리지 않는다
     commonsClock += dt;
     ui.setArea(character.place === 'yard' ? AREA_LABELS[areaAt(character.pos.x, character.pos.z)] ?? null : null); // 있는 곳 버튼의 이름(꾸미기 중에도)
-    if (character.place === 'yard' && !busy && !guest && input.state.mode === 'walk' && fishing.phase === 'idle') {
+    if (character.place === 'yard' && !busy && !guest && !year?.playing && input.state.mode === 'walk' && fishing.phase === 'idle') {
       const area = areaAt(character.pos.x, character.pos.z);
       if (area !== commonsArea) {
         commonsArea = area;
@@ -754,7 +762,7 @@ async function start(saved = {}) {
     trailCritters?.update(dt);
     puddles?.update(dt);
     farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt);
-    neighbors?.update(dt); festival?.update(dt);
+    neighbors?.update(dt); festival?.update(dt); year?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
@@ -771,7 +779,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { get festival() { return festival; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
+  window.__game = { get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
   window.__ready = true;
 }
 

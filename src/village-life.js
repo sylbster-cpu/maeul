@@ -17,7 +17,7 @@ import { drawBench } from './bench-play.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,woodGoods=()=>null,neighbor=()=>null,market=()=>null,festival=()=>null,thumb=()=>''}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,woodGoods=()=>null,neighbor=()=>null,market=()=>null,keepsake=()=>null,festival=()=>null,thumb=()=>''}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨, 생물이 따르는 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다. 계절은 season.js lifeSeasonNow). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
@@ -303,14 +303,15 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function drawActions(area,active){
     // 밭 칸 앞에서 심거나 거두는 동안에는 곤충 단추를 숨긴다(단추 줄이 두 줄이 되지 않게. farming-play.js)
-    const visitor=active?neighbor():null,feast=active&&near('stage')?festival()?.choice()||null:null;
+    const visitor=active?neighbor():null,lamp=active&&!visitor?keepsake():null,feast=active&&near('stage')?festival()?.choice()||null:null;
     const stageNear=active&&near('stage'),workNear=active&&near('work'),marketNear=active&&near('market'),meadow=active&&area==='meadow'&&!farmFocus();
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
     const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
-    const sig=[visitor?.label||'',stageNear,feast?.label||'',workNear,marketNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
-    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!stageNear&&!workNear&&!marketNear&&!meadow;
+    const sig=[visitor?.label||'',lamp?.label||'',stageNear,feast?.label||'',workNear,marketNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
+    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!lamp&&!stageNear&&!workNear&&!marketNear&&!meadow;
     if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';actions.append(b);}
+    if(lamp){const b=btn(lamp.label,()=>keepsake()?.run());b.dataset.act='year';actions.append(b);} // 광장의 돌등(year-play.js)
     if(stageNear)actions.append(btn('연주하기',stage));
     if(feast){const b=btn(feast.label,()=>festival()?.choice()?.run());b.dataset.act='fest';actions.append(b);}
     if(workNear)actions.append(btn('만들기',craftPanel));
