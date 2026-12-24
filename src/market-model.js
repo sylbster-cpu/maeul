@@ -162,7 +162,7 @@ export function buildStall(signTexture) {
   for (const x of [-1.02, 1.02]) for (const z of [-0.46, 0.5]) g.add(at(cyl(0.05, 0.06, z < 0 ? 2.15 : 1.85, 7, 0x6d4d2c), x, (z < 0 ? 2.15 : 1.85) / 2 + 0.1, z));
   // 차양: 크림과 붉은 헝겊 여섯 폭이 앞으로 기운다
   const awning = new THREE.Group(); awning.position.set(0, 2.1, 0.08); awning.rotation.x = 0.27; g.add(awning);
-  for (let i = 0; i < 6; i++) { const color = i % 2 ? 0xf4e3bd : 0xc65f4a, x = -0.95 + i * 0.38; awning.add(at(box(0.38, 0.04, 1.4, color), x, 0, 0)); const flap = cyl(0.19, 0.19, 0.04, 10, color); flap.rotation.x = Math.PI / 2; flap.scale.set(1, 1, 0.7); awning.add(at(flap, x, -0.03, 0.7)); }
+  for (let i = 0; i < 6; i++) { const color = i % 2 ? 0xf4e3bd : 0xeaae3c, x = -0.95 + i * 0.38; awning.add(at(box(0.38, 0.04, 1.4, color), x, 0, 0)); const flap = cyl(0.19, 0.19, 0.04, 10, color); flap.rotation.x = Math.PI / 2; flap.scale.set(1, 1, 0.7); awning.add(at(flap, x, -0.03, 0.7)); }
   // 상과 그 위의 물건
   g.add(at(box(2.0, 0.08, 0.86, 0xb98a54), 0, 0.72, 0.06), at(box(1.94, 0.5, 0.05, 0x8e6338), 0, 0.44, 0.4));
   for (const x of [-0.9, 0.9]) g.add(at(box(0.09, 0.6, 0.7, 0x7d5733), x, 0.4, 0.04));

@@ -1,7 +1,13 @@
 // 화면의 단추와 창을 캔버스에 그린다(2026-12-24 사용자 결정 "모두 캔버스"). 규칙도 3D 도 다루지 않는다.
 // 보이는 것은 모두 이 파일이 그린다. HTML 요소는 투명하게 남아 두 가지만 맡는다: 손가락이 누르는 자리, 화면을 읽어 주는 기능이 읽는 글.
 // 캔버스를 쓸 수 없으면 body 에 canvas-ui 를 달지 않으므로 HTML 화면이 그대로 보인다.
-import { skinFor, focusRing, PALETTE } from './canvas-skins.js';
+import { skinFor, focusRing, LIP, PALETTE } from './canvas-skins.js';
+
+// 움직임: 0.2초, 처음이 빠르고 끝이 느리다(2026-12-24 화면 기준 다섯째. assets/village-style.css)
+export const MOVE = 200;
+export const easeOut = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+// 나타날 때 살짝 커지며 떠오르는 것들
+const POP = '.menu, .sheet, .help, .share-panel, .online-panel, .life-panel, .talk-choices, .panel, .lobby-panel, #sheet, #talk, .hint, .toast, .guide-walk, .life-actions';
 
 const paths = new Map();
 const path = (d) => { let p = paths.get(d); if (!p) { p = new Path2D(d); paths.set(d, p); } return p; };
@@ -36,8 +42,20 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   if (!ctx || typeof Path2D === 'undefined' || !ctx.roundRect) return null;
   const doc = win.document, range = doc.createRange();
   let texts = new WeakMap(); // 글마다 줄이 나뉘는 자리
-  let dirty = true, force = false, busyUntil = 0, pressed = null, colors = PALETTE.light, painted = 0, late = [], last = null;
+  let dirty = true, force = false, busyUntil = 0, colors = PALETTE.light, painted = 0, late = [], last = null;
   const now = () => win.performance.now();
+  const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
+  // 단추마다 눌린 깊이(0~1). 누르면 1로, 떼면 0으로 0.2초 동안 간다
+  const presses = new WeakMap(), fingers = new Map(); // fingers: 손가락마다 누르고 있는 단추(함께 누른 단추가 저마다 올라오게)
+  const depth = (el) => { const p = presses.get(el); if (!p) return 0; const t = calm.matches ? 1 : (now() - p.at) / MOVE, v = p.from + (p.to - p.from) * easeOut(t); if (t < 1) dirty = true; else if (!p.to) presses.delete(el); return v; };
+  const press = (el, to) => { presses.set(el, { from: depth(el), to, at: now() }); touch(); };
+  // 막 나타난 것이 얼마나 떠올랐는가(0~1). 지난번 그림에 없던 것만 센다
+  let seen = new Set(), before = null; const born = new WeakMap(), pops = new WeakMap();
+  const risen = (el) => {
+    let pop = pops.get(el); if (pop === undefined) { pop = el.matches(POP); pops.set(el, pop); } if (!pop || calm.matches) return 1;
+    seen.add(el); if (before && !before.has(el)) born.set(el, now()); const at = born.get(el); if (at === undefined) return 1;
+    const t = (now() - at) / MOVE; if (t >= 1) { born.delete(el); return 1; } dirty = true; return easeOut(t);
+  };
   // 바뀐 뒤 몇 화면을 더 그린다(그림이 늦게 채워지거나 자리가 한 박자 뒤에 잡히는 것 때문에)
   const touch = (ms = 60) => { dirty = true; busyUntil = Math.max(busyUntil, now() + ms); };
   const inside = (node) => { const el = node.nodeType === 1 ? node : node.parentElement; return !(skip && el?.closest(skip)) && roots().some((r) => r && (r === node || r.contains(node))); };
@@ -58,8 +76,8 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   for (const [node, type] of [[doc, 'visibilitychange'], [win, 'pageshow'], [canvas, 'contextrestored']]) node.addEventListener(type, () => { force = true; touch(300); });
   win.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { force = true; touch(); });
   const fontsIn = () => { texts = new WeakMap(); force = true; touch(); }; doc.fonts?.ready?.then(fontsIn); doc.fonts?.addEventListener?.('loadingdone', fontsIn);
-  doc.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button,summary,a'); if (b && inside(b)) { pressed = b; touch(); } }, true);
-  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => { if (pressed) { pressed = null; touch(); } }, true);
+  doc.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button,summary,a'); if (b && inside(b) && !b.disabled) { fingers.set(e.pointerId, b); press(b, 1); } }, true);
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, (e) => { const b = fingers.get(e.pointerId); if (b && fingers.delete(e.pointerId) && ![...fingers.values()].includes(b)) press(b, 0); }, true);
 
   function paintText(node, el, cs, k, ink) {
     const data = node.data; if (!data.trim()) return;
@@ -117,12 +135,13 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     if (clip && (el.tagName === 'BUTTON' || el.tagName === 'LI') && (r.bottom < clip.top || r.top > clip.bottom || r.right < clip.left || r.left > clip.right)) return;
     const alpha = root ? 1 : Number(cs.opacity); if (alpha <= 0.01) return;
     ctx.save(); ctx.globalAlpha *= alpha;
+    const up = risen(el); if (up < 1) { const x = r.left + r.width / 2, y = r.top + r.height / 2, s = 0.94 + 0.06 * up; ctx.globalAlpha *= up; ctx.translate(x, y + 8 * (1 - up)); ctx.scale(s, s); ctx.translate(-x, -y); }
     const tag = el.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') hole(el, r, cs);
     else if (tag === 'IMG' || tag === 'CANVAS') paintPicture(el);
     else if (tag === 'svg') { skinFor(el, cs)(ctx, r, { el, cs, colors }); paintSvg(el, cs, ink); }
     else {
-      let own = false, inset = 0; const down = pressed === el && !el.disabled; if (down) ctx.translate(0, 2);
+      let own = false, inset = 0; const down = depth(el); if (down) ctx.translate(0, (LIP - 1) * down);
       // 스스로 그리는 요소(요리 손질)는 paint 를 갖는다. live 면 움직이는 동안 계속 그린다
       if (el.paint) { const next = el.paint(ctx, r, { colors, now: now() }); own = !!next?.own; if (next?.live) dirty = true; } // 다음 화면에도 그린다. 시간으로 재면 화면이 한 번 늦었을 때 움직임이 멈춘다
       else {
@@ -140,7 +159,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
         if (node.nodeType === 3) paintText(node, el, cs, k, ink);
         else if (node.nodeType === 1 && node.tagName !== 'STYLE') {
           const z = Number(win.getComputedStyle(node).zIndex); // 앞으로 나온 것(메뉴, 낚은 카드)은 뒤에 그린다
-          if (z > 0 && node.tagName !== 'BUTTON') late.push({ node, z, ink, clip }); else paint(node, { ink, clip });
+          if (z > 0 && node.tagName !== 'BUTTON') late.push({ node, z, ink, clip, at: ctx.getTransform(), alpha: ctx.globalAlpha }); else paint(node, { ink, clip });
         }
       }
       if (cs.outlineStyle === 'solid' && !el.matches(':focus-visible')) { ctx.beginPath(); ctx.roundRect(r.left + 1, r.top + 1, r.width - 2, r.height - 5, Math.max(0, px(cs.borderTopLeftRadius) - 1)); ctx.lineWidth = px(cs.outlineWidth); ctx.strokeStyle = cs.outlineColor; ctx.stroke(); }
@@ -177,11 +196,13 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
       const theme = doc.documentElement.dataset.theme; colors = theme === 'dark' || (!theme && win.matchMedia('(prefers-color-scheme: dark)').matches) ? PALETTE.dark : PALETTE.light;
       if (!cw || !ch) return false;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch); ctx.setTransform(ratio, 0, 0, ratio, -at.left * ratio, -at.top * ratio); ctx.globalAlpha = 1;
+      seen = new Set();
       for (const root of roots()) {
         if (!root || root.hidden || (root.tagName === 'DIALOG' && !root.open)) continue;
         late = []; paint(root, { root: true });
-        for (let list = late; list.length; list = late) { late = []; for (const { node, ink, clip } of list.sort((a, b) => a.z - b.z)) paint(node, { ink, clip }); }
+        for (let list = late; list.length; list = late) { late = []; for (const { node, ink, clip, at, alpha } of list.sort((a, b) => a.z - b.z)) { ctx.save(); ctx.setTransform(at); ctx.globalAlpha = alpha; paint(node, { ink, clip }); ctx.restore(); } } // 창과 함께 떠오르고 옅어진다
       }
+      before = seen;
       return true;
     },
   };

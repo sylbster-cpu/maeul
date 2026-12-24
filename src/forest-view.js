@@ -1,6 +1,7 @@
 // 마을 북서쪽의 작은 숲. 기존 마당 배치와 낚시 물가는 바꾸지 않는다.
 // 2026-11-24 사용자 결정으로 연출 넷을 더했다(코드는 Claude): 바닥 무늬와 흩뿌림, 발견하는 순간, 숲 쪽으로 이끄는 잎.
 // 나무 가림은 view.setWatch 가 맡는다(main.js).
+import { SIGN_FONT } from './sign-font.js';
 import * as THREE from './three.js';
 import { surfaceMap, blossomGeometry } from './art-style.js';
 import { wobble, squash } from './fx.js';
@@ -62,12 +63,12 @@ function bubbleTexture() {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 144;
   const g = c.getContext('2d');
-  g.fillStyle = '#fffaf0'; g.strokeStyle = '#2f5d3a'; g.lineWidth = 7;
+  g.fillStyle = '#fffaf0'; g.strokeStyle = '#5a3820'; g.lineWidth = 7;
   g.beginPath();
   g.moveTo(30, 8); g.lineTo(98, 8); g.quadraticCurveTo(120, 8, 120, 30); g.lineTo(120, 86); g.quadraticCurveTo(120, 108, 98, 108);
   g.lineTo(74, 108); g.lineTo(64, 136); g.lineTo(54, 108); g.lineTo(30, 108); g.quadraticCurveTo(8, 108, 8, 86); g.lineTo(8, 30); g.quadraticCurveTo(8, 8, 30, 8);
   g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#3f8a46'; g.font = 'bold 82px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#8a5a2e'; g.font = `bold 82px ${SIGN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('!', 64, 62);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

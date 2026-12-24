@@ -5,6 +5,7 @@ import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-styl
 import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration } from './nature-art.js';
 import { lowDetail } from './render-detail.js';
 import { FARM } from './farming.js';
+import { SIGN_FONT, whenFont } from './sign-font.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
@@ -35,8 +36,9 @@ const SIGN_W = 256, SIGN_H = 104;
 function signTexture(list) {
   const c = document.createElement('canvas'); c.width = SIGN_W * 2; c.height = SIGN_H * list.length;
   const g = c.getContext('2d');
-  list.forEach(([text, arrow, back], i) => { for (const [k, way] of [arrow, back].entries()) { g.save(); g.translate(k * SIGN_W, i * SIGN_H); drawSign(g, text, way); g.restore(); } });
-  const tex = new THREE.CanvasTexture(c);
+  const paint = () => list.forEach(([text, arrow, back], i) => { for (const [k, way] of [arrow, back].entries()) { g.save(); g.translate(k * SIGN_W, i * SIGN_H); drawSign(g, text, way); g.restore(); } });
+  paint(); const tex = new THREE.CanvasTexture(c);
+  whenFont(() => { paint(); tex.needsUpdate = true; });
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
@@ -49,7 +51,7 @@ function drawSign(g, text, arrow) {
   if (arrow === 'left') tri(20, 52, 62, 24, 62, 80);
   else if (arrow === 'right') tri(236, 52, 194, 24, 194, 80);
   else tri(42, 22, 16, 74, 68, 74);
-  g.font = '700 60px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  g.font = `60px ${SIGN_FONT}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, arrow === 'right' ? 100 : 156, 56);
 }

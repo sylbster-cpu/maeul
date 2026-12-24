@@ -542,6 +542,9 @@ jobs:
           # 캔버스에 그린 화면(2026-12-24)
           run_tour canvas-ui 390 844 test/canvas-ui.mjs / 240
           run_tour canvas-ui-small 320 568 test/canvas-ui.mjs / 240
+          run_tour ui-basics 390 844 test/ui-basics.mjs / 240
+          SCHEME=dark run_tour ui-basics-dark 390 844 test/ui-basics.mjs / 240
+          CALM=1 run_tour ui-basics-calm 360 640 test/ui-basics.mjs / 240
           run_tour canvas-pages 390 844 test/canvas-pages.mjs / 240
           SCHEME=dark run_tour canvas-pages-dark 390 844 test/canvas-pages.mjs / 240
           run_tour canvas-pages-landscape 844 390 test/canvas-pages.mjs / 240

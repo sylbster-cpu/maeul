@@ -115,7 +115,7 @@ export function stallFront(ctx, r) {
   // 차양: 붉은 폭과 크림 폭, 아래는 둥근 자락
   const over = Math.min(8, x), ax = x - over, aw = w + over * 2, m = Math.max(7, Math.round(aw / 40) | 1), sw = aw / m, top = y - 4, bottom = y + AWNING - 12;
   ctx.shadowColor = '#0006'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
-  for (let i = 0; i < m; i++) { const a = ax + i * sw, inset = (k) => ax + 14 + ((aw - 28) * k) / m; ctx.beginPath(); ctx.moveTo(inset(i), top); ctx.lineTo(inset(i + 1), top); ctx.lineTo(a + sw, bottom); ctx.arc(a + sw / 2, bottom, sw / 2, 0, Math.PI); ctx.closePath(); inked(ctx, i % 2 ? grad(ctx, top, bottom + sw / 2, '#fff4d8', '#ecd7a6') : grad(ctx, top, bottom + sw / 2, '#d9654c', '#b2432f'), '#5a2618', 1.4); }
+  for (let i = 0; i < m; i++) { const a = ax + i * sw, inset = (k) => ax + 14 + ((aw - 28) * k) / m; ctx.beginPath(); ctx.moveTo(inset(i), top); ctx.lineTo(inset(i + 1), top); ctx.lineTo(a + sw, bottom); ctx.arc(a + sw / 2, bottom, sw / 2, 0, Math.PI); ctx.closePath(); inked(ctx, i % 2 ? grad(ctx, top, bottom + sw / 2, '#fff4d8', '#ecd7a6') : grad(ctx, top, bottom + sw / 2, '#f8cb62', '#e3a02c'), '#5a3820', 1.4); }
   ctx.shadowColor = 'transparent'; rr(ctx, ax + 8, top - 5, aw - 16, 9, 4); inked(ctx, '#a8733f', '#3b2513'); ctx.restore();
 }
 // 광장 작업대: 밝은 널 벽에 들보가 가로지르고 톱, 망치, 끌, 솔이 걸려 있다. 아래는 두꺼운 작업대
@@ -142,7 +142,7 @@ export function benchFront(ctx, r, tools = '') {
   ctx.restore();
 }
 // 분필로 적은 칠판
-export function chalkboard(ctx, r) { rr(ctx, r.left, r.top, r.width, r.height, 7); inked(ctx, '#b07a45', '#3b2513', 1.5); rr(ctx, r.left + 4, r.top + 4, r.width - 8, r.height - 8, 4); ctx.fillStyle = '#2f4a3d'; ctx.fill(); ctx.fillStyle = '#ffffff0d'; ctx.beginPath(); ctx.ellipse(r.left + r.width * 0.7, r.top + r.height * 0.4, r.width * 0.22, r.height * 0.22, -0.2, 0, 7); ctx.fill(); }
+export function chalkboard(ctx, r) { rr(ctx, r.left, r.top, r.width, r.height, 7); inked(ctx, '#b07a45', '#3b2513', 1.5); rr(ctx, r.left + 4, r.top + 4, r.width - 8, r.height - 8, 4); ctx.fillStyle = '#3b2616'; ctx.fill(); ctx.fillStyle = '#ffffff0d'; ctx.beginPath(); ctx.ellipse(r.left + r.width * 0.7, r.top + r.height * 0.4, r.width * 0.22, r.height * 0.22, -0.2, 0, 7); ctx.fill(); }
 // 물건이 담긴 궤짝. 위는 물건이 놓이는 안쪽, 아래는 이름을 적은 널. down 이면 조금 눌린다
 export const CRATE_FACE = 40;
 export function crate(ctx, r, { hot = false, off = false } = {}) {
@@ -158,5 +158,5 @@ export function crate(ctx, r, { hot = false, off = false } = {}) {
 }
 // 끈에 매달린 꼬리표(값). 오늘 찾는 것은 붉다
 export function tag(ctx, r, hot = false) {
-  const { left: x, top: y, width: w, height: h } = r; ctx.save(); ctx.shadowColor = '#0005'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1.5; ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + w - 3, y); ctx.quadraticCurveTo(x + w, y, x + w, y + 3); ctx.lineTo(x + w, y + h - 3); ctx.quadraticCurveTo(x + w, y + h, x + w - 3, y + h); ctx.lineTo(x + 7, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath(); inked(ctx, hot ? '#b83c2c' : '#fff6dc', hot ? '#5a1a12' : '#5b3a1d', 1.3); ctx.restore();
+  const { left: x, top: y, width: w, height: h } = r; ctx.save(); ctx.shadowColor = '#0005'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1.5; ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + w - 3, y); ctx.quadraticCurveTo(x + w, y, x + w, y + 3); ctx.lineTo(x + w, y + h - 3); ctx.quadraticCurveTo(x + w, y + h, x + w - 3, y + h); ctx.lineTo(x + 7, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath(); inked(ctx, hot ? '#f4b740' : '#fff6dc', '#5a3820', 1.3); ctx.restore();
 }
