@@ -29,7 +29,7 @@ export default async function neighbors(page, { out, logs }) {
   const opened = () => until(() => document.querySelector('#village-life-panel[open][data-panel=neighbor] #neighbor-choices button') && window.__game.neighbors.talking);
   // 말을 끝까지 넘긴다. 넘긴 말을 모두 돌려준다
   const speaking = () => g(() => document.getElementById('village-life-panel').hasAttribute('data-speaking'));
-  const hear = async () => { const heard = [await text('#neighbor-line')]; for (let i = 0; i < 9 && await speaking(); i++) { await page.locator('.talk-next').tap(); heard.push(await text('#neighbor-line')); } await page.waitForTimeout(300); return heard; };
+  const hear = async () => { const heard = [await text('#neighbor-line')]; for (let i = 0; i < 9 && await speaking(); i++) { await page.waitForTimeout(380); await page.locator('.talk-next').tap(); await page.waitForTimeout(40); heard.push(await text('#neighbor-line')); } await page.waitForTimeout(400); return heard; };
   let heard = [];
   const openTalk = async () => { const ok = await opened(); heard = ok ? await hear() : []; return ok; };
   const text = (sel) => g((s) => document.querySelector(s)?.textContent || '', sel);
@@ -65,7 +65,10 @@ export default async function neighbors(page, { out, logs }) {
   say('더 이야기하면 다른 말을 한다', line2 && line1 !== line2, line2);
 
   // 3. 건네기: 가진 것만 보이고, 하나만 줄고, 하루 하나다
-  await page.locator('#neighbor-choices [data-act=gift]').tap();
+  // 같은 자리를 잇달아 두 번 누른다. 목록만 열리고, 손가락 아래에 막 나온 것을 건네지 않는다
+  await g(() => { const r = document.querySelector('#neighbor-choices [data-act=gift]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    for (let i = 0; i < 2; i++) document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y })); }); await page.waitForTimeout(400);
+  say('건네기를 두 번 눌러도 목록만 열리고 아무것도 건네지 않는다', await g(() => !!document.querySelector('[data-gift]') && !document.getElementById('village-life-panel').hasAttribute('data-speaking')));
   const items = await g(() => [...document.querySelectorAll('[data-gift]')].map((b) => b.textContent));
   say('가진 것만 수와 함께 보인다(바구니를 만든 순무는 뺀다)', JSON.stringify(items) === JSON.stringify(['순무가진 것 2개', '딸기가진 것 1개', '고등어가진 것 1마리', '솔방울가진 것 2개']), items);
   await page.screenshot({ path: `${out}-2-choose.png` });

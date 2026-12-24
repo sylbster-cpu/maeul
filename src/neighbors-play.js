@@ -145,20 +145,26 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     const line = body.previousElementSibling; line.id = 'neighbor-line'; line.setAttribute('aria-live', 'polite');
     const status = el('p'), choices = el('div'); status.id = 'neighbor-status'; status.setAttribute('role', 'status'); choices.id = 'neighbor-choices';
     // 말하는 상자(이름표, 말, 넘기는 표시)는 아래에, 고를 것은 그 위 오른쪽에 둔다
-    const dialog = body.closest('dialog'), box = el('div'), next = el('button'); box.className = 'talk-box'; next.className = 'talk-next'; next.type = 'button'; next.setAttribute('aria-label', '다음');
+    const dialog = body.closest('dialog'), box = el('div'), next = el('button'); box.className = 'talk-box'; next.className = 'talk-next'; next.type = 'button'; next.setAttribute('aria-label', '다음'); next.setAttribute('aria-describedby', 'neighbor-line');
     const closer = dialog.querySelector('.life-close'); body.append(choices, closer); body.className = 'talk-choices'; box.append(dialog.querySelector('h2'), line, status, next); dialog.append(body, box);
     // 말은 한 번에 읽을 만큼씩 보인다. 어디를 눌러도 넘어가고, 다 말하면 고를 것이 나온다
-    let pages = [], quiet = 0;
+    // 상태 글은 말이 끝난 뒤에 적는다(말하는 동안에는 보이지 않아, 그때 적으면 화면을 읽어 주는 기능이 알리지 못한다)
+    let pages = [], quiet = 0, held = '';
+    const tell = (text) => { held = text; if (!dialog.hasAttribute('data-speaking')) status.textContent = text; };
+    // 화면이 바뀐 뒤 잠깐은 손가락을 받지 않는다. 잇달아 누른 손가락이 첫 말을 건너뛰거나 막 나온 단추로 물건을 건네지 않게 한다
+    const hush = (ms = 350) => { quiet = Math.max(quiet, performance.now() + ms); };
     function turn() {
       line.textContent = pages.shift() || '';
       const more = pages.length > 0; dialog.toggleAttribute('data-speaking', more);
-      if (more) next.focus({ preventScroll: true }); else refocus(true);
+      hush(more ? 220 : 350);
+      if (more) { status.textContent = ''; next.focus({ preventScroll: true }); } else { status.textContent = held; refocus(true); }
     }
-    const speak = (text) => { pages = speechPages(text); turn(); };
-    // 말하는 동안 누르면 넘어간다. 잇달아 누른 손가락이 막 나온 단추를 누르지 않게 잠깐 받지 않는다(자판으로 누른 것은 detail 이 0)
+    const speak = (text) => { pages = speechPages(text); turn(); hush(); };
+    // 말하는 동안 누르면 넘어간다(자판으로 누른 것은 detail 이 0 이라 늘 받는다)
     tapped = (e) => {
       if (!alive()) return;
-      if (dialog.hasAttribute('data-speaking')) { e.stopPropagation(); quiet = performance.now() + 250; turn(); } else if (e.detail && performance.now() < quiet) e.stopPropagation();
+      if (e.detail && performance.now() < quiet) { e.stopPropagation(); return; }
+      if (dialog.hasAttribute('data-speaking')) { e.stopPropagation(); turn(); }
     };
     if (!wired) { wired = true; dialog.addEventListener('click', (e) => tapped?.(e), true); }
     // 창이 닫히거나 다른 창으로 바뀌었으면 늦게 온 결과를 그리지 않는다
@@ -173,24 +179,24 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     let story = null;
     function grew(before, text) {
       const at = bond(who);
-      if (at > before && at >= 2) { story = storiesAt(who, at).at(-1); sound?.('find'); status.textContent = `${andWith(label)} ${josa(BONDS[at].label, '이', '가')} 되었습니다.`; }
-      else status.textContent = text;
+      if (at > before && at >= 2) { story = storiesAt(who, at).at(-1); sound?.('find'); tell(`${andWith(label)} ${josa(BONDS[at].label, '이', '가')} 되었습니다.`); }
+      else tell(text);
     }
     // 누른 단추가 다시 그려져 사라졌으면 첫 단추로 초점을 옮긴다(창 밖으로 떨어지지 않게)
-    function refocus(always = false) { const at = document.activeElement; if (always || !at || at === document.body || !at.isConnected || at.disabled) choices.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); }
+    function refocus(always = false) { const at = document.activeElement; if (always || !at || at === document.body || at === dialog || !at.isConnected || at.disabled) choices.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); }
     function menu() {
       const given = giftedToday(who), have = giftables().length;
       const kids = [];
-      if (story) kids.push(btn(`${label}의 이야기 듣기`, story[0], () => { const [, text] = story; story = null; speak(text); status.textContent = '수첩의 이웃 칸에서 다시 읽을 수 있습니다.'; menu(); }));
-      kids.push(btn('이야기 더 하기', null, () => { nth++; speak(talkLine(who, { ...context, nth })); status.textContent = bondText(); }));
+      if (story) kids.push(btn(`${label}의 이야기 듣기`, story[0], () => { const [, text] = story; story = null; speak(text); tell('수첩의 이웃 칸에서 다시 읽을 수 있습니다.'); menu(); }));
+      kids.push(btn('이야기 더 하기', null, () => { nth++; speak(talkLine(who, { ...context, nth })); tell(bondText()); }));
       const g = btn('가진 것 건네기', given ? '오늘은 이미 건넸습니다' : have ? '하루에 하나' : '아직 가진 것이 없습니다', choose);
       g.disabled = given || !have; g.dataset.act = 'gift'; kids.push(g);
-      choices.className = ''; choices.replaceChildren(...kids); refocus();
+      choices.className = ''; choices.replaceChildren(...kids); hush(); refocus();
     }
     function choose() {
       const kids = giftables().map(({ id, have }) => { const b = btn(giftInfo(id).label, `가진 것 ${have}${giftInfo(id).unit}`, () => give(id)); b.dataset.gift = id; return b; });
-      const back = btn('건네지 않기', null, () => { status.textContent = bondText(); menu(); }); back.dataset.act = 'back';
-      status.textContent = '건넨 것은 돌려받지 않습니다.';
+      const back = btn('건네지 않기', null, () => { tell(bondText()); menu(); }); back.dataset.act = 'back';
+      tell('건넨 것은 돌려받지 않습니다.'); hush();
       choices.className = 'life-grid'; choices.replaceChildren(...kids, back); refocus();
     }
     async function give(id) {
@@ -204,15 +210,15 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
       if (r.ok) {
         speak(giftLine(who, id));
         grew(before, `${giftInfo(id).label} 하나를 건넸습니다. ${loves(who, id) ? '무척 기뻐합니다.' : '조금 더 가까워졌습니다.'}${r.saved === false ? ' 이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다.' : ''}`);
-      } else { if (r.again) speak(againLine(who)); status.textContent = r.reason; }
+      } else { if (r.again) speak(againLine(who)); tell(r.reason); }
       menu();
     }
-    status.textContent = bondText(); menu();
+    tell(bondText()); menu();
     const r = await book.talk(who, context.day).catch(() => ({ fresh: false, saved: false }));
     emit();
     if (!alive()) return;
     grew(was, r.fresh ? (met ? '오늘 처음 나눈 이야기입니다. 조금 더 가까워졌습니다.' : `${andWith(label)} 인사를 나누었습니다.`) : bondText());
-    if (!r.saved && storage) status.textContent += ' 이웃 기록을 저장하지 못해 이번 접속 동안만 남습니다.';
+    if (!r.saved && storage) tell(`${held} 이웃 기록을 저장하지 못해 이번 접속 동안만 남습니다.`);
     if (story) menu();
   }
   // 하나를 건넨다. 주민 기록의 잠금 안에서 두 기록을 다시 읽어 오늘 이미 건넸는지 보고, 가진 것이 적힌 기록에 명령 하나를 적는다.

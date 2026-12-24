@@ -66,7 +66,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel[data-panel=neighbor]{width:min(96vw,560px);max-height:calc(96dvh - 24px);margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;border:0;background:none;box-shadow:none;overflow:visible}
   .life-panel[data-panel=neighbor][open]{display:flex;flex-direction:column}
   .life-panel[data-panel=neighbor]::backdrop{background:#26351d26}
-  .talk-box{position:relative;box-sizing:border-box;min-height:104px;margin-top:20px;padding:24px 40px 14px 22px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
+  .talk-box{position:relative;flex-shrink:0;box-sizing:border-box;min-height:104px;margin-top:20px;padding:24px 40px 14px 22px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
   .life-panel .talk-box h2{position:absolute;z-index:1;left:14px;top:-17px;margin:0;padding:4px 16px 6px;font-size:16px;line-height:1.4;border-radius:10px;background:#8a5a2e;color:#fff8e4}
   .life-panel #neighbor-line{font-size:17px;line-height:1.55;margin:0;word-break:keep-all;white-space:pre-line}
   .life-panel #neighbor-status{font-size:13px;color:#6a5745;margin:6px 0 0;word-break:keep-all}

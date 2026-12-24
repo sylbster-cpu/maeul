@@ -58,7 +58,7 @@ export const STORIES = Object.freeze({
   boreum: [
     ['이름', '제 이름은 달이 가장 둥근 날 밤에서 왔대요. 정작 그날은 구름이 껴서 아무도 달을 못 봤다고 해요. 그래서 제가 대신 자주 보는 거예요.'],
     ['상자', '제 상자에는 깃털이랑 조약돌이랑 마른 꽃이 들어 있어요. 비싼 건 하나도 없는데 언제 어디서 났는지는 전부 말할 수 있어요.'],
-    ['같은 하늘', '혼자 보는 하늘이 좋다고 생각했는데, 요즘은 본 걸 말할 사람이 있어서 더 좋아요. 별똥별을 보면 이제 소원보다 먼저 떠오르는 얼굴이 있어요.'],
+    ['같은 하늘', '저는 하늘을 늘 혼자 봤어요. 요즘은 본 걸 말할 사람이 있어서 더 좋아요. 별똥별을 보면 이제 소원보다 먼저 떠오르는 얼굴이 있어요.'],
   ],
 });
 // 사이(BONDS 의 차례)에서 지금까지 들은 이야기
@@ -70,13 +70,17 @@ export const andWith = (word) => josa(word, '과', '와');
 const fill = (text, label) => text.replace('{을}', josa(label, '을', '를'));
 
 // 말을 한 번에 읽을 만큼씩 끊는다(2026-12-24 사용자 요청). 짧은 문장은 둘까지 한 화면에 두 줄로, 긴 문장은 하나씩
+// 뒤를 돌아보는 정규식은 iOS 16.3 까지의 Safari 에서 문법 오류가 나 게임이 뜨지 않으므로 쓰지 않는다
 export const SHORT_SENTENCE = 19;
 export function speechPages(text) {
-  const sentences = String(text || '').split(/(?<=[.!?…])\s+/).filter(Boolean), pages = [];
+  const sentences = (String(text || '').match(/[^.!?…]+[.!?…]*/g) || []).map((t) => t.trim()).filter(Boolean), pages = [];
   for (const s of sentences) {
     const last = pages.at(-1);
     if (last && last.length === 1 && last[0].length <= SHORT_SENTENCE && s.length <= SHORT_SENTENCE) last.push(s); else pages.push([s]);
   }
+  // 끝의 짧은 말이 홀로 남으면 앞의 것과 묶는다("고마워요. / 아껴서 쓸게요.")
+  const end = pages.at(-1), before = pages.at(-2);
+  if (before?.length === 2 && end.length === 1 && end[0].length <= SHORT_SENTENCE) end.unshift(before.pop());
   return pages.map((p) => p.join('\n'));
 }
 
