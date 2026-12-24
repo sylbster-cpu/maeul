@@ -55,7 +55,7 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 #result-text{display:block;font-size:22px;text-align:center;margin:10px 0 4px}#result-best{text-align:center;min-height:20px}
 /* 따라 치는 동안: 건반 여덟이 한 줄로 서고, 그 위로 음이 내려온다 */
 #lanes{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0;background:none;touch-action:none}
-.following #keys{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}.following #controls{padding:0 2px 8px;border-top:0}.following #status{order:1;padding:0 8px}.following .bar{order:2;padding:0 6px}
+.following #keys{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}.following #controls{padding:0 2px 8px;border-top:0}.following #controls{grid-template-columns:minmax(0,1fr) auto;align-items:center}.following #keys{grid-column:1/-1}.following #status{order:1;padding:0 8px;font-size:13px}.following .bar{order:2;padding:0 6px}.following #follow-stop{padding:4px 14px}
 .following .key{height:64px;padding:4px 0}.following .key .tine{display:none}.following #note-bubble{display:none}.following .key.high .label{width:min-content;word-break:keep-all}.following .key .label{font-size:13px;white-space:normal;text-align:center;line-height:1.2;margin:auto}
 @media(max-height:420px) and (min-width:550px){
   header{min-height:48px;padding:2px 8px}

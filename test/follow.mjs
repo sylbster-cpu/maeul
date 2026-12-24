@@ -14,6 +14,7 @@ export default async function follow(page, { out, logs }) {
   }), [skip, where]);
   const text = (id) => page.locator(id).textContent(), best = () => g(() => JSON.parse(localStorage.getItem('maeul:follow') || '{}').best || {});
 
+  await page.addInitScript(() => { const Real = window.AudioContext; window.AudioContext = class extends Real { constructor(...a) { super(...a); window.__context = this; } }; });
   say('처음 열면 따라 칠 곡을 고른다', await page.locator('#follow-layer').isVisible() && await page.locator('.tune').count() === 4);
   const small = await g(() => [...document.querySelectorAll('#follow-layer button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length); say('고르는 단추가 손가락으로 누를 만하다', small === 0, small);
   const overflow = await g(() => [...document.querySelectorAll('.tune')].some((r) => [...r.querySelectorAll('*')].some((e) => { const a = e.getBoundingClientRect(), b = r.getBoundingClientRect(); return a.right > b.right + 1 || a.left < b.left - 1; }))); say('곡의 줄 밖으로 넘치지 않는다', !overflow);
@@ -25,6 +26,9 @@ export default async function follow(page, { out, logs }) {
   say('건반 여덟이 한 줄로 서고 그 위로 음이 내려올 자리가 있다', lay.row === 1 && lay.w >= 42 && lay.h >= 44 && lay.lanes >= 120 && lay.over && lay.fits, lay);
   say('녹음과 재생은 감춘다', await page.locator('#record').isHidden() && await page.locator('#play').isHidden());
   await page.waitForFunction(() => window.__music.follow.debug.t > 1500); await page.screenshot({ path: `${out}-lanes.png` });
+  // 첫 음이 가는 자리에 노란 음이 그려지고, 시간이 지나면 아래로 내려간다
+  const sees = () => g(() => { const c = document.querySelector('.ui-canvas'), k = document.getElementById('note-2').getBoundingClientRect(), l = document.getElementById('lanes').getBoundingClientRect(), s = c.width / c.clientWidth, x = Math.round((k.left + 10) * s), p = c.getContext('2d').getImageData(x, 0, 1, Math.round((l.bottom - 34) * s)).data; let low = -1; for (let y = 0; y < p.length / 4; y++) if (p[y * 4] > 250 && Math.abs(p[y * 4 + 1] - 217) < 8 && Math.abs(p[y * 4 + 2] - 128) < 12) low = y / s; return Math.round(low); });
+  const y1 = await sees(); await page.waitForFunction(() => window.__music.follow.debug.t > 2050); const y2 = await sees(); say('음이 그려지고 아래로 내려온다', y1 > 0 && y2 > y1 + 10, [y1, y2]);
   await page.waitForFunction(() => { const d = window.__music.follow.debug; return d.t > d.chart[2].at + 300; }, null, { timeout: 15000 }); say('누르지 않으면 울리지 않고 곡은 이어진다', await g(() => window.__music.audio.played === 0 && window.__music.follow.active));
   await page.tap('#follow-stop'); say('그만두면 자유 연주로 돌아온다', !(await g(() => window.__music.follow.active)) && await page.locator('#record').isVisible() && await page.locator('#result-layer').isHidden() && Object.keys(await best()).length === 0);
   await page.tap('#note-0'); await page.waitForFunction(() => window.__music.audio.played === 1); say('그만둔 뒤 건반은 그대로 울린다', true);
@@ -41,6 +45,20 @@ export default async function follow(page, { out, logs }) {
   await page.tap('#follow-again'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'column'); say('내려오는 자리를 눌러도 된다', await text('#result-text') === '5음을 모두 쳤습니다' && await text('#result-best') === '지금까지 가장 잘 쳤습니다', await text('#result-text'));
   const kept = Object.values(await best()); say('쉬움과 보통의 가장 잘 친 것을 따로 남긴다', kept.length === 1 && String(kept[0].easy) === '4,4' && String(kept[0].full) === '5,5', kept);
   await visit(2); await page.tap('#close-listen'); await page.tap('#follow'); await page.tap('#mode-full'); say('다시 와도 기록이 보인다', (await page.locator('.tune-name span').allTextContents())[4] === '5음 가운데 5음');
+
+  // 진짜 탭 한 번은 한 번만 울린다. 소리가 멎어 있었어도 그렇다
+  const played = () => g(() => window.__music.audio.played), one = async (id) => { const n = await played(); await page.tap(id); await page.waitForTimeout(500); return (await played()) - n; };
+  await page.getByRole('button', { name: '눈 내리는 지붕 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active); say('탭 한 번에 한 번 울린다', await one('#lanes') === 1 && await one('#note-0') === 1);
+  await g(() => window.__music.audio.unlock()); await g(() => window.__context.suspend()); const quiet = await one('#note-0'); await g(() => window.__context.suspend()); say('소리가 멎어 있었어도 한 번만 울린다', quiet === 1 && await one('#lanes') === 1, quiet);
+  // 화면이 0.6초 멎은 바로 뒤에 맞혀도 음이 계속 보인다
+  await g(() => new Promise((done) => { const f = window.__music.follow, go = () => { const d = f.debug, b = d.chart.find((x, i) => !d.lit.includes(i) && x.at > d.t); if (b.at - d.t > 40) { requestAnimationFrame(go); return; } const until = performance.now() + 600; while (performance.now() < until); document.getElementById(`note-${b.n}`).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch' })); done(); }; go(); }));
+  await page.waitForTimeout(500); say('화면이 멎었다 돌아와도 음이 계속 보인다', await g(() => document.body.classList.contains('canvas-ui') && !!document.querySelector('.ui-canvas') && window.__music.follow.debug.lit.length > 0));
+  await page.tap('#follow-stop'); say('그만두면 초점이 따라 치기 단추로 간다', await g(() => document.activeElement?.id) === 'follow');
+  // 소리를 여는 동안 다른 일을 고르면 뒤늦게 끼어들지 않고, 소리가 끝내 열리지 않아도 시작한다
+  await g(() => { window.__resume = window.__context.resume; window.__context.resume = () => new Promise(() => {}); return window.__context.suspend(); });
+  await page.tap('#follow'); await page.getByRole('button', { name: '꽃길 치기' }).tap(); await page.tap('#close-follow'); await page.tap('#record'); await page.waitForTimeout(800); say('녹음을 시작했으면 뒤늦게 끼어들지 않는다', await g(() => window.__music.recording && !window.__music.follow.active));
+  await page.tap('#record'); await page.tap('#follow'); await page.getByRole('button', { name: '꽃길 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active, null, { timeout: 3000 }); say('소리가 열리지 않아도 시작한다', true);
+  await page.tap('#follow-stop'); await g(() => { window.__context.resume = window.__resume; }); await page.tap('#follow'); await page.tap('#mode-full');
 
   // 화면이 가려지면 멈춘다
   await page.getByRole('button', { name: '달마중 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active);

@@ -30,7 +30,7 @@ export function createRun(notes, mode) {
       let best = -1, gap = HIT + 1;
       chart.forEach((b, i) => { const d = Math.abs(at - shift - b.at); if (d < gap && !lit.has(i) && (mode === 'easy' || b.n === n)) { best = i; gap = d; } });
       if (best < 0) return -1;
-      lit.add(best); shift = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, shift + (at - shift - chart[best].at) * 0.15));
+      lit.add(best); /* 다음부터는 이 손의 버릇만큼 옮겨 본다. 그림은 옮기지 않는다 */ shift = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, shift + (at - shift - chart[best].at) * 0.15));
       return best;
     },
   };

@@ -20,9 +20,12 @@ test('보통은 그 음의 건반이어야 맞고, 쉬움은 어느 건반이든
   assert.equal(full.press(5, at + 900), 4); assert.equal(full.press(2, at + 900), 3); assert.equal(full.lit.size, 3); // 함께 울리는 두 음은 저마다 누른다
   const easy = F.createRun(SONG, 'easy'); assert.equal(easy.press(7, at), 0); assert.equal(easy.press(0, at + 300), -1); assert.equal(easy.press(0, at + 1000), 1); assert.equal(easy.end, at + 1500 + F.TAIL);
 });
-test('늘 늦게 누르는 손에 맞춰 준다. 한도를 넘지 않는다', () => {
+test('늘 늦게 누르는 손에 맞춰 준다. 맞는 폭보다 늦어도 맞고, 한도를 넘지 않는다', () => {
+  // 화면의 줄에 닿고 나서 late 만큼 뒤에 누르는 사람. 그림은 옮기지 않으므로 줄에 대한 때가 그대로 press 에 온다
   const notes = Array.from({ length: 40 }, (_, i) => [i * 700, 0]);
-  for (const late of [180, -180]) { const run = F.createRun(notes, 'full'); for (const b of run.chart) assert.ok(run.press(0, b.at + late) >= 0); assert.ok(Math.abs(run.shift) > 80 && Math.abs(run.shift) <= F.SHIFT_MAX); assert.equal(Math.sign(run.shift), Math.sign(late)); assert.equal(run.lit.size, 40); }
+  for (const late of [180, -180]) { const run = F.createRun(notes, 'full'); for (const b of run.chart) assert.ok(run.press(0, b.at + late) >= 0); assert.ok(Math.abs(run.shift) > 80 && Math.abs(run.shift) <= F.SHIFT_MAX); assert.equal(Math.sign(run.shift), Math.sign(late)); assert.ok(run.press(0, run.end) < 0); }
+  const run = F.createRun(notes, 'full'); let hit = 0; run.chart.forEach((b, i) => { if (run.press(0, b.at + Math.min(280, 100 + i * 12)) >= 0) hit++; }); assert.equal(hit, 40); // 조금씩 늦어지면 따라간다
+  const even = F.createRun(notes, 'full'); for (const b of even.chart) even.press(0, b.at + 60); assert.ok(Math.abs(even.shift - 60) < 3); // 더 밀리지 않고 그 손에서 멎는다
 });
 test('곡은 음으로 알아본다. 제목이 달라도 같은 곡이다', () => {
   assert.equal(F.songKey(VILLAGE_TUNES.winter.notes.map((n) => [...n])), 'v:winter'); assert.match(F.songKey(SONG), /^s:[0-9a-f]{16}$/); assert.notEqual(F.songKey(SONG), F.songKey(SONG.slice(1).map(([t, n]) => [t - 200, n])));

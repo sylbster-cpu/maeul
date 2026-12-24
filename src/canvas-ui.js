@@ -141,7 +141,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     else if (tag === 'IMG' || tag === 'CANVAS') paintPicture(el);
     else if (tag === 'svg') { skinFor(el, cs)(ctx, r, { el, cs, colors }); paintSvg(el, cs, ink); }
     else {
-      let own = false, inset = 0; const down = depth(el); if (down) ctx.translate(0, (LIP - 1) * down);
+      let own = false, inset = 0; const down = el.paint && el.dataset.still ? 0 : depth(el); /* 눌러도 자리를 지키는 그림(내려오는 음의 줄) */ if (down) ctx.translate(0, (LIP - 1) * down);
       // 스스로 그리는 요소(요리 손질)는 paint 를 갖는다. live 면 움직이는 동안 계속 그린다
       if (el.paint) { const next = el.paint(ctx, r, { colors, now: now() }); own = !!next?.own; if (next?.live) dirty = true; } // 다음 화면에도 그린다. 시간으로 재면 화면이 한 번 늦었을 때 움직임이 멈춘다
       else {

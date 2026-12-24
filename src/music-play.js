@@ -46,6 +46,7 @@ function stopPlayback(){
 }
 async function playSong(song){
   if(!song||recorder)return;
+  follow.cancel();
   stopPlayback();const ticket=playTicket;playing=true;update();message(song.title+' · 재생 중');
   const ok=await audio.play(song.notes,{onNote:showNote,onEnd:()=>{
     if(ticket!==playTicket)return;playing=false;update();message(song.title+' · 재생을 마쳤습니다');
@@ -66,6 +67,7 @@ function finishRecord(){
   update();
 }
 function beginRecord(){
+  follow.cancel();
   if(recorder){finishRecord();return;}
   if(draft&&!window.confirm('저장하지 않은 녹음을 대신해 새 곡을 녹음할까요?'))return;
   stopPlayback();draft=null;recordStart=performance.now();recorder=createRecorder(recordStart);
@@ -81,30 +83,30 @@ function sound(n){
   audio.note(n).then(ok=>{if(!ok&&!document.hidden&&!recorder&&audio.state!=='running')message('소리를 시작하지 못했습니다. 다시 눌러 주세요');});
 }
 function tap(n,{audible=true,event=null}={}){
-  if(follow.press(n,event))return;
+  const heard=follow.press(n,event,audible);if(heard!==null)return heard;
   if(playing)stopPlayback();
   showNote(n);
   if(audible)sound(n);
   if(recorder){
     if(!recorder.add(n,performance.now())||recorder.full)finishRecord();
   }
+  return n;
 }
 for(const [n,note] of NOTES.entries()){
   const b=document.createElement('button');b.type='button';b.id='note-'+n;b.className='key'+(n>=4?' high':'');
   const tine=document.createElement('span');tine.className='tine';tine.setAttribute('aria-hidden','true');tine.style.height=(25-n*1.5)+'px';
   const label=document.createElement('span');label.className='label';label.textContent=note.label;
   b.append(tine,label);b.setAttribute('aria-label',note.label);buttons.push(b);$('keys').append(b);
-  const waiting=new Set();
+  const waiting=new Map(); // 손을 뗄 때 울릴 음
   b.addEventListener('pointerdown',event=>{
     if(event.pointerType==='mouse'&&event.button!==0)return;
     event.preventDefault();
     // 첫 손가락 입력은 pointerup이 브라우저의 실제 활성화 시점일 수 있다.
     // 누르는 즉시 건반과 녹음은 반응하고, 아직 잠긴 소리만 손을 뗄 때 시작한다.
     const locked=audio.state!=='running'&&event.pointerType!=='mouse';
-    if(locked)waiting.add(event.pointerId);
-    tap(n,{audible:!locked,event});
+    const heard=tap(n,{audible:!locked,event});if(locked)waiting.set(event.pointerId,heard);
   });
-  b.addEventListener('pointerup',event=>{if(waiting.delete(event.pointerId))sound(n);});
+  b.addEventListener('pointerup',event=>{const heard=waiting.get(event.pointerId);if(waiting.delete(event.pointerId))sound(heard);});
   b.addEventListener('pointercancel',event=>waiting.delete(event.pointerId));
   // 키보드·접근성 도구의 실제 클릭만 받는다. 손가락 클릭을 두 번 울리지 않는다.
   b.addEventListener('click',event=>{if(event.detail===0&&event.pointerType!=='touch'&&event.pointerType!=='pen')tap(n);});
@@ -161,6 +163,7 @@ $('discard').addEventListener('click',()=>{
 });
 const button=(label,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.addEventListener('click',fn);return b;};
 function openLibrary(){
+  follow.cancel();
   $('library-layer').hidden=false;$('songs').replaceChildren();
   const entries=Object.entries(library.state.songs).sort((a,b)=>b[1].createdAt-a[1].createdAt||a[0].localeCompare(b[0]));
   $('library-status').textContent=library.locked|| (entries.length?entries.length+'/'+MAX_SONGS+'곡 · 이 브라우저에 보관':'아직 저장한 곡이 없습니다');
