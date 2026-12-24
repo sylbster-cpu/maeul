@@ -74,9 +74,11 @@ export default async function farmFishTour(page, { out, logs }) {
   await openBench();
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
-  say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 7 && w.makes[3].id === 'mackerel_stew' && w.makes[4].id === 'crucian_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
+  say('작업대에 고등어 조림 단추가 넷째로 있고 드는 것이 적힌다', w.open && w.makes.length === 12 && w.makes[3].id === 'mackerel_stew' && w.makes[4].id === 'crucian_stew' && byId('mackerel_stew').text.includes('고등어 조림 · 순무 2개, 고등어 1마리') && w.makes.every((m) => m.h >= 44), w.makes);
   say('고등어를 낚은 적이 없으면 잠기고 어디서 낚는지 적힌다', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다'), byId('mackerel_stew'));
-  say('작업대 안내가 만든 것을 집과 공동 쉼터에 놓는다고 알리고, 집에만 놓는 것은 없다', w.makes.every((m) => m.text.includes('집과 쉼터에 놓습니다')));
+  // 농원에서 거둔 것으로 만드는 다섯(care.js)은 공동 쉼터의 가구 종류가 아니어서 집에만 놓는다
+  const homeOnly = ['apple_basket', 'honey_pot', 'apple_pie', 'wool_cushion', 'wool_rug'];
+  say('작업대 안내가 밭과 물고기로 만든 것은 집과 공동 쉼터에, 농원의 것은 집에만 놓는다고 알린다', w.makes.filter((m) => m.text.includes('집에 놓습니다')).map((m) => m.id).join() === homeOnly.join() && w.makes.every((m) => homeOnly.includes(m.id) || m.text.includes('집과 쉼터에 놓습니다')), w.makes.map((m) => m.text));
   say('붕어를 낚은 적이 없으면 붕어찜이 잠기고 연못에서 낚는다고 적힌다', byId('crucian_stew').disabled === true && byId('crucian_stew').text.includes('붕어찜 · 순무 2개, 붕어 1마리') && byId('crucian_stew').text.includes('붕어 1마리가 필요합니다 (가진 것 0마리) · 연못에서 낚습니다'), byId('crucian_stew'));
   say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });
   await page.screenshot({ path: `${out}-1-locked.png` });
