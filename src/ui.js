@@ -48,7 +48,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   let areaName = null; // 마당 밖의 공용 땅에 있을 때 그 이름(광장, 초원). main.js 가 알려 준다
   // 아래 막대가 보일 버튼을 정하는 상태 (6단계 HUD B)
   let mode = 'walk', tool = 'select', carrying = false, carryWreath = false, carryPart = null, hintText = '', sheetOpen = false;
-  // 걷기 [꾸미기][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
+  // 걷기 [꾸미기][안내][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
   // 돌리기는 바닥·올려놓는 것을 고르거나 들고 있을 때만 보인다(벽에 거는 것은 돌리지 않는다). 방문자는 [수첩][내 집으로].
   // 옮기는 중에는 완료를 감춘다. 들고 있을 때의 완료가 옮기기를 마치는 것인지 꾸미기를 끝내는 것인지 헷갈리기 때문이다
   // (GPT 글 7211434874). 옮길 자리를 누르거나 그만두기(제자리로)를 누른 뒤에 완료가 돌아온다
@@ -63,6 +63,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     $('rotate-part').hidden = !build || !held || held.layer === 'wall';
     $('undo').hidden = !build;
     $('fish-log').hidden = build && carrying;
+    if ($('open-guide')) $('open-guide').hidden = guest || build; // 옛 쪽(page.html)에는 없다
     $('menu-build').hidden = !build;
   }
   function renderHint() {
@@ -153,12 +154,13 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   addChoices('문', 'yard', 'door', DOORS, (d) => d.color, (st) => st.house.door, (value) => ({ type: 'setExterior', slot: 'door', value }));
 
   const TABS = ['furniture', 'props', 'wall', 'style'];
-  let goodsEmpty = true; // 장터와 이웃에게서 얻은 것이 하나도 없으면 그 칸을 통째로 감춘다(setMade)
+  // 줍거나 만들거나 얻은 것은 가졌거나 놓여 있는 것만 보이고, 하나도 없는 칸은 통째로 감춘다(setMade, setFound). 전에는 "아직 없음"이 서른 개 넘게 이어졌다(2026-12-25)
+  const HELD = [rows.found, rows.made, rows.good], bare = (group) => HELD.some((row) => row.parentElement === group && [...row.children].every((b) => b.hidden));
   function showGroups() {
     if (tab === 'wall' && lastPlace === 'yard') tab = 'furniture'; // 마당에는 벽이 없다
     for (const group of tools.children) {
       const inTab = group.dataset.tab === tab || (group.dataset.tab === 'common' && tab !== 'style');
-      group.hidden = !inTab || (group.dataset.where !== 'both' && group.dataset.where !== lastPlace) || (goodsEmpty && group === rows.good.parentElement);
+      group.hidden = !inTab || (group.dataset.where !== 'both' && group.dataset.where !== lastPlace) || bare(group);
     }
     for (const name of TABS) $(`tab-${name}`).setAttribute('aria-pressed', String(tab === name));
     $('tab-wall').hidden = lastPlace === 'yard';
@@ -345,11 +347,11 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
         const short = madeShort(c);
         b.querySelector('.tool-count').textContent = short;
         b.classList.toggle('empty', c.available === 0);
-        if (part.good || part.care || part.isle || part.wood) b.hidden = c.owned + c.placed === 0;
+        b.hidden = c.owned + c.placed === 0;
         b.title = `${part.good ? '가진' : '만든'} 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
         b.setAttribute('aria-label', `${part.label}, ${short}, ${part.good ? '가진' : '만든'} 것 ${c.owned}개`);
       }
-      goodsEmpty = [...rows.good.children].every((b) => b.hidden); showGroups();
+      showGroups();
     },
     setFound(counts) {
       for (const [id, part] of Object.entries(PARTS)) {
@@ -362,7 +364,9 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
         b.classList.toggle('empty', c.available === 0);
         b.title = `가진 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
         b.setAttribute('aria-label', `${part.label}, ${short}, 가진 것 ${c.owned}개`);
+        b.hidden = c.owned + c.placed === 0;
       }
+      showGroups();
     },
     // 지금 있는 곳에 맞는 보기만 보이고, 고른 것을 표시한다
     setPlace(place, state) {

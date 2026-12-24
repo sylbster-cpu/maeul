@@ -145,6 +145,7 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     if (at >= program.length) finish();
   }
   return {
+    get used() { return festList(book.state).length > 0; }, // 잔치를 열어 본 적이 있는가
     store: { get state() { return book.state; } }, open, update, bookTab, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // 연주대 앞의 단추(village-life.js)
     choice: () => (show ? null : { label: '잔치 열기', run: open }),

@@ -47,7 +47,7 @@ export default async function hudBuild(page, { out, logs }) {
   // 1) 걷기 막대
   const p0 = await spot();
   const walkBar = await bar();
-  say('걷기 막대는 [꾸미기][수첩] 한 줄이다', walkBar.buttons.join() === 'mode-build,fish-log' && !walkBar.overflow, JSON.stringify(walkBar));
+  say('걷기 막대는 [꾸미기][안내][수첩] 한 줄이다', walkBar.buttons.join() === 'mode-build,open-guide,fish-log' && !walkBar.overflow, JSON.stringify(walkBar));
 
   // 2) 꾸미기를 누르면 목록이 열린다. 3D 화면은 움직이지 않는다
   await page.click('#mode-build');
@@ -103,7 +103,7 @@ export default async function hudBuild(page, { out, logs }) {
   // 7) 완료 한 번으로 걷기로 돌아간다. 3D 화면은 그대로다
   await tapEl('#mode-walk');
   const done = { mode: await mode(), bar: await bar(), p: await spot(), stools: await stools() };
-  say('완료 한 번으로 걷기로 돌아가고, 놓은 것은 남는다', done.mode.mode === 'walk' && done.bar.buttons.join() === 'mode-build,fish-log' && done.stools === two, JSON.stringify(done));
+  say('완료 한 번으로 걷기로 돌아가고, 놓은 것은 남는다', done.mode.mode === 'walk' && done.bar.buttons.join() === 'mode-build,open-guide,fish-log' && done.stools === two, JSON.stringify(done));
   say('완료 뒤에도 같은 지점이 2px 넘게 움직이지 않는다', drift(p0, done.p) <= 2, JSON.stringify({ p0, p: done.p }));
   await openMenu(page);
   const walkMenu = await g(() => ['redo', 'clear-all', 'sample'].map((id) => !!document.getElementById(id).offsetParent));

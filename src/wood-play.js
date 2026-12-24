@@ -49,11 +49,14 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
     say(i < 0 ? book.problem || (flame === FLAME ? '길을 따라 깊은 숲으로 갑니다.' : '숲 어귀입니다.') : list.length ? `${[...new Set(list.map((f) => KINDS[f.id].label))].join(', ')}이 있습니다. ${list.length > 1 ? '하나씩 덤빕니다.' : TIPS[list[0].id]}` : '오늘은 조용합니다. 더 깊이 갈 수 있습니다.');
   }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // 등불로만 흩어 온 사람에게 방울의 쓰임을 한 번 일러 준다(2026-12-25). 달래 본 적이 있으면 말하지 않는다
+  let belled = false;
+  const bellTip = () => { const met = Object.values(state().met || {}); if (belled || again || !met.some((m) => m.gone > 0) || met.some((m) => m.friend > 0)) return false; belled = true; return true; };
   async function change(i, text = null) {
     if (busy) return; busy = true; if (i !== where && again) { again = false; flame = kept; } // 연습에서 찬 불씨는 가져가지 않는다
     try {
       bar(); $('stage').classList.add('dim'); if (!calm) await wait(210); await queue;
-      if (i < 0) { flame = FLAME; book.reload(); if (today() !== day) { day = today(); text = '날이 밝았습니다. 새 그늘이 나왔습니다.'; } } open(i); if (text) say(text); await wait(30);
+      if (i < 0) { flame = FLAME; book.reload(); if (today() !== day) { day = today(); text = '날이 밝았습니다. 새 그늘이 나왔습니다.'; } } open(i); if (text) say(text); else if (where > 0 && bellTip()) say('방울로 달래면 달빛 실을 얻습니다.'); await wait(30);
     } finally { $('stage').classList.remove('dim'); busy = false; bar(); }
   }
   function title() {

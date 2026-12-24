@@ -60,8 +60,9 @@ test('양: 손으로 빗는다. 하루 한 번 빗어 준 날만큼 털이 늘�
   let s = run(care.createCareState(), { type: 'brush', sheep: 0, day: DAY });
   refuse(s, { type: 'brush', sheep: 0, day: DAY }, /오늘은 이미/);
   assert.equal(care.sheepGrowth(s, 0, T0, DAY).count, 2); assert.equal(care.sheepGrowth(s, 1, T0, DAY).count, 1);
-  s = run(s, { type: 'brush', sheep: 0, day: NEXT }, { type: 'brush', sheep: 0, day: '2026-12-26' }); assert.equal(care.sheepGrowth(s, 0, T0, '2026-12-26').count, 3, '사흘을 빗어도 셋까지다');
-  s = run(s, { type: 'shear', sheep: 0, at: T0, day: '2026-12-26' }, { type: 'shear', sheep: 1, at: T0, day: '2026-12-26' }); assert.equal(care.careLeft(s, 'wool'), 4);
+  s = run(s, { type: 'brush', sheep: 0, day: NEXT }, { type: 'brush', sheep: 0, day: '2026-12-26' }); assert.equal(care.sheepGrowth(s, 0, T0, '2026-12-26').count, 5, '사흘을 빗어도 다섯까지다');
+  s = run(s, { type: 'shear', sheep: 0, at: T0, day: '2026-12-26' }, { type: 'shear', sheep: 1, at: T0, day: '2026-12-26' }); assert.equal(care.careLeft(s, 'wool'), 6);
+  assert.ok(care.WOOL.by[2] / 2 > care.WOOL.by[1], '이틀 빗어 깎는 것이 날마다 깎는 것보다 많다');
   assert.deepEqual(s.sheep[0], { at: T0, brushed: 0, last: '2026-12-26' }); refuse(s, { type: 'brush', sheep: 0, day: '2026-12-26' });
   refuse(s, { type: 'shear', sheep: 0, at: T0 + 19 * H, day: '2026-12-27' }, /짧/); assert.equal(care.sheepGrowth(s, 0, T0 + 900 * H, '2027-02-01').ready, true);
 });

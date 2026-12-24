@@ -118,6 +118,16 @@ export function newsLine(who, { fish = '', ripe = 0, insect = '' } = {}) {
   if (who === 'boreum' && insect) return `지금은 ${josa(insect, '을', '를')} 만나기 좋은 때예요. 아까도 하나 지나갔어요.`;
   return '';
 }
+// 아직 가 보지 않은 곳을 한 곳씩 권하는 말(2026-12-25). 사는 자리에 맞는 곳만 말하고, 가 보면 더 말하지 않는다. unseen: { orchard, market, isle, stage, wood } 가 보지 않았으면 참
+const INVITES = Object.freeze({
+  dani: [['orchard', '농원에 사과가 열렸어요. 따 가셔도 돼요.'], ['market', '남는 게 있으면 광장 장터에 가져가 보세요. 잎전으로 바꿔 줘요.']],
+  haesol: [['isle', '나루에서 배를 타 보셨어요? 조개섬까지 금방이에요.'], ['stage', '연주대에서 잔치를 열 수 있대요. 열리면 저도 갈게요.']],
+  boreum: [['wood', '숲 어귀 안쪽에서 그늘을 봤어요. 등불을 비추면 조용히 돌아가더라고요.']],
+});
+export function inviteLine(who, day, unseen = {}) {
+  const list = (INVITES[who] || []).filter(([place]) => unseen[place]);
+  return list.length ? list[dayNo(day) % list.length][1] : '';
+}
 export const giftLine = (who, id) => (knownNeighbor(who) && giftInfo(id) ? fill(loves(who, id) ? LINES[who].love : LINES[who].gift, giftInfo(id).label) : '');
 // 답례를 줄 때의 말. step: 몇 번째 답례인가(1부터. market.js THANKS)
 export const thanksLine = (who, step) => (knownNeighbor(who) ? LINES[who].thanks[step - 1] || '' : '');

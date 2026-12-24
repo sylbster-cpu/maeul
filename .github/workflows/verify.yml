@@ -619,6 +619,9 @@ jobs:
           # 그늘숲(18단계, 2026-12-24)
           run_tour wood 390 844 test/wood.mjs / 300
           run_tour wood-landscape 844 390 test/wood.mjs / 300
+          # 처음 온 사람이 길을 찾는 것들(2026-12-25)
+          run_tour first-steps 390 844 test/first-steps.mjs / 300
+          run_tour first-steps-landscape 844 390 test/first-steps.mjs / 300
 
       - name: 화면 시험 로그·화면 보관
         if: always()

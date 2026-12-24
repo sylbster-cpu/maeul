@@ -22,7 +22,7 @@ export default async function uiBasics(page, { out }) {
   const check = async (name, sel) => { await wait(350); seen[name] = await look(sel); await page.screenshot({ path: `${out}-${name}.png` }); };
   await tap('#menu-toggle'); await check('메뉴', '#menu');
   await tap('#help-toggle'); await check('조작법', '#help'); await tap('#help-close');
-  await tap('#menu-toggle'); await tap('#menu [data-art=guide]'); await check('마을 안내', '#village-life-panel'); await tap('#village-life-panel .life-close'); await wait(300);
+  await tap('#open-guide'); await check('마을 안내', '#village-life-panel'); await tap('#village-life-panel .life-close'); await wait(300);
   await tap('#fish-log'); await check('수첩', '#fish-layer .share-panel'); await tap('#fish-close');
   await tap('#menu-toggle'); await tap('#share-house'); await check('집 공유', '#share-layer .share-panel'); await tap('#share-close');
   for (const [name, v] of Object.entries(seen)) {

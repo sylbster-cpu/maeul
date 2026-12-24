@@ -183,6 +183,7 @@
   .help dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13.5px; }
   .help dt { color: var(--ink-soft); white-space: nowrap; }
   .help dd { margin: 0; min-width: 0; }
+  @media (hover: none) and (pointer: coarse) { .help .keys { display: none; } } /* 손가락만 쓰는 기기에서는 자판 글자를 감춘다 */
 
   /* 아래쪽: 막대 하나(늘 같은 높이). 알림·안내·꾸미기 목록은 그 위에 겹쳐 띄운다 */
   .bottom { position: relative; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
@@ -333,6 +334,7 @@
   #account-home-copies button { text-align: left; }
   #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
   /* 수첩(채집·낚시·곤충·농사·이웃·발자취 여섯 칸). 공유 창의 틀을 같이 쓴다 */
+  #fish-layer .share-panel { height: min(100%, 640px); display: flex; flex-direction: column; } #fish-layer .share-panel > * { flex: none; } #fish-layer #fish-close { margin-top: auto; } /* 칸을 바꿔도 창의 크기와 단추의 자리가 그대로다(2026-12-25) */
   .log-tabs { display: flex; gap: 4px; margin: 0 0 6px; }
   /* 칸이 여섯이라 좁은 화면(320px)에서도 글자가 꺾이거나 창 밖으로 나가지 않게 틈과 옆 여백을 줄이고, 아주 좁으면 세 칸씩 두 줄로 놓는다 */
   .log-tabs button { flex: 1 1 auto; min-width: 44px; min-height: 44px; padding-inline: 4px; white-space: nowrap; }
@@ -533,17 +535,18 @@
     <aside class="help" id="help" aria-label="조작법">
       <h2>조작법</h2>
       <dl>
-        <dt>걷기</dt><dd>땅 누르기 (WASD)</dd>
+        <dt>걷기</dt><dd>땅 누르기<span class="keys"> (WASD)</span></dd>
+        <dt>안내</dt><dd>갈 곳을 골라 걸어가기</dd>
         <dt>드나들기</dt><dd>집, 현관 깔개, 왼쪽 위 간판 누르기</dd>
         <dt>앉기</dt><dd>의자 누르기</dd>
         <dt>낚시</dt><dd>물 누르기. 찌가 쏙 잠기면 다시 누르기</dd>
         <dt>수첩</dt><dd>모은 것과 만난 이웃 보기</dd>
         <dt>메뉴 ☰</dt><dd>공유, 온라인, 소리, 화면 크기</dd>
-        <dt>꾸미기</dt><dd>골라서 놓고 완료 (<kbd>B</kbd>)</dd>
-        <dt>돌리기</dt><dd>돌리기 버튼 (<kbd>R</kbd>)</dd>
-        <dt>카메라</dt><dd>화살표 버튼 (<kbd>Q</kbd> <kbd>E</kbd>). 두 손가락으로 확대</dd>
-        <dt>그만두기</dt><dd>그만두기 버튼 (<kbd>Esc</kbd>)</dd>
-        <dt>되돌리기</dt><dd>되돌리기 버튼 (<kbd>Ctrl</kbd>+<kbd>Z</kbd>)</dd>
+        <dt>꾸미기</dt><dd>골라서 놓고 완료<span class="keys"> (<kbd>B</kbd>)</span></dd>
+        <dt>돌리기</dt><dd>돌리기 버튼<span class="keys"> (<kbd>R</kbd>)</span></dd>
+        <dt>카메라</dt><dd>화살표 버튼<span class="keys"> (<kbd>Q</kbd> <kbd>E</kbd>)</span>. 두 손가락으로 확대</dd>
+        <dt>그만두기</dt><dd>그만두기 버튼<span class="keys"> (<kbd>Esc</kbd>)</span></dd>
+        <dt>되돌리기</dt><dd>되돌리기 버튼<span class="keys"> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>)</span></dd>
         <dt>다시 하기</dt><dd>꾸미는 중 메뉴 ☰</dd>
       </dl>
       <div class="help-actions">
@@ -577,7 +580,7 @@
           <div class="tools" id="tools"></div>
         </section>
       </div>
-      <!-- 아래 막대: 걷기 [꾸미기][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
+      <!-- 아래 막대: 걷기 [꾸미기][안내][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
            어느 때나 같은 높이의 한 줄이다 -->
       <div class="dock" role="toolbar" aria-label="조작">
         <button type="button" id="mode-build" class="bar-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v5h16v-5"/><path d="M6.5 12V9a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3"/><path d="M3 12h3.5v3H3zM17.5 12H21v3h-3.5z"/><path d="M6 17v2M18 17v2"/></svg><span class="bar-label">꾸미기</span></button>
@@ -586,6 +589,7 @@
         <button type="button" id="rotate-part" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4.5H15"/></svg><span class="bar-label">돌리기</span></button>
         <button type="button" id="wreath-edit" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="5.5" r="1.6"/><circle cx="17.6" cy="15.3" r="1.6"/><circle cx="6.4" cy="15.3" r="1.6"/></svg><span class="bar-label">모양 고치기</span></button>
         <button type="button" id="undo" class="bar-btn" disabled hidden title="되돌리기 (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13L4.5 8.5 9 4"/><path d="M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg><span class="bar-label">되돌리기</span></button>
+        <button type="button" id="open-guide" class="bar-btn" aria-label="마을 안내"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V4M12 5h7l2 2.5-2 2.5h-7M12 11H6l-2 2.5L6 16h6"/></svg><span class="bar-label">안내</span></button>
         <button type="button" id="fish-log" class="bar-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12.5 8h3.5M12.5 12h3.5"/></svg><span class="bar-label">수첩</span></button>
         <button type="button" id="my-home" class="bar-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/></svg><span class="bar-label">내 집으로</span></button>
         <button type="button" id="mode-walk" class="bar-btn done-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="bar-label">완료</span></button>

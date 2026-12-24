@@ -129,7 +129,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     const [kind, id] = key.split(':'), s = store.state;
     if (kind === 'tree') {
       const g = treeGrowth(s, Number(id), ms());
-      return [g.count ? button(`사과 ${g.count}개 따기`, g.stage === 3 ? '단물이 들었습니다' : !gotCount(s, 'apple') ? '첫 사과입니다' : '더 두면 더 달립니다', 'harvest', () => pick(Number(id))) : waiting(g.stage ? '풋사과' : '열매가 맺히는 중', g.left, APPLE.red, '게임을 닫아도 익습니다. 익은 사과는 떨어지지 않습니다.')];
+      return [g.count ? button(`사과 ${g.count}개 따기`, g.stage === 3 ? '단물이 들었습니다' : s.trees[Number(id)] === 0 ? '첫 사과입니다' : '더 두면 더 달립니다', 'harvest', () => pick(Number(id))) : waiting(g.stage ? '풋사과' : '열매가 맺히는 중', g.left, APPLE.red, '게임을 닫아도 익습니다. 익은 사과는 떨어지지 않습니다.')];
     }
     if (kind === 'hive') {
       const g = hiveGrowth(s, ms(), season());
@@ -138,7 +138,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     }
     const i = Number(id), g = sheepGrowth(s, i, ms(), today()), out = [];
     if (!g.brushedToday) out.push(button('빗어 주기', SHEEP[i].label, 'brush', () => brush(i)));
-    out.push(g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.'));
+    out.push(g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? '내일 한 번 더 빗으면 훨씬 늘어납니다' : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.'));
     return out;
   }
   // 단추 줄이 달라졌는지 견줄 짧은 글. 달라졌을 때만 요소를 새로 만든다

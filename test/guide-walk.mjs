@@ -18,7 +18,6 @@ export default async function guideWalk(page, { out, logs }) {
   const home = async () => { await g(() => { window.__game.character.setPlace('yard', 12, 12.6, 0); window.__game.view.snapFocus(12, 12.6); }); await settle(); };
   const standAt = async (id) => { await g(async (dest) => { const { DESTINATIONS } = await import('./src/village-life-rules.js'); const d = DESTINATIONS.find((p) => p.id === dest); window.__game.character.setPlace('yard', d.x, d.z, 0); window.__game.view.snapFocus(d.x, d.z); }, id); await settle(); };
   const begin = async (id) => {
-    await page.tap('#menu-toggle');
     await page.getByRole('button', { name: '마을 안내', exact: true }).tap();
     await page.locator('.guide-places').waitFor();
     await page.tap(`[data-destination="${id}"]`);

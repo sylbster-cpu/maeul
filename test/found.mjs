@@ -4,7 +4,7 @@
 // 2. 가진 만큼 마당에 놓고, 그 뒤로는 놓이지 않으며 왜 안 되는지 알린다
 // 3. 치우면 다시 놓을 수 있다. 되돌리기는 막지 않는다(이번 접속에서 있었던 상태로만 돌아감, PR #42 GPT 검토 2)
 // 4. 새로 열어도 놓인 것과 수가 그대로다. 주운 적 없는 것은 방에서도 놓이지 않는다
-// 5. 버튼 아래 줄에 남은 수를 적고 0 은 "다 놓음"과 "아직 없음"으로 가른다. 고르면 안내 줄에 가진 수·놓인 수·남은 수가 나온다 (2026-11-26 사용자 결정 "가진 수 고쳐요")
+// 5. 버튼 아래 줄에 남은 수를 적고 가진 적 없는 것은 감춘다. 고르면 안내 줄에 가진 수·놓인 수·남은 수가 나온다 (2026-11-26 사용자 결정 "가진 수 고쳐요")
 import { uiClick, closeCatalog } from './helpers/menu.mjs';
 export default async function foundTour(page, { out, logs }) {
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
@@ -32,7 +32,7 @@ export default async function foundTour(page, { out, logs }) {
     if (!b) return null;
     const c = b.querySelector('.tool-count'), br = b.getBoundingClientRect(), cr = c?.getBoundingClientRect();
     return {
-      label: b.querySelector('.tool-label').textContent, count: c?.textContent || '', empty: b.classList.contains('empty'), img: !!b.querySelector('img'), hidden: !!b.closest('.tool-group')?.hidden,
+      label: b.querySelector('.tool-label').textContent, count: c?.textContent || '', empty: b.classList.contains('empty'), img: !!b.querySelector('img'), hidden: b.hidden || !!b.closest('.tool-group')?.hidden,
       // 남은 수 줄이 버튼 안에 다 보이는지
       countInside: !!cr && cr.width > 0 && cr.left >= br.left - 1 && cr.right <= br.right + 1 && cr.bottom <= br.bottom + 1,
     };
@@ -53,8 +53,8 @@ export default async function foundTour(page, { out, logs }) {
   const pine = await tile('found_pinecone'), feather = await tile('found_feather');
   say('소품 탭에 숲에서 주운 것이 그림과 함께 보이고, 이름 아래에 남은 수가 적힌다',
     pine && !pine.hidden && pine.img && pine.label === '솔방울' && pine.count === '남은 2개' && !pine.empty && pine.countInside, JSON.stringify(pine));
-  say('주운 적 없는 것은 "아직 없음"으로 흐리게 보인다', feather.label === '새 깃털' && feather.count === '아직 없음' && feather.empty && feather.countInside, JSON.stringify(feather));
-  await uiClick(page, '#tool-found_feather');
+  say('주운 적 없는 것은 소품 칸에 보이지 않는다', feather.hidden, JSON.stringify(feather));
+  await g(() => document.getElementById('tool-found_feather').click()); // 감춰져 있어 손가락으로는 누를 수 없다. 마지막 하나가 없어진 채 골라 둔 것과 같은 상태를 만든다
   const featherHint = await hint();
   say('주운 적 없는 것을 고르면 안내 줄이 숲에서 주워 오라고 알린다', featherHint.includes('아직 주운 새 깃털이 없습니다'), featherHint);
 

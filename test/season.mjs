@@ -154,7 +154,7 @@ export default async function seasonTour(page, { out, logs }) {
   }));
   const before = JSON.stringify({ version: 1, met: { winter: '2026-12-16' } });
   for (const [name, hinted] of [['안내를 이미 본 사람', true], ['첫 안내가 남은 사람', false]]) {
-    await g(([k, v, seen]) => { window.localStorage.setItem(k, v); for (const h of ['maeul:forest-hint-seen', 'maeul:commons-hint-seen']) { if (seen) window.localStorage.setItem(h, '1'); else window.localStorage.removeItem(h); } }, [SEASON_KEY, before, hinted]);
+    await g(([k, v, seen]) => { window.localStorage.setItem(k, v); for (const h of ['maeul:guide-hint-seen', 'maeul:forest-hint-seen', 'maeul:commons-hint-seen']) { if (seen) window.localStorage.setItem(h, '1'); else window.localStorage.removeItem(h); } }, [SEASON_KEY, before, hinted]);
     await page.goto(root, { waitUntil: 'domcontentloaded' });
     const seen = await watch(); await ready();
     const news = seen.find((s) => s.text === '마을에 여름이 왔습니다'), at = seen.indexOf(news);

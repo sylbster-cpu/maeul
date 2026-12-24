@@ -37,7 +37,7 @@ export default async function farmPlaceTour(page, { out, logs }) {
     const c = b.querySelector('.tool-count'), br = b.getBoundingClientRect(), cr = c?.getBoundingClientRect();
     const group = b.closest('.tool-group');
     return {
-      label: b.querySelector('.tool-label').textContent, count: c?.textContent || '', empty: b.classList.contains('empty'), img: !!b.querySelector('img'), hidden: !!group?.hidden,
+      label: b.querySelector('.tool-label').textContent, count: c?.textContent || '', empty: b.classList.contains('empty'), img: !!b.querySelector('img'), hidden: b.hidden || !!group?.hidden,
       group: group?.querySelector('.tool-group-name')?.textContent || '',
       countInside: !!cr && cr.width > 0 && cr.left >= br.left - 1 && cr.right <= br.right + 1 && cr.bottom <= br.bottom + 1,
     };
@@ -62,9 +62,9 @@ export default async function farmPlaceTour(page, { out, logs }) {
   say('소품 탭에 거둔 것으로 만든 것이 그림과 함께 보이고, 이름 아래에 남은 수가 적힌다',
     basket && !basket.hidden && basket.img && basket.label === '순무 바구니' && basket.count === '남은 2개' && !basket.empty && basket.countInside
     && vase.img && vase.count === '남은 1개' && basket.group.includes('작업대에서 만든 것'), { basket, vase });
-  say('만든 적 없는 것은 "아직 없음"으로 흐리게 보인다', berry.label === '딸기 바구니' && berry.count === '아직 없음' && berry.empty && berry.countInside, berry);
+  say('만든 적 없는 것은 소품 칸에 보이지 않는다', berry.hidden, berry);
   await page.screenshot({ path: `${out}-1-list.png` });
-  await uiClick(page, '#tool-berry_basket');
+  await g(() => document.getElementById('tool-berry_basket').click()); // 감춰져 있다
   const berryHint = await hint();
   say('만든 적 없는 것을 고르면 안내 줄이 작업대에서 만들라고 알린다', berryHint.includes('아직 만든 딸기 바구니가 없습니다') && berryHint.includes('광장 작업대'), berryHint);
 

@@ -52,7 +52,8 @@ export const SHEEP = Object.freeze([
 // ---- 자라는 시간과 거두는 수 (Claude 가 정한 초기값) ----
 export const APPLE = Object.freeze({ green: 2 * HOUR, red: 4 * HOUR, sweet: 10 * HOUR, few: 2, many: 4 });
 export const HONEY = Object.freeze({ full: 6 * HOUR, few: 2, many: 3 });
-export const WOOL = Object.freeze({ full: 20 * HOUR, base: 1, brushMax: 2 });
+// 양털은 빗어 준 날의 수(0, 1, 2)마다 다르다. 이틀 빗어 깎는 것이 날마다 깎는 것보다 많게 한다(전에는 1, 2, 3뭉치라 기다리면 손해였다. 2026-12-25)
+export const WOOL = Object.freeze({ full: 20 * HOUR, by: Object.freeze([1, 2, 5]), brushMax: 2 });
 // 그 철에 벌이 많이 모이는 자리. 화면은 벌의 수로만 보인다(글로 알려 주지 않는다)
 export const BEST_SPOT = Object.freeze({ spring: 'apple', summer: 'flower', autumn: 'wood', winter: 'apple' });
 // 자리마다 나와 있는 벌의 수(그림). 벌통이 있는 자리에는 하나 더 난다
@@ -88,7 +89,7 @@ export function hiveGrowth(state, now, season) {
 }
 export function sheepGrowth(state, i, now, day) {
   const s = state.sheep[i], p = passed(s.at, now, WOOL.full), ready = p >= WOOL.full;
-  return { ready, brushed: s.brushed, brushedToday: s.last === day, count: WOOL.base + s.brushed, left: Math.max(0, WOOL.full - p) };
+  return { ready, brushed: s.brushed, brushedToday: s.last === day, count: WOOL.by[s.brushed], left: Math.max(0, WOOL.full - p) };
 }
 
 // ---- 가진 수 ----

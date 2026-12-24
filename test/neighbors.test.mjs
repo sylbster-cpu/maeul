@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { NEIGHBOR_IDS, addGift, giftCount, giftSpend, giftsFit, giftedOn, trimGifts } from '../src/gifts.js';
 import { NEIGHBORS, BONDS, GIFT_ORDER, NEIGHBOR_KEY, NEIGHBOR_VERSION, giftKind, giftInfo, giftsOf, loves, bondPoints, bondOf, neighborPlace, emptyNeighbors, readNeighbors, talkedOn,
   validateNeighbor, applyNeighbor, inverseNeighbor, serializeNeighbors, neighborPages } from '../src/neighbors.js';
-import { LINES, STORIES, storiesAt, dayLines, talkLine, giftLine, againLine, newsLine, josa } from '../src/neighbor-talk.js';
+import { LINES, STORIES, storiesAt, dayLines, talkLine, giftLine, againLine, newsLine, inviteLine, josa } from '../src/neighbor-talk.js';
 import { createNeighborBook, withNeighborLock } from '../src/neighbors-book.js';
 import * as farm from '../src/farming.js';
 import * as gather from '../src/gathering.js';
@@ -296,4 +296,13 @@ test('가구가 많은 마당을 치우고 하나를 건넨 뒤에도 되돌리�
   let looked = 0; const house = new Proxy(home.state, { get: (t, k, r) => { if (k === 'spaces') looked++; return Reflect.get(t, k, r); } });
   const other = Object.keys(PARTS).find((id) => /chair|stool/.test(id)), cmds = [{ type: 'placeObject', space: 'yard', id: 'a', part, x: 1, y: 2, rot: 0, by: 'p1' }, ...Array.from({ length: 60 }, (_, i) => ({ type: 'placeObject', space: 'yard', id: `f${i}`, part: other, x: 1, y: 2, rot: 0, by: 'p1' }))];
   assert.deepEqual(guard(house, cmds).skip, ['a']); assert.ok(looked < 10, `집을 ${looked}번 봤다`);
+});
+
+test('권하는 말: 가 보지 않은 곳만 날마다 하나씩 권하고, 다 가 보았으면 말하지 않는다', () => {
+  const all = { orchard: true, market: true, isle: true, stage: true, wood: true };
+  assert.notEqual(inviteLine('dani', '2026-12-24', all), inviteLine('dani', '2026-12-25', all));
+  for (const day of ['2026-12-24', '2026-12-25']) assert.match(inviteLine('dani', day, { market: true }), /장터/);
+  assert.match(inviteLine('haesol', '2026-12-24', { isle: true }), /조개섬/); assert.match(inviteLine('boreum', '2026-12-24', all), /그늘/);
+  for (const who of ['dani', 'haesol', 'boreum']) { assert.equal(inviteLine(who, '2026-12-24', {}), ''); assert.equal(inviteLine(who, '2026-12-24'), ''); }
+  assert.equal(inviteLine('nobody', '2026-12-24', all), '');
 });
