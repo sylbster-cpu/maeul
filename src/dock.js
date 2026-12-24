@@ -9,5 +9,7 @@ export const DOCK = Object.freeze({
   // 돌단: 섬에서 찾은 것을 하나씩 올려 둔다
   shelf: Object.freeze({ x: 26.5, z: 27.8, stand: Object.freeze({ x: 26.5, z: 29.5 }) }),
 });
+// 찌를 던지지 못하는 곳 [x0, z0, x1, z1]: 나루의 널판과 매여 있는 배(fishing-spot.js)
+export const DOCK_DECKS = Object.freeze([[X - 1.15, 0, X + 1.15, shoreZ(X) + 3.95], [X - 2.7, shoreZ(X) - 0.1, X - 0.5, shoreZ(X) + 4.5]].map(Object.freeze));
 // 지나가지 못하는 둥근 것 [x, z, 반지름]
 export const DOCK_SOLIDS = Object.freeze([-0.95, 0, 0.95].map((dx) => Object.freeze([DOCK.shelf.x + dx, DOCK.shelf.z - 0.1, 0.72])));

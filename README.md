@@ -98,6 +98,8 @@ npm test
 화면 기준 다섯 가지(글꼴, 안쪽 여백, 색, 눌림, 0.2초 움직임. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/ui-basics 390 844 test/ui-basics.mjs` 로, 어두운 테마는 앞에 `SCHEME=dark`, 움직임 줄이기는 `CALM=1` 을 붙여 돌립니다.
 
 온라인 창은 같은 방식으로 `test/online.mjs`(가짜 서비스로 게시, 방명록, 방문 인사)와 `test/online-timeout.mjs`(서버가 응답하지 않을 때 창이 닫히는지, 방문 링크가 내 집으로 넘어가는지)로 확인합니다. 둘 다 `TOUCH=1` 과 `390 844` 로 돌리며 실제 Firebase 에는 접속하지 않습니다.
+낚시하는 모습(찌의 자리, 두 손, 앞을 가린 나무, 잠자리, 겨울 연못)은 `TOUCH=1 node tools/shot.mjs / shots/fishing-look 390 844 test/fishing-look.mjs` 로 확인합니다.
+
 연못 낚시는 `TOUCH=1 node tools/shot.mjs / shots/fishing 390 844 test/fishing.mjs` 로 확인합니다(물가로 걷기, 낚기, 이른·늦은 누름, 기록 창, 다시 열기, 손상된 기록). 물고기와 입질은 시험이 정해 둡니다. 바닷가는 `TOUCH=1 node tools/shot.mjs / shots/beach 390 844 test/beach.mjs` 로 확인합니다(모래사장까지 걷기, 바다에 들어가지 않기, 바다 낚시, 기록 창, 파도, 다시 열기).
 
 ## 에셋

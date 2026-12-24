@@ -130,7 +130,8 @@ export function createIsleView({ canvas, assets, calm = false }) {
     // 앞의 방은 새 방을 한 번 그린 뒤에 버린다. 먼저 버리면 같은 재질의 셰이더를 방마다 다시 만들어 멈칫한다
     place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); movers = []; targets = []; boat = foam = loot = null; desc = d;
     if (d.id === 'shore') buildShore(d); else buildCave(d);
-    if (from) { const [x, z] = PLACES[from].stand, inward = { left: Math.PI / 2, right: 0, back: Math.PI * 1.25, mouth: 0, boat: Math.PI * 0.9 }[from] ?? 0; character.setPlace('main', x, z, inward); focusOn(true); } else for (const fn of listeners) fn();
+    // 카메라도 바로 옮긴다. 다음 장을 그릴 때까지 두면 그 사이의 누름이 앞 방의 카메라로 재어져 엉뚱한 자리로 간다
+    if (from) { const [x, z] = PLACES[from].stand, inward = { left: Math.PI / 2, right: 0, back: Math.PI * 1.25, mouth: 0, boat: Math.PI * 0.9 }[from] ?? 0; character.setPlace('main', x, z, inward); focusOn(true); aimCamera(); } else for (const fn of listeners) fn();
   }
   // 캔 뒤의 모습만 바꾼다
   function setTaken() { if (!loot || desc.taken) return; desc = { ...desc, taken: true }; clear(loot); loot = vein(desc.kind, true, seeded(desc.seed)); place.add(loot); shine.intensity = desc.kind === 'star' ? 8 : 3; }

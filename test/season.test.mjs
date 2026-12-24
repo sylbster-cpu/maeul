@@ -232,8 +232,8 @@ test('수첩의 글: 계절과 다음 계절까지 남은 날, 맞은 계절. �
   // 계절을 주지 않으면 예전 글 그대로
   assert.equal(villageNowText('day', 'rain', 1), '지금은 비 오는 낮입니다. 연못가, 쉼터로 가는 숲길에 동물이 나와 있습니다. 길에 물이 고였습니다.');
   assert.equal(villageNowText('day', 'rain', 1, 'summer'), villageNowText('day', 'rain', 1));
-  assert.equal(villageNowText('day', 'rain', 1, 'winter'), '지금은 눈 오는 낮입니다. 연못가, 쉼터로 가는 숲길에 동물이 나와 있습니다. 길에 눈 녹은 물이 고였습니다.');
-  assert.equal(villageNowText('night', 'clear', 0, 'winter'), villageNowText('night', 'clear', 0));
+  assert.equal(villageNowText('day', 'rain', 1, 'winter'), '지금은 눈 오는 낮입니다. 쉼터로 가는 숲길에 동물이 나와 있습니다. 길에 눈 녹은 물이 고였습니다.');
+  assert.equal(villageNowText('night', 'clear', 0, 'winter'), '지금은 밤입니다.'); // 개구리는 겨울에 나오지 않는다
   assert.ok(villageNowText('day', 'clear', 0.6, 'winter').endsWith('눈이 그친 지 얼마 되지 않아 길에 눈 녹은 물이 남아 있습니다.'));
   assert.ok(villageNowText('day', 'clear', 0.6, 'spring').endsWith('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.'));
   assert.equal(villageNowText('day', 'clear', 0.6, 'summer'), villageNowText('day', 'clear', 0.6));

@@ -260,6 +260,9 @@ export default async function trailTour(page, { out, logs }) {
   await g(() => new Promise((done) => setTimeout(() => setTimeout(done, 200), 200)));
   const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
   // 누를 때마다 무엇이 바뀌었는지 적는다(2026-12-24 PR #147: CI 에서만 새 session 이 생기지 않아 까닭을 가리려 둔다)
+  // 누른 그 자리에서 바로 끊고 켜는지 본다. 시계(0.15초마다)를 기다리면 바쁜 기계에서 1초 가까이 밀린다(2026-12-24 PR #148)
+  const atOnce = await g(() => { const M = window.__game.trailMusic, b = document.getElementById('sound'), n = M.state.sessions, out = []; for (let i = 0; i < 2; i++) { b.click(); out.push(M.state.sessions - n); } b.click(); out.push(M.state.sessions - n); b.click(); return { out, muted: window.__game.audio.muted }; });
+  say('소리 단추를 누르는 순간 음악이 끊기고 새로 시작한다', atOnce.out.join() === '1,1,2' && atOnce.muted, JSON.stringify(atOnce));
   const taps = [], note = async (name) => taps.push(await g((n) => ({ n, at: Math.round(performance.now()), off: window.__game.audio.muted, ses: window.__game.trailMusic.state.sessions, hid: document.hidden, ctx: window.__game.audio.context?.state, t: window.__game.audio.context?.currentTime }), name));
   await note('끔'); await page.tap('#sound'); await note('켬');
   // 빠르게 껐다 켜도 앞에 예약된 소리와 겹치지 않게, 새로 틀 때는 새 크기 조절(session)로 처음부터 튼다

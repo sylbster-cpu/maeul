@@ -422,7 +422,7 @@ async function start(saved = {}) {
       camera: (step) => travel.camera(step),
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),
-      mute: () => { audio.setMuted(!audio.muted); haptics.setEnabled(!audio.muted); return audio.muted; },
+      mute: () => { audio.setMuted(!audio.muted); trailMusic.sync(); haptics.setEnabled(!audio.muted); return audio.muted; },
       music: () => toMusic(),
       inset: (px) => view.setBottomInset(px),
       topInset: (px) => view.setTopInset(px),
@@ -714,7 +714,7 @@ async function start(saved = {}) {
         view.setCloseUp(fishing.focus()); // 낚시하는 동안은 물가와 찌 사이를 가까이 본다
         // 찌, 캐릭터 몸, 가까이 있는 오늘의 발견물이 나뭇잎에 가리면 그 나무를 비친다.
         // 2026-11-24: 카메라를 돌리면 숲 앞쪽 나무가 캐릭터와 발견물을 함께 가렸다(PR #37 검토)
-        const watch = pondView.watchPoints;
+        const watch = pondView.watchPoints, casting = watch.length > 0;
         watch.push({ x: character.pos.x, y: 0.8, z: character.pos.z }, { x: character.pos.x, y: 1.4, z: character.pos.z });
         // 가까이 있는 주울 거리(오늘의 발견과 땅의 것)도 나뭇잎에 가리면 비친다
         for (const f of gathering.left) {
@@ -722,7 +722,7 @@ async function start(saved = {}) {
           if (f.special) watch.push({ x: f.x, y: 0.85, z: f.z }, { x: f.x, y: 0.3, z: f.z });
           else watch.push({ x: f.x, y: 0.2, z: f.z });
         }
-        view.setWatch(watch);
+        view.setWatch(watch, casting);
         view.setFocus(character.pos.x, character.pos.z);
         if (Math.hypot(character.pos.x - SHELTER_HOUSE.door.x, character.pos.z - SHELTER_HOUSE.door.z) < 7) houseHint();
         // 문 앞에서 집 쪽으로 걷거나, 집을 눌러 문 앞에 닿으면 들어간다

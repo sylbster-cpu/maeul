@@ -229,6 +229,7 @@ export function createView({ canvas, assets, store }) {
   outside.add(yardGrid);
 
   const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
+  const trunkGhost = Object.assign(trunkMat.clone(), { transparent: true, opacity: 0.2, depthWrite: false }), FISHING_SEE = 0.08;
   const LEAF_BASE = [0x6b9a59,0x88b66c,0x548b60]; // 여름의 잎 빛깔. 계절에 따라 그루마다 다시 칠한다(applySeason)
   const leafMats = LEAF_BASE.map(color=>flat(color,{roughness:1,vertexColors:true}));
   const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
@@ -259,7 +260,7 @@ export function createView({ canvas, assets, store }) {
     outside.add(tree);
     const s=tree.scale.x;
     const bound=new THREE.Sphere(new THREE.Vector3(x,3.25*s,z),s*Math.max(leafOuter+.65,Math.hypot(.3,.65,.2)+.62*leafOuter)+.5);
-    trees.push({ crown, top, index: i, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
+    trees.push({ trunk, crown, top, index: i, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
     trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
@@ -648,7 +649,7 @@ export function createView({ canvas, assets, store }) {
   // ---- 가려지면 안 되는 점 (낚시 중의 찌) ----
   // 그 점에서 카메라 쪽으로 곧게 선을 그어 나뭇잎에 걸리면, 그 나무의 잎을 비친다.
   // 2026-11-23 사용자 확인(휴대폰 화면): 찌가 앞쪽 나무에 살짝 가렸다. 전에는 캐릭터가 가릴 때만 비쳤다
-  let watch = [];
+  let watch = [], clearedFrom = 0, clearing = false; // clearing: 낚시하는 동안. 앞을 가린 나무를 비치는 데 그치지 않고 거의 비운다
   const watchRay = new THREE.Raycaster();
   const toCamera = new THREE.Vector3();
   const watchPoint = new THREE.Vector3();
@@ -661,6 +662,14 @@ export function createView({ canvas, assets, store }) {
       if (watchRay.intersectObjects([tr.crown, tr.top], false).length) return true;
     }
     return false;
+  }
+  function trunkCovers(tr) {
+    camera.getWorldDirection(toCamera).negate();
+    return watch.some((p) => {
+      if (Math.hypot(p.x - tr.x, p.z - tr.z) > 8) return false;
+      watchRay.set(watchPoint.set(p.x, p.y, p.z), toCamera);
+      return watchRay.intersectObject(tr.trunk, false).length > 0;
+    });
   }
 
   // ---- 상태에서 장면 다시 만들기 ----
@@ -916,7 +925,7 @@ export function createView({ canvas, assets, store }) {
       return { forward: { x: fx / len, z: fz / len }, right: { x: -fz / len, z: fx / len } };
     }
     const a = targetAzimuth();
-    return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
+    return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) }, tilt: elevation };
   }
   // 빗줄기가 덮을 상자: 화면에 보이는 땅(내려다보는 카메라는 보이는 범위를 땅에 비춘 것, 숲길의 따라가는 카메라는 주민 앞쪽)에 여유를 둔다.
   // 높이 RAIN_TOP 에서 떨어지는 줄은 화면에서 위쪽으로 올라가 보이므로 아래쪽 깊이를 그만큼 늘린다
@@ -985,6 +994,7 @@ export function createView({ canvas, assets, store }) {
     const dim = dimGround(groundBase.grass); // 어두운 테마의 마당 땅은 계절의 빛깔을 낮춰 넣는다
     grassMat.color.setRGB(...seasonGround(groundBase.grass, season, dim));
     lawnMat.color.setRGB(...seasonGround(groundBase.lawn, season, dim));
+    skyLight.groundColor.setHex(season === 'winter' ? 0xd3dbe2 : 0x9fb58a); // 눈 덮인 땅은 빛을 위로 되비춘다. 풀빛을 그대로 두면 겨울에 얼굴이 푸르죽죽하고 어둡다
     marker.material.color.setHex(seasonMark('tap', 0xffffff, season)); // 누른 자리의 흰 고리는 눈 위에서 보이지 않는다
     for (const t of trees) {
       // 한 그루의 두 덩이가 같은 빛깔 무리에 들게(꽃나무는 통째로 분홍) 그루의 번호로 고른다
@@ -1161,7 +1171,7 @@ export function createView({ canvas, assets, store }) {
     // 낚시하는 곳을 가까이 본다. null 이면 평소대로
     // 땅이 아니라 1.5 높이를 겨눈다. 찌부터 캐릭터 머리 위의 느낌표까지가 화면 가운데에 오게 한다
     // 가려지면 안 되는 점들 ({x, y, z} 배열). 빈 배열이면 캐릭터만 본다
-    setWatch(points) { watch = points || []; },
+    setWatch(points, clear = false) { watch = points || []; clearing = clear; },
     setCloseUp(point) { closeGoal = point ? 1 : 0; if (point) closeAt.set(point.x, point.y??1.5, point.z); },
     get closeAmount() { return close; },
     // 화면을 살짝 흔든다 (움직임 줄이기를 켠 사람에게는 흔들지 않는다)
@@ -1226,6 +1236,8 @@ export function createView({ canvas, assets, store }) {
       if (place === 'yard') {
         // 카메라가 있는 쪽 (땅 위의 방향)
         const camX = Math.sin(cam.azimuth), camZ = Math.cos(cam.azimuth);
+        // 카메라를 돌리면 비울 나무를 새로 고른다. 그대로 두면 뒤로 간 나무가 유령처럼 남는다
+        if (Math.abs(cam.azimuth - clearedFrom) > 0.02) { clearedFrom = cam.azimuth; for (const tr of trees) tr.cleared = false; }
         for (const tr of trees) {
           // 가까운 나무·찌 주변은 기존 둥근 모델. 품질 변경 시 이전 품질의 거리 여유는 물려받지 않는다.
           const d=Math.hypot(who.x-tr.x,who.z-tr.z);
@@ -1249,8 +1261,12 @@ export function createView({ canvas, assets, store }) {
             const k = Math.max(0, Math.min(1, ((tr.x - chase.pos.x) * vx + (tr.z - chase.pos.z) * vz) / len2));
             hidden = k > 0.02 && k < 0.98 && Math.hypot(tr.x - chase.pos.x - vx * k, tr.z - chase.pos.z - vz * k) < 1.9 * tr.size;
           }
-          tr.see += ((hidden ? 0.35 : 1) - tr.see) * (calm ? 1 : Math.min(1, dt * 8));
+          // 낚시하는 동안에는 앞을 가린 나무를 줄기까지 거의 비워 찌와 물고기 그림자가 또렷하게 보인다.
+          // 한 번 비운 나무는 그 낚시가 끝날 때까지 그대로 둔다(끌어올리는 동안 나무가 나타났다 사라지지 않게)
+          tr.cleared = clearing && (tr.cleared || hidden || trunkCovers(tr)); hidden ||= tr.cleared;
+          tr.see += ((hidden ? (clearing ? FISHING_SEE : 0.35) : 1) - tr.see) * (calm ? 1 : Math.min(1, dt * 8));
           tr.crown.material.opacity = tr.top.material.opacity = tr.see;
+          tr.trunk.material = tr.cleared ? trunkGhost : trunkMat;
           tr.crown.material.depthWrite = tr.top.material.depthWrite = tr.see > 0.99;
           if (near && !tr.near && !calm) { tr.rustle = 0; fx.leaf(tr.x, 3.2, tr.z, tr.color, { count: 3, parent: outside }); }
           tr.near = near;

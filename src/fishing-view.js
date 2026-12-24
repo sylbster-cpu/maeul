@@ -51,13 +51,14 @@ export function createPondView({ view, figure }) {
   for(let i=0;i<11;i++){
     const a=-1.35+i*.245;reeds.push({...rim(a,.22+rng()*.24),y:-.035,s:.63+rng()*.35,a:rng()*6.28,color:0xffffff});
   }
-  natureBatches(THREE,group,roundedRockGeometry(THREE),stones,flat(0xffffff,{vertexColors:true,roughness:.98}));
+  const stoneMat=flat(0xffffff,{vertexColors:true,roughness:.98});
+  natureBatches(THREE,group,roundedRockGeometry(THREE),stones,stoneMat);
   const reedMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),shoreTuftMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1}),shoreFlowerMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85});
   natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,reedMat,{cast:true});
   // 물가의 풀과 들꽃(2026-12-23, pond-shore.js). 모래 띠가 잔디로 넘어가는 자리를 풀어 준다. 그림자는 드리우지 않는다(낮고 많다)
-  const shorePlants=pondShorePlants(POND);
+  const shorePlants=pondShorePlants(POND),petals=[],pads=[],lilies=[];
   for(const m of natureBatches(THREE,group,grassTuftGeometry(THREE),shorePlants.tufts,shoreTuftMat))m.userData.shore='tuft';
-  for(const m of natureBatches(THREE,group,shoreFlowerGeometry(THREE),shorePlants.flowers,shoreFlowerMat))m.userData.shore='flower';
+  for(const m of natureBatches(THREE,group,shoreFlowerGeometry(THREE),shorePlants.flowers,shoreFlowerMat)){m.userData.shore='flower';petals.push(m);}
   // 계절의 빛깔(2026-12-23, src/season.js). 풀과 갈대의 초록은 모양에 구워져 있어 재질의 빛깔을 배수로 곱한다(1보다 클 수 있다)
   const PAD=0x79a952,setTint=(material,tint)=>material.color.setRGB(tint[0],tint[1],tint[2]);
   let season='summer';
@@ -65,6 +66,22 @@ export function createPondView({ view, figure }) {
     season=next;
     setTint(reedMat,seasonTint('grass',0x8bae62,season));setTint(shoreTuftMat,seasonTint('grass',0x7cad58,season));
     setTint(shoreFlowerMat,seasonTint('flower',0xf2c6d0,season));padMat.color.setHex(seasonColor('grass',PAD,season));
+    // 겨울 연못(2026-12-24 사용자 화면): 연꽃과 들꽃, 수련 잎이 지고 가장자리에 살얼음이 낀다. 물은 옅고 차갑게, 모래와 돌에는 눈이 묻는다. 연꽃은 여름에만 핀다
+    const cold=season==='winter';for(const m of lilies)m.visible=season==='summer';for(const m of [...pads,...petals])m.visible=!cold;
+    if(cold&&!ice){ice=new THREE.Mesh(pondIceGeometry(),flat(0xffffff,{vertexColors:true,transparent:true,depthWrite:false,roughness:.35}));ice.position.y=WATER_Y+.003;ice.receiveShadow=true;ice.raycast=()=>{};ice.name='PondIce';group.add(ice);}
+    if(cold)for(const m of [reedMat,shoreTuftMat]){m.color.r*=1.35;m.color.g*=.98;m.color.b*=1.25;} // 마른 갈대빛
+    if(ice)ice.visible=cold;
+    pond.material.color.setRGB(...(cold?[2.1,1.38,1.3]:[1,1,1]));bank.material.color.setRGB(...(cold?[1.35,1.5,1.85]:[1,1,1]));stoneMat.color.setRGB(...(cold?[1.3,1.36,1.5]:[1,1,1]));
+    for(const d of dragonflies)d.visible=d.userData.seasons.includes(season);
+  }
+  let ice=null;
+  // 살얼음: 물가에서 안쪽으로 들쭉날쭉한 띠. 안쪽 끝으로 갈수록 옅어진다. 낚아 올릴 때 물고기 그림자가 지나는 곳(가장자리에서 0.35칸 안쪽)은 덮지 않는다
+  function pondIceGeometry(){
+    const n=72,pos=[],col=[],idx=[];
+    for(let i=0;i<n;i++){const a=i*Math.PI*2/n,w=.07+.028*Math.sin(a*5+1)+.02*Math.sin(a*11+.6);
+      for(const [r,alpha] of [[1.005,.92],[1-w*.7,.72],[1-w,.0]]){pos.push(POND.x+Math.cos(a)*POND.rx*r,0,POND.z+Math.sin(a)*POND.rz*r);col.push(.93,.97,1,alpha);}
+      const b=i*3,c=((i+1)%n)*3;idx.push(b,b+1,c,c,b+1,c+1,b+1,b+2,c+1,c+1,b+2,c+2);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,4));g.setIndex(idx);g.computeVertexNormals();return g;
   }
   // 물 아래의 잔돌을 낮은 대비의 평면으로 그려 깊이를 느끼게 한다. 움직이는 입질 신호는 만들지 않는다.
   for(let i=0;i<22;i++){const a=rng()*Math.PI*2,r=.79+rng()*.13,x=POND.x+Math.cos(a)*POND.rx*r,z=POND.z+Math.sin(a)*POND.rz*r;
@@ -76,8 +93,8 @@ export function createPondView({ view, figure }) {
   for(let i=0;i<padGeo.attributes.position.count;i++){const x=padGeo.attributes.position.getX(i),y=padGeo.attributes.position.getY(i),k=.84+.14*Math.max(0,Math.min(1,(x+y+1.4)/2.8));pc.push(k,k,k*.97);}
   padGeo.setAttribute('color',new THREE.Float32BufferAttribute(pc,3));
   for(const [x,z,r] of [[29.1,16.6,.30],[29.5,19.25,.27],[28.55,20.35,.22],[28.2,15.45,.20],[29.04,18.0,.18],[28.96,19.55,.17]]){
-    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};group.add(pad);
-    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};group.add(flower);}
+    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};pad.name='LilyPad';group.add(pad);pads.push(pad);
+    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};flower.name='Lotus';group.add(flower);lilies.push(flower);}
   }
 
   // ---- 낚싯대: 캐릭터의 오른손에 든다 ----
@@ -245,7 +262,7 @@ export function createPondView({ view, figure }) {
     }
     g.closePath(); g.fill();
   }
-  const glintTex = new THREE.CanvasTexture(glintCanvas);
+  const glintTex = new THREE.CanvasTexture(glintCanvas), GLINT_LIFT = 0.55;
   const glints = Array.from({ length: 7 }, (_, i) => {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, transparent: true, depthWrite: false, opacity: 0, blending: THREE.AdditiveBlending }));
     m.visible = false;
@@ -253,14 +270,13 @@ export function createPondView({ view, figure }) {
     group.add(m);
     return m;
   });
-  function makeDragonfly(color) {
+  function makeDragonfly(color, seasons) {
     const g = new THREE.Group();
     const bodyMat = flat(color, { roughness: 0.5 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.42, 6), bodyMat);
-    body.rotation.x = Math.PI / 2; body.position.z = -0.08;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), bodyMat);
-    head.position.z = 0.15;
-    const wingGeo = new THREE.PlaneGeometry(0.2, 0.05); wingGeo.translate(0.1, 0, 0);
+    // 머리부터 꼬리까지 한 덩이로 돌려 깎는다: 눈이 큰 머리, 굵은 가슴, 가는 배
+    const body = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.3], [0.014, -0.28], [0.02, -0.2], [0.014, -0.1], [0.02, -0.03], [0.044, 0.02], [0.046, 0.07], [0.022, 0.115], [0.044, 0.14], [0.046, 0.17], [0, 0.205]].map(([r, y]) => new THREE.Vector2(r, y)), 7), bodyMat);
+    body.rotation.x = Math.PI / 2;
+    const wingGeo = new THREE.CircleGeometry(0.5, 8); wingGeo.scale(0.27, 0.075, 1); wingGeo.translate(0.135, 0, 0);
     const wingMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
     const wings = [];
     for (const [side, z] of [[1, 0.07], [-1, 0.07], [1, 0.0], [-1, 0.0]]) {
@@ -271,21 +287,35 @@ export function createPondView({ view, figure }) {
       wings.push(w);
       g.add(w);
     }
-    g.add(body, head);
+    g.add(body);
     body.castShadow = true;
     const start = westSpot(0.6, 1);
     g.position.set(start.x - POND.rx * 0.4, 1, start.z);
     g.scale.setScalar(1.4); // 휴대폰 화면에서도 보이게 실제보다 크게
-    g.userData = { wings, from: g.position.clone(), to: g.position.clone(), t: 1, hover: Math.random() * 1.5, time: 0.4 };
+    g.userData = { wings, seasons, from: g.position.clone(), to: g.position.clone(), t: 1, hover: Math.random() * 1.5, time: 0.4 };
     group.add(g);
     return g;
   }
-  const dragonflies = calm ? [] : [makeDragonfly(0x2f7fb8), makeDragonfly(0xc8452f)];
+  // 푸른 것은 봄과 여름, 붉은 것은 여름과 가을에 난다. 겨울에는 없다
+  const dragonflies = calm ? [] : [makeDragonfly(0x2f7fb8, ['spring', 'summer']), makeDragonfly(0xc8452f, ['summer', 'autumn'])];
   // 잠자리가 다음에 머물 곳: 마당 쪽 물가 위나, 가끔 마당 끝까지 나와 집 쪽 사람 눈에 띄게 한다
-  function dragonflyGoal() {
-    for (let k = 0; k < 6; k++) { const p = dragonflySpot(); if (!nearBobber(p, 1.8)) return p; }
-    return new THREE.Vector3(POND.x - POND.rx - 1.5, 1, POND.z - POND.rz * 0.6);
+  function dragonflyGoal(from) {
+    for (let k = 0; k < 14; k++) { const p = dragonflySpot(); if (!nearBobber(p, 1.8) && clearWay(from, p)) return p; }
+    // 비켜 갈 길이 없으면 연못 건너편으로 간다
+    return new THREE.Vector3(POND.x + POND.rx + 1.2, 1.1, POND.z - POND.rz * 0.5);
   }
+  // 화면에서 사람의 몸과 낚싯대, 줄을 가리는 자리인지. 카메라에서 본 가로와 세로로 잰다(앞뒤로 떨어져 있어도 화면에서 겹치면 가린다)
+  // 몸은 발에서 머리 위까지의 네모, 낚싯대와 줄은 몸 앞에서 낚싯대 끝을 지나 찌까지 이은 선이다. 카메라의 기울기(낚시할 때 더 낮다)를 그대로 쓴다
+  function onScreen(x, y, z) { const { right, forward, tilt } = view.basis(); return [x * right.x + z * right.z, y * Math.cos(tilt) + (x * forward.x + z * forward.z) * Math.sin(tilt)]; }
+  const aside = ([u, v], [a, b], [c, d]) => { const x = c - a, y = d - b, k = Math.max(0, Math.min(1, ((u - a) * x + (v - b) * y) / (x * x + y * y || 1))); return Math.hypot(u - a - x * k, v - b - y * k); };
+  function overFolk(p) {
+    const at = onScreen(p.x, p.y, p.z), { x, y, z } = figure.position, foot = onScreen(x, y, z), top = onScreen(x, y + 1.9, z);
+    if (aside(at, foot, top) < 0.95) return true;
+    if (!rod.visible || !bobber.visible) return false;
+    const t = rodTip(), tip = onScreen(t.x, t.y, t.z), bob = onScreen(bobber.position.x, bobber.position.y, bobber.position.z);
+    return aside(at, onScreen(x, y + 1, z), tip) < 0.6 || aside(at, tip, bob) < 0.6;
+  }
+  function clearWay(from, to) { for (const k of [0.25, 0.5, 0.75, 1]) if (overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k })) return false; return true; }
   function dragonflySpot() {
     if (Math.random() < 0.3) return new THREE.Vector3(POND.x - POND.rx - 0.8 - Math.random() * 1.6, 0.8 + Math.random() * 0.5, POND.z + (Math.random() - 0.5) * POND.rz * 1.6);
     const a = THREE.MathUtils.degToRad(110 + Math.random() * 140), out = Math.random() * 1.1;
@@ -320,15 +350,19 @@ export function createPondView({ view, figure }) {
   let flashT = 0; // 물고기가 하얗게 번쩍이는 시간
   let fishScale = 1;
   let weight = 0.5; // 낚은 물고기의 무게감 (0~1)
-  let brace=0,effort=0;
+  let brace=0,effort=0,watching=0;
   function updateBrace(dt){
     if(!slim)return;
-    const desired=reeling?reelPose(weight,reeling.holding):lift?{brace,effort:effort*.8}:{brace:0,effort:0};
-    const a=1-Math.exp(-Math.max(0,dt)*16);
+    const desired=reeling?reelPose(weight,reeling.holding):lift?{brace,effort:effort*.8}:minding()?{brace:.9,effort:under?.35:.1}:{brace:0,effort:0};
+    // 찌가 물에 닿은 뒤에는 천천히 쥔다. 물고기를 당길 때는 바로 힘을 준다
+    const a=1-Math.exp(-Math.max(0,dt)*(reeling||lift?16:5.5));
     brace+=(desired.brace-brace)*a;effort+=(desired.effort-effort)*a;
+    watching+=((minding()?1:0)-watching)*(1-Math.exp(-Math.max(0,dt)*7));
     const p=rodPose(brace);rod.position.set(p.x,p.y,p.z);
   }
-  function poseRod(mood){applyVillagerMotion(THREE,art,{rod,mood,rodBrace:rodPose(brace).left,rodEffort:effort});}
+  // 찌를 던져 놓고 지켜보는 중인지. 이때는 두 손으로 쥐고 찌를 내려다본다(2026-12-24 사용자 화면: 한 손을 늘어뜨리고 앞만 보았다)
+  function minding(){return rod.visible&&bobber.visible&&!swing&&!throwTo&&!flight&&!retract&&!twitch&&!leap;}
+  function poseRod(mood){applyVillagerMotion(THREE,art,{rod,mood,rodBrace:rodPose(brace).left,rodEffort:effort,rodWatch:watching});}
   function holdPoint(){const [x,y,z]=leap.layout.center,o=catchDisplayOffset(leap.hold,weight,calm);return figure.localToWorld(new THREE.Vector3(x,y+o.y,z+o.z));}
   let body = null; // 캐릭터 몸의 찌그러짐·늘어남 { t, amount }. amount 가 +면 늘어나고 -면 납작해진다
   let fishSquash = null; // 손에 떨어진 물고기의 찌그러짐 { t, amount }
@@ -353,7 +387,7 @@ export function createPondView({ view, figure }) {
     throwTo = null; retract = null; twitch = null; bobber.scale.set(1, 1, 1);
     hushed = false; hushK = 0; freeze = 0; flashT = 0; body = null; fishSquash = null; flapAmp = 0;
     reeling = null; figure.rotation.x = 0;
-    brace=0;effort=0;if(slim){const p=rodPose(0);rod.position.set(p.x,p.y,p.z);}
+    brace=0;effort=0;watching=0;if(slim){const p=rodPose(0);rod.position.set(p.x,p.y,p.z);}
     fishMat.emissive.setHex(0x000000);
     figure.scale.set(1, 1, 1);
     leaperTail.rotation.set(0, 0, 0);
@@ -407,31 +441,34 @@ export function createPondView({ view, figure }) {
         if (u.life <= 0) { m.visible = false; u.wait = 0.4 + Math.random() * 2.2; continue; }
         const k = Math.sin(Math.PI * u.life);
         m.material.opacity = k * 0.95;
-        const size = calm ? 0.5 : 0.2 + 0.45 * k;
+        const size = calm ? 0.4 : 0.16 + 0.32 * k;
         m.scale.set(size, size, 1);
         m.material.rotation = u.spin + (calm ? 0 : (1 - u.life) * 0.6);
       } else if ((u.wait -= dt) <= 0) {
         const p = westSpot(-0.35);
         // 낚시하는 동안 찌 가까이에는 띄우지 않는다. 찌 둘레의 움직임은 입질 신호로만 읽히게 한다
         if (nearBobber(p, 1.6)) { u.wait = 0.3; continue; }
-        m.position.set(p.x, WATER_Y + 0.06, p.z);
+        // 반짝임은 카메라를 마주 보는 판이라 물 바로 위에 두면 아래쪽이 물에 잘린다. 카메라 쪽으로 당기면 화면의 자리는 같고 물 위로 다 나온다
+        const lens = view.camera.getWorldDirection(new THREE.Vector3());
+        m.position.set(p.x, WATER_Y + 0.02, p.z).addScaledVector(lens, -GLINT_LIFT);
         u.life = 1; u.spin = Math.random() * Math.PI;
         m.visible = true;
       }
     }
     for (const d of dragonflies) {
       const u = d.userData;
+      if (!d.visible) continue;
       for (const [i, w] of u.wings.entries()) w.rotation.z = Math.sin(floatT * 55 + i * 1.3) * 0.5;
       if (u.t < 1) {
         u.t = Math.min(1, u.t + dt / u.time);
         const k = ease(u.t);
         d.position.lerpVectors(u.from, u.to, k);
         d.position.y += Math.sin(Math.PI * u.t) * 0.15;
-      } else if ((u.hover -= dt) > 0) {
+      } else if ((u.hover -= dt) > 0 && !overFolk(d.position)) {
         d.position.y = u.to.y + Math.sin(floatT * 5 + u.to.x) * 0.04; // 머물며 살짝 오르내린다
       } else {
         u.from.copy(d.position);
-        u.to.copy(dragonflyGoal());
+        u.to.copy(dragonflyGoal(d.position));
         const dist = u.from.distanceTo(u.to);
         u.time = 0.25 + dist * 0.18; // 휙 날아간다
         u.t = 0;
@@ -448,7 +485,7 @@ export function createPondView({ view, figure }) {
       jumper.lookAt(jump.to.x, jumper.position.y + Math.cos(Math.PI * k) * 0.6, jump.to.z);
       jumper.userData.tail.rotation.y = Math.sin(floatT * 30) * 0.5;
       if (k >= 1) { jumper.visible = false; ripple(jump.to.x, jump.to.z, 0.7, 0.8); splash(jump.to.x, jump.to.z, 3, 0.45); jump = null; }
-    } else if (!calm && far && !rod.visible && (jumpWait -= dt) <= 0) {
+    } else if (!calm && far && season !== 'winter' && !rod.visible && (jumpWait -= dt) <= 0) {
       const a = westSpot(-0.8, 0.85);
       const turn = Math.random() * Math.PI * 2;
       const to = new THREE.Vector3(a.x + Math.cos(turn) * 0.8, WATER_Y, a.z + Math.sin(turn) * 0.8);
@@ -483,6 +520,7 @@ export function createPondView({ view, figure }) {
       return {
         ...fx, hushed, flapAmp, holdTime: leap && leap.t >= 1 ? leap.hold : 0, bodyScaleY: figure.scale.y, frozen: freeze > 0, flashing: flashT > 0, jumps,
         // 실제 손잡이 축과 손 관절 사이의 오차. 화면 검증용으로만 읽는다.
+        bob: { x: bobber.position.x, y: bobber.position.y, z: bobber.position.z }, tip: rod.visible ? rodTip().toArray() : null, watching, over: dragonflies.filter((d) => d.visible && overFolk(d.position)).length,
         rodGrip:slim&&rod.visible?['R','L'].map(n=>{
           const closed=art.bones[art.ids['rodHand'+n]].scale.x>.5;
           const point=rod.localToWorld(new THREE.Vector3(0,ROD_GRIPS[n],0));
@@ -492,8 +530,8 @@ export function createPondView({ view, figure }) {
         // 솟거나 들린 물고기의 자리와 나는 정도(0~1), 머리 쪽 방향
         leaper: leap && leaper.visible ? { x: leaper.position.x, y: leaper.position.y, z: leaper.position.z, k: leap.t, nose: leaper.getWorldDirection(new THREE.Vector3()).toArray(), length: leaper.scale.z } : null,
         presentation: slim&&leap?.t>=1?{two:leap.layout.two,rod:rod.visible,errors:['left','right'].filter(n=>leap.layout[n]).map(n=>art.bones[art.ids[n==='left'?'gripL':'gripR']].getWorldPosition(new THREE.Vector3()).distanceTo(leaper.localToWorld(new THREE.Vector3(...leap.layout[n]))))}:null,
-        glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, z: m.position.z })),
-        dragonflies: dragonflies.map((d) => ({ x: d.position.x, y: d.position.y, z: d.position.z })),
+        glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, y: m.position.y, z: m.position.z })),
+        dragonflies: dragonflies.filter((d) => d.visible).map((d) => ({ x: d.position.x, y: d.position.y, z: d.position.z })),
       };
     },
     // 낚싯대를 들고 찌를 to 로 던진다
