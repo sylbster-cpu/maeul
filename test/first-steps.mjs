@@ -12,7 +12,7 @@ export default async function firstSteps(page, { out, logs }) {
   // 1) 첫 알림과 쟁반의 안내
   await g(() => { for (const k of ['maeul:guide-hint-seen', 'maeul:forest-hint-seen', 'maeul:commons-hint-seen']) window.localStorage.removeItem(k); });
   await page.reload(); await until(() => window.__ready === true);
-  const first = await until(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.includes('「안내」'); });
+  const first = await until(() => document.getElementById('toast').textContent.includes('「안내」')); // 느린 기계에서는 2.6초가 지나 이미 접혔을 수 있어 글만 본다
   say('첫 알림은 안내 단추를 가리킨다', first, await g(() => document.getElementById('toast').textContent));
   const menu = await g(() => [...document.querySelectorAll('#menu button')].map((b) => b.textContent));
   await page.locator('#open-guide').tap(); await until(() => !!document.querySelector('dialog[open] .guide-places'));

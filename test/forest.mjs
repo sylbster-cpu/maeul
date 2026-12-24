@@ -40,8 +40,14 @@ export default async function forestTour(page, { out, logs }) {
   await paceTrail(page);
   // 1. 첫 방문 안내
   await page.waitForTimeout(300);
+  const zero = await toastText();
+  say('처음 열면 「안내」 단추를 알린다', zero.includes('「안내」'), zero.slice(0, 30));
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  await paceTrail(page);
+  await page.waitForTimeout(300);
   const first = await toastText();
-  say('처음 열면 숲 안내가 뜬다', first.includes('숲길'), first.slice(0, 30));
+  say('두 번째로 열면 숲 안내가 뜬다', first.includes('숲길'), first.slice(0, 30));
 
   // 2. 처음 화면의 잎 단서 (3초쯤 뒤, 그 뒤 6.5초마다. 게임 시계 기준)
   await page.waitForFunction(() => window.__game.view.forest.state.cues > 0, null, { timeout: 40000 }).catch(() => {});
