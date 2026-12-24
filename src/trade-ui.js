@@ -24,7 +24,7 @@ const FRAME = `
   .trade-swap{align-self:center;text-align:center;font-size:24px;line-height:1;color:#ffe9b0}
   .life-panel .trade-solo{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}
   .life-panel .trade-solo .market-crate{grid-column:2}
-  @media(max-width:350px){.trade-list .market-crate{height:124px}}
+  @media(max-width:350px){.trade-list .market-crate{height:124px}.life-panel .trade-ask .market-crate{height:116px}}
   @media(max-height:480px) and (orientation:landscape){.trade-list .market-crate{height:112px}.life-panel .trade-ask{grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) minmax(0,1.6fr)}.life-panel .trade-solo{grid-template-columns:1fr minmax(0,1.2fr) minmax(0,1.6fr)}.life-panel .trade-ask :is(.market-crate,.trade-swap){grid-row:1/3;height:112px}.life-panel .trade-ask .trade-swap{height:auto}.life-panel .trade-list.market-shelf .market-plank{grid-column:span 2;align-self:center}.life-panel .trade-ask .market-plank{grid-column:-2/-1}}
 `;
 

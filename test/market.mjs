@@ -63,12 +63,12 @@ export default async function market(page, { out, logs }) {
   const at = await g(() => { const r = document.querySelector('[data-count="5"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await page.touchscreen.tap(at.x, at.y); await page.touchscreen.tap(at.x, at.y); await until(() => /받았습니다/.test(document.getElementById('market-note').textContent)); await page.waitForTimeout(200);
   let f = await saved(FARM_KEY), money = priceOf('turnip', TODAY) * 5;
-  say('판 수와 받은 잎전이 농사 기록에 함께 적힌다. 두 번 눌러도 한 번이다', f.version === 9 && f.sold.turnip === 5 && f.earned === money && f.crops.turnip.count === 7, { sold: f.sold, earned: f.earned });
+  say('판 수와 받은 잎전이 농사 기록에 함께 적힌다. 두 번 눌러도 한 번이다', f.version === 10 && f.sold.turnip === 5 && f.earned === money && f.crops.turnip.count === 7, { sold: f.sold, earned: f.earned });
   say('받은 것을 알리고 가진 잎전이 바뀐다', (await note()) === `순무 5개, 잎전 ${money}개를 받았습니다.` && (await text('#market-coins')) === String(money), [await note(), await text('#market-coins')]);
   await tap('[data-sell=goby]'); await tap('[data-count="2"]'); await until(() => /망둥어/.test(document.getElementById('market-note').textContent)); f = await saved(FARM_KEY); money += priceOf('goby', TODAY) * 2;
   say('물고기도 판다. 낚은 기록은 그대로다', f.sold.goby === 2 && f.earned === money && (await saved(FISHING_KEY)).log.goby.count === 2 && !(await has('[data-sell=goby]')));
   await tap('[data-sell=pinecone]'); await tap('[data-count="1"]'); await until(() => /솔방울/.test(document.getElementById('market-note').textContent)); const w = await saved(GATHER_KEY); money += priceOf('pinecone', TODAY);
-  say('주운 것은 채집 기록에 적고 잎전은 합쳐 보인다', w.version === 6 && w.sold.pinecone === 1 && w.earned === priceOf('pinecone', TODAY) && (await text('#market-coins')) === String(money), { sold: w.sold, 잎전: await text('#market-coins') });
+  say('주운 것은 채집 기록에 적고 잎전은 합쳐 보인다', w.version === 7 && w.sold.pinecone === 1 && w.earned === priceOf('pinecone', TODAY) && (await text('#market-coins')) === String(money), { sold: w.sold, 잎전: await text('#market-coins') });
   // 창을 연 채 날이 바뀌면 옛 값으로 팔지 않는다
   await tap('[data-sell=turnip]'); await day(NEXT); await tap('[data-count="1"]'); await until(() => /날이 바뀌어/.test(document.getElementById('market-note').textContent));
   say('창을 연 채 날이 바뀌면 팔지 않고 새 값을 보인다', (await saved(FARM_KEY)).sold.turnip === 5 && (await has('[data-sell=turnip]'))); await day(TODAY);
