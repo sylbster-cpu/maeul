@@ -80,7 +80,10 @@ export default async function yearTour(page, { out, logs }) {
 
   // 6. 숲길에서 수첩으로 열면 보던 쪽으로 돌아온다
   await g(async () => { const G = window.__game, { trailPoint } = await import('/src/forest.js'); G.character.setPlace('yard', trailPoint(20).x, trailPoint(20).z, 0); }); await until(() => window.__game.trail.on && !window.__game.trail.fading); await g(() => { window.__game.trail.dir = -1; }); await page.waitForTimeout(300);
-  await g(() => { window.__toasts.length = 0; window.__game.year.start(1); }); await ready(0); await next(1); await page.locator('.life-panel[data-panel=year] .life-close').tap(); // 광장 장면에서 그만둔다
+  await g(() => { window.__toasts.length = 0; window.__game.year.start(1); }); await ready(0); await next(1);
+  // 그만둔 뒤 어두워지는 동안에도 돌아보는 중으로 센다. 아니면 가지 않은 곳의 이름을 알리거나 줍는다(움직임 줄이기에서는 곧바로 돌아온다)
+  const gap = await g(() => new Promise((done) => { const Y = window.__game.year, C = window.__game.character, home = Y.home; document.querySelector('.life-panel[data-panel=year] .life-close').click(); const look = () => { if (Y.show) { requestAnimationFrame(look); return; } const away = Math.hypot(C.pos.x - home.x, C.pos.z - home.z) > 1; done({ away, playing: Y.playing, kept: !away || Y.home?.x === home.x }); }; look(); }));
+  say('어두워지는 동안에도 돌아보는 중이다', gap.away === gap.playing && gap.kept, gap);
   say('숲길에서 열었으면 보던 쪽으로 돌아온다', await until(() => window.__game.trail.on && !window.__game.trail.fading && !window.__game.year.playing, null, 9000) && await g(() => window.__game.trail.dir === -1), await g(() => [window.__game.trail.on, window.__game.trail.dir]));
   say('가지 않은 곳의 이름을 알리지 않는다', !(await g(() => window.__toasts)).some((t) => /에 왔습니다/.test(t)), await g(() => window.__toasts));
   say('오류가 없다', errors.length === 0, errors);
