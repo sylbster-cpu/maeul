@@ -530,6 +530,9 @@ jobs:
           run_tour neighbors 390 844 test/neighbors.mjs / 300
           run_tour neighbors-small 320 568 test/neighbors.mjs / 300
           run_tour neighbors-landscape 844 390 test/neighbors.mjs / 300
+          # 캔버스에 그린 화면(2026-12-24)
+          run_tour canvas-ui 390 844 test/canvas-ui.mjs / 240
+          run_tour canvas-ui-small 320 568 test/canvas-ui.mjs / 240
 
       - name: 공동 쉼터 시험 로그·화면 보관
         if: always()
