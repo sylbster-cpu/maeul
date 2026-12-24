@@ -112,19 +112,19 @@ export default async function onlineShelter(page,{out,logs}){
   // 거래(나눔 좌판)의 모의 서버. 응답이 끊기는 것(lost)과 규칙이 게시되지 않은 것(deny)을 흉내 낸다
   const tradeMock=`
     import {readTrade} from './trade.js';
-    const key='test:shelter:trades',read=()=>JSON.parse(localStorage.getItem(key)||'{}');let tell=null,said=null;
+    const key='test:shelter:trades',read=()=>JSON.parse(localStorage.getItem(key)||'{}');let tell=null,said=null,denied=null;
     const save=(id,doc)=>{const all=read();all[id]=doc;localStorage.setItem(key,JSON.stringify(all));tell?.();return readTrade(id,doc);};
     export const TRADE_OPEN=3;
     const id=()=>'Mock'+String(Date.now()).padStart(15,'0')+'A',base={version:1,to:'',state:'open',by:'',byMark:'',claim:''};
     const answer=v=>{if(window.__mockTrades.lost){throw Object.assign(new Error('응답 없음'),{code:'unavailable'});}return v;};
-    window.__mockTrades={lost:false,docs:read,friendPosts(give,want){const i=id();save(i,{...base,uid:'guestBb987654321',mark:'wind',give,want});return i;},friendTakes(i){save(i,{...read()[i],state:'taken',by:'guestBb987654321',byMark:'wind',claim:'C'.repeat(20)});},refuse(){said?.(false,Object.assign(new Error('거절'),{code:'permission-denied'}));}};
+    window.__mockTrades={lost:false,docs:read,friendPosts(give,want){const i=id();save(i,{...base,uid:'guestBb987654321',mark:'wind',give,want});return i;},friendTakes(i){save(i,{...read()[i],state:'taken',by:'guestBb987654321',byMark:'wind',claim:'C'.repeat(20)});},refuse(){denied=Object.assign(new Error('거절'),{code:'permission-denied'});tell=null;said?.(false,denied);}};
     export function createTradeService({uid}){
       const get=async(_,i)=>answer(read()[i]?readTrade(i,read()[i]):null),offer=(o,state)=>({...base,uid,mark:o.mark,give:o.give,want:o.want,to:o.to||'',state});
       return {uid,newId:id,newClaim:id,get,look:get,
         async post(_,i,o){return answer(save(i,offer(o,'open')));},
         async cancel(_,i,o){const d=read()[i];return answer(!d?save(i,offer(o,'cancelled')):d.state==='open'?save(i,{...d,state:'cancelled'}):readTrade(i,d));},
         async take(_,i,mark,claim){const d=read()[i];return answer(d.state==='open'?save(i,{...d,state:'taken',by:uid,byMark:mark,claim}):readTrade(i,d));},
-        watch(_,onTrades,onStatus){said=onStatus;tell=()=>onTrades(Object.entries(read()).map(([i,d])=>readTrade(i,d)).filter(t=>t.state==='open'));tell();onStatus(true);return()=>{tell=null;said=null;};}};
+        watch(_,onTrades,onStatus){said=onStatus;if(denied){queueMicrotask(()=>onStatus(false,denied));return()=>{said=null;};}tell=()=>onTrades(Object.entries(read()).map(([i,d])=>readTrade(i,d)).filter(t=>t.state==='open'));tell();onStatus(true);return()=>{tell=null;said=null;};}};
     }
   `;
   async function mockServices(context){
