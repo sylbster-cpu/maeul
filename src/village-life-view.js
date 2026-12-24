@@ -1,3 +1,4 @@
+import { SIGN_FONT, whenFont } from './sign-font.js';
 import * as THREE from './three.js';
 import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules.js';
 import { BENCH_SEATS } from './commons.js';
@@ -37,8 +38,8 @@ export function createLifeView(parent,calm=false){
     }
     // 판은 말 그대로 용도를 드러내고, 장식만으로 끝내지 않는다.
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=80;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#eee1bf';ctx.fillRect(0,0,256,80);ctx.strokeStyle='#795b3f';ctx.lineWidth=7;ctx.strokeRect(3,3,250,74);ctx.font='bold 44px sans-serif';ctx.fillStyle='#4d392a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id==='stage'?'작은 연주':id==='market'?'느티 장터':'만들기',128,41);
-    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    const ctx=canvas.getContext('2d'),paint=()=>{ctx.fillStyle='#eee1bf';ctx.fillRect(0,0,256,80);ctx.strokeStyle='#795b3f';ctx.lineWidth=7;ctx.strokeRect(3,3,250,74);ctx.font=`44px ${SIGN_FONT}`;ctx.fillStyle='#4d392a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id==='stage'?'작은 연주':id==='market'?'느티 장터':'만들기',128,41);};
+    paint();const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;whenFont(()=>{paint();tex.needsUpdate=true;});
     if(id==='market'){stall=buildStall(tex);g.add(stall.group);continue;}
     part(g,new THREE.PlaneGeometry(1.5,.47),material(0xffffff,{map:tex,side:THREE.DoubleSide}),0,id==='stage'?1.32:1.68,-.10,1,1,1,false);
   }

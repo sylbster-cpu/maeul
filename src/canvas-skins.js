@@ -1,14 +1,19 @@
 // 캔버스 화면의 모양(2026-12-24). 나무 간판, 널빤지, 양피지, 수첩의 책갈피를 그린다. 자리와 크기는 canvas-ui.js 가 넘겨준다.
 // 빛깔이 뜻을 가진 단추(완료, 거두기, 고른 것)는 정해 둔 바탕 빛깔을 그대로 쓰고 도톰한 모양만 입힌다.
+// 색은 셋(assets/village-style.css 의 「화면 기준」): 크림 paper, 나무 wood, 꿀빛 honey. 나머지는 이 셋의 밝고 짙은 단계다.
+export const LIP = 4; // 단추의 두께
+const HONEY = '#f4b740';
 export const PALETTE = {
-  light: { wood: '#a8733f', woodLight: '#c08a52', woodDark: '#6b4423', grain: '#8a5a2e55', cream: '#fff8e4', paper: '#fff7e0', paperEdge: '#e3cd9c', shade: '#3b281455', nail: '#e9c46a', ring: '#ffd257', leather: '#7c4a34', line: '#dcc793' },
-  dark: { wood: '#5f4229', woodLight: '#755236', woodDark: '#2e1e10', grain: '#2a1a0c66', cream: '#fdf1d3', paper: '#2b302a', paperEdge: '#4a5145', shade: '#0009', nail: '#b8924a', ring: '#ffd257', leather: '#4b2d20', line: '#4a5145' },
+  light: { wood: '#a8733f', woodLight: '#c08a52', woodDark: '#6b4423', grain: '#8a5a2e55', cream: '#fff8e4', paper: '#fff4d9', paperEdge: '#dfc79b', shade: '#3b281455', nail: '#e9c46a', ring: HONEY, leather: '#8a5a2e', line: '#dfc79b' },
+  dark: { wood: '#5f4229', woodLight: '#755236', woodDark: '#2e1e10', grain: '#2a1a0c66', cream: '#fdf1d3', paper: '#2f2218', paperEdge: '#664b33', shade: '#0009', nail: '#b8924a', ring: HONEY, leather: '#4b2d20', line: '#664b33' },
 };
 import { stallFront, benchFront, chalkboard, crate, tag, coin, pouch } from './market-art.js';
 const px = (v) => parseFloat(v) || 0;
 const box = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); };
 const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
 // 빛깔을 어둡게(t<0) 밝게(t>0). 셈한 값(rgb)과 여섯 자리 #값을 받는다
+// 단추의 두께와 테두리: 제 빛깔에 나무 빛깔을 곱한다(회색으로 죽지 않게)
+const under = (fill) => { const m = /rgba?\(([^)]+)\)/.exec(tint(fill, 0)); if (!m) return fill; const [r, g, b, a = 1] = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return `rgba(${Math.round(r * 0.7)},${Math.round(g * 0.52)},${Math.round(b * 0.34)},${a})`; };
 export function tint(color, t) {
   if (/^#[0-9a-f]{6}$/i.test(color)) color = `rgb(${[1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))})`;
   const m = /rgba?\(([^)]+)\)/.exec(color); if (!m) return color;
@@ -39,9 +44,9 @@ function framed(ctx, r, c, { edge = c.wood, side = 6 } = {}) {
 }
 // 도톰한 단추. 누르면 아랫단이 낮아진다
 function lifted(ctx, r, cs, c, down, radius) {
-  const lip = down ? 1 : 3, { left: x, top: y, width: w } = r, h = r.height - 3, fill = clear(cs.backgroundColor) ? c.paper : cs.backgroundColor;
-  ctx.save(); box(ctx, x, y + lip, w, h, radius); ctx.fillStyle = tint(fill, -0.34); ctx.fill();
-  box(ctx, x, y, w, h, radius); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = tint(fill, -0.34); ctx.lineWidth = 1.5; ctx.stroke();
+  const lip = LIP - (LIP - 1) * down, { left: x, top: y, width: w } = r, h = r.height - LIP, fill = clear(cs.backgroundColor) ? c.paper : cs.backgroundColor, edge = under(fill);
+  ctx.save(); ctx.shadowColor = c.shade; ctx.shadowOffsetY = 2 * (1 - down); ctx.shadowBlur = 5 * (1 - down); box(ctx, x, y + lip, w, h, radius); ctx.fillStyle = edge; ctx.fill(); noShadow(ctx);
+  box(ctx, x, y, w, h, radius); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.stroke();
   box(ctx, x + 3, y + 2.5, w - 6, Math.min(h * 0.4, 14), radius - 3); ctx.fillStyle = `rgba(255,255,255,${c === PALETTE.dark ? 0.09 : 0.22})`; ctx.fill(); ctx.restore();
 }
 function ribbon(ctx, r, fill) {
@@ -63,7 +68,7 @@ function hills(ctx, r) {
   const { left: x, width: w, bottom: b, height: h } = r, y = b - h * 0.2; ctx.save(); ctx.beginPath(); ctx.rect(x, r.top, w, h); ctx.clip();
   ctx.fillStyle = '#9cc27d'; ctx.beginPath(); ctx.ellipse(x + w * 0.2, y + h * 0.2, w * 0.7, h * 0.27, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#86b069'; ctx.beginPath(); ctx.ellipse(x + w * 0.85, y + h * 0.22, w * 0.75, h * 0.26, 0, 0, 7); ctx.fill();
   const hx = x + w * 0.76, hy = y - h * 0.02; ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#6b4423'; ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.rect(hx - 20, hy - 20, 40, 26); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#c4583d'; ctx.beginPath(); ctx.moveTo(hx - 27, hy - 19); ctx.lineTo(hx, hy - 42); ctx.lineTo(hx + 27, hy - 19); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#39795a'; ctx.beginPath(); ctx.rect(hx - 6, hy - 11, 12, 17); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#c4583d'; ctx.beginPath(); ctx.moveTo(hx - 27, hy - 19); ctx.lineTo(hx, hy - 42); ctx.lineTo(hx + 27, hy - 19); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = HONEY; ctx.beginPath(); ctx.rect(hx - 6, hy - 11, 12, 17); ctx.fill(); ctx.stroke(); ctx.restore();
 }
 // 친구의 말풍선. 꼬리의 자리는 CSS 의 --tail 을 읽는다
 function bubble(ctx, r, { el, cs }) {
@@ -88,15 +93,15 @@ const art = new Map(Object.entries(typeof Path2D === 'undefined' ? {} : MENU_ART
 const SKINS = [
   // 지금 있는 곳: 오른쪽을 가리키는 나무 간판
   ['.place-btn', (ctx, r, { colors: c, down }) => {
-    const { left: x, top: y, width: w } = r, h = r.height - 3, tip = 10;
+    const { left: x, top: y, width: w } = r, h = r.height - LIP, tip = 10;
     const sign = (dy) => { ctx.beginPath(); ctx.moveTo(x + 6, y + dy); ctx.lineTo(x + w - tip, y + dy); ctx.lineTo(x + w, y + dy + h / 2); ctx.lineTo(x + w - tip, y + dy + h); ctx.lineTo(x + 6, y + dy + h); ctx.quadraticCurveTo(x, y + dy + h, x, y + dy + h - 6); ctx.lineTo(x, y + dy + 6); ctx.quadraticCurveTo(x, y + dy, x + 6, y + dy); ctx.closePath(); };
-    ctx.save(); shadow(ctx, c); sign(down ? 1 : 3); ctx.fillStyle = c.woodDark; ctx.fill(); noShadow(ctx); const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#94602f'); g.addColorStop(1, '#7d4e25'); sign(0); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c.woodDark; ctx.stroke(); nail(ctx, x + 5.5, y + 6, c); nail(ctx, x + 5.5, y + h - 6, c); ctx.restore();
+    ctx.save(); shadow(ctx, c); sign(LIP - (LIP - 1) * down); ctx.fillStyle = c.woodDark; ctx.fill(); noShadow(ctx); const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#94602f'); g.addColorStop(1, '#7d4e25'); sign(0); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c.woodDark; ctx.stroke(); nail(ctx, x + 5.5, y + 6, c); nail(ctx, x + 5.5, y + h - 6, c); ctx.restore();
     return { ink: '#fff8e4' };
   }],
   // 카메라와 메뉴: 둥근 나무 단추
   ['.cam > button', (ctx, r, { el, cs, colors: c, down }) => {
-    const on = el.getAttribute('aria-expanded') === 'true', R = Math.min(r.width, r.height) / 2 - 2, x = r.left + r.width / 2, y = r.top + r.height / 2 - 1;
-    ctx.save(); shadow(ctx, c); ctx.beginPath(); ctx.arc(x, y + (down ? 1 : 3), R, 0, 7); ctx.fillStyle = c.woodDark; ctx.fill(); noShadow(ctx);
+    const on = el.getAttribute('aria-expanded') === 'true', R = Math.min(r.width, r.height) / 2 - 2.5, x = r.left + r.width / 2, y = r.top + r.height / 2 - 1;
+    ctx.save(); shadow(ctx, c); ctx.beginPath(); ctx.arc(x, y + LIP - (LIP - 1) * down, R, 0, 7); ctx.fillStyle = c.woodDark; ctx.fill(); noShadow(ctx);
     ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = c.wood; ctx.fill(); ctx.strokeStyle = c.woodDark; ctx.lineWidth = 1.5; ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, R - 4, 0, 7); ctx.fillStyle = on ? cs.backgroundColor : c.paper; ctx.fill();
     const p = art.get(el.id); if (p) { ctx.translate(x - 12, y - 12); ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = cs.color; ctx.stroke(p); }
     ctx.restore(); return { own: !!p }; // 그림을 직접 그렸으므로 글자는 그리지 않는다
@@ -126,8 +131,8 @@ const SKINS = [
   ['.market-crate', (ctx, r, { el }) => crate(ctx, r, { hot: 'hot' in el.dataset, off: el.disabled || el.getAttribute('aria-disabled') === 'true' })],
   ['.market-tag', (ctx, r, { el }) => { tag(ctx, r, 'hot' in el.dataset); if (!el.matches('.bench-tag')) coin(ctx, r.left + 14, r.top + r.height / 2, 5.5); }],
   ['.market-plank, .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close', (ctx, r, { el, down }) => {
-    const on = el.getAttribute('aria-pressed') === 'true' || el.dataset.act === 'buy' || (el.matches('.cook-assist') && el.dataset.ready !== 'false'), { left: x, top: y, width: w } = r, h = r.height - 4; ctx.save(); box(ctx, x, y + (down ? 2 : 4), w, h, 9); ctx.fillStyle = '#26150a'; ctx.fill();
-    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#ffe9b0' : '#94602f'); g.addColorStop(1, on ? '#f0c563' : '#7a4a22'); box(ctx, x, y, w, h, 9); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#33200f'; ctx.stroke(); nail(ctx, x + 8, y + h / 2, PALETTE.light); nail(ctx, x + w - 8, y + h / 2, PALETTE.light); ctx.restore();
+    const on = el.getAttribute('aria-pressed') === 'true' || el.dataset.act === 'buy' || (el.matches('.cook-assist') && el.dataset.ready !== 'false'), { left: x, top: y, width: w } = r, h = r.height - LIP; ctx.save(); box(ctx, x, y + LIP - (LIP - 1) * down, w, h, 9); ctx.fillStyle = '#26150a'; ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#ffd984' : '#94602f'); g.addColorStop(1, on ? HONEY : '#7a4a22'); box(ctx, x, y, w, h, 9); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#33200f'; ctx.stroke(); nail(ctx, x + 8, y + h / 2, PALETTE.light); nail(ctx, x + w - 8, y + h / 2, PALETTE.light); ctx.restore();
   }],
   ['.life-panel', (ctx, r) => { const c = PALETTE.light; dim('rgba(24,16,8,0.42)')(ctx); framed(ctx, r, c); for (const [x, y] of [[r.left + 10, r.top + 10], [r.right - 10, r.top + 10], [r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10]]) nail(ctx, x, y, c); return { inset: 7 }; }],
   // 딸린 화면(쉼터, 작은 연주): 위아래의 막대는 널빤지, 글은 그 위에 크림빛으로
@@ -136,12 +141,12 @@ const SKINS = [
   ['#actions, #controls', (ctx, r, { colors: c }) => { plank(ctx, r, c, -1); }],
   ['#controls > #status', () => ({ ink: '#fff8e4' })],
   ['#message, #stage-tag, #note-bubble', (ctx, r, { colors: c }) => { if (r.width > 24) ribbon(ctx, { left: r.left - 4, top: r.top, width: r.width + 8, height: r.height }, 'rgb(255,250,236)'); }],
-  ['.lobby, .loading, #loading', (ctx, r, { el }) => { const g = ctx.createLinearGradient(0, r.top, 0, r.bottom); g.addColorStop(0, '#bfe0e6'); g.addColorStop(0.62, '#dcebc6'); g.addColorStop(1, '#a9c98a'); ctx.fillStyle = g; ctx.fillRect(r.left, r.top, r.width, r.height); if (r.height > 260) hills(ctx, r); return el.id === 'loading' ? { ink: '#304a38' } : {}; }],
+  ['.lobby, .loading, #loading', (ctx, r, { el }) => { const g = ctx.createLinearGradient(0, r.top, 0, r.bottom); g.addColorStop(0, '#bfe0e6'); g.addColorStop(0.62, '#dcebc6'); g.addColorStop(1, '#a9c98a'); ctx.fillStyle = g; ctx.fillRect(r.left, r.top, r.width, r.height); if (r.height > 260) hills(ctx, r); return el.id === 'loading' ? { ink: '#4a2f1b' } : {}; }],
   ['#talk', (ctx, r, { colors: c }) => wood(ctx, r.left - 5, r.top - 5, r.width + 10, r.height + 10, 16, c)],
   ['.say-bubble', bubble],
   ['.key', (ctx, r, o) => {
     const on = o.el.classList.contains('active'), { left: x, top: y, width: w } = r, h = r.height - 3; ctx.save(); if (on) ctx.translate(0, 2);
-    box(ctx, x, y + 3, w, h, 10); ctx.fillStyle = '#8d6a3a'; ctx.fill(); box(ctx, x, y, w, h, 10); ctx.fillStyle = on ? '#f2c66a' : o.el.classList.contains('high') ? '#dfe8c8' : '#f3e4c2'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#8d6a3a'; ctx.stroke(); ctx.restore();
+    box(ctx, x, y + 3, w, h, 10); ctx.fillStyle = '#8d6a3a'; ctx.fill(); box(ctx, x, y, w, h, 10); ctx.fillStyle = on ? HONEY : o.el.classList.contains('high') ? '#fff6dd' : '#efd9ab'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#8d6a3a'; ctx.stroke(); ctx.restore();
   }],
   ['.tine', (ctx, r) => { const g = ctx.createLinearGradient(r.left, 0, r.right, 0); g.addColorStop(0, '#8f8b7c'); g.addColorStop(0.45, '#f4f1e4'); g.addColorStop(1, '#8f8b7c'); box(ctx, r.left, r.top, r.width, r.height, 3); ctx.fillStyle = g; ctx.fill(); }],
   ['#draft', (ctx, r, { colors: c }) => { box(ctx, r.left, r.top, r.width, r.height, 12); ctx.fillStyle = c.paper; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c.paperEdge; ctx.stroke(); }],
@@ -160,12 +165,14 @@ const SKINS = [
   // 수첩의 책갈피. 고른 것은 위로 솟는다
   ['.log-tabs button, .tabs button', (ctx, r, { el, cs, colors: c }) => {
     const on = el.getAttribute('aria-pressed') === 'true', y = r.top + (on ? 0 : 4), h = r.bottom - y;
-    ctx.save(); ctx.beginPath(); ctx.roundRect(r.left, y, r.width, h, [10, 10, 3, 3]); ctx.fillStyle = on ? cs.backgroundColor : tint('rgb(236,218,176)', c === PALETTE.dark ? -0.72 : 0); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = on ? c.woodDark : c.line; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(r.left, y, r.width, h, [10, 10, 3, 3]); ctx.fillStyle = on ? cs.backgroundColor : c === PALETTE.dark ? '#443224' : '#efd9ab'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = on ? c.woodDark : c.line; ctx.stroke(); ctx.restore();
   }],
+  // 옷 빛깔의 점: 꿀빛 단추 위에서도 보이게 갈색 테두리를 두른다
+  ['.coat-dot', (ctx, r, { cs }) => { ctx.beginPath(); ctx.arc(r.left + 6, r.top + r.height / 2, 5.5, 0, 7); ctx.fillStyle = cs.color; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#4a2f1b'; ctx.stroke(); return { own: true }; }],
   // 기다리는 작물: 단추 아래쪽의 자란 만큼의 막대(CSS 의 ::after 자리)
   ['button[data-act=wait]', (ctx, r, o) => {
     button(ctx, r, o); const grown = Math.max(0, Math.min(100, px(o.cs.getPropertyValue('--grown')))) / 100, x = r.left + 11, w = r.width - 22, y = r.bottom - 14;
-    box(ctx, x, y, w, 5, 3); ctx.fillStyle = '#dfcfad'; ctx.fill(); if (grown > 0) { box(ctx, x, y, w * grown, 5, 3); ctx.fillStyle = '#477441'; ctx.fill(); }
+    box(ctx, x, y, w, 5, 3); ctx.fillStyle = '#5a3820'; ctx.fill(); if (grown > 0) { box(ctx, x, y, w * grown, 5, 3); ctx.fillStyle = HONEY; ctx.fill(); }
   }],
   ['button[data-crop]', (ctx, r, o) => { button(ctx, r, o); ctx.save(); box(ctx, r.left, r.top, r.width, r.height - 3, 12); ctx.clip(); ctx.fillStyle = o.cs.borderTopColor; ctx.fillRect(r.left, r.top, r.width, 5); ctx.restore(); }],
   ['.menu > button', (ctx, r, o) => {

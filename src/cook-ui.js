@@ -24,11 +24,11 @@ const CSS = `
 .cook-fish i{position:absolute;top:14px;width:7px;height:46px;border-radius:4px;background:#4a2a16;transform:skewX(-18deg);opacity:var(--sear,0)}
 .cook-fish i:nth-child(1){left:52px}.cook-fish i:nth-child(2){left:78px}.cook-fish i:nth-child(3){left:104px}
 .cook-stage[data-side="1"] .cook-fish{transform:scaleY(-1)}
-.cook-stage[data-ready=true] .cook-fish{outline:3px solid #e9ac23;outline-offset:4px}
+.cook-stage[data-ready=true] .cook-fish{outline:3px solid #f4b740;outline-offset:4px}
 .cook-stage[data-ready=true]:not([data-calm=true]) .cook-fish{animation:cook-nudge .9s ease-in-out infinite}
 @keyframes cook-nudge{0%,100%{margin-top:-37px}50%{margin-top:-43px}}
-.cook-bar{height:12px;border-radius:6px;background:#e6d6bb;border:1px solid #c7a77d;overflow:hidden;margin:0 0 8px}
-.cook-bar i{display:block;height:100%;width:0;background:#72895b;border-radius:6px 0 0 6px;transition:width .12s linear}
+.cook-bar{height:12px;border-radius:6px;background:#5a3820;border:1px solid #5a3820;overflow:hidden;margin:0 0 8px}
+.cook-bar i{display:block;height:100%;width:0;background:#f4b740;border-radius:6px 0 0 6px;transition:width .2s ease-out}
 .life-panel p.cook-line{min-height:2.8em;margin:0 0 8px;font-weight:600;text-align:center}
 .cook-body>.cook-stage{flex:none}@media(min-height:701px){.cook-body>.cook-stage{width:178px;height:178px}}.life-panel .cook-body p.cook-line{min-height:1.4em}.cook-body .market-plank{flex:none;margin-bottom:6px}
 @media(max-height:480px) and (orientation:landscape){.cook-body{display:grid;grid-template-columns:230px 1fr;column-gap:16px;align-content:start}.cook-body>.cook-stage{grid-row:1/7;align-self:center}}

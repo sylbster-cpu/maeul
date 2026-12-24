@@ -3,6 +3,7 @@
 // 연출의 기준은 docs/GAME_PRINCIPLES.md(PR #22)의 "지금 단계 후보" 여섯 가지다(2026-11-22 사용자 결정):
 // 낚아챈 순간 신호 몰아 주기, 물기 직전 잠잠함, 몸과 물고기의 찌그러짐, 줄어드는 퍼덕임,
 // 무게감에 따른 연출 차이, 빛과 움직임으로 연못 안내.
+import { SIGN_FONT } from './sign-font.js';
 import * as THREE from './three.js';
 import { surfaceMap, blossomGeometry } from './art-style.js';
 import { pondWaterGeometry,pondBankGeometry,roundedRockGeometry,reedClumpGeometry,natureBatches,seeded } from './nature-art.js';
@@ -167,9 +168,9 @@ export function createPondView({ view, figure }) {
   markCanvas.width = markCanvas.height = 128;
   {
     const g = markCanvas.getContext('2d');
-    g.fillStyle = '#f3a833'; g.strokeStyle = '#1d4035'; g.lineWidth = 8;
+    g.fillStyle = '#f3a833'; g.strokeStyle = '#4a2f1b'; g.lineWidth = 8;
     g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = '#1d4035'; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#4a2f1b'; g.font = `bold 84px ${SIGN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('!', 64, 70);
   }
   const markTex = new THREE.CanvasTexture(markCanvas);

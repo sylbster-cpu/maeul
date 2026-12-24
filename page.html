@@ -1,6 +1,6 @@
 <title>집짓기 시제품 웹판</title>
+<link rel="preload" href="assets/village-round.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
 <style>
   /* 한 화면 앱: 3D 집터가 바탕이고, 그 위에 도구 쟁반과 작은 팻말이 뜬다 */
   :root {
@@ -31,8 +31,9 @@
     --scene-sun: #fff1d6;
     --scene-sun-power: 2.4;
     --scene-sky-power: 1.25;
-    --font-display: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-    --font-text: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    /* 둥근 글꼴 하나로 적는다(assets/village-round.woff2). 색과 여백은 assets/village-style.css 의 「화면 기준」이 정한다 */
+    --font-display: 'Village Round', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    --font-text: var(--font-display);
     --radius: 14px;
   }
   @media (prefers-color-scheme: dark) {
@@ -71,13 +72,13 @@
   .app { position: relative; height: 100%; overflow: hidden; overflow: clip; }
   /* 방 안에서는 바탕을 어둡게 해 방만 떠 보이게 한다 */
   body[data-place="main"] { background: linear-gradient(var(--void-top), var(--void-bottom)); }
-  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; transition: opacity 0.16s ease; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; transition: opacity 0.2s ease-out; }
   #scene.fading { opacity: 0; }
   body[data-mode="build"] #scene { cursor: crosshair; }
 
   /* 마을에 온 친구의 이름표. 표식 색 테두리(쉼터 화면과 같다) */
   #friend-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-  .friend-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: #fffdf0e6; color: #2f3a2c; border: 1px solid #d8dfbf; font-size: 12px; font-weight: 700; white-space: nowrap; will-change: transform; }
+  .friend-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: #fffdf0e6; color: #4a2f1b; border: 1px solid #dfc79b; font-size: 12px; font-weight: 700; white-space: nowrap; will-change: transform; }
   .friend-tag[hidden] { display: none; }
   .friend-tag[data-mark="tree"] { border-color: #6fae5c; } .friend-tag[data-mark="wind"] { border-color: #5fb4dc; } .friend-tag[data-mark="star"] { border-color: #e0b92e; } .friend-tag[data-mark="moon"] { border-color: #9a8fd8; }
   .overlay {
@@ -122,8 +123,8 @@
   /* 화면 속도 표시: 위쪽 줄 바로 아래 왼쪽에 작게. 누르는 것을 막지 않는다 */
   .fps-chip {
     position: absolute; top: 66px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 3; margin: 0;
-    padding: 2px 8px; border-radius: 999px; font: 12px/1.35 ui-monospace, monospace;
-    background: rgba(17, 35, 29, 0.72); color: #fff; pointer-events: none; white-space: nowrap;
+    padding: 2px 8px; border-radius: 999px; font: 12px/1.35 var(--font-text);
+    background: #4a2f1bcc; color: #fff4d9; pointer-events: none; white-space: nowrap;
   }
   .fps-chip[hidden] { display: none; }
   .save-chip {
@@ -148,7 +149,7 @@
     position: absolute; right: 0; top: calc(100% + 6px); z-index: 5;
     width: min(316px, calc(100vw - 32px)); box-sizing: border-box;
     max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain;
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: var(--pad);
     background: var(--panel); border: 2px solid var(--panel-edge); border-radius: var(--radius);
     box-shadow: 0 4px 0 var(--panel-edge); pointer-events: auto;
   }
@@ -166,7 +167,7 @@
   #menu-toggle { position: relative; z-index: 5; }
   #menu-toggle[aria-expanded="true"] { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
   .help-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .help-actions button { flex: 1 1 auto; min-height: 44px; padding: 4px 10px; }
+  .help-actions button { flex: 1 1 auto; min-height: 44px; padding: 4px 16px; }
 
   /* 조작법 판은 위쪽과 아래 막대 사이의 남는 높이 안에서만 커지고, 넘치면 판 안에서 스크롤한다.
      전에는 판이 아래 막대를 화면 밖으로 밀었다(데스크톱 1280×800에서 4px, 1280×640에서는 막대 전체) */
@@ -176,7 +177,7 @@
     width: min(270px, 100%);
     background: var(--panel); border: 2px solid var(--panel-edge); border-radius: var(--radius);
     box-shadow: 0 3px 0 var(--panel-edge);
-    padding: 10px 14px 12px;
+    padding: var(--pad);
   }
   .help h2 { margin: 0 0 6px; font: 400 16px/1.2 var(--font-display); }
   .help dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13.5px; }
@@ -195,7 +196,7 @@
   /* 꾸미기 목록(시트): 막대 바로 위. 열고 닫아도 3D 화면은 움직이지 않는다(가리기만 한다) */
   .sheet {
     align-self: stretch; box-sizing: border-box; min-width: 0; max-width: 720px; width: 100%; margin-inline: auto;
-    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    display: flex; flex-direction: column; gap: 8px; padding: calc(var(--pad-in) + 3px);
     background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 18px;
     box-shadow: 0 4px 0 var(--panel-edge); pointer-events: auto;
   }
@@ -204,7 +205,7 @@
   .sheet-backdrop[hidden] { display: none; }
   .hint, .toast {
     margin: 0; max-width: 100%; box-sizing: border-box;
-    padding: 5px 14px; border-radius: 999px;
+    padding: 7px 18px; border-radius: 999px;
     background: var(--panel); border: 2px solid var(--panel-edge);
     font-size: 14px; text-align: center; text-wrap: balance;
   }
@@ -235,12 +236,12 @@
   /* 고른 것 버튼: 고른 도구나 가구의 그림과 이름. 누르면 목록이 열린다(▴) */
   .catalog-btn { position: relative; }
   .catalog-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
-  .bar-art { width: 26px; height: 26px; display: grid; place-items: center; color: var(--moss); flex: none; }
+  .bar-art { width: 26px; height: 26px; display: grid; place-items: center; color: var(--ink); flex: none; }
   .bar-art img, .bar-art svg { width: 26px; height: 26px; display: block; }
   .catalog-caret { position: absolute; top: 1px; right: 4px; font-size: 10px; line-height: 1; }
   .menu-build { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1.5px solid var(--tile-edge); }
   .menu-build[hidden] { display: none; }
-  .menu-build button { min-height: 44px; padding: 6px 12px; text-align: left; }
+  .menu-build button { min-height: 44px; padding: 6px 16px; text-align: left; }
   .tools {
     display: flex; gap: 12px; min-width: 0; max-width: 100%;
     overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px;
@@ -254,7 +255,7 @@
     width: 62px; padding: 3px 2px 4px; flex: none;
     display: flex; flex-direction: column; align-items: center; gap: 1px;
   }
-  .tool-art { width: 44px; height: 44px; display: grid; place-items: center; color: var(--moss); }
+  .tool-art { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); }
   .tool[aria-pressed="true"] .tool-art { color: var(--accent-ink); }
   .tool.empty .tool-art { opacity: 0.4; } /* 더 놓을 수 없는 주운 것 */
   .tool-art img, .tool-art svg { width: 44px; height: 44px; display: block; }
@@ -269,13 +270,13 @@
     position: absolute; inset: 0; z-index: 6;
     display: flex; align-items: center; justify-content: center;
     box-sizing: border-box; padding: 12px;
-    background: rgba(17, 35, 29, 0.68);
+    background: rgba(43, 26, 12, 0.62);
   }
   .share-layer[hidden] { display: none; }
   .share-panel {
     width: min(460px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box;
     background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 16px;
-    padding: 16px; color: var(--ink);
+    padding: var(--pad); color: var(--ink);
   }
   .share-panel h2 { font: 400 21px var(--font-display); margin: 0 0 8px; }
   .share-panel p { margin: 0 0 10px; font-size: 13px; }
@@ -286,7 +287,7 @@
     border-radius: 9px;
   }
   .share-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .share-actions button { min-height: 44px; padding: 7px 12px; flex: 1 1 auto; }
+  .share-actions button { min-height: 44px; padding: 7px 16px; flex: 1 1 auto; }
   #share-copy { background: var(--moss); color: var(--on-moss); border-color: var(--panel-edge); }
   #share-restore-previous { width: 100%; min-height: 44px; margin-top: 8px; }
 
@@ -294,14 +295,14 @@
   .online-layer {
     position: absolute; inset: 0; z-index: 7;
     display: flex; align-items: center; justify-content: center; padding: 12px;
-    box-sizing: border-box; background: rgba(17, 35, 29, 0.72);
+    box-sizing: border-box; background: rgba(43, 26, 12, 0.62);
   }
   .online-layer[hidden] { display: none; }
   .online-panel {
     /* dvh 를 모르는 오래된 브라우저는 앞의 100%(여백을 뺀 창 높이)를 쓴다 */
     box-sizing: border-box; width: min(440px, 100%); max-height: 100%; max-height: calc(100dvh - 24px);
     overflow: auto; background: var(--panel); color: var(--ink);
-    border: 2px solid var(--panel-edge); border-radius: 16px; padding: 16px;
+    border: 2px solid var(--panel-edge); border-radius: 16px; padding: var(--pad);
   }
   .online-panel h2 { font: 400 21px var(--font-display); margin: 0 0 8px; }
   .online-panel p { font-size: 13px; margin: 0 0 10px; }
@@ -320,7 +321,8 @@
     border: 2px solid var(--tile-edge); border-radius: 9px; background: var(--tile);
   }
   #online-state[data-state="public"] { border-color: var(--moss); }
-  #online-state[data-state="private"], #online-state[data-state="error"], #online-state[data-state="blocked"] { border-color: var(--accent); }
+  #online-state[data-state="private"] { border-style: dashed; border-color: var(--ink-soft); }
+  #online-state[data-state="error"], #online-state[data-state="blocked"] { border-color: var(--danger); }
   .online-note-row { padding: 8px 0; border-bottom: 1px solid var(--tile-edge); }
   .online-note-row p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
   .online-note-row small { font-size: 12px; color: var(--ink-soft); padding-right: 10px; }
@@ -376,7 +378,7 @@
      물고기를 든 캐릭터를 가리지 않게 작게 둔다. 아래쪽 높이는 띄울 때 쟁반 높이에 맞춘다. 누르는 것은 막지 않는다 */
   .catch-card {
     position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 4;
-    min-width: 200px; padding: 8px 20px 10px; box-sizing: border-box;
+    min-width: 200px; padding: 16px 20px 14px; box-sizing: border-box;
     display: flex; flex-direction: column; align-items: center; gap: 4px;
     background: var(--panel); color: var(--ink);
     border: 3px solid var(--panel-edge); border-radius: 18px; box-shadow: 0 5px 0 var(--panel-edge);
@@ -388,15 +390,15 @@
   .fish-result-art { width:clamp(58px,19vw,94px); height:46px; }
   .fish-book-art { width:64px; height:32px; margin-right:5px; }
   #fish-list strong { display:flex; align-items:center; }
-  .catch-card { max-width:calc(100vw - 20px); padding-inline:12px; }
+  .catch-card { max-width:calc(100vw - 20px); padding-inline:16px; }
   .catch-tags { flex-wrap:wrap; }
   @media(max-width:360px){ .catch-head{gap:5px} .catch-card #catch-name{font-size:24px} .catch-card.rare #catch-name{font-size:27px} .catch-card #catch-size{font-size:18px} }
   #catch-name { font: 400 30px/1.1 var(--font-display); }
-  #catch-size { font: 400 21px/1.1 var(--font-display); color: var(--moss); }
+  #catch-size { font: 400 21px/1.1 var(--font-display); color: var(--ink-soft); }
   #catch-note { padding: 1px 10px; white-space: nowrap; border-radius: 999px; background: var(--tile); border: 1px solid var(--tile-edge); font-size: 13px; }
   #catch-note[data-kind="record"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .catch-card.pop { animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both; }
-  @keyframes catch-pop { from { transform: translateX(-50%) scale(0.55); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  .catch-card.pop { animation: catch-pop 0.2s ease-out both; }
+  @keyframes catch-pop { from { transform: translateX(-50%) scale(0.8); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
   /* 크기 숫자는 카드가 뜬 뒤 한 번 튀어나왔다 들어간다 (1.45배 → 1배, 약 0.15초) */
   #catch-size { display: inline-block; transform-origin: left bottom; }
   .catch-card.pop #catch-size { animation: size-pop 0.16s 0.12s ease-out both; }
@@ -406,10 +408,10 @@
   #rare-dim {
     position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
     background: radial-gradient(ellipse at 50% 45%, rgba(20, 16, 10, 0) 35%, rgba(20, 16, 10, 0.5) 100%);
-    transition: opacity 0.4s ease-out;
+    transition: opacity 0.2s ease-out;
   }
-  #rare-dim.on { opacity: 1; transition: opacity 0.15s ease-in; }
-  .catch-card.rare #catch-name { color: #b5761a; font-size: 36px; }
+  #rare-dim.on { opacity: 1; transition: opacity 0.2s ease-out; }
+  .catch-card.rare #catch-name { color: var(--rare); font-size: 36px; }
   /* 등급별 색·흔들림(2026-12-04 정돈 셋째 묶음, 사용자 결정). 드문 정도(src/fishing.js fishTier)를 낚을 때마다 카드에 보인다.
      흔한 것은 전과 같은 카드로 둔다(흔한 것이 밋밋해야 드문 것이 산다). 드묾은 푸른 테두리, 아주 드묾은 금빛 테두리다.
      색만으로 알리지 않게 등급을 글자로도 적는다(GPT 의견). 가장 드문 것을 처음 낚은 때의 어둡게 하기와 큰 이름은 위의 .rare 가 따로 맡는다 */
@@ -422,8 +424,8 @@
   .catch-card[data-tier="2"] #catch-tier { background: var(--tier2); color: var(--on-tier2); }
   /* 물고기가 손에 떨어지는 순간(종소리·철썩과 같은 때) 카드가 좌우로 짧게 흔들리다 멎는다. 드묾은 3px, 아주 드묾은 6px.
      약하게만 흔든다(GPT 의견). 흔한 것과 움직임 줄이기에서는 흔들리지 않는다. 뜨는 움직임(transform)과 겹치지 않게 translate·rotate 로 흔든다 */
-  .catch-card.landed[data-tier="1"] { --shake: 3px; --tilt: 0.6deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.32s ease-out; }
-  .catch-card.landed[data-tier="2"] { --shake: 6px; --tilt: 1.2deg; animation: catch-pop 0.42s cubic-bezier(.2, 1.4, .4, 1) both, card-shake 0.45s ease-out; }
+  .catch-card.landed[data-tier="1"] { --shake: 3px; --tilt: 0.6deg; animation: catch-pop 0.2s ease-out both, card-shake 0.32s ease-out; }
+  .catch-card.landed[data-tier="2"] { --shake: 6px; --tilt: 1.2deg; animation: catch-pop 0.2s ease-out both, card-shake 0.45s ease-out; }
   @keyframes card-shake {
     0% { translate: 0 0; rotate: 0deg; }
     18% { translate: calc(var(--shake) * -1) 0; rotate: calc(var(--tilt) * -1); }
@@ -667,7 +669,7 @@
       <div class="wreath-ring" id="wreath-ring">
         <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
           <circle cx="100" cy="100" r="64" fill="none" stroke="#6b5a3a" stroke-width="16"/>
-          <circle cx="100" cy="100" r="64" fill="none" stroke="#5f8a44" stroke-width="10" stroke-dasharray="7 6"/>
+          <circle cx="100" cy="100" r="64" fill="none" stroke="#8d6a3a" stroke-width="10" stroke-dasharray="7 6"/>
           <g id="wreath-bow" transform="translate(100 168)">
             <ellipse cx="-13" cy="0" rx="13" ry="8"/><ellipse cx="13" cy="0" rx="13" ry="8"/>
             <path d="M-4 4 L-12 24 L-4 21 Z M4 4 L12 24 L4 21 Z"/><circle r="6"/>

@@ -34,18 +34,18 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};
   const css=el('style');css.textContent=`
-  .life-panel,.life-actions{--tile:#fffcf2;--tile-edge:#dbd0b6;--ink:#49392c;--ink-soft:#6a5745;--accent:#efb447;--accent-ink:#4b3211;--panel-edge:#365c4a}
-  .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
-  .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
-  .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
+  .life-panel,.life-actions{--tile:#fffaec;--tile-edge:#dfc79b;--ink:#4a2f1b;--ink-soft:#76583c;--accent:#f4b740;--accent-ink:#4a2f1b;--panel-edge:#5a3820}
+  .life-panel{color:#4a2f1b;background:#fff4d9;border:2px solid #5a3820;border-radius:18px;padding:var(--pad);box-sizing:border-box;width:min(94vw,484px);max-height:86dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
+  .life-panel::backdrop{background:#2b1a0c66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #5a3820;background:#f4b740}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
+  .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 16px;border-radius:13px;background:#fffaec;color:#4a2f1b;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#f4b740}.life-actions button:disabled{opacity:.55}
   /* 안내를 따라 걷는 동안의 막대와 도착한 곳의 단추(guide-walk.js). 글 자리는 누름을 막지 않는다(뒤의 땅을 눌러 걸을 수 있다). 단추만 받는다 */
-  .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #52725d;background:#fff9ec;color:#234737;border-radius:17px;pointer-events:none;max-width:100%;box-sizing:border-box}
+  .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #5a3820;background:#fff4d9;color:#4a2f1b;border-radius:17px;pointer-events:none;max-width:100%;box-sizing:border-box}
   .guide-walk>div{padding:0 8px;font-size:14px}
-  .guide-meter{height:7px;margin-top:4px;border-radius:4px;background:#d9d3c0;overflow:hidden}
-  .guide-meter i{display:block;width:0;height:100%;border-radius:4px;background:#42764a}
+  .guide-meter{height:7px;margin-top:4px;border-radius:4px;background:#5a3820;overflow:hidden}
+  .guide-meter i{display:block;width:0;height:100%;border-radius:4px;background:#f4b740}
   .guide-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .guide-walk button{pointer-events:auto;white-space:nowrap;min-height:44px;min-width:48px;padding:5px 10px;font-size:14px;border:0;border-radius:12px;background:#315e46;color:#fff}
-  .guide-walk button:last-child{background:#e9e4d4;color:#364737}
+  .guide-walk button{pointer-events:auto;white-space:nowrap;min-height:44px;min-width:48px;padding:5px 10px;font-size:14px;border:0;border-radius:12px;background:#f4b740;color:#4a2f1b}
+  .guide-walk button:last-child{background:#fffaec;color:#4a2f1b}
   .float:has(.guide-walk:not([hidden])) .hint{display:none}
   @media(max-width:340px){.guide-walk button{padding:5px 7px;font-size:13px}}
   /* 낮은 가로 화면: 숲길의 뒤따르는 카메라는 주인공을 화면 아래 가운데에 크게 그려, 쟁반 위 가운데에 두면 주인공을 절반 넘게 가린다(독립 검토 2026-12-23).
@@ -56,28 +56,28 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     /* 알림은 구석의 막대 오른쪽에 뜨게 민다(겹치면 알림의 왼쪽 글이 가린다) */
     .float:has(.guide-walk:not([hidden])) .toast{margin-left:calc(min(34vw,220px) + env(safe-area-inset-left,0px))}
   }
-  .life-panel[data-panel=guide]{width:min(96vw,460px);max-height:calc(96dvh - 32px);padding:14px;color:#25483b;border-color:#416653;background:#fff9ec}
+  .life-panel[data-panel=guide]{width:min(96vw,500px);max-height:98dvh;color:#4a2f1b;border-color:#5a3820;background:#fff4d9}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #d6cbb1;color:#27483b;background:#fffdf7;text-align:center}
+  .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #dfc79b;color:#4a2f1b;background:#fffaec;text-align:center}
   .guide-places svg{width:36px;height:36px;padding:6px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;border-radius:50%}
   .guide-places strong{font-size:clamp(12px,3.65vw,15px);line-height:1.4;word-break:keep-all}
-  .guide-places small{color:#536655}
-  .guide-places [aria-current]{background:#e6f1db;border-color:#4c7651}
-  .guide-places span{display:block;color:#35623c;font-size:12px}
-  .life-panel[data-panel=guide] .life-close{background:#335f4b;color:white;border:0}
+  .guide-places small{color:#76583c}
+  .guide-places [aria-current]{background:#f4b740;border-color:#5a3820}.guide-places [aria-current] small{color:#4a2f1b}
+  .guide-places span{display:block;color:#4a2f1b;font-size:12px}
+  .life-panel[data-panel=guide] .life-close{background:#f4b740;color:#4a2f1b;border:0}
   /* 마지막 줄에 하나만 남으면(열째 곳) 한 줄을 다 쓰고 그림 옆에 글을 둔다 */
   @media not all and (max-height:530px) and (orientation:landscape){
     .guide-places button:last-child:nth-child(3n+1){grid-column:1/-1;grid-template-columns:auto auto auto;justify-content:center;align-items:center;gap:2px 10px;padding:5px;min-height:44px}
   }
   /* 작은 세로 화면에서도 넘기지 않고 다 보이게 줄인다 */
   @media(max-height:680px) and (orientation:portrait){
-    .life-panel[data-panel=guide]{padding:9px}.life-panel[data-panel=guide] h2{font-size:18px;margin:0 0 2px}.life-panel[data-panel=guide] p{margin:0 0 6px}
-    .guide-places{gap:5px}.guide-places button{padding:5px 1px;gap:1px}.guide-places svg{width:29px;height:29px;padding:5px}.life-panel[data-panel=guide] .life-close{margin-top:7px}
+    .life-panel[data-panel=guide]{padding:var(--pad)}.life-panel[data-panel=guide] h2{font-size:18px;margin:0 0 2px}.life-panel[data-panel=guide] p{margin:0 0 6px}
+    .guide-places{gap:5px}.guide-places button{padding:3px 1px;gap:1px}.guide-places svg{width:29px;height:29px;padding:5px}.life-panel[data-panel=guide] .life-close{margin-top:7px}
   }
   /* 낮은 가로 화면에서는 그림 옆에 글을 둔다. 낮은 세로 화면(주소창이 높이를 줄인 작은 휴대폰)에는 걸지 않는다. 좁은 칸에서 글이 한두 글자씩 끊긴다 */
   .life-panel[data-panel=neighbor]{width:min(96vw,560px);max-height:calc(96dvh - 24px);margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;border:0;background:none;box-shadow:none;overflow:visible}
   .life-panel[data-panel=neighbor][open]{display:flex;flex-direction:column}
-  .life-panel[data-panel=neighbor]::backdrop{background:#26351d26}
+  .life-panel[data-panel=neighbor]::backdrop{background:#2b1a0c26}
   .talk-box{position:relative;flex-shrink:0;box-sizing:border-box;min-height:104px;margin-top:20px;padding:24px 40px 14px 22px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
   .life-panel .talk-box h2{position:absolute;z-index:1;left:14px;top:-17px;margin:0;padding:4px 16px 6px;font-size:16px;line-height:1.4;border-radius:10px;background:#8a5a2e;color:#fff8e4}
   .life-panel #neighbor-line{font-size:17px;line-height:1.55;margin:0;word-break:keep-all;white-space:pre-line}
@@ -87,17 +87,17 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel:not([data-speaking]) .talk-next,.life-panel[data-speaking] :is(.talk-choices,#neighbor-status){display:none}
   body:has(.life-panel[data-panel=neighbor][open]) :is(.hint,.life-actions){visibility:hidden}
   /* 장터(market-play.js)의 좌판과 광장 작업대(bench-play.js), 요리 손질(cook-ui.js)은 같은 틀을 쓴다. 창의 크기는 팔기, 사기, 고르기에서 늘 같다(2026-12-24 사용자 요청). 넘치는 것은 궤짝 자리 안에서만 넘긴다. 그림은 캔버스가 그리고(market-art.js) 여기서는 자리와 글 빛깔을 정한다 */
-  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){box-sizing:border-box;width:min(calc(100vw - 16px),430px);max-width:none;height:min(580px,calc(100dvh - 20px));max-height:none;padding:44px 18px 14px;border:0;border-radius:12px;background:#6b4527;color:#fff4d8;overflow:visible}
+  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){box-sizing:border-box;width:min(calc(100vw - 16px),430px);max-width:none;height:min(580px,calc(100dvh - 20px));max-height:none;padding:44px 22px 20px;border:0;border-radius:12px;background:#6b4527;color:#fff4d8;overflow:visible}
   .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush])[open]{display:flex;flex-direction:column}
   .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) h2{align-self:center;margin:0 0 8px;padding:5px 22px 7px;font-size:18px;line-height:1.35;border-radius:8px;background:#8a5a2e;color:#fff8e4}
   .life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush])>p:empty{display:none}
   .market-body{display:flex;flex-direction:column;flex:1;min-height:0}
-  .life-panel #market-coins{position:absolute;left:18px;top:98px;display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;padding:0 14px 0 44px;font-size:17px;font-weight:bold;color:#ffe08a}
+  .life-panel #market-coins{position:absolute;left:22px;top:98px;display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;padding:0 14px 0 44px;font-size:17px;font-weight:bold;color:#ffe08a}
   .market-tabs{display:flex;justify-content:flex-end;gap:8px}
   .life-panel .market-plank,.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close{min-height:48px;margin:0;padding:2px 18px 6px;border:0;border-radius:9px;background:#85562d;color:#fff4d8;text-align:center;font-size:15px;font-weight:bold}
   .life-panel .market-tabs button{width:86px;padding:2px 4px 6px}.life-panel .market-tabs [aria-pressed=true]{background:#f7d684;color:#4a2f1b}
   .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close{margin-top:4px}
-  .life-panel .market-board{text-wrap:balance;margin:10px 0 8px;padding:9px 14px;font-size:14px;line-height:1.45;color:#f3f7e6;background:#2f4a3d;border-radius:7px;text-align:center;word-break:keep-all}
+  .life-panel .market-board{text-wrap:balance;margin:10px 0 8px;padding:9px 14px;font-size:14px;line-height:1.45;color:#fff4d9;background:#3b2616;border-radius:7px;text-align:center;word-break:keep-all}
   .market-list{flex:1 1 0;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-content:start;padding:3px}
   .market-list>p{grid-column:1/-1;margin:20px 6px;text-align:center;word-break:keep-all}
   .market-list .market-plank{grid-column:1/-1}
@@ -107,23 +107,23 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .market-crate strong{font-size:14px;line-height:19px;white-space:nowrap;color:#fff8e4}
   .life-panel .market-crate small{display:block;margin:0;font-size:12px;line-height:15px;color:#ffe6b0;white-space:nowrap}
   .market-tag{position:absolute;right:-3px;top:5px;padding:0 7px 0 23px;font-size:13px;font-weight:bold;line-height:21px;color:#4a2f1b;background:#fff6dc}
-  .market-tag[data-hot]{color:#fff4d8;background:#b83c2c}
+  .market-tag[data-hot]{color:#4a2f1b;background:#f4b740}
   .life-panel .market-note{min-height:20px;margin:7px 2px 3px;font-size:14px;line-height:20px;text-align:center;color:#ffe9b0;word-break:keep-all}
   .bench-list .market-crate{height:132px;padding-bottom:6px}
   .bench-needs{display:flex;justify-content:center;gap:4px;height:20px;margin-top:1px}
-  .bench-need{display:flex;white-space:nowrap;align-items:center;gap:2px;font-size:12px;line-height:20px;font-weight:bold;color:#fff4d8}.bench-need[data-short]{color:#ffb39c}
+  .bench-need{display:flex;white-space:nowrap;align-items:center;gap:2px;font-size:12px;line-height:20px;font-weight:bold;color:#fff4d8}.bench-need[data-short]{color:#f4b740}
   .need-art{display:block;width:20px;height:20px}
   .bench-tag{padding:0 8px 0 14px}
   @media(max-width:350px){.bench-needs{gap:2px}.bench-need{gap:1px;letter-spacing:-.4px}.need-art{width:14px}.life-panel .market-shelf .market-crate{height:110px}.life-panel .market-ask .market-crate{height:120px}.life-panel .market-tabs button{width:68px}.market-crate strong{font-size:13px}}
-  @media(max-height:480px) and (orientation:landscape){.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){width:min(96vw,680px)}.market-list{grid-template-columns:repeat(6,minmax(0,1fr))}.life-panel .market-crate{height:112px}.life-panel :is(.market-big,.market-ask) .market-crate{height:104px}.bench-need{letter-spacing:-.4px}.need-art{width:16px}.life-panel[data-panel=market] h2{position:absolute;top:36px;z-index:1}.life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush]){padding-top:26px}.bench-list .market-crate{height:116px}.life-panel #market-coins{top:46px}.life-panel .market-big .market-plank{grid-column:span 3;align-self:center}.life-panel .market-ask .market-crate{grid-column:1/3;grid-row:1/3}.life-panel .market-ask .market-plank{grid-column:3/-1;align-self:center}.life-panel .market-board{margin:6px 0;padding:6px 14px}}
+  @media(max-height:480px) and (orientation:landscape){.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){width:min(96vw,680px)}.market-list{grid-template-columns:repeat(6,minmax(0,1fr))}.life-panel .market-crate{height:112px}.life-panel :is(.market-big,.market-ask) .market-crate{height:104px}.bench-need{letter-spacing:-.4px}.need-art{width:16px}.life-panel[data-panel=market] h2{position:absolute;top:36px;z-index:1}.life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush]){padding-top:26px}.bench-list .market-crate{height:116px}.life-panel #market-coins{top:46px}.life-panel .market-big .market-plank{grid-column:span 3;align-self:center}.life-panel .market-ask .market-crate{grid-column:1/3;grid-row:1/3}.life-panel .market-ask .market-plank{grid-column:3/-1;align-self:center}.life-panel .market-board{margin:4px 0;padding:5px 14px}}
   /* 낮은 세로 화면: 고를 것을 두 칸으로 넓게 펴서 주민을 가리지 않는다 */
   @media(max-height:640px) and (orientation:portrait){.life-panel .talk-choices{width:100%}.life-panel #neighbor-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel #neighbor-line{font-size:16px}.life-panel .talk-box{padding-right:26px}}
-  .talk-choices{align-self:flex-end;box-sizing:border-box;width:min(250px,72vw);max-height:min(52dvh,330px);overflow:auto;padding:10px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
+  .talk-choices{align-self:flex-end;box-sizing:border-box;width:min(250px,72vw);max-height:min(52dvh,340px);overflow:auto;padding:16px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
   @media(max-height:530px) and (orientation:landscape){
     .talk-box{min-height:88px}.talk-choices{width:min(250px,34vw)}
-    .life-panel[data-panel=guide]{width:min(96vw,660px);max-height:calc(96dvh - 20px);padding:8px}
+    .life-panel[data-panel=guide]{width:min(96vw,692px);max-height:98dvh;padding:var(--pad)}
     .life-panel[data-panel=guide] h2{font-size:17px;margin:0}
-    .life-panel[data-panel=guide] p{margin:2px 0 6px;font-size:13px}
+    .life-panel[data-panel=guide] p{margin:0 0 4px;font-size:13px}
     .guide-places{grid-template-columns:repeat(4,minmax(0,1fr))}
     .guide-places button{grid-template-columns:auto auto;gap:0 6px;justify-content:center;align-items:center;padding:2px 4px;min-height:44px}
     .guide-places svg{grid-row:1/3;width:27px;height:27px;padding:5px}
@@ -163,16 +163,16 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const guideWalk=createGuideWalk({character,travel,fishing,ui,canUse,farmGuide,farmStill,farmFocus,go:walk,destinations:DESTINATIONS,stops:PLAZA_STOPS});
   // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
   const signs={
-    plaza:['장터와 벤치','#d9eee6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
-    stage:['악기 연주','#fbe5c1','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
-    work:['요리와 제작','#fbe5c1','M3 7h18v4H3zM6 11v9m12-9v9M6 16h12M8 4h8'],
-    meadow:['곤충 관찰','#e1edc8','M12 12C0-6-1 14 7 13c-8 8 4 9 5 0 1 9 13 8 5 0 8 1 7-19-5-1Zm0 0V8m0 0L9 4m3 4 3-4'],
-    orchard:['사과, 꿀, 양털','#fbe5c1','M12 8q-9-5-9 4 0 8 6 9 2 0 3-1 1 1 3 1 6-1 6-9 0-9-9-4ZM12 8q0-4 3-5M12 6Q8 6 7 3q4-1 5 3'],
-    farm:['심기와 수확','#e1edc8','M12 20v-7Q2 13 3 5q9 0 9 8 0-10 9-10 1 8-9 10M4 21q8-5 16 0'],
-    forest:['버섯과 솔방울','#e1edc8','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
-    shelter:['친구와 나눔','#f8decf','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
-    pond:['민물낚시','#d9eaf3','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
-    beach:['바다낚시','#d9eaf3','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']
+    plaza:['장터와 벤치','#ffe3a6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
+    stage:['악기 연주','#ffe3a6','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
+    work:['요리와 제작','#ffe3a6','M3 7h18v4H3zM6 11v9m12-9v9M6 16h12M8 4h8'],
+    meadow:['곤충 관찰','#ffe3a6','M12 12C0-6-1 14 7 13c-8 8 4 9 5 0 1 9 13 8 5 0 8 1 7-19-5-1Zm0 0V8m0 0L9 4m3 4 3-4'],
+    orchard:['사과, 꿀, 양털','#ffe3a6','M12 8q-9-5-9 4 0 8 6 9 2 0 3-1 1 1 3 1 6-1 6-9 0-9-9-4ZM12 8q0-4 3-5M12 6Q8 6 7 3q4-1 5 3'],
+    farm:['심기와 수확','#ffe3a6','M12 20v-7Q2 13 3 5q9 0 9 8 0-10 9-10 1 8-9 10M4 21q8-5 16 0'],
+    forest:['버섯과 솔방울','#ffe3a6','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
+    shelter:['친구와 나눔','#ffe3a6','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
+    pond:['민물낚시','#ffe3a6','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
+    beach:['바다낚시','#ffe3a6','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']
   };
   function guide(){
     const outside=character.place==='yard';
@@ -207,7 +207,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       try{storage?.setItem(LOOK_KEY,JSON.stringify({version:1,...next}));}catch{ui.toast('이번 접속에서만 외형이 유지됩니다');}
       outfit();};
     body.append(el('p','상의 색'));const coats=el('div');coats.className='life-grid';
-    for(const [id,c] of Object.entries(COATS)){const b=btn(c.label,()=>apply('coat',id));b.setAttribute('aria-pressed',String(current.coat===id));const sw=el('span','● ');sw.style.color='#'+c.color.toString(16).padStart(6,'0');b.prepend(sw);coats.append(b);}body.append(coats);
+    for(const [id,c] of Object.entries(COATS)){const b=btn(c.label,()=>apply('coat',id));b.setAttribute('aria-pressed',String(current.coat===id));const sw=el('span','● ');sw.className='coat-dot';sw.style.color='#'+c.color.toString(16).padStart(6,'0');b.prepend(sw);coats.append(b);}body.append(coats);
     body.append(el('p',character.figure.userData.villager?'머리 색':'머리 색은 새 주민 외형에서 적용됩니다'));const hairs=el('div');hairs.className='life-grid';
     for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
     body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
