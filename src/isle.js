@@ -8,6 +8,7 @@
 import { createRecordStore, createRecordSaver, recordCommand } from './records.js';
 import { validDay } from './gathering.js';
 import { seededRandom } from './forest.js';
+import { copyLedger, emptyLedger, isLedgerStep, ledgerApply, ledgerCheck, ledgerFits, ledgerOut, trimLedger } from './goods-ledger.js';
 
 // 찾는 것
 export const FINDS = Object.freeze({
@@ -80,10 +81,12 @@ const knownRoom = (room) => typeof room === 'string' && ROOMS.includes(room);
 // ---- 기록 ----
 // state = { version, day: 마지막으로 등불을 켠 날 또는 null, lit: [그날 밝힌 방], taken: [그날 캔 방과 주운 자리('shell0')],
 //   cave: 지도에 적힌 동굴 번호 또는 null, seen: [그 동굴에서 가 본 방], star: 별돌을 캔 마지막 동굴 번호 또는 null,
-//   found: { 찾은 것: { count, first: 처음 찾은 날 } }, left: { 찾은 것: 마을에 남긴 날 }, made: { 만든 것: 수 } }
+//   found: { 찾은 것: { count, first: 처음 찾은 날 } }, left: { 찾은 것: 마을에 남긴 날 }, made: { 만든 것: 수 },
+//   gifts, sold: { 찾은 것: 판 수 }, earned: 받은 잎전(goods-ledger.js) }
 export const ISLE_KEY = 'maeul:isle';
-export const ISLE_VERSION = 1;
-export const createIsleState = () => ({ version: ISLE_VERSION, day: null, lit: [], taken: [], cave: null, seen: [], star: null, found: {}, left: {}, made: {} });
+// 2판(2026-12-25): 판 것과 건넨 것이 생겼다. 1판 기록은 그것을 비운 2판이다
+export const ISLE_VERSION = 2;
+export const createIsleState = () => ({ version: ISLE_VERSION, day: null, lit: [], taken: [], cave: null, seen: [], star: null, found: {}, left: {}, made: {}, ...emptyLedger() });
 // 그날의 등불과 캔 자리. 날이 다르면 새 등불이다
 export const litOn = (state, day) => (state.day === day ? state.lit : []);
 export const takenOn = (state, day) => (state.day === day ? state.taken : []);
@@ -97,8 +100,8 @@ export function isleSpend(made) {
   for (const [item, n] of Object.entries(made)) if (own(ISLE_MAKES, item)) for (const [id, need] of Object.entries(ISLE_MAKES[item].cost)) out[id] = (out[id] || 0) + need * n;
   return out;
 }
-// 가진 수: 찾은 것에서 만드는 데 쓴 것과 마을에 남긴 것을 뺀다
-export const isleLeft = (state, id) => foundCount(state, id) - (isleSpend(state.made)[id] || 0) - (isLeft(state, id) ? 1 : 0);
+// 가진 수: 찾은 것에서 만드는 데 쓴 것과 마을에 남긴 것을 뺀다. 건넨 것과 판 것도 뺀다
+export const isleLeft = (state, id) => foundCount(state, id) - (isleSpend(state.made)[id] || 0) - (isLeft(state, id) ? 1 : 0) - ledgerOut(state, id);
 export const isleCostText = (item) => Object.entries(ISLE_MAKES[item].cost).map(([id, n]) => `${FINDS[id].label} ${n}${FINDS[id].unit}`).join(', ');
 export const isleNeeds = (state, item) => Object.entries(ISLE_MAKES[item].cost).map(([id, need]) => ({ id, label: FINDS[id].label, need, have: isleLeft(state, id) }));
 export function isleMakeCheck(state, item) {
@@ -134,6 +137,7 @@ export function enterCheck(state, room, day) {
 }
 export function validate(state, cmd) {
   if (!plain(cmd)) return no('명령이 비었습니다');
+  if (isLedgerStep(cmd.type)) return ledgerCheck(state, cmd, FINDS, (id) => isleLeft(state, id));
   switch (cmd.type) {
     case 'enter': return enterCheck(state, cmd.room, cmd.day);
     case 'take': {
@@ -151,11 +155,11 @@ export function validate(state, cmd) {
     case 'make': return isleMakeCheck(state, cmd.item);
     case 'setIsle':
       return dayFits(cmd.day) && roomsFit(cmd.lit) && cmd.lit.length <= LIGHT && takenFits(cmd.taken) && caveNo(cmd.cave) && roomsFit(cmd.seen) && caveNo(cmd.star)
-        && foundFits(cmd.found) && leftFits(cmd.left) && madeFits(cmd.made) && holds(cmd) ? { ok: true } : no('섬 기록이 맞지 않습니다');
+        && foundFits(cmd.found) && leftFits(cmd.left) && madeFits(cmd.made) && ledgerFits(cmd, knownFind) && holds(cmd) ? { ok: true } : no('섬 기록이 맞지 않습니다');
     default: return no('모르는 명령입니다');
   }
 }
-const copy = (s) => ({ day: s.day, lit: [...s.lit], taken: [...s.taken], cave: s.cave, seen: [...s.seen], star: s.star, found: Object.fromEntries(Object.entries(s.found).map(([k, e]) => [k, { ...e }])), left: { ...s.left }, made: { ...s.made } });
+const copy = (s) => ({ day: s.day, lit: [...s.lit], taken: [...s.taken], cave: s.cave, seen: [...s.seen], star: s.star, found: Object.fromEntries(Object.entries(s.found).map(([k, e]) => [k, { ...e }])), left: { ...s.left }, made: { ...s.made }, ...copyLedger(s) });
 // 명령을 적용한 새 상태를 돌려준다. 받은 상태는 고치지 않는다
 export function apply(state, cmd) {
   if (cmd.type === 'setIsle') return { version: ISLE_VERSION, ...copy(cmd) };
@@ -170,6 +174,7 @@ export function apply(state, cmd) {
   else if (cmd.type === 'shell') { gain('shell', 1); next.taken.push(`shell${cmd.spot}`); }
   else if (cmd.type === 'leave') next.left[cmd.id] = cmd.day;
   else if (cmd.type === 'make') next.made[cmd.item] = (next.made[cmd.item] || 0) + 1;
+  else if (isLedgerStep(cmd.type)) Object.assign(next, ledgerApply(state, cmd));
   return next;
 }
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
@@ -185,7 +190,7 @@ export function parseIsle(text) {
     const d = JSON.parse(text);
     if (!plain(d) || d.format !== 'isle-log') return no('섬 기록의 형식이 다릅니다');
     if (Number(d.version) > ISLE_VERSION) return no('더 새로운 판에서 저장한 섬 기록이라 읽을 수 없습니다', { newer: true });
-    if (d.version !== ISLE_VERSION) return no('섬 기록의 판을 알 수 없습니다');
+    if (d.version !== 1 && d.version !== ISLE_VERSION) return no('섬 기록의 판을 알 수 없습니다');
     let dropped = 0;
     const pick = (value, fits, other) => { if (fits(value)) return value; dropped++; return other; };
     const day = pick(d.day, dayFits, null), cave = pick(d.cave, caveNo, null);
@@ -199,6 +204,7 @@ export function parseIsle(text) {
       if (keep >= 1) next.made[item] = keep;
       if (keep !== n) dropped++;
     }
+    const { dropped: cut, ...ledger } = trimLedger(d, knownFind, (id) => isleLeft(next, id)); Object.assign(next, ledger); dropped += cut;
     const store = createIsleStore(), result = store.dispatch({ type: 'setIsle', ...next });
     return result.ok ? { ok: true, state: store.state, dropped } : result;
   } catch { return no('섬 기록을 읽을 수 없습니다'); }

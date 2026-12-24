@@ -7,7 +7,7 @@
 //   3. 끝난 것을 보면 받을 것을 넣거나 뺀 것을 돌려놓는다. 거래 번호마다 한 번만 적히므로 몇 번을 다시 해도 같다.
 //   결과를 모르면 돌려놓지 않는다. 기다리기를 그만둔 쓰기가 뒤늦게 도착할 수 있어서, 문서가 없거나 열려 있는 것은 결말이 아니다.
 //     내놓은 쪽은 그 번호를 거둔 것으로 막은 뒤에(cancel) 돌려놓고, 받는 쪽은 다시 받아 보고(take) 남이 받았거나 거둔 것을 본 뒤에 돌려놓는다.
-import { PRICES } from './market.js';
+import { HOME_PRICES } from './market.js';
 import { MARKS, validShelterId } from './shelter-state.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -15,8 +15,8 @@ const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const uidFits = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{6,128}$/.test(v);
 export const TRADE_VERSION = 1;
 export const TRADE_MAX = 99; // 한 번에 내놓는 수. 서버 규칙과 같다
-// 주고받는 것은 장터에서 파는 것과 같다(작물, 물고기, 주운 것, 농원에서 거둔 것)
-export const knownTradeKind = (id) => typeof id === 'string' && own(PRICES, id);
+// 주고받는 것: 작물, 물고기, 주운 것, 농원에서 거둔 것. 조개섬과 그늘숲의 것은 아직 바꾸지 못한다(그 기록에는 거래를 적는 곳이 없다)
+export const knownTradeKind = (id) => typeof id === 'string' && own(HOME_PRICES, id);
 export const goodsFit = (g) => plain(g) && Object.keys(g).length === 2 && knownTradeKind(g.id) && Number.isInteger(g.n) && g.n >= 1 && g.n <= TRADE_MAX;
 export const offerFits = (give, want) => goodsFit(give) && (want === null || (goodsFit(want) && want.id !== give.id));
 export const validTradeId = validShelterId; // 쉼터와 같은 스무 글자

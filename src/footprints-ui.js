@@ -8,7 +8,7 @@ import { footprints, footprintDay, villageNowText, seasonLines } from './footpri
 // 계절 기록을 읽지 못한 것은 알리기만 하고 발자취의 요약은 그대로 둔다(계절 기록에는 발자취가 없다)
 export function drawFootprints(body, records, now = {}, problems = []) {
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-  const prints = footprints(records);
+  const prints = footprints(records, problems);
   const nowLine = el('p', villageNowText(now.phase, now.weather, now.wet, now.season?.id)); nowLine.id = 'prints-now';
   // 계절(2026-12-23): 지금의 계절과 다음 계절까지 남은 날, 이 마을에서 맞은 계절
   const season = seasonLines(now.season, now.seasons);

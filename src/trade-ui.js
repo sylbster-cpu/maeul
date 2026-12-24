@@ -1,6 +1,6 @@
 // 공동 쉼터의 거래판(2026-12-24, 15단계의 셋째 묶음). 가진 것을 내놓고, 친구가 내놓은 것을 받는다. 창은 장터와 같은 틀이다(stall-style.js).
 // 물건을 빼고 넣는 차례는 trade-book.js 가 지킨다. 여기서는 고르고 보이고 알리기만 한다. three.js 를 부르지 않는다
-import { PRICE_IDS } from './market.js';
+import { HOME_PRICE_IDS } from './market.js';
 import { TRADE_MAX, forMe } from './trade.js';
 import { TRADE_OPEN } from './trade-service.js';
 import { goodsText, tradeInfo } from './trade-bag.js';
@@ -140,7 +140,7 @@ export function createTrading({ uid, room, mark, members = () => ({}), service, 
     function offerTab(focus) {
       painting = () => offerTab(false); if (shut(focus)) return; painting = () => { status.textContent = note; };
       if (mine().length >= TRADE_OPEN) { show(`한 번에 ${TRADE_OPEN}개까지 내놓습니다.`, [], 'market-shelf', { focus }); return; }
-      const have = bag.have(), kids = PRICE_IDS.filter((id) => have[id]).map((id) => { const { label, unit } = tradeInfo(id), b = crate({ art: artOf(id), name: label, small: `${have[id]}${unit}`, sayAs: `${label}, 가진 것 ${have[id]}${unit}` }, () => count(id, have[id], '내놓을까요', (n) => choose({ id, n }))); b.dataset.give = id; return b; });
+      const have = bag.have(), kids = HOME_PRICE_IDS.filter((id) => have[id]).map((id) => { const { label, unit } = tradeInfo(id), b = crate({ art: artOf(id), name: label, small: `${have[id]}${unit}`, sayAs: `${label}, 가진 것 ${have[id]}${unit}` }, () => count(id, have[id], '내놓을까요', (n) => choose({ id, n }))); b.dataset.give = id; return b; });
       const blind = !bag.knows(); if (blind && kids.length) note = '기록 일부를 읽지 못했습니다.';
       show(kids.length ? '무엇을 내놓을까요?' : blind ? '기록을 읽지 못했습니다. 화면을 새로 고쳐 주세요.' : '내놓을 것이 없습니다. 마을에서 모아 오세요.', kids, 'market-shelf', { focus });
     }
@@ -150,7 +150,7 @@ export function createTrading({ uid, room, mark, members = () => ({}), service, 
     }
     function choose(give) {
       const free = crate({ art: gift(), name: '그냥 주기', small: '바라는 것 없음' }, () => whom(give)); free.dataset.want = 'none';
-      show('무엇과 바꿀까요?', [free, ...PRICE_IDS.filter((id) => id !== give.id).map((id) => { const b = crate({ art: artOf(id), name: tradeInfo(id).label, small: '바라는 것' }, () => count(id, Infinity, '받을까요', (n) => confirm(give, { id, n }))); b.dataset.want = id; return b; }), back()], 'market-shelf', { focus: true });
+      show('무엇과 바꿀까요?', [free, ...HOME_PRICE_IDS.filter((id) => id !== give.id).map((id) => { const b = crate({ art: artOf(id), name: tradeInfo(id).label, small: '바라는 것' }, () => count(id, Infinity, '받을까요', (n) => confirm(give, { id, n }))); b.dataset.want = id; return b; }), back()], 'market-shelf', { focus: true });
     }
     // 그냥 줄 때는 받을 친구를 고를 수 있다. 친구가 하나면 묻지 않는다
     function whom(give) {

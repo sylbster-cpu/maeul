@@ -652,7 +652,7 @@ async function start(saved = {}) {
   if(thicket.loadProblem)ui.toast(thicket.loadProblem,'error');
   fishingUI.setTab('gather',(body)=>{dock.bookTab(body);thicket.bookTab(body);}); // 수첩의 채집 칸 아래
   // 느티 장터(15단계, src/market-play.js). 판 것과 산 것은 농사·채집 기록에 적는다. 구경하는 동안에는 열지 않는다
-  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,ui,panel:life.panel,thumb:(id)=>thumbs[id]||'',haptics,sound:(name,options)=>audio.play(name,options),
+  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,ui,panel:life.panel,thumb:(id)=>thumbs[id]||'',haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>Math.hypot(character.pos.x-FACILITIES.market.stand.x,character.pos.z-FACILITIES.market.stand.z)<2.1});
   // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord(),careRecord(),isleRecord(),woodRecord()));
@@ -670,7 +670,7 @@ async function start(saved = {}) {
     year?.bookTab(body, () => fishingUI.close());
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
-  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
+  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, dock, thicket, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
     // 아직 가 보지 않은 곳. 주민이 한 곳씩 일러 준다(neighbor-talk.js inviteLine)
     unseen: () => { const none = (map) => !Object.keys(map || {}).length, m = market; return { orchard: none(care?.store?.state?.got), isle: none(dock?.store?.state?.found), wood: none(thicket?.state?.met), market: !!m && !m.used, stage: !festival?.used }; },
     tags: document.getElementById('friend-tags'), canUse: () => !switchingHouse && !busy && !trail.fading,

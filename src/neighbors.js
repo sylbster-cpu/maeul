@@ -9,6 +9,8 @@ import { CROPS, CROP_ORDER } from './farming.js';
 import { FISH, FISH_ORDER } from './fishing.js';
 import { GATHER, GATHER_ORDER } from './gathering.js';
 import { YIELDS, YIELD_ORDER } from './care.js';
+import { FINDS as ISLE_FINDS, FIND_ORDER as ISLE_ORDER } from './isle.js';
+import { FINDS as WOOD_FINDS, FIND_ORDER as WOOD_ORDER } from './wood.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const spot = (x, z, place) => Object.freeze({ x, z, place });
@@ -18,7 +20,7 @@ const spot = (x, z, place) => Object.freeze({ x, z, place });
 export const NEIGHBORS = Object.freeze({
   dani: Object.freeze({
     label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.3, 1.12, 0.9]), hat: 'straw',
-    likes: Object.freeze(['strawberry', 'mushroom', 'goby', 'honey']),
+    likes: Object.freeze(['strawberry', 'mushroom', 'goby', 'honey', 'moss']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(49.5, -32.5, '초원의 밭 옆'), spot(42.5, -33.5, '초원의 밭 옆')]),
       day: Object.freeze([spot(18.5, -29.5, '광장 작업대 옆'), spot(20.5, -28.5, '광장 작업대 옆')]),
@@ -28,7 +30,7 @@ export const NEIGHBORS = Object.freeze({
   }),
   haesol: Object.freeze({
     label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.5, 0.56, 0.66]), hat: 'cap',
-    likes: Object.freeze(['mackerel', 'pinecone', 'turnip', 'apple']),
+    likes: Object.freeze(['mackerel', 'pinecone', 'turnip', 'apple', 'pearl']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(19.5, 28.5, '바닷가')]),
       day: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(8.5, 28.5, '바닷가')]),
@@ -38,7 +40,7 @@ export const NEIGHBORS = Object.freeze({
   }),
   boreum: Object.freeze({
     label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.55, 1.75, 1.9]), hat: 'scarf',
-    likes: Object.freeze(['sunflower', 'feather', 'medaka', 'wool']),
+    likes: Object.freeze(['sunflower', 'feather', 'medaka', 'wool', 'thread']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(31.5, -28.5, '초원 어귀'), spot(33.5, -29.5, '초원 어귀')]),
       day: Object.freeze([spot(48.5, -28.5, '초원 한가운데'), spot(44.5, -26.5, '초원 한가운데')]),
@@ -51,9 +53,9 @@ export const neighborPlace = (who, phase) => { const list = NEIGHBORS[who].spots
 export const TALK_RADIUS = 2.4; // 이만큼 다가서면 이야기할 수 있다
 
 // ---- 건넬 수 있는 것 ----
-export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : own(YIELDS, id) ? 'care' : null);
-export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind === 'care' ? YIELDS[id] : kind ? GATHER[id] : null; };
-export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER, ...YIELD_ORDER]);
+export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : own(YIELDS, id) ? 'care' : own(ISLE_FINDS, id) ? 'isle' : own(WOOD_FINDS, id) ? 'wood' : null);
+export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind === 'care' ? YIELDS[id] : kind === 'isle' ? ISLE_FINDS[id] : kind === 'wood' ? WOOD_FINDS[id] : kind ? GATHER[id] : null; };
+export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER, ...YIELD_ORDER, ...ISLE_ORDER, ...WOOD_ORDER]);
 export const loves = (who, id) => knownNeighbor(who) && NEIGHBORS[who].likes.includes(id);
 
 // ---- 가까워진 정도 ----
@@ -66,7 +68,7 @@ export const BONDS = Object.freeze([
   Object.freeze({ id: 'friend', from: 12, label: '친구' }),
   Object.freeze({ id: 'old', from: 24, label: '오랜 친구' }),
 ]);
-// 농사 기록과 채집 기록의 건넨 것을 주민 하나로 모은다: { 종류: 수 }
+// 농사, 채집, 농원, 섬, 그늘숲 기록의 건넨 것을 주민 하나로 모은다: { 종류: 수 }
 export function giftsOf(who, ...lists) {
   const out = {};
   for (const gifts of lists) for (const [id, n] of Object.entries(gifts && own(gifts, who) ? gifts[who].items : {})) out[id] = (out[id] || 0) + n;

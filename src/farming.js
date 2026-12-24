@@ -10,7 +10,7 @@ import { validDay, SLOT_HOURS } from './gathering.js';
 import { FISH, WATERS } from './fishing.js'; // 물고기의 이름과 사는 물만 읽는다. 낚시 기록은 바꾸지 않는다
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js'; // 주민에게 건넨 것의 셈
 import { copyTraded, isTradeStep, tradeApply, tradeCheck, tradedFits, tradedNet, trimTraded } from './trade-log.js';
-import { SHOP, amount, buyCheck, countsHold, goodsHold, priceOf, sellCount, thanksHold, thanksReady, trimGoods, trimSold } from './market.js'; // 장터의 셈
+import { amount, buyCheck, costOf, countsHold, goodsHold, priceOf, sellCount, thanksHold, thanksReady, trimGoods, trimSold } from './market.js'; // 장터의 셈
 
 // minutes: 심어서 거둘 수 있을 때까지의 실제 시간(분). weight: 씨앗이 놓일 때 그 종류가 나오는 비중
 export const CROPS = Object.freeze({
@@ -118,7 +118,8 @@ export function findSeed(day, id) {
 // 7판(2026-12-22): 만드는 것이 둘 늘었다(감성돔 구이, 송사리 어항). 기록의 모양은 같다. 6판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
 // 8판(2026-12-23): 주민에게 건넨 것(gifts, gifts.js)이 생겼다. 거둔 작물과 낚은 물고기를 적는다. 7판 기록은 gifts 를 비운 8판이다.
 // 가진 작물과 물고기는 건넨 수도 뺀 것이다
-export const FARM_VERSION = 10;
+// 11판(2026-12-25): 장터의 큰 물건 여섯이 늘었다. 기록의 모양은 같다. 10판 화면이 모르는 물건을 빼고 덮어쓰지 않도록 판을 올렸다
+export const FARM_VERSION = 11;
 export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {}, gifts: {}, sold: {}, earned: 0, spent: 0, goods: {}, thanks: {}, traded: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
@@ -415,7 +416,7 @@ export function apply(state, cmd) {
   } else if (cmd.type === 'sell') {
     sold[cmd.id] = (sold[cmd.id] || 0) + cmd.n; earned += priceOf(cmd.id, cmd.day) * cmd.n;
   } else if (cmd.type === 'buy') {
-    goods[cmd.item] = (goods[cmd.item] || 0) + 1; spent += SHOP[cmd.item];
+    goods[cmd.item] = (goods[cmd.item] || 0) + 1; spent += costOf(cmd.item);
   } else if (cmd.type === 'thank') {
     const { step, coins, item } = thanksReady(state, cmd.who, cmd.bond);
     thanks[cmd.who] = step; earned += coins; if (item) goods[item] = 1;
@@ -476,6 +477,7 @@ const MIGRATIONS = {
   7: (data) => ({ ...data, version: 8, gifts: {} }),
   8: (data) => ({ ...data, version: 9, sold: {}, earned: 0, spent: 0, goods: {}, thanks: {} }), // 장터와 답례(2026-12-24)
   9: (data) => ({ ...data, version: 10, traded: {} }), // 친구와 주고받은 것(2026-12-24)
+  10: (data) => ({ ...data, version: 11 }), // 큰 물건(2026-12-25)
 };
 
 export function serializeFarm(state) {

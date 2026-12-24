@@ -10,23 +10,34 @@
 import { seededRandom } from './forest.js';
 import { NEIGHBOR_IDS, knownNeighbor } from './gifts.js';
 
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const COIN = '잎전';
 // 하나를 팔 때 받는 잎전(초기값. 기르는 시간과 드문 정도를 따랐다). 이름은 CROPS, FISH, GATHER, YIELDS 와 같다(단위 시험이 본다)
-export const PRICES = Object.freeze({
-  turnip: 2, strawberry: 5, sunflower: 9,
+// 작물은 씨앗을 줍고 기다린 몫을 낚시보다 덜 받고 있어 2026-12-25에 올렸다(2, 5, 9 → 3, 7, 14)
+export const HOME_PRICES = Object.freeze({
+  turnip: 3, strawberry: 7, sunflower: 14,
   medaka: 3, crucian: 4, carp: 7, catfish: 12, goby: 3, mackerel: 6, porgy: 12,
   pinecone: 2, mushroom: 3, feather: 5,
   apple: 3, honey: 6, wool: 8, // 농원에서 거둔 것(care.js, 16단계)
 });
+// 조개섬(isle.js)과 그늘숲(wood.js)에서 얻은 것(2026-12-25). 이름은 두 파일의 FINDS 와 같다. 만들고 고치는 데 쓰는 재료라 많이 나오지 않는다.
+// 오늘 찾는 것에는 넣지 않는다: 아직 가 보지 않은 사람에게 이름을 먼저 알리지 않는다. 친구와 바꾸는 것(trade.js)에도 들지 않는다
+export const FAR_PRICES = Object.freeze({ crystal: 10, fossil: 9, moss: 4, pearl: 16, shell: 3, star: 60, shard: 5, thread: 5, horn: 60 });
+export const PRICES = Object.freeze({ ...HOME_PRICES, ...FAR_PRICES });
+export const HOME_PRICE_IDS = Object.freeze(Object.keys(HOME_PRICES));
 export const PRICE_IDS = Object.freeze(Object.keys(PRICES));
 export const WANTED = 3, WANTED_TIMES = 2; // 하루에 찾는 것의 수와 그 값의 배
 // 좌판에 나오는 물건(집에만 놓는다. 이름은 parts.js 의 부품 이름과 같다). 하루에 STALL 가지씩 돌아가며 나온다
 export const SHOP = Object.freeze({ pinwheel: 20, stone_tower: 25, sotdae: 30, jar_stand: 40, lantern: 45, low_bench: 70 });
 export const SHOP_IDS = Object.freeze(Object.keys(SHOP));
 export const STALL = 3;
+// 큰 물건(2026-12-25). 좌판에 늘 있고 값이 비싸다. 무엇을 보고 모을지 날마다 바뀌지 않게 한다
+export const BIG = Object.freeze({ stone_lantern: 120, folding_screen: 160, flower_cart: 200, swing: 280, garden_pond: 420, vine_pavilion: 700 });
+export const BIG_IDS = Object.freeze(Object.keys(BIG));
+export const costOf = (id) => (own(SHOP, id) ? SHOP[id] : own(BIG, id) ? BIG[id] : 0);
 // 주민이 친구가 되면 주는 것. 하나뿐이고 팔거나 사지 못한다
 export const KEEPSAKES = Object.freeze({ dani: 'scarecrow', haesol: 'shell_lamp', boreum: 'telescope' });
-export const GOODS = Object.freeze([...SHOP_IDS, ...Object.values(KEEPSAKES)]);
+export const GOODS = Object.freeze([...SHOP_IDS, ...Object.values(KEEPSAKES), ...BIG_IDS]);
 // 답례의 차례. bond: 이 사이(neighbors.js BONDS 의 차례)부터 받는다. 하나씩 차례로 받는다
 export const THANKS = Object.freeze([
   Object.freeze({ bond: 2, coins: 15 }),
@@ -34,16 +45,15 @@ export const THANKS = Object.freeze([
   Object.freeze({ bond: 4, coins: 60 }),
 ]);
 
-const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export const amount = (n) => Number.isSafeInteger(n) && n >= 0; // 잎전의 수
 export const knownGood = (id) => typeof id === 'string' && GOODS.includes(id);
-export const isShop = (id) => typeof id === 'string' && own(SHOP, id);
+export const isShop = (id) => typeof id === 'string' && (own(SHOP, id) || own(BIG, id)); // 장터에서 사는 것인가
 const dayNo = (day) => { const n = Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000); return Number.isSafeInteger(n) ? n : 0; };
 
 // ---- 오늘의 장터 ----
 export function wantedOn(day) {
-  const random = seededRandom((dayNo(day) * 2654435761) ^ 0x6a09e667), pool = [...PRICE_IDS], out = [];
+  const random = seededRandom((dayNo(day) * 2654435761) ^ 0x6a09e667), pool = [...HOME_PRICE_IDS], out = [];
   while (out.length < WANTED) out.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
   return out;
 }
@@ -55,7 +65,7 @@ export function stallOn(day) {
   return (no % 2 === 0) === first ? [...one] : SHOP_IDS.filter((id) => !one.includes(id));
 }
 export const priceOf = (id, day) => (own(PRICES, id) ? PRICES[id] * (wantedOn(day).includes(id) ? WANTED_TIMES : 1) : 0);
-// others: 농사 기록 말고 잎전을 받은 기록들(채집, 농원)
+// others: 농사 기록 말고 잎전을 받은 기록들(채집, 농원, 섬, 그늘숲)
 export const balance = (farm, ...others) => Math.max(0, others.reduce((sum, r) => sum + (r?.earned || 0), farm?.earned || 0) - (farm?.spent || 0));
 
 // ---- 기록에 함께 적는 것 ----
@@ -96,12 +106,12 @@ export function trimGoods(rawGoods, rawThanks) {
 // ---- 할 수 있는가 ----
 export const SELL_MAX = 9999; // 한 번에 파는 수의 한도
 export const sellCount = (n) => Number.isSafeInteger(n) && n >= 1 && n <= SELL_MAX;
-// purse: 채집과 농원 기록에서 받은 잎전(farm 기록에는 없는 몫)
+// purse: 채집, 농원, 섬, 그늘숲 기록에서 받은 잎전(farm 기록에는 없는 몫)
 export function buyCheck(farm, item, day, purse = 0) {
   if (!isShop(item)) return { ok: false, reason: '팔지 않는 물건입니다' };
-  if (!stallOn(day).includes(item)) return { ok: false, reason: '오늘은 나오지 않은 물건입니다' };
-  const have = balance(farm, { earned: purse });
-  return have < SHOP[item] ? { ok: false, short: SHOP[item] - have, reason: `${COIN} ${SHOP[item] - have}개가 모자랍니다` } : { ok: true };
+  if (own(SHOP, item) && !stallOn(day).includes(item)) return { ok: false, reason: '오늘은 나오지 않은 물건입니다' };
+  const have = balance(farm, { earned: purse }), price = costOf(item);
+  return have < price ? { ok: false, short: price - have, reason: `${COIN} ${price - have}개가 모자랍니다` } : { ok: true };
 }
 // 그 주민에게서 지금 받을 답례(없으면 null). bond: 그 주민과의 사이
 export function thanksReady(farm, who, bond) {
