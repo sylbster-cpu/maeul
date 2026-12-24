@@ -166,6 +166,8 @@ export function createTrailMusic(audio) {
       clearInterval(timer);
       close(0.6);
     },
+    // 소리 단추를 눌렀다. 0.15초마다 도는 시계를 기다리지 않고 바로 끊거나 새로 튼다(기계가 바쁘면 그 시계가 1초 가까이 밀린다)
+    sync() { scheduleAhead(); },
     // 자동 시험이 읽는다. sessions 는 지금까지 새로 튼 횟수
     get state() { return { playing, scheduled, sessions, level: session ? session.master.gain.value : 0, ready: !!ctx }; },
   };
