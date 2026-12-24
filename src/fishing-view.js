@@ -302,8 +302,9 @@ export function createPondView({ view, figure }) {
   function dragonflyGoal(from) {
     for (let k = 0; k < 14; k++) { const p = dragonflySpot(); if (!nearBobber(p, 1.8) && clearWay(from, p)) return p; }
     // 비켜 갈 길이 없으면 연못 건너편으로 간다. 그 자리도 가리는 쪽이면(동쪽 물가에서 낚시할 때) 다른 쪽을 고른다
-    const away = [[1.2, -0.5], [1.2, 0.5], [-POND.rx * 2 - 1.2, -0.5], [-POND.rx * 2 - 1.2, 0.5]].map(([x, z]) => new THREE.Vector3(POND.x + POND.rx + x, 1.1, POND.z + POND.rz * z));
-    return away.find((p) => clearWay(from, p)) || away.find((p) => !overFolk(p)) || away[0];
+    const away = [[1.2, -0.5], [1.2, 0.5], [-POND.rx * 2 - 1.2, -0.5], [-POND.rx * 2 - 1.2, 0.5]].map(([x, z]) => new THREE.Vector3(POND.x + POND.rx + x, 1.1, POND.z + POND.rz * z))
+      .filter((p) => !dragonflies.some((d) => d.visible && (d.position.distanceTo(p) < 0.5 || d.userData.to.distanceTo(p) < 0.5))); // 이미 앉은 자리에서 제자리 뛰기를 하거나 둘이 겹치지 않는다
+    return away.find((p) => clearWay(from, p)) || away.find((p) => !overFolk(p)) || away[0] || from.clone();
   }
   // 화면에서 사람의 몸과 낚싯대, 줄을 가리는 자리인지. 카메라에서 본 가로와 세로로 잰다(앞뒤로 떨어져 있어도 화면에서 겹치면 가린다)
   // 몸은 발에서 머리 위까지의 네모, 낚싯대와 줄은 몸 앞에서 낚싯대 끝을 지나 찌까지 이은 선이다. 카메라의 기울기(낚시할 때 더 낮다)를 그대로 쓴다
