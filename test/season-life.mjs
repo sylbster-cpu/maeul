@@ -144,13 +144,14 @@ export default async function seasonLife(page, { out, logs }) {
   // 겨울에 고른 곤충의 고리: 눈 위에서 보이는 짙은 빛깔(경계가 낮을 때). 꽃밭의 곤충 곁에 서서 고른다
   await at('?season=winter&hour=12&weather=clear');
   const ring = await g(async () => {
-    const life = window.__game.life, i = life.insects.findIndex((b) => b.habitat === 'flowers'), bug = life.insects[i], c = window.__game.character;
-    c.teleport(bug.x + 2.2, bug.z + 2.2); window.__game.view.snapFocus(bug.x, bug.z);
-    await new Promise((r) => setTimeout(r, 600));
-    life.action('life:bug:' + i);
-    await new Promise((r) => setTimeout(r, 400));
-    let found = null;
-    window.__game.view.scene.traverse((o) => { if (o.userData?.special === 'life:bug:' + i) { const r = o.children.find((k) => k.geometry?.type === 'RingGeometry'); found = { shown: o.visible && r.visible, color: r.material.color.getHex(), alert: life.insects[i].alert }; } });
+    const life = window.__game.life, c = window.__game.character, frames = (n) => new Promise((done) => { const step = () => (--n > 0 ? requestAnimationFrame(step) : done()); requestAnimationFrame(step); });
+    const { areaAt } = await import('./src/commons.js'); let found = null;
+    // 곤충의 자리는 켤 때마다 다르다. 곁의 설 자리가 초원 밖이면 고를 수 없고, 다가가면 달아나는 일도 있다. 초원 안에 설 수 있는 곤충을 고르고, 달아났으면 다른 곤충을 고른다(2026-12-24 main 의 wild)
+    for (let n = 0; n < 8 && !found?.shown; n++) {
+      const spots = [[2.2, 2.2], [-2.2, 2.2], [2.2, -2.2], [-2.2, -2.2]], picks = life.insects.flatMap((b, i) => (b.habitat === 'flowers' && !b.cooldown && !b.leave ? spots.filter(([x, z]) => areaAt(b.x + x, b.z + z) === 'meadow').map((s) => ({ i, b, s })) : [])), pick = picks[n % picks.length]; if (!pick) { await frames(20); continue; }
+      const { i, b, s } = pick; c.teleport(b.x + s[0], b.z + s[1]); window.__game.view.snapFocus(b.x, b.z); await frames(8); life.action('life:bug:' + i); await frames(6);
+      window.__game.view.scene.traverse((o) => { if (o.userData?.special === 'life:bug:' + i) { const r = o.children.find((k) => k.geometry?.type === 'RingGeometry'); found = { shown: o.visible && r.visible, color: r.material.color.getHex(), alert: life.insects[i].alert, n }; } });
+    }
     return found;
   });
   const lum = (c) => 0.299 * (c >> 16 & 255) + 0.587 * (c >> 8 & 255) + 0.114 * (c & 255);

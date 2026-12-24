@@ -39,11 +39,12 @@ export default async function isleTour(page, { out, logs }) {
   const first = await page.locator('#message').textContent(); say('갈림길에서 두 길의 기척과 바람을 한 번에 읽는다', /^왼쪽에 .+\. 오른쪽에 .+\.$/.test(first) && /바람/.test(first) && first.length <= 34, first); await shot('gate');
   let here = 'gate'; const path = [], got = {};
   const enter = async (to) => { const out_ = cave.exits[here], key = out_.length === 1 ? 'right' : out_[0] === to ? 'left' : 'right'; await go(key); const ok = await calmRoom(to); here = to; path.push(to); return ok; };
+  // 벽의 구석을 먼저 두드린다. 숨은 자리는 가장자리에서 0.14 안에 없으므로(isle.js TAP.edge) 한 번에 드러나지 않는다. 가운데를 두드리면 열 번에 한 번쯤 바로 캐져 다음 순서가 막혔다(2026-12-24 main)
   const wall = {}, dig = async (mode) => {
     const kind = cave.kinds[here], before = (await saved()).found[kind]?.count || 0; await go('vein');
     if (['crystal', 'fossil', 'star'].includes(kind)) {
       if (!await until(() => !!document.querySelector('#isle-panel[open] #tap-stage'))) return null;
-      if (mode === 'wall') { const box = await page.locator('#tap-stage').boundingBox(); await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.5); await page.waitForTimeout(350); await shot('tap'); wall.hit = await page.locator('#tap-stage').getAttribute('data-taps');
+      if (mode === 'wall') { const box = await page.locator('#tap-stage').boundingBox(); await page.touchscreen.tap(box.x + box.width * 0.03, box.y + box.height * 0.03); await page.waitForTimeout(350); await shot('tap'); wall.hit = await page.locator('#tap-stage').getAttribute('data-taps');
         await page.locator('#isle-panel .life-close').tap(); await until(() => !document.getElementById('isle-panel').open); await go('vein'); await until(() => !!document.querySelector('#isle-panel[open] #tap-stage')); wall.again = await page.locator('#tap-stage').getAttribute('data-taps'); }
       for (let i = 0; i < 9 && await page.locator('#tap-assist:not(:disabled)').count(); i++) await page.locator('#tap-assist').tap();
       await until(() => /캤습니다/.test(document.getElementById('tap-line')?.textContent || '')); if (kind === 'crystal' || mode === 'wall') { await page.waitForTimeout(400); await shot('found'); } await page.locator('#isle-panel .life-close').tap(); wall.focus = await until(() => !!document.activeElement?.closest('#actions'), null, 3000);

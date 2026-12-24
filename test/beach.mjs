@@ -81,7 +81,7 @@ export default async function beachTour(page, { out, logs }) {
           if (sparks > 1 && burstAt === null) burstAt = 1;
           burst = Math.max(burst, sparks);
           if (++tail >= 4) { done({ seen, frames: n, clear: Math.round(clear * 100) / 100, clearAt, flying, burst, burstAt }); return; }
-        } else if (performance.now() - began > 40000) { done({ seen, frames: n, clear: null, clearAt, flying, burst, burstAt }); return; }
+        } else if (performance.now() - began > 60000) { done({ seen, frames: n, clear: null, clearAt, flying, burst, burstAt }); return; }
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -175,8 +175,8 @@ export default async function beachTour(page, { out, logs }) {
     await page.waitForFunction(() => window.__game.fishing.phase === 'idle', null, { timeout: 15000, polling: 200 }).catch(() => {});
     await g(() => { window.__game.character.teleport(9, 27.5); window.__game.view.snapFocus(9, 27.5); window.__game.fishing.setRandom(() => 0.99); });
     await groundTap(10, 33.2);
+    await startLeapProbe(); // 입질 뒤에 걸면 느린 기계에서 당길 때를 놓친다(2026-12-24 PR #148)
     const bit2 = await waitPhase('bite', 30000);
-    await startLeapProbe();
     await pull();
     const got = await waitPhase('result', 20000);
     await frames(2);
