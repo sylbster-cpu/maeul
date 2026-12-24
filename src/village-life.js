@@ -195,7 +195,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
     // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다
     const goods=farmGoods();if(!goods)return;
-    body.append(el('p','거둔 것과 낚은 물고기로도 만듭니다. 만든 것은 집과 쉼터에 놓습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
+    body.append(el('p','거둔 것과 물고기로도 만듭니다. 집과 쉼터에 놓습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 단추는 그대로 둘 다 누를 수 있다(farming.js makePlan)
     const choice=goods.choice?.();if(choice){const note=el('p',choice+' 만들 것을 골라 보세요.');note.id='farm-make-choice';body.append(note);}
     // 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js). 바구니, 화병, 어항은 바로 만든다

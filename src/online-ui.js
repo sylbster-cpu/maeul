@@ -100,10 +100,10 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
     if (!isVisitor) refreshState();
     if (isVisitor) {
       title.textContent = '친구 집에 인사 남기기';
-      explanation.textContent = '한 번 남긴 인사는 집주인이 다음에 접속했을 때 확인합니다. 집은 수정할 수 없습니다.';
+      explanation.textContent = '집주인이 다음에 접속하면 인사를 봅니다.';
     } else {
       title.textContent = '온라인 집 공유';
-      explanation.textContent = '버튼을 누른 시점의 집을 서버에 게시합니다. 친구는 짧은 링크로 방문해 인사를 남길 수 있습니다.';
+      explanation.textContent = '지금 모습의 집을 게시합니다. 친구가 링크로 방문해 인사를 남깁니다.';
     }
     $('online-close').focus();
   }
@@ -133,8 +133,8 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
       toast('온라인 집 게시가 완료됐습니다');
       openShare(link, {
         title: '온라인 방문 링크',
-        description: '친구가 이 주소로 방문하면 서버에 게시한 집을 구경하고 인사말을 남길 수 있습니다.',
-        footnote: '이후 꾸민 모습은 다시 온라인 게시를 눌러야 반영됩니다. 계정이 익명이므로 브라우저 데이터를 지우면 수정 권한을 잃을 수 있습니다.',
+        description: '친구가 이 주소로 집을 구경하고 인사를 남깁니다.',
+        footnote: '나중에 바꾼 모습은 다시 게시해야 보입니다.',
       });
     }, refreshState); });
 

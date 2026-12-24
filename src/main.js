@@ -639,7 +639,7 @@ async function start(saved = {}) {
   // 단추와 창을 캔버스에 그린다. 이름표는 걷는 동안 늘 움직이므로 따로 두어 나머지를 다시 그리지 않게 한다
   const byId = (id) => document.getElementById(id);
   const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'tag-canvas']) byId(id).hidden = true; };
-  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('fish-layer'), byId('village-life-panel')?.dataset.panel === 'cook' ? null : byId('village-life-panel')] });
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('wreath-layer'), byId('village-life-panel')] });
   const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
   if (screenCanvas) document.body.classList.add('canvas-ui');
   function frame(now) {
@@ -742,7 +742,7 @@ function reportStartupError(error) {
   const panel=document.getElementById('loading');
   if(!panel)return;
   panel.hidden=false;
-  panel.textContent='마을을 불러오지 못했습니다. 아래 버튼으로 다시 시도해 주세요.';
+  panel.textContent='마을을 불러오지 못했습니다.';
   const retry=document.createElement('button');retry.type='button';retry.textContent='다시 시작';
   retry.style.cssText='display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;';
   retry.addEventListener('click',()=>window.location.reload());panel.append(retry);

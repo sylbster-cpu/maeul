@@ -7,8 +7,9 @@ export const PALETTE = {
 const px = (v) => parseFloat(v) || 0;
 const box = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); };
 const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
-// 빛깔을 어둡게(t<0) 밝게(t>0). 셈한 값(rgb)만 받는다
+// 빛깔을 어둡게(t<0) 밝게(t>0). 셈한 값(rgb)과 여섯 자리 #값을 받는다
 export function tint(color, t) {
+  if (/^#[0-9a-f]{6}$/i.test(color)) color = `rgb(${[1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))})`;
   const m = /rgba?\(([^)]+)\)/.exec(color); if (!m) return color;
   const [r, g, b, a = 1] = m[1].split(/[,\s/]+/).filter(Boolean).map(Number), to = t < 0 ? 0 : 255, k = Math.abs(t), f = (v) => Math.round(v + (to - v) * k);
   return `rgba(${f(r)},${f(g)},${f(b)},${a})`;
@@ -49,7 +50,30 @@ function ribbon(ctx, r, fill) {
 }
 const dim = (color) => (ctx) => { ctx.fillStyle = color; ctx.fillRect(-999, -999, 9999, 9999); };
 
-const button = (ctx, r, { cs, colors, down }) => lifted(ctx, r, cs, colors, down, Math.min(13, px(cs.borderTopLeftRadius) || 12));
+// 화면 끝까지 닿는 널빤지. side 1 은 아래에, -1 은 위에 짙은 단이 있다
+function plank(ctx, r, c, side) {
+  const { left: x, top: y, width: w, height: h } = r, g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#96612f'); g.addColorStop(1, '#7d4e25'); // 작은 크림빛 글이 읽히게 간판처럼 짙게
+  ctx.save(); shadow(ctx, c, side * 3, 8); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); noShadow(ctx); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.strokeStyle = c.grain; ctx.lineWidth = 1.2;
+  for (let i = 1, n = Math.max(2, Math.round(h / 14)); i < n; i++) { const yy = y + (h * i) / n; ctx.beginPath(); ctx.moveTo(x, yy); ctx.bezierCurveTo(x + w * 0.3, yy + 3, x + w * 0.6, yy - 3, x + w, yy + 1); ctx.stroke(); }
+  ctx.fillStyle = c.woodDark; ctx.fillRect(x, side > 0 ? y + h - 4 : y, w, 4); ctx.restore();
+}
+// 여는 화면의 언덕과 작은 집
+function hills(ctx, r) {
+  const { left: x, width: w, bottom: b, height: h } = r, y = b - h * 0.2; ctx.save(); ctx.beginPath(); ctx.rect(x, r.top, w, h); ctx.clip();
+  ctx.fillStyle = '#9cc27d'; ctx.beginPath(); ctx.ellipse(x + w * 0.2, y + h * 0.2, w * 0.7, h * 0.27, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#86b069'; ctx.beginPath(); ctx.ellipse(x + w * 0.85, y + h * 0.22, w * 0.75, h * 0.26, 0, 0, 7); ctx.fill();
+  const hx = x + w * 0.76, hy = y - h * 0.02; ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#6b4423'; ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.rect(hx - 20, hy - 20, 40, 26); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c4583d'; ctx.beginPath(); ctx.moveTo(hx - 27, hy - 19); ctx.lineTo(hx, hy - 42); ctx.lineTo(hx + 27, hy - 19); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#39795a'; ctx.beginPath(); ctx.rect(hx - 6, hy - 11, 12, 17); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+// 친구의 말풍선. 꼬리의 자리는 CSS 의 --tail 을 읽는다
+function bubble(ctx, r, { el, cs }) {
+  const x = r.left + r.width / 2 + px(cs.getPropertyValue('--tail')), under = el.classList.contains('below'), y = under ? r.top : r.bottom, s = under ? -1 : 1;
+  ctx.save(); ctx.shadowColor = '#0003'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; box(ctx, r.left, r.top, r.width, r.height, 12); ctx.fillStyle = '#fffaf0'; ctx.fill(); noShadow(ctx); ctx.lineWidth = 2; ctx.strokeStyle = '#a8733f'; ctx.lineJoin = 'round'; ctx.stroke();
+  if (!el.classList.contains('side')) { ctx.beginPath(); ctx.moveTo(x - 6, y - s); ctx.lineTo(x, y + s * 7); ctx.lineTo(x + 6, y - s); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x, y + s * 7); ctx.lineTo(x + 6, y); ctx.stroke(); }
+  ctx.restore();
+}
+
+// ink: null 은 바깥에서 물려받은 글 빛깔을 지운다(단추의 글은 자기 빛깔로 적는다)
+const button = (ctx, r, { cs, colors, down }) => { lifted(ctx, r, cs, colors, down, Math.min(13, px(cs.borderTopLeftRadius) || 12)); return { ink: null }; };
 // 메뉴의 그림(24×24). 열쇠는 단추의 id 나 data-art
 const MENU_ART = {
   'cam-left': 'M5 12a7.2 7.2 0 1 0 2.6-5.5M8.6 2.6L7 6.9l4.5 1.2', 'cam-right': 'M19 12a7.2 7.2 0 1 1-2.6-5.5M15.4 2.6L17 6.9l-4.5 1.2', 'menu-toggle': 'M5.5 7h13M5.5 12h13M5.5 17h13',
@@ -79,7 +103,7 @@ const SKINS = [
   ['.dock', (ctx, r, { colors: c }) => { wood(ctx, r.left, r.top, r.width, r.height - 2, 18, c); }],
   ['.save-chip', (ctx, r, { cs, colors: c }) => { ctx.save(); box(ctx, r.left, r.top, r.width, r.height, 9); ctx.fillStyle = cs.backgroundColor; ctx.fill(); ctx.setLineDash([3, 3]); ctx.strokeStyle = c.wood; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore(); }],
   ['.hint, .toast', (ctx, r, { cs }) => ribbon(ctx, { left: r.left - 4, top: r.top, width: r.width + 8, height: r.height }, cs.backgroundColor)],
-  ['.share-layer', dim('rgba(24,16,8,0.55)')],
+  ['.share-layer, .online-layer, .layer, .invite-layer', dim('rgba(24,16,8,0.55)')],
   // 수첩: 가죽 표지와 위쪽의 고리
   ['.share-panel', (ctx, r, { colors: c }) => {
     framed(ctx, r, c, { edge: c.leather, side: 7 }); ctx.save(); ctx.lineWidth = 2.4;
@@ -92,7 +116,31 @@ const SKINS = [
   ['.talk-box h2', (ctx, r) => { wood(ctx, r.left, r.top, r.width, r.height, 9, PALETTE.light); return { ink: '#fff8e4' }; }],
   ['.talk-next', (ctx, r) => { const x = r.right - 25, y = r.bottom - 21; ctx.beginPath(); ctx.moveTo(x - 8, y - 5); ctx.lineTo(x + 8, y - 5); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = ctx.fillStyle = PALETTE.light.wood; ctx.stroke(); ctx.fill(); }],
   ['.life-panel', (ctx, r) => { const c = PALETTE.light; dim('rgba(24,16,8,0.42)')(ctx); framed(ctx, r, c); for (const [x, y] of [[r.left + 10, r.top + 10], [r.right - 10, r.top + 10], [r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10]]) nail(ctx, x, y, c); return { inset: 7 }; }],
-  ['.menu, .sheet, .help', (ctx, r, { colors: c }) => framed(ctx, r, c, { side: 5 })],
+  // 딸린 화면(쉼터, 작은 연주): 위아래의 막대는 널빤지, 글은 그 위에 크림빛으로
+  ['#app > header', (ctx, r, { colors: c }) => { plank(ctx, r, c, 1); }],
+  ['#app > header :is(.heading, #owned)', () => ({ ink: '#fff8e4' })],
+  ['#actions, #controls', (ctx, r, { colors: c }) => { plank(ctx, r, c, -1); }],
+  ['#controls > #status', () => ({ ink: '#fff8e4' })],
+  ['#message, #stage-tag, #note-bubble', (ctx, r, { colors: c }) => { if (r.width > 24) ribbon(ctx, { left: r.left - 4, top: r.top, width: r.width + 8, height: r.height }, 'rgb(255,250,236)'); }],
+  ['.lobby, .loading, #loading', (ctx, r, { el }) => { const g = ctx.createLinearGradient(0, r.top, 0, r.bottom); g.addColorStop(0, '#bfe0e6'); g.addColorStop(0.62, '#dcebc6'); g.addColorStop(1, '#a9c98a'); ctx.fillStyle = g; ctx.fillRect(r.left, r.top, r.width, r.height); if (r.height > 260) hills(ctx, r); return el.id === 'loading' ? { ink: '#304a38' } : {}; }],
+  ['#talk', (ctx, r, { colors: c }) => wood(ctx, r.left - 5, r.top - 5, r.width + 10, r.height + 10, 16, c)],
+  ['.say-bubble', bubble],
+  ['.key', (ctx, r, o) => {
+    const on = o.el.classList.contains('active'), { left: x, top: y, width: w } = r, h = r.height - 3; ctx.save(); if (on) ctx.translate(0, 2);
+    box(ctx, x, y + 3, w, h, 10); ctx.fillStyle = '#8d6a3a'; ctx.fill(); box(ctx, x, y, w, h, 10); ctx.fillStyle = on ? '#f2c66a' : o.el.classList.contains('high') ? '#dfe8c8' : '#f3e4c2'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#8d6a3a'; ctx.stroke(); ctx.restore();
+  }],
+  ['.tine', (ctx, r) => { const g = ctx.createLinearGradient(r.left, 0, r.right, 0); g.addColorStop(0, '#8f8b7c'); g.addColorStop(0.45, '#f4f1e4'); g.addColorStop(1, '#8f8b7c'); box(ctx, r.left, r.top, r.width, r.height, 3); ctx.fillStyle = g; ctx.fill(); }],
+  ['#draft', (ctx, r, { colors: c }) => { box(ctx, r.left, r.top, r.width, r.height, 12); ctx.fillStyle = c.paper; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c.paperEdge; ctx.stroke(); }],
+  // 화환의 칸: 빈 칸은 점선, 꽂은 칸은 나무 테
+  ['.wreath-slot', (ctx, r, { el, cs, colors: c, down }) => {
+    const on = el.classList.contains('filled'), R = r.width / 2 - 2, x = r.left + r.width / 2, y = r.top + r.height / 2;
+    ctx.save(); if (on && !down) shadow(ctx, c, 2, 5); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = cs.backgroundColor; ctx.fill(); noShadow(ctx); if (!on) ctx.setLineDash([5, 5]); ctx.lineWidth = 2.5; ctx.strokeStyle = on ? c.wood : c.line; ctx.stroke(); ctx.restore();
+  }],
+  ['.wreath-swatch', (ctx, r, { el, cs, colors: c }) => {
+    const R = r.width / 2 - 1.5, x = r.left + r.width / 2, y = r.top + r.height / 2; ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = el.classList.contains('none') ? c.paper : cs.backgroundColor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c.woodDark; ctx.stroke();
+    if (el.classList.contains('none')) { ctx.beginPath(); ctx.moveTo(x - R * 0.6, y + R * 0.6); ctx.lineTo(x + R * 0.6, y - R * 0.6); ctx.stroke(); } ctx.restore();
+  }],
+  ['.menu, .sheet, .help, .online-panel, .lobby-panel, .panel, #sheet', (ctx, r, { colors: c }) => framed(ctx, r, c, { side: 5 })],
   ['.catch-card', (ctx, r, { el, cs, colors: c }) => framed(ctx, r, c, { edge: el.dataset.tier > 0 ? cs.borderTopColor : c.wood, side: 5 })],
   ['#rare-dim', (ctx, r) => { const g = ctx.createRadialGradient(r.left + r.width / 2, r.top + r.height * 0.45, Math.min(r.width, r.height) * 0.3, r.left + r.width / 2, r.top + r.height * 0.45, Math.max(r.width, r.height) * 0.75); g.addColorStop(0, 'rgba(20,16,10,0)'); g.addColorStop(1, 'rgba(20,16,10,0.55)'); ctx.fillStyle = g; ctx.fillRect(r.left, r.top, r.width, r.height); }],
   // 수첩의 책갈피. 고른 것은 위로 솟는다
@@ -112,7 +160,7 @@ const SKINS = [
   }],
   // 곤충 도감에서는 닫기가 아래에 붙어 있다. 뒤의 카드가 비치지 않게 종이 띠를 먼저 깐다
   ['#fish-close', (ctx, r, o) => { if (o.cs.position === 'sticky') { ctx.fillStyle = o.colors.paper; ctx.fillRect(r.left - 20, r.top - 8, r.width + 40, 99); } button(ctx, r, o); }],
-  ['button', button],
+  ['button, a.back, .lobby-panel a', button],
   ['summary', (ctx, r, { cs, el }) => { const x = r.left + 4, y = r.top + r.height / 2; ctx.fillStyle = cs.color; ctx.beginPath(); if (el.parentElement.open) { ctx.moveTo(x - 4, y - 3); ctx.lineTo(x + 6, y - 3); ctx.lineTo(x + 1, y + 4); } else { ctx.moveTo(x - 2, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x - 2, y + 5); } ctx.fill(); }],
   // 줄 사이는 점선으로 가른다
   ['.log-list li, #fish-list li, #gather-list li', (ctx, r, { colors: c }) => { ctx.save(); ctx.strokeStyle = c.line; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(r.left, r.bottom - 1); ctx.lineTo(r.right, r.bottom - 1); ctx.stroke(); ctx.restore(); }],

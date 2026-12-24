@@ -59,7 +59,7 @@ export function openCook({ body, item, calm = false, sound, haptics, onDone, onC
   const assist = el('button', 'cook-assist', spec.verb); assist.type = 'button'; assist.id = 'cook-assist';
   const cancel = el('button', 'cook-cancel', '그만두기 · 재료는 그대로입니다'); cancel.type = 'button'; cancel.id = 'cook-cancel';
   let stopped = false, frame = 0, lastTime = 0, note = '', notch = 0, ended = false, timer = 0;
-  let soup, bits, ladle, fish, ladleAngle = -0.6;
+  let soup, bits, ladle, fish, ladleAngle = -0.6; // 캔버스를 쓸 수 없을 때는 아래의 요소가 그대로 보인다
 
   if (spec.kind === 'stir') {
     const pot = el('div', 'cook-pot'); soup = el('div', 'cook-soup'); bits = el('div', 'cook-bits'); ladle = el('div', 'cook-ladle');
@@ -146,6 +146,30 @@ export function openCook({ body, item, calm = false, sound, haptics, onDone, onC
     timer = setTimeout(() => { if (!stopped) onDone?.(); }, calm ? 200 : 550);
   }
   function stop() { stopped = true; cancelAnimationFrame(frame); clearTimeout(timer); }
+  // 캔버스 화면(canvas-ui.js)이 부른다. 냄비, 국자, 김, 석쇠, 생선을 CSS 와 같은 자리에 그린다. 200×200 을 기준으로 그린다
+  const born = performance.now(); let turnedAt = -9999, seenSide = 0;
+  stage.paint = (ctx, r, { now }) => {
+    const still = calm || matchMedia('(prefers-reduced-motion: reduce)').matches, p = cookProgress(state), t = (now - born) / 1000; let live = false;
+    ctx.save(); ctx.translate(r.left, r.top); ctx.scale(r.width / 200, r.height / 200); ctx.lineJoin = 'round';
+    const disc = (x, y, R, fill) => { ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = fill; ctx.fill(); }, slab = (x, y, w, h, rad, fill) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, rad); ctx.fillStyle = fill; ctx.fill(); };
+    if (state.kind === 'stir') {
+      slab(-14, 84, 26, 32, 10, '#3d3027'); slab(188, 84, 26, 32, 10, '#3d3027'); disc(100, 105, 100, '#00000026'); disc(100, 100, 100, '#3d3027'); disc(100, 100, 93, '#7a6654'); disc(100, 100, 85, mix(...SOUP[item], p));
+      ctx.save(); ctx.beginPath(); ctx.arc(100, 100, 85, 0, 7); ctx.clip(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff2e'; for (const R of [34, 58]) { ctx.beginPath(); ctx.arc(100, 100, R, ladleAngle + 0.4, ladleAngle + 2.4); ctx.stroke(); }
+      ctx.translate(100, 100); ctx.rotate((state.turned * 140 * Math.PI) / 180); for (const [x, y, w, h, color] of BITS[item]) { const bx = -85 + x * 1.7, by = -85 + y * 1.7; slab(bx, by + 2, w, h, Math.min(w, h) * 0.45, '#0000002b'); slab(bx, by, w, h, Math.min(w, h) * 0.45, color); } ctx.restore();
+      ctx.save(); ctx.translate(100, 100); ctx.rotate(ladleAngle); slab(-2, -3, 78, 10, 5, '#00000033'); slab(-2, -5, 78, 10, 5, '#b98a52'); disc(70, 0, 15, '#a87a44'); disc(70, 0, 11, '#c99a60'); ctx.restore();
+      if (p >= 1 / 3 && !still && !state.done) { live = true; for (let i = 0; i < 3; i++) { const k = ((t + i * 0.6) % 1.8) / 1.8; ctx.globalAlpha = Math.sin(Math.PI * k) * 0.6; disc(72 + i * 28, 52 - k * 44, 7 + k * 6, '#fff'); } ctx.globalAlpha = 1; }
+    } else {
+      slab(0, 23, 200, 164, 16, '#00000026'); slab(0, 18, 200, 164, 16, '#332b26'); slab(5, 23, 190, 154, 11, '#4a4039'); for (let x = 20; x < 190; x += 19) slab(x, 25, 4, 150, 2, '#8d8377');
+      const heat = state.done ? 1 : state.heat, color = mix(...FISH, heat), ready = canFlip(state); if (state.side !== seenSide) { seenSide = state.side; turnedAt = now; }
+      const k = still ? 1 : Math.min(1, (now - turnedAt) / 320), flip = (state.side ? -1 : 1) * (k < 1 ? -Math.cos(Math.PI * k) : 1); if (k < 1) live = true;
+      const lift = ready && !still ? Math.abs(Math.sin(t * 3.5)) * 6 : 0; if (ready && !still) live = true;
+      ctx.save(); ctx.translate(93, 100 - lift); ctx.scale(1, Math.abs(flip) < 0.08 ? 0.08 : flip);
+      const body2 = (grow, fill) => { ctx.beginPath(); ctx.ellipse(0, 0, 75 + grow, 37 + grow, 0, 0, 7); ctx.moveTo(62, 0); ctx.lineTo(104 + grow, -24 - grow); ctx.lineTo(104 + grow, 24 + grow); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+      if (ready) body2(6, '#e9ac23'); body2(2, '#4a2a1677'); body2(0, color); ctx.globalAlpha = heat; for (const x of [-24, 2, 28]) { ctx.beginPath(); ctx.moveTo(x + 9, -22); ctx.lineTo(x - 7, 22); ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.strokeStyle = '#4a2a16'; ctx.stroke(); } ctx.globalAlpha = 1; disc(-52, -10, 5, '#2e2620'); disc(-53.5, -11.5, 1.6, '#fff');
+      ctx.restore();
+    }
+    ctx.restore(); return { own: true, live };
+  };
   draw();
   return { stop, get state() { return state; }, get ended() { return ended; } };
 }

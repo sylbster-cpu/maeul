@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -59,6 +59,11 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 }
 @media(max-height:560px) and (max-width:549px){.key{height:50px}.key .tine{height:16px}#controls{gap:5px;padding:6px}#draft{padding:4px;gap:3px}}
 @media(prefers-reduced-motion:no-preference){.key{transition:background .06s}#note-bubble{transition:opacity .14s}}
+/* 보이는 단추와 창은 캔버스에 그린다(src/page-canvas.js). HTML 은 누르는 자리와 화면 읽기만 맡고, 글을 적는 칸만 그대로 보인다 */
+.ui-canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
+body.canvas-loading #loading{opacity:0}
+body.canvas-ui :is(#app,.layer) :has(input),body.canvas-ui .layer{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input)),body.canvas-ui #stage>:not(canvas,:has(input)),body.canvas-ui .layer:not(:has(input)),body.canvas-ui :is(#controls,#talk,#invite-layer,.layer):has(input)>:not(input,:has(input)),body.canvas-ui :is(#controls,#talk,#invite-layer,.layer) :has(input)>:not(input,:has(input)){filter:opacity(0)}
 </style>
 <link rel="stylesheet" href="assets/village-style.css">
 </head>
@@ -92,14 +97,14 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 <div id="share-layer" class="layer" hidden>
   <section class="panel" role="dialog" aria-modal="true" aria-label="연주 공유">
     <div class="panel-head"><h2>친구에게 들려주기</h2><button id="close-share">닫기</button></div>
-    <p>이 주소에는 곡의 제목과 음, 박자만 들어 있습니다. 친구가 직접 재생하면 들을 수 있습니다.</p>
+    <p>주소에는 이 곡만 들어 있습니다.</p>
     <input id="share-url" readonly aria-label="연주 공유 주소"><div class="bar" style="margin-top:8px"><button id="copy-share" class="primary">주소 복사</button></div><p id="share-status" role="status"></p>
   </section>
 </div>
 <div id="listen-layer" class="layer" hidden>
   <section class="panel" role="dialog" aria-modal="true" aria-label="친구의 곡">
     <div class="panel-head"><h2>친구가 보낸 곡</h2><button id="close-listen">닫기</button></div>
-    <p id="friend-title"></p><button id="listen" class="primary" style="width:100%">▶ 들어 보기</button><p>재생을 눌러야 소리가 납니다.</p>
+    <p id="friend-title"></p><button id="listen" class="primary" style="width:100%">▶ 들어 보기</button>
   </section>
 </div>
 <script type="module" src="./src/music-play.js"></script>

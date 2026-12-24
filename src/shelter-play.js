@@ -8,7 +8,7 @@ import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 
 const $=id=>document.getElementById(id);
-const walkHint='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요';
+const walkHint='빈 곳을 눌러 걷고, 밀어서 둘러보세요';
 // 받침 없는 이름에는 '가'·'와', 받침 있는 이름에는 '이'·'과'를 붙인다
 const hasFinal=word=>(word.charCodeAt(word.length-1)-0xAC00)%28!==0;
 const subject=word=>word+(hasFinal(word)?'이':'가');

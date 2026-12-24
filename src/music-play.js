@@ -2,6 +2,7 @@
 import { NOTES,MAX_TIME,MAX_NOTES,MAX_SONGS,createRecorder,validTitle,musicLink,readMusicLink } from './music-state.js';
 import { createMusicLibrary } from './music-store.js';
 import { createKalimbaAudio } from './music-audio.js';
+import { mountCanvas } from './page-canvas.js';
 const $=id=>document.getElementById(id);
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 const library=createMusicLibrary(storage()),audio=createKalimbaAudio();
@@ -32,7 +33,7 @@ function update(){
   $('draft').hidden=!draft||!!recorder;
   $('save').disabled=!!library.locked;
   $('draft-warning').hidden=!library.locked;
-  $('draft-warning').textContent=library.locked?'곡을 저장할 수 없습니다. 이 화면을 닫거나 새로고침하기 전에 제목을 붙이고 공유 주소를 복사해 따로 보관하세요. 공유 주소로 곡을 다시 들을 수 있습니다.':'';
+  $('draft-warning').textContent=library.locked?'곡을 저장할 수 없습니다. 화면을 닫거나 새로고침하기 전에 공유 주소를 복사해 두면 다시 들을 수 있습니다.':'';
   $('stage-tag').textContent=recorder?'녹음 중':playing?'감상 중':'자유 연주';
 }
 function stopPlayback(){
@@ -195,4 +196,5 @@ import('./music-view.js').then(({createMusicView})=>{
 }).catch(()=>{});
 window.__music={get state(){return library.state;},get draft(){return draft?{...draft,notes:draft.notes.map(n=>n.slice())}:null;},
   get recording(){return !!recorder;},get playing(){return playing;},get hasScene(){return !!view;},audio};
+mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('library-layer'),$('share-layer'),$('listen-layer')],skip:'#music-canvas'});
 window.__ready=true;
