@@ -83,7 +83,7 @@ export default async function canvasPages(page, { out }) {
   await check('친구 초대 창이 읽히고 주소 칸이 보인다', ['#invite-layer h2', '#copy-invite', '#close-invite', '#invite-url']);
 
   // 4. 작은 연주
-  await open('/music.html'); await check('작은 연주: 건반과 단추가 그려진다', ['#app h1', '#status', '#note-0', '#note-7', '#record', '#library']); await hidden('작은 연주의 HTML 단추는 보이지 않는다', ['#note-0', '#record', '#mute']);
+  await open('/music.html'); await check('따라 칠 곡을 고르는 창이 그려진다', ['#follow-layer h2', '#close-follow', '#mode-easy', '#mode-full', '.tune .primary']); await shot('5-follow'); await page.tap('#close-follow'); await check('작은 연주: 건반과 단추가 그려진다', ['#app h1', '#status', '#note-0', '#note-7', '#record', '#library']); await hidden('작은 연주의 HTML 단추는 보이지 않는다', ['#note-0', '#record', '#mute']);
   await page.locator('#record').tap(); await page.locator('#note-2').tap(); await page.waitForTimeout(150); await page.locator('#note-4').tap(); await page.locator('#record').tap();
   await check('녹음한 곡의 제목 칸이 구멍으로 보인다', ['#save', '#title']); await page.locator('#save').tap(); await page.locator('#library').tap();
   await check('내 곡 창이 그려지고 이름 칸이 보인다', ['#library-layer h2', '#close-library', '#songs .bar button', '#songs input']); await shot('5-music');

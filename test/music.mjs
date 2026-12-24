@@ -10,6 +10,8 @@ export default async function music(page,{out,logs}){
   const size=await g(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
   say('한 화면 안에 연주판과 조작 버튼',size.w<=size.vw&&size.h<=size.vh);
   await page.waitForFunction(()=>window.__music.hasScene,null,{timeout:15000});
+  say('처음 열면 따라 칠 곡을 고른다',await page.locator('#follow-layer').isVisible()&&await page.locator('.tune').count()===4);
+  await page.tap('#close-follow');
   await page.tap('#note-0');
   await page.waitForFunction(()=>window.__music.audio.played>=1);
   say('첫 터치에 실제 오디오 음 생성',await g(()=>window.__music.audio.played===1));
@@ -38,6 +40,7 @@ export default async function music(page,{out,logs}){
   await page.tap('#close-share');await page.tap('#save');
   say('곡 제목과 녹음 저장',await g(()=>Object.values(window.__music.state.songs)[0]?.title==='숲의 아침'));
   await page.reload();await page.waitForFunction(()=>window.__ready===true);
+  await page.tap('#close-follow');
   say('재접속 뒤 곡 유지',await g(()=>Object.values(window.__music.state.songs)[0]?.notes.length===3));
   await page.tap('#library');say('보관함 제목 입력 최대 32자',await page.locator('.song input').getAttribute('maxlength')==='32');await page.fill('.song input','작은 숲');await page.getByRole('button',{name:'이름 저장'}).tap();
   say('곡 이름 변경',await g(()=>Object.values(window.__music.state.songs)[0].title==='작은 숲'));
