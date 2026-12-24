@@ -68,7 +68,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
   await openBench();
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
-  say('농사 기록이 없어도 작업대에 구이와 어항 단추가 여섯째·일곱째로 있고 드는 것이 적힌다', w.open && w.makes.length === 17 && w.makes[5].id === 'porgy_grill' && w.makes[6].id === 'medaka_bowl'
+  say('농사 기록이 없어도 작업대에 구이와 어항 단추가 여섯째·일곱째로 있고 드는 것이 적힌다', w.open && w.makes.length === 20 && w.makes[5].id === 'porgy_grill' && w.makes[6].id === 'medaka_bowl'
     && byId('porgy_grill').text.includes('감성돔 구이 · 감성돔 1마리') && byId('medaka_bowl').text.includes('송사리 어항 · 송사리 3마리') && w.makes.every((m) => m.h >= 44), w.makes.slice(5));
   say('낚은 수가 모자라면 잠기고 어디서 낚는지 적힌다', byId('porgy_grill').disabled === true && byId('porgy_grill').text.includes('감성돔 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다')
     && byId('medaka_bowl').disabled === true && byId('medaka_bowl').text.includes('송사리 3마리가 필요합니다 (가진 것 2마리) · 연못에서 낚습니다'), w.makes.slice(5));

@@ -102,3 +102,9 @@ test('그늘숲: 저장된 것을 읽지 못하면 덮어쓰지 않고, 알리�
   const book = W.createWoodBook(storage, null), before = data.get(W.WOOD_KEY); storage.deny = true; assert.equal((await book.record({ type: 'make', item: 'shade_lantern' })).ok, false); assert.equal(data.get(W.WOOD_KEY), before); storage.deny = false;
   const locked = W.createWoodBook(storage, { request: async (_, run) => run() }); let n = 0; locked.subscribe(() => { if (++n === 2) throw new Error('구독자'); }); await locked.record({ type: 'make', item: 'shade_lantern' }).catch(() => {}); assert.equal(JSON.parse(data.get(W.WOOD_KEY)).made.shade_lantern, 1);
 });
+
+test('모자란 까닭의 조사가 단위에 맞다', () => {
+  const s = W.createWoodState(), why = (item) => W.woodMakeCheck(s, item).reason;
+  for (const item of W.WOOD_MAKE_ORDER) assert.match(why(item), /(개가|가닥이) 필요합니다$/, why(item));
+  assert.match(W.gearCheck(s, 'lamp').reason, /(개가|가닥이) 필요합니다$/);
+});

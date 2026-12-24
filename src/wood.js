@@ -77,8 +77,9 @@ const foundFits = (f) => plain(f) && Object.entries(f).every(([id, n]) => own(FI
 const gearFits = (g) => plain(g) && Object.entries(g).every(([id, n]) => own(GEARS, id) && count(n) && n <= GEARS[id].steps.length), tally = (n) => Number.isSafeInteger(n) && n >= 0;
 const metOne = (e) => plain(e) && tally(e.gone) && tally(e.friend) && e.gone + e.friend >= 1 && validDay(e.first), metFits = (m) => plain(m) && Object.entries(m).every(([id, e]) => own(KINDS, id) && metOne(e));
 const weekFits = (w) => w === null || Number.isSafeInteger(w), holds = (s) => FIND_ORDER.every((id) => woodLeft(s, id) >= 0);
-export function gearCheck(s, id) { if (!own(GEARS, id)) return no('모르는 도구입니다'); const cost = GEARS[id].steps[gearOf(s, id)]; if (!cost) return no('더 고칠 곳이 없습니다'); const miss = lacks(s, cost); return miss ? no(`${miss} 필요합니다`) : { ok: true }; }
-export function woodMakeCheck(s, item) { if (!own(WOOD_MAKES, item)) return no('모르는 물건입니다'); const miss = lacks(s, WOOD_MAKES[item].cost); return miss ? no(`${miss} 필요합니다`) : { ok: true }; }
+const short = (miss) => `${miss}${miss.endsWith('가닥') ? '이' : '가'} 필요합니다`;
+export function gearCheck(s, id) { if (!own(GEARS, id)) return no('모르는 도구입니다'); const cost = GEARS[id].steps[gearOf(s, id)]; if (!cost) return no('더 고칠 곳이 없습니다'); const miss = lacks(s, cost); return miss ? no(short(miss)) : { ok: true }; }
+export function woodMakeCheck(s, item) { if (!own(WOOD_MAKES, item)) return no('모르는 물건입니다'); const miss = lacks(s, WOOD_MAKES[item].cost); return miss ? no(short(miss)) : { ok: true }; }
 export function validate(s, cmd) {
   if (!plain(cmd)) return no('모르는 명령입니다');
   switch (cmd.type) {
