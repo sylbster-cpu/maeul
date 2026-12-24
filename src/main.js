@@ -471,7 +471,7 @@ async function start(saved = {}) {
   // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다.
   // 열 때 맞은 계절은 첫 화면을 그린 뒤에 알린다(아래 firstHint 와 같은 까닭. 기록은 이미 적혀 다시 알릴 기회가 없다)
   const seasonBook = createSeasonBook({ storage });
-  let seasonNews = null, firstDrawn = false;
+  let seasonNews = null, firstDrawn = false, frames = 0;
   view.onSeason(() => {
     const met = seasonBook.meet();
     if (!met || met.first) return;
@@ -781,7 +781,7 @@ async function start(saved = {}) {
     neighbors?.placeTags?.();
     tagCanvas?.update(); screenCanvas?.update();
     thumbs.update(dt, input.state.mode === 'build');
-    if (firstHint) {
+    if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
       firstHint(); firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
       if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
