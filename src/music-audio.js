@@ -1,7 +1,7 @@
 // 실제 녹음의 박자를 오디오 시계로 재생한다. 최초 터치 전에는 AudioContext를 만들지 않는다.
 import { NOTES,validNote,validNotes } from './music-state.js';
 export function createKalimbaAudio(){
-  let ctx=null,master=null,muted=false,epoch=0,frame=0,playing=false,played=0;
+  let ctx=null,master=null,startAt=0,muted=false,epoch=0,frame=0,playing=false,played=0;
   const voices=new Set();
   async function unlock(){
     try{
@@ -50,6 +50,10 @@ export function createKalimbaAudio(){
   return {
     get state(){return ctx?.state||'idle';},get playing(){return playing;},get played(){return played;},
     get muted(){return muted;},
+    // 스피커나 이어폰까지 가는 데 걸리는 시간(밀리초). 블루투스는 길다. 알려 주지 않는 브라우저에서는 0에 가깝다
+    get latency(){return Math.min(350,1000*(ctx?.outputLatency||ctx?.baseLatency||0));},
+    // 지금 트는 곡의 첫 음이 들리기까지 남은 시간(밀리초)
+    get startsIn(){return ctx&&playing?(startAt-ctx.currentTime)*1000+this.latency:null;},
     setMuted(value){muted=!!value;if(ctx)master.gain.setTargetAtTime(muted?0:0.55,ctx.currentTime,0.015);},
     async note(note){
       const ticket=epoch;if(!validNote(note)||!(await unlock())||ticket!==epoch)return false;
@@ -59,7 +63,7 @@ export function createKalimbaAudio(){
       if(!validNotes(notes))return false;
       stop();const ticket=epoch;
       if(!(await unlock())||ticket!==epoch)return false;
-      const start=ctx.currentTime+0.055;let scheduled=0,shown=0;
+      const start=startAt=ctx.currentTime+0.055;let scheduled=0,shown=0;
       playing=true;
       function tick(){
         if(ticket!==epoch)return;

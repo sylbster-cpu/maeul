@@ -9,7 +9,7 @@ export const FACILITIES=Object.freeze({
 });
 export const DESTINATIONS=Object.freeze([
   {id:'plaza',label:'마을 광장',about:'분수, 장터, 음악 연주, 제작',x:12.5,z:-21.5},
-  {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
+  {id:'stage',label:'연주대',about:'연주하고, 계절마다 잔치 열기',...FACILITIES.stage.stand},
   {id:'work',label:'작업대',about:'주운 것과 밭에서 거둔 것으로 만들기',...FACILITIES.work.stand},
   {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
   {id:'orchard',label:'농원',about:'사과나무와 벌통, 양 돌보기',x:12.5,z:-41},

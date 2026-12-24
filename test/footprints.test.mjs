@@ -10,6 +10,7 @@ import { CROPS, MAKES, FARM_KEY, createFarmState, createFarmSaver } from '../src
 import { INSECTS, BOOK_KEY, emptyBook, BUG_PHASES, frogCount, squirrelCount, rabbitCount, snailCount } from '../src/village-life-rules.js';
 import { CARE_KEY, createCareState, createCareSaver } from '../src/care.js';
 import { ISLE_KEY, createIsleState, createIsleSaver } from '../src/isle.js';
+import { FEST_KEY, createFestState, serializeFest } from '../src/festival.js';
 import { MUSIC_KEY, createMusicState } from '../src/music-state.js';
 
 const entry = (count, first) => ({ best: 5, first, count });
@@ -57,7 +58,7 @@ test('발자취: 빈 기록, 없는 기록, 깨진 기록은 빈 것으로 본�
   const empty = footprints({ fish: createFishingState(), gather: createGatherState(), insects: emptyBook(), farm: createFarmState(), music: createMusicState() });
   assert.equal(empty.any, false); assert.equal(empty.first, null); assert.ok(empty.rows.every((r) => r.kinds === 0 && r.count === 0 && r.text === ''));
   for (const bad of [undefined, null, {}, [], 'x', 3, { fish: null, gather: 5, insects: [], farm: 'a', music: { songs: [] } }, { fish: { log: [] }, gather: { log: 'x', made: [] }, farm: { crops: null, made: 3 } }]) {
-    const p = footprints(bad); assert.equal(p.any, false, JSON.stringify(bad)); assert.equal(p.rows.length, 9);
+    const p = footprints(bad); assert.equal(p.any, false, JSON.stringify(bad)); assert.equal(p.rows.length, 10);
   }
   const odd = footprints({
     fish: { log: { toString: entry(9, '2026-01-01'), dragon: entry(9, '2026-01-01'), [fishIds[0]]: entry(2, '2026-12-05'), [fishIds[1]]: { count: 0, first: '2026-01-01' }, [fishIds[2]]: { count: 1.5 }, [fishIds[3]]: null } },
@@ -111,16 +112,17 @@ const stored = () => {
     [MUSIC_KEY]: JSON.stringify(s.music),
     [ISLE_KEY]: rawOf(createIsleSaver, ISLE_KEY, { ...createIsleState(), found: { shell: { count: 2, first: '2026-12-24' } } }),
     [CARE_KEY]: rawOf(createCareSaver, CARE_KEY, { ...createCareState(), got: { apple: { count: 4, first: '2026-12-24' } } }),
+    [FEST_KEY]: serializeFest({ ...createFestState(), held: { 2973: { day: '2026-12-24', season: 'winter', songs: [{ title: '한 음', notes: [[0, 1]] }], lamps: 3 } } }),
   };
 };
-test('저장된 기록 읽기: 일곱 기록을 읽고, 저장소에는 읽기만 한다', () => {
+test('저장된 기록 읽기: 여덟 기록을 읽고, 저장소에는 읽기만 한다', () => {
   const storage = memory(stored()), before = JSON.stringify([...storage.map]);
   const { records, problems } = readFootprintRecords(storage, {});
   assert.deepEqual(problems, []);
   const p = footprints(records);
-  assert.deepEqual(p.rows.map((r) => [r.id, r.kinds, r.count]), [['gather', 1, 7], ['fish', 1, 4], ['insect', 1, 3], ['farm', 1, 6], ['care', 1, 4], ['isle', 1, 2], ['make', 0, 0], ['market', 0, 0], ['music', 2, 2]]);
+  assert.deepEqual(p.rows.map((r) => [r.id, r.kinds, r.count]), [['gather', 1, 7], ['fish', 1, 4], ['insect', 1, 3], ['farm', 1, 6], ['care', 1, 4], ['isle', 1, 2], ['make', 0, 0], ['market', 0, 0], ['music', 2, 2], ['fest', 1, 1]]);
   assert.equal(p.first, '2026-11-22');
-  assert.deepEqual([storage.calls.set, storage.calls.remove], [0, 0], '쓰지 않는다'); assert.equal(storage.calls.get, 7); assert.equal(JSON.stringify([...storage.map]), before);
+  assert.deepEqual([storage.calls.set, storage.calls.remove], [0, 0], '쓰지 않는다'); assert.equal(storage.calls.get, 8); assert.equal(JSON.stringify([...storage.map]), before);
   // 저장된 것이 들고 있는 것보다 먼저다(다른 탭에서 남긴 것이 보인다)
   const held = { fish: createFishingState(), gather: createGatherState(), insects: emptyBook(), farm: createFarmState() };
   assert.equal(row(footprints(readFootprintRecords(memory(stored()), held).records), 'insect').count, 3);
@@ -160,7 +162,7 @@ test('저장된 기록 읽기: 읽지 못한 기록은 이름을 알리고 들�
   const many = readFootprintRecords(memory({ ...stored(), [BOOK_KEY]: '{', [MUSIC_KEY]: '{' }), held);
   assert.deepEqual(many.problems, ['곤충', '음악']);
   const denied = readFootprintRecords({ getItem() { throw new Error('거부'); } }, held);
-  assert.deepEqual(denied.problems, ['낚시', '채집', '곤충', '농사', '농원', '섬', '음악']); assert.equal(denied.records.fish, s.fish); assert.equal(row(footprints(denied.records), 'gather').count, 10);
+  assert.deepEqual(denied.problems, ['낚시', '채집', '곤충', '농사', '농원', '섬', '음악', '잔치']); assert.equal(denied.records.fish, s.fish); assert.equal(row(footprints(denied.records), 'gather').count, 10);
 });
 test('발자취의 규칙 파일은 three.js 와 화면(DOM)을 부르지 않는다', () => {
   const src = readFileSync(new URL('../src/footprints.js', import.meta.url), 'utf8');
