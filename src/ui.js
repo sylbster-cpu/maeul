@@ -21,6 +21,21 @@ function wallChip(def) {
   return `linear-gradient(${def.bottom}, ${def.bottom}) bottom / 100% 34% no-repeat, ${top}`;
 }
 
+// 같은 색 조각을 캔버스에 그린다(canvas-ui.js 가 부른다)
+function paintChip(ctx, { left: x, top: y, width: w, height: h }, def) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.clip();
+  const c = def.colors, fill = (color, a, b, cw, ch) => { ctx.fillStyle = color; ctx.fillRect(x + a * w, y + b * h, cw * w + 0.5, ch * h + 0.5); };
+  if (c) {
+    fill(c[0], 0, 0, 1, 1);
+    if (def.pattern === 'checker') for (let i = 0; i < 16; i++) { if ((i + (i >> 2)) % 2) fill(c[1], (i % 4) / 4, (i >> 2) / 4, 0.25, 0.25); }
+    if (def.pattern === 'planks') { fill(c[1], 0, 0.26, 1, 0.24); fill(c[1], 0, 0.76, 1, 0.24); for (const b of [0.24, 0.49, 0.74]) fill(c[3], 0, b, 1, 0.03); }
+  } else if (def.top) {
+    fill(def.top, 0, 0, 1, 1); if (def.stripe) for (const a of [0, 0.33, 0.66]) fill(def.stripe, a, 0, 0.14, 1);
+    fill(def.bottom, 0, 0.66, 1, 0.34);
+  } else fill(def.color, 0, 0, 1, 1);
+  ctx.restore(); ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, 7); ctx.lineWidth = 2; ctx.strokeStyle = '#6b4423'; ctx.stroke();
+}
+
 export function createUI({ thumbs, on, guest = false, canImport = false }) {
   const $ = (id) => document.getElementById(id);
   const tools = $('tools');
@@ -85,7 +100,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     b.append(box, text);
     return b;
   }
-  const chip = (background) => (box) => { const c = document.createElement('span'); c.className = 'chip'; c.style.background = background; box.appendChild(c); };
+  const chip = (background, def) => (box) => { const c = document.createElement('span'); c.className = 'chip'; c.style.background = background; c.paint = (ctx, r) => paintChip(ctx, r, def); box.appendChild(c); };
 
   // 도구와 가구 (어디서나)
   const toolRow = addGroup('도구', 'both', 'common'); // 꾸밈 탭을 뺀 모든 탭에 보인다
@@ -119,7 +134,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   function addChoices(title, where, prefix, defs, chipOf, read, command) {
     const row = addGroup(title, where, 'style');
     for (const [value, def] of Object.entries(defs)) {
-      const b = tile(`${prefix}-${value}`, def.label, chip(chipOf(def)));
+      const b = tile(`${prefix}-${value}`, def.label, chip(chipOf(def), def));
       b.addEventListener('click', () => on.choose(command(value)));
       row.appendChild(b);
       choiceButtons.push({ button: b, read, value });
@@ -398,9 +413,9 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     openShare(link, options = {}) {
       $('share-title').textContent = options.title || '내 집 보여 주기';
       $('share-description').textContent = options.description ||
-        '지금 꾸민 집을 친구가 그대로 구경할 수 있습니다. 구경하는 사람은 수정할 수 없고, 원래 자기 집도 그대로 남습니다.';
+        '링크를 받은 친구가 지금 모습의 집을 구경합니다. 친구는 고칠 수 없습니다.';
       $('share-footnote').textContent = options.footnote ||
-        '이 링크는 공유한 순간의 집 모습입니다. 이후 바꾼 모습은 새 링크를 보내야 보입니다.';
+        '나중에 바꾼 모습은 새 링크를 보내야 보입니다.';
       shareLink.value = link;
       const linkAvailable = typeof link === 'string' && link.length > 0;
       shareLink.hidden = !linkAvailable;

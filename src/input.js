@@ -7,8 +7,8 @@ import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
 
 const KEY_HINTS = {
-  walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 안으로 들어갑니다.',
-  walkRoom: '바닥을 누르거나 WASD로 걷고, 의자를 누르면 앉습니다. 현관 깔개를 누르면 밖으로 나갑니다.',
+  walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 들어갑니다.',
+  walkRoom: '의자를 누르면 앉습니다. 현관 깔개를 누르면 나갑니다.',
   seated: '앉았습니다. 다른 곳을 누르거나 걸으면 일어납니다.',
   select: '가구를 눌러 집은 뒤 옮길 자리를 누릅니다. R로 돌립니다.',
   erase: '치울 가구를 누릅니다. 끌면 이어서 치웁니다.',
@@ -16,22 +16,22 @@ const KEY_HINTS = {
   top: '탁자나 수납장 위를 누르면 올려놓습니다. R로 돌립니다.',
   wallitem: '벽을 누르면 그 자리에 겁니다.',
   carry: '옮길 자리를 누릅니다. R로 돌리고 Esc로 그만둡니다.',
-  wreath: '벽을 누르면 그 자리에 겁니다. 화환 버튼을 다시 누르면 모양을 바꿉니다.',
-  carryWreath: '옮길 자리를 누릅니다. 모양 고치기 버튼으로 모양을 바꿀 수 있습니다.',
+  wreath: '벽을 누르면 겁니다. 화환 버튼을 다시 누르면 모양을 바꿉니다.',
+  carryWreath: '옮길 자리를 누릅니다. 모양도 고칠 수 있습니다.',
 };
 // 손가락으로 쓰는 기기에서는 키 이름 대신 버튼과 손동작으로 안내한다
 const TOUCH_HINTS = {
-  walkYard: '땅을 누르면 그곳으로 걸어갑니다. 집을 누르면 안으로 들어갑니다.',
-  walkRoom: '바닥을 누르면 걷고, 의자를 누르면 앉습니다. 현관 깔개를 누르면 밖으로 나갑니다.',
+  walkYard: '땅을 누르면 걸어갑니다. 집을 누르면 들어갑니다.',
+  walkRoom: '의자를 누르면 앉습니다. 현관 깔개를 누르면 나갑니다.',
   seated: '앉았습니다. 다른 곳을 누르면 일어납니다.',
-  select: '가구를 눌러 집은 뒤 옮길 자리를 누릅니다. 끌어서 바로 옮겨도 됩니다.',
+  select: '가구를 누르고, 옮길 자리를 누릅니다.',
   erase: '치울 가구를 누릅니다. 끌면 이어서 치웁니다.',
-  object: '누른 채 움직여 자리를 고르고, 떼면 놓입니다. 놓은 뒤 돌리기 버튼으로 돌립니다.',
-  top: '탁자나 수납장 위를 누르면 올려놓습니다. 누른 채 움직여 자리를 고를 수 있습니다.',
-  wallitem: '벽을 누른 채 자리를 고르고, 떼면 걸립니다.',
-  carry: '옮길 자리를 누릅니다. 돌리기와 그만두기 버튼을 쓸 수 있습니다.',
-  wreath: '벽을 누른 채 자리를 고르고, 떼면 걸립니다. 화환 버튼을 다시 누르면 모양을 바꿉니다.',
-  carryWreath: '옮길 자리를 누릅니다. 모양 고치기 버튼으로 모양을 바꿀 수 있습니다.',
+  object: '놓을 자리를 누릅니다. 돌리기 버튼으로 돌립니다.',
+  top: '탁자나 수납장 위를 누르면 올려놓습니다.',
+  wallitem: '벽을 누르면 그 자리에 겁니다.',
+  carry: '옮길 자리를 누릅니다.',
+  wreath: '벽을 누르면 겁니다. 화환 버튼을 다시 누르면 모양을 바꿉니다.',
+  carryWreath: '옮길 자리를 누릅니다. 모양도 고칠 수 있습니다.',
 };
 
 export function createInput({ canvas, view, store, history, character, ui, audio, haptics = null, travel, fishing = null, gathering = null, wreathUI = null, hintMemory = null, readOnly = false, farmState = () => null }) {
@@ -344,7 +344,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       const walking = character.goTo(target.x, target.z);
       if (character.routeBlocked) {
         // 구경하는 사람은 꾸미기를 쓸 수 없으므로 고치는 방법은 집주인에게만 알린다
-        ui.toast(readOnly ? '가구 때문에 그곳으로 갈 수 없습니다' : '가구 때문에 그곳으로 갈 수 없습니다. 꾸미기에서 통로를 만들어 주세요', 'error');
+        ui.toast(readOnly ? '가구 때문에 그곳으로 갈 수 없습니다' : '가구에 막혔습니다. 꾸미기에서 옮겨 주세요', 'error');
         audio.play('error');
       } else if (walking) { view.showMarker(target.x, target.z); learned(); }
       return;
@@ -507,7 +507,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       const cmds = clearCommands(store.state, here());
       if (!cmds.length) { ui.toast('치울 가구가 없습니다'); return; }
       history.run(cmds);
-      ui.toast(`${here() === 'yard' ? '마당' : '방'}의 가구를 모두 치웠습니다. 되돌리기로 되살릴 수 있습니다`);
+      ui.toast(`${here() === 'yard' ? '마당' : '방'}의 가구를 모두 치웠습니다. 되돌릴 수 있습니다`);
       syncUI();
       refresh();
     },
@@ -518,7 +518,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       history.run([...clearCommands(store.state, 'main'), ...clearCommands(store.state, 'yard')]);
       history.run(sampleCommands(store));
       history.end();
-      ui.toast('가구를 처음 배치로 바꿨습니다. 되돌리기로 돌아갈 수 있습니다');
+      ui.toast('처음 배치로 바꿨습니다. 되돌릴 수 있습니다');
       syncUI();
       refresh();
     },

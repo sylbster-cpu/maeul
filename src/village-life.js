@@ -31,6 +31,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const btn=(text,action)=>{const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;};
   const css=el('style');css.textContent=`
+  .life-panel,.life-actions{--tile:#fffcf2;--tile-edge:#dbd0b6;--ink:#49392c;--ink-soft:#6a5745;--accent:#efb447;--accent-ink:#4b3211;--panel-edge:#365c4a}
   .life-panel{color:#49392c;background:#fff7e8;border:2px solid #c7a77d;border-radius:18px;padding:16px;width:min(90vw,440px);max-height:78dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#26351d66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #72895b;background:#e4edce}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
   .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 11px;border-radius:13px;background:#fff4db;color:#49392c;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#dbe9bb}.life-actions button:disabled{opacity:.55}
@@ -62,15 +63,22 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .guide-places span{display:block;color:#35623c;font-size:12px}
   .life-panel[data-panel=guide] .life-close{background:#335f4b;color:white;border:0}
   /* 낮은 가로 화면에서는 그림 옆에 글을 둔다. 낮은 세로 화면(주소창이 높이를 줄인 작은 휴대폰)에는 걸지 않는다. 좁은 칸에서 글이 한두 글자씩 끊긴다 */
-  .life-panel[data-panel=neighbor]{margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+  .life-panel[data-panel=neighbor]{width:min(96vw,560px);max-height:calc(96dvh - 24px);margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;border:0;background:none;box-shadow:none;overflow:visible}
+  .life-panel[data-panel=neighbor][open]{display:flex;flex-direction:column}
   .life-panel[data-panel=neighbor]::backdrop{background:#26351d26}
-  .life-panel[data-panel=neighbor] #neighbor-line{font-size:16px;line-height:1.55;margin:4px 0 10px;word-break:keep-all}
-  .life-panel[data-panel=neighbor] #neighbor-status{font-size:13px;color:#6a5745;margin:0 0 8px;word-break:keep-all}
-  .life-panel[data-panel=neighbor] .life-close{margin-top:4px}
+  .talk-box{position:relative;flex-shrink:0;box-sizing:border-box;min-height:104px;margin-top:20px;padding:24px 40px 14px 22px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
+  .life-panel .talk-box h2{position:absolute;z-index:1;left:14px;top:-17px;margin:0;padding:4px 16px 6px;font-size:16px;line-height:1.4;border-radius:10px;background:#8a5a2e;color:#fff8e4}
+  .life-panel #neighbor-line{font-size:17px;line-height:1.55;margin:0;word-break:keep-all;white-space:pre-line}
+  .life-panel #neighbor-status{font-size:13px;color:#6a5745;margin:6px 0 0;word-break:keep-all}
+  .life-panel .talk-next{position:absolute;inset:0;margin:0;min-height:44px;border:0;background:none;box-shadow:none}
+  .life-panel .talk-next::after{content:'▼';position:absolute;right:16px;bottom:10px;color:#a8733f}
+  .life-panel:not([data-speaking]) .talk-next,.life-panel[data-speaking] :is(.talk-choices,#neighbor-status){display:none}
+  body:has(.life-panel[data-panel=neighbor][open]) :is(.hint,.life-actions){visibility:hidden}
+  /* 낮은 세로 화면: 고를 것을 두 칸으로 넓게 펴서 주민을 가리지 않는다 */
+  @media(max-height:640px) and (orientation:portrait){.life-panel .talk-choices{width:100%}.life-panel #neighbor-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel #neighbor-line{font-size:16px}.life-panel .talk-box{padding-right:26px}}
+  .talk-choices{align-self:flex-end;box-sizing:border-box;width:min(250px,72vw);max-height:min(52dvh,330px);overflow:auto;padding:10px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}
   @media(max-height:530px) and (orientation:landscape){
-    .life-panel[data-panel=neighbor]{width:min(96vw,640px);max-height:62dvh;padding:10px 14px}
-    .life-panel[data-panel=neighbor] h2{font-size:17px;margin:0}
-    .life-panel[data-panel=neighbor] #neighbor-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+    .talk-box{min-height:88px}.talk-choices{width:min(250px,34vw)}
     .life-panel[data-panel=guide]{width:min(96vw,660px);max-height:calc(96dvh - 20px);padding:8px}
     .life-panel[data-panel=guide] h2{font-size:17px;margin:0}
     .life-panel[data-panel=guide] p{margin:2px 0 6px;font-size:13px}
@@ -92,7 +100,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function panel(title,description,type,closeText='닫기'){
     if(!canUse())return null;
     if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
-    panelType=type;dialog.dataset.panel=type;dialog.replaceChildren();dialog.scrollTop=0;
+    panelType=type;dialog.dataset.panel=type;dialog.removeAttribute('data-speaking');dialog.replaceChildren();dialog.scrollTop=0;
     const heading=el('h2',title);heading.id='life-heading';dialog.append(heading,el('p',description));
     const body=el('div');dialog.append(body);
     const end=btn(closeText,close);end.className='life-close';dialog.append(end);return body;
@@ -148,7 +156,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     }
   }
   function outfit(){
-    const body=panel('주민 꾸미기','내 상의와 머리 색을 고릅니다. 친구 표식 색은 바뀌지 않습니다.','outfit');if(!body)return;
+    const body=panel('주민 꾸미기','옷과 머리 색을 고릅니다.','outfit');if(!body)return;
     const current=character.look;
     const apply=(field,value)=>{const next={...character.look,[field]:value};if(!character.setLook(next))return;
       try{storage?.setItem(LOOK_KEY,JSON.stringify({version:1,...next}));}catch{ui.toast('이번 접속에서만 외형이 유지됩니다');}
@@ -172,7 +180,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   // settle: 요리 손질에서 돌아온 때다. 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
   function craftPanel(settle=false){
     if(settle)benchGuard=performance.now()+BENCH_SETTLE;
-    const body=panel('광장 작업대','주운 재료로 공동 쉼터에 놓을 가구를 만듭니다. 지금 집에 놓은 재료는 사용할 수 없습니다.','craft');if(!body)return;
+    const body=panel('광장 작업대','주운 재료로 쉼터에 놓을 것을 만듭니다. 집에 놓아 둔 재료는 쓰지 않습니다.','craft');if(!body)return;
     if(!saveNow()){body.append(el('p','현재 집을 안전하게 저장하지 못했습니다. 제작을 시작할 수 없습니다.'));return;}
     const crafting=createCrafting({storage});
     for(const id of crafting.items){const check=crafting.check(id);const b=btn(CRAFT[id].label+' · '+crafting.costText(id),async()=>{
@@ -187,7 +195,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     });b.disabled=!check.ok;b.append(el('small',check.ok?'만든 것 '+crafting.made(id)+'개':check.reason));body.append(b);}
     // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다
     const goods=farmGoods();if(!goods)return;
-    body.append(el('p','밭에서 거둔 것과 낚은 물고기로도 만들 수 있습니다. 만든 것은 집 꾸미기의 소품 목록과 공동 쉼터에서 놓을 수 있습니다. 바구니와 화병을 쉼터에 놓으면 친구가 하루 한 번 씨앗을 나눠 받습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
+    body.append(el('p','거둔 것과 낚은 물고기로도 만듭니다. 만든 것은 집과 쉼터에 놓습니다.'+(goods.homeOnlyNote?' '+goods.homeOnlyNote:'')));
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 단추는 그대로 둘 다 누를 수 있다(farming.js makePlan)
     const choice=goods.choice?.();if(choice){const note=el('p',choice+' 만들 것을 골라 보세요.');note.id='farm-make-choice';body.append(note);}
     // 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js). 바구니, 화병, 어항은 바로 만든다
@@ -214,15 +222,16 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       onCancel:()=>{cooking=null;if(dialog.open)craftPanel(true);}});
   }
   function stage(){if(!canUse())return;goMusic();}
-  function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본';}
-  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(quality==='light'?'화면 품질 · 가볍게':'화면 품질 · 기본',qualityToggle);
-  for(const b of [guideButton,lookButton,qualityButton])menu.insertBefore(b,document.getElementById('menu-build'));
+  function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'품질 가볍게':'품질 기본';}
+  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(quality==='light'?'품질 가볍게':'품질 기본',qualityToggle);
+  guideButton.dataset.art='guide';lookButton.dataset.art='look';qualityButton.dataset.art='quality';
+  for(const b of [guideButton,lookButton,qualityButton])menu.insertBefore(b,menu.querySelector('.menu-row'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
   function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,random(),phase(),weather()),stamp:stamp(),face:random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
   // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
   function leave(b,why){const p=character.pos,dx=b.x-p.x,dz=b.z-p.z,d=Math.hypot(dx,dz);b.leave={why,t:0,dx:d>.05?dx/d:Math.sin(b.face),dz:d>.05?dz/d:Math.cos(b.face)};}
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
-  const FLEE_HINT={fast:'다음에는 살금살금 다가가거나, 조금 가고 멈추기를 되풀이해 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
+  const FLEE_HINT={fast:'다음에는 살금살금 다가가 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
   function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+random()*25;b.alert=0;leave(b,'flee');if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
   async function catchBug(){

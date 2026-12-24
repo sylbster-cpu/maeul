@@ -23,7 +23,7 @@ export function drawNeighborTab(body, { state, farmGifts, gatherGifts, places = 
     }
     list.append(li);
   }
-  const note = el('p', !rows.length ? '아직 이야기해 본 주민이 없습니다. 광장과 초원, 물가를 걷다 보면 만날 수 있습니다.' : unmet ? '아직 이야기해 보지 못한 주민이 있습니다.' : ''); note.id = 'neighbor-note'; note.hidden = !note.textContent;
+  const note = el('p', !rows.length ? '아직 이야기한 주민이 없습니다. 광장과 초원, 물가를 걸어 보세요.' : unmet ? '아직 이야기해 보지 못한 주민이 있습니다.' : ''); note.id = 'neighbor-note'; note.hidden = !note.textContent;
   const kids = [list, note];
   if (problem) { const warn = el('p', '저장된 이웃 기록을 읽지 못했습니다. 그 기록은 그대로 두었고, 여기에는 이번 접속의 것만 보입니다.'); warn.id = 'neighbor-problem'; kids.push(warn); }
   body.replaceChildren(...kids);

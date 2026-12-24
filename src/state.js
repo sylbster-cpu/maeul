@@ -274,7 +274,7 @@ export function validate(state, derived, cmd) {
       for (const space of SPACES) {
         for (const obj of Object.values(state.spaces[space].objects)) {
           if (!inPlace(space, cmd.level, obj).ok) {
-            return no(space === 'yard' ? '집이 커질 자리에 물건이 있습니다. 집 옆과 문 앞을 비워 주세요' : '줄어들 방 밖에 물건이 있습니다');
+            return no(space === 'yard' ? '집이 커질 자리입니다. 집 옆과 앞을 비워 주세요' : '줄어들 방 밖에 물건이 있습니다');
           }
         }
       }

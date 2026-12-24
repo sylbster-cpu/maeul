@@ -78,10 +78,10 @@ export function drawFarmTab(body, state, now, note = null, caught = null) {
     hint = el('p', `${where} ‘씨앗 받기’를 누르세요. ${items}로 해당 작물의 씨앗 ${SEED_YIELD}개를 받을 수 있습니다.`);
     hint.id = 'farm-seed-hint';
   }
-  const summary = el('p', shown.length ? `초원 북쪽 밭 ${PLOTS.length}칸 가운데 ${planted}칸에 심었습니다. 심은 것은 게임을 닫아도 자랍니다.`
-    : '아직 주운 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 북쪽 밭에 심어 보세요.');
+  const summary = el('p', shown.length ? `초원 북쪽 밭 ${PLOTS.length}칸 가운데 ${planted}칸에 심었습니다. 게임을 닫아도 자랍니다.`
+    : '아직 씨앗이 없습니다. 초원에서 씨앗 주머니를 주워 보세요.');
   summary.id = 'farm-summary';
-  const share = shared ? el('p', `오늘 공동 쉼터의 친구 바구니에서 씨앗을 ${shared}번 나눠 받았습니다.`) : null;
+  const share = shared ? el('p', `오늘 쉼터에서 씨앗을 ${shared}번 나눠 받았습니다.`) : null;
   if (share) share.id = 'farm-shared';
   body.replaceChildren(...(note ? [el('p', note)] : []), list, ...(makesTitle ? [makesTitle, makes] : []), ...(choice ? [choice] : []), ...(hint ? [hint] : []), summary, ...(share ? [share] : []));
 }

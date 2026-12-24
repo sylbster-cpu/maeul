@@ -91,7 +91,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     window.addEventListener('storage', (event) => { if (event.key === FARM_KEY) reload(); });
     window.addEventListener('pageshow', (event) => { if (event.persisted) reload(); });
   }
-  const unsavedNote = (r) => (r.saved === false ? ' (이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다)' : '');
+  const unsavedNote = (r) => (r.saved === false ? ' (이번 접속 동안만 남습니다)' : '');
 
   function pickSeed(s) {
     const label = CROPS[s.crop].label;
@@ -113,7 +113,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     busy = false;
     if (r.ok) {
       character.bow?.(); sound?.('pick'); haptics?.pulse(8);
-      ui.toast(`${CROPS[crop].label} 씨앗을 심었습니다. ${leftText(CROPS[crop].minutes * 60000)} 뒤에 거둘 수 있습니다. 게임을 닫아도 자랍니다.${unsavedNote(r)}`);
+      ui.toast(`${CROPS[crop].label} 씨앗을 심었습니다. ${leftText(CROPS[crop].minutes * 60000)} 뒤에 거둘 수 있습니다.${unsavedNote(r)}`);
     } else ui.toast(r.reason, 'error');
     sync(true);
   }
@@ -195,7 +195,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     if (!g) {
       // 씨앗이 없을 때: 거둔 것이 있으면 씨앗으로 돌릴 수 있다고, 없으면 주워 오라고 알린다
       if (!CROP_ORDER.some((id) => seedCount(store.state, id))) {
-        ui.toast(CROP_ORDER.some((id) => cropLeft(store.state, id) >= 1) ? `심을 씨앗이 없습니다. 거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다` : '심을 씨앗이 없습니다. 초원에 놓인 씨앗 주머니를 주워 오세요');
+        ui.toast(CROP_ORDER.some((id) => cropLeft(store.state, id) >= 1) ? `심을 씨앗이 없습니다. 거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다` : '심을 씨앗이 없습니다. 초원에서 주워 오세요');
       }
     }
     else if (g.ripe) harvest(index);
@@ -212,7 +212,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const empty = order.find(i => !plots[i]);
     if (empty != null && CROP_ORDER.some(id => seedCount(store.state, id) || cropLeft(store.state, id)))
       return { index: empty, kind: 'empty', label: '빈 칸으로 가기' };
-    if (plots.some(Boolean)) return { tip: '작물이 자라고 있습니다. 심은 칸을 누르면 남은 시간을 볼 수 있습니다' };
+    if (plots.some(Boolean)) return { tip: '작물이 자라고 있습니다. 칸을 누르면 남은 시간이 보입니다' };
     return { tip: '초원에서 씨앗 주머니를 주워 빈 칸에 심어 보세요' };
   }
   // 안내가 권한 칸이 누르는 순간에도 그대로인가(거둘 칸에는 그 작물이 아직 다 자라 있고, 빈 칸은 아직 비어 있다). 읽기만 한다

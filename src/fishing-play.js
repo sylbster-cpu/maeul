@@ -192,8 +192,8 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
       // 놓쳐도 빨간 오류로 다그치지 않는다. 무엇 때문이었는지만 알린다(여유 쪽 제안, 2026-11-22 사용자 결정)
       ui.toast({
         reeled: '찌를 거두었습니다',
-        early: '물고기가 아직 찌를 건드려 보던 중이었습니다. 찌가 쏙 잠길 때 눌러 보세요',
-        late: '물고기가 미끼만 먹고 갔습니다. 찌가 잠기면 조금 더 일찍 눌러 보세요',
+        early: '조금 일렀습니다. 찌가 쏙 잠길 때 누르세요',
+        late: '조금 늦었습니다. 찌가 잠기면 바로 누르세요',
       }[verdict], 'info');
       pondView.escape();
       audio.play(verdict === 'reeled' ? 'step' : 'miss');
@@ -323,7 +323,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
         // 처음 온 사람에게는 기록이 남는다는 것을, 한 마리라도 잡은 뒤에는 오늘 잘 잡히는 물고기를 알린다
         default: return !nearWater() ? null
           : Object.keys(store.state.log).length ? `물을 누르면 찌를 던집니다. ${todayText(nearWater())}`
-          : '물을 누르면 찌를 던집니다. 잡은 물고기는 낚시 기록에 남습니다.';
+          : '물을 누르면 찌를 던집니다. 잡으면 낚시 기록에 남습니다.';
       }
     },
     // 한 화면만큼 진행한다. 바탕 소리는 이번 화면의 상태(잠잠해졌는지 등)가 정해진 뒤에 맞춘다

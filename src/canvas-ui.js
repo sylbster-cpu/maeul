@@ -1,0 +1,176 @@
+// 화면의 단추와 창을 캔버스에 그린다(2026-12-24 사용자 결정 "모두 캔버스"). 규칙도 3D 도 다루지 않는다.
+// 보이는 것은 모두 이 파일이 그린다. HTML 요소는 투명하게 남아 두 가지만 맡는다: 손가락이 누르는 자리, 화면을 읽어 주는 기능이 읽는 글.
+// 캔버스를 쓸 수 없으면 body 에 canvas-ui 를 달지 않으므로 HTML 화면이 그대로 보인다.
+import { skinFor, focusRing, PALETTE } from './canvas-skins.js';
+
+const paths = new Map();
+const path = (d) => { let p = paths.get(d); if (!p) { p = new Path2D(d); paths.set(d, p); } return p; };
+const px = (v) => parseFloat(v) || 0;
+
+// 글 한 덩이가 화면에서 몇 줄로 나뉘는지. rects(i) 는 i 번째 글자의 자리. 폭이 없는 글자(줄 끝의 빈칸)는 건너뛴다
+export function splitLines(text, rectAt) {
+  const lines = []; let line = null;
+  for (let i = 0; i < text.length;) {
+    const n = text.codePointAt(i) > 0xffff ? 2 : 1, r = rectAt(i, i + n);
+    if (r && r.width > 0) {
+      if (!line || Math.abs(r.top - line.top) > r.height * 0.5) { line = { text: '', left: r.left, top: r.top, height: r.height }; lines.push(line); }
+      line.text += text.slice(i, i + n);
+    }
+    i += n;
+  }
+  return lines.map((l) => ({ ...l, text: l.text.replace(/\s/g, ' ') }));
+}
+// 폭에 맞게 줄이고 끝에 … 을 붙인다
+export function fitText(text, width, measure) {
+  if (measure(text) <= width) return text;
+  const chars = [...text];
+  while (chars.length && measure(`${chars.join('')}…`) > width) chars.pop();
+  return `${chars.join('').trimEnd()}…`;
+}
+
+// sign: 지금 보이는 모습을 나타내는 글. 요소를 건드렸어도 이 글이 지난번과 같으면 다시 그리지 않는다(매 화면 자리를 새로 적는 이름표에 쓴다)
+// onFail: 그리다가 오류가 나면 한 번 부른다. 부른 쪽이 HTML 화면으로 되돌린다(게임은 멈추지 않는다)
+export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = null, onFail = () => {} }) {
+  const ctx = canvas?.getContext?.('2d');
+  if (!ctx || typeof Path2D === 'undefined' || !ctx.roundRect) return null;
+  const doc = win.document, range = doc.createRange();
+  let texts = new WeakMap(); // 글마다 줄이 나뉘는 자리
+  let dirty = true, force = false, busyUntil = 0, pressed = null, colors = PALETTE.light, painted = 0, late = [], last = null;
+  const now = () => win.performance.now();
+  // 바뀐 뒤 몇 화면을 더 그린다(그림이 늦게 채워지거나 자리가 한 박자 뒤에 잡히는 것 때문에)
+  const touch = (ms = 60) => { dirty = true; busyUntil = Math.max(busyUntil, now() + ms); };
+  const inside = (node) => roots().some((r) => r && (r === node || r.contains(node)));
+
+  // 지금 그리는 곳이 바뀐 때만 다시 그린다(요리 창처럼 빠진 곳의 변화는 넘긴다). 안내의 진행 막대는 자주 바뀌므로 한 번만 그린다
+  const heed = (records) => {
+    const mine = records.filter((m) => m.target === doc.body || m.target === doc.documentElement || inside(m.target)); if (!mine.length) return;
+    if (mine.every((m) => (m.target.closest || m.target.parentElement?.closest) && (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('.guide-walk'))) dirty = true; else touch();
+  };
+  const observer = new win.MutationObserver(heed);
+  const watched = new WeakSet();
+  const watch = () => { for (const r of roots()) if (r && !watched.has(r)) { watched.add(r); observer.observe(r, { subtree: true, childList: true, characterData: true, attributes: true }); touch(); } };
+  for (const node of [doc.body, doc.documentElement]) observer.observe(node, { attributes: true });
+  for (const type of ['scroll', 'load', 'focusin', 'focusout']) doc.addEventListener(type, (e) => { if (e.target === doc || inside(e.target)) touch(); }, true);
+  for (const type of ['animationstart', 'transitionrun']) doc.addEventListener(type, (e) => { if (inside(e.target)) touch(700); }, true);
+  win.addEventListener('resize', () => touch(200));
+  // 다른 앱에 다녀오면 휴대폰이 캔버스를 비워 두기도 한다. 돌아오면 다시 그린다
+  for (const [node, type] of [[doc, 'visibilitychange'], [win, 'pageshow'], [canvas, 'contextrestored']]) node.addEventListener(type, () => { force = true; touch(300); });
+  win.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { force = true; touch(); });
+  const fontsIn = () => { texts = new WeakMap(); force = true; touch(); }; doc.fonts?.ready?.then(fontsIn); doc.fonts?.addEventListener?.('loadingdone', fontsIn);
+  doc.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button,summary'); if (b && inside(b)) { pressed = b; touch(); } }, true);
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => { if (pressed) { pressed = null; touch(); } }, true);
+
+  function paintText(node, el, cs, k, ink) {
+    const data = node.data; if (!data.trim()) return;
+    const box = el.getBoundingClientRect(), font = `${cs.fontStyle} ${cs.fontWeight} ${px(cs.fontSize) * k}px ${cs.fontFamily}`;
+    ctx.font = font; ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; ctx.fillStyle = ink || cs.color; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const m = ctx.measureText('가'), up = m.fontBoundingBoxAscent, down = m.fontBoundingBoxDescent;
+    const put = (text, x, y, h) => ctx.fillText(text, x, y + (h - up - down) / 2 + up);
+    if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) {
+      put(fitText(data.trim(), el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), (t) => ctx.measureText(t).width), box.left + px(cs.paddingLeft) + px(cs.borderLeftWidth), box.top, box.height); return;
+    }
+    // 줄이 나뉘는 자리는 글, 글꼴, 폭이 같으면 그대로다(넘겨 보는 동안 다시 셈하지 않는다)
+    const key = `${data}|${font}|${Math.round(box.width * 2)}|${Math.round(box.height * 2)}|${node.previousSibling?.textContent?.length || 0}`;
+    let got = texts.get(node);
+    if (!got || got.key !== key) {
+      const rectAt = (a, b) => { range.setStart(node, a); range.setEnd(node, b); const all = range.getClientRects(); return all[all.length - 1]; };
+      got = { key, lines: splitLines(data, rectAt).map((l) => ({ ...l, left: l.left - box.left, top: l.top - box.top })) }; texts.set(node, got);
+    }
+    for (const l of got.lines) put(l.text, box.left + l.left, box.top + l.top, l.height);
+  }
+  function paintSvg(svg, cs, ink) {
+    const b = svg.getBoundingClientRect(), pad = px(cs.paddingLeft), r = { left: b.left + pad, top: b.top + pad, width: b.width - pad * 2, height: b.height - pad * 2 }, v = svg.viewBox.baseVal; if (!r.width || !v?.width) return;
+    const k = Math.min(r.width / v.width, r.height / v.height);
+    ctx.save(); ctx.translate(r.left + (r.width - v.width * k) / 2 - v.x * k, r.top + (r.height - v.height * k) / 2 - v.y * k); ctx.scale(k, k);
+    for (const s of svg.querySelectorAll('path,circle,ellipse,rect,line')) {
+      const c = win.getComputedStyle(s), n = (a) => px(s.getAttribute(a)); let p;
+      if (c.display === 'none') continue;
+      if (s.tagName === 'path') p = path(s.getAttribute('d'));
+      else { p = new Path2D(); if (s.tagName === 'rect') p.roundRect(n('x'), n('y'), n('width'), n('height'), n('rx')); else if (s.tagName === 'line') { p.moveTo(n('x1'), n('y1')); p.lineTo(n('x2'), n('y2')); } else p.ellipse(n('cx'), n('cy'), n('r') || n('rx'), n('r') || n('ry'), 0, 0, Math.PI * 2); }
+      const own = (v2) => (ink && v2 === c.color ? ink : v2);
+      if (c.fill !== 'none') { ctx.fillStyle = own(c.fill); ctx.fill(p); }
+      if (c.stroke !== 'none') { ctx.strokeStyle = own(c.stroke); ctx.lineWidth = px(c.strokeWidth) || 1; ctx.lineCap = c.strokeLinecap; ctx.lineJoin = c.strokeLinejoin; ctx.stroke(p); }
+    }
+    ctx.restore();
+  }
+  function paintPicture(el) {
+    const r = el.getBoundingClientRect(), img = el.tagName === 'IMG', w = img ? el.naturalWidth : el.width, h = img ? el.naturalHeight : el.height; if (!r.width || !w || !h || el.complete === false) return;
+    const k = Math.min(r.width / w, r.height / h); ctx.drawImage(el, r.left + (r.width - w * k) / 2, r.top + (r.height - h * k) / 2, w * k, h * k);
+  }
+
+  // clip: 넘기는 창의 보이는 자리. 그 밖의 단추와 줄은 그리지 않는다
+  function paint(el, { root = false, ink = null, clip = null } = {}) {
+    if (el.hidden && !root) return;
+    const cs = win.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.clipPath.startsWith('inset(50%')) return;
+    const r = el.getBoundingClientRect(), k0 = el.offsetWidth ? r.width / el.offsetWidth : 1, k = Math.abs(k0 - 1) > 0.04 ? k0 : 1;
+    if (clip && (el.tagName === 'BUTTON' || el.tagName === 'LI') && (r.bottom < clip.top || r.top > clip.bottom || r.right < clip.left || r.left > clip.right)) return;
+    const alpha = root ? 1 : Number(cs.opacity); if (alpha <= 0.01) return;
+    ctx.save(); ctx.globalAlpha *= alpha;
+    const tag = el.tagName;
+    if (tag === 'IMG' || tag === 'CANVAS') paintPicture(el);
+    else if (tag === 'svg') { skinFor(el, cs)(ctx, r, { el, cs, colors }); paintSvg(el, cs, ink); }
+    else {
+      let own = false, inset = 0; const down = pressed === el && !el.disabled; if (down) ctx.translate(0, 2);
+      if (el.paint) el.paint(ctx, r);
+      else {
+        const skin = skinFor(el, cs);
+        if (skin && r.width > 0 && r.height > 0) { const next = skin(ctx, r, { el, cs, colors, down, k }); if (next?.ink !== undefined) ink = next.ink; own = !!next?.own; inset = next?.inset || 0; }
+      }
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const L = Math.max(inset, px(cs.borderLeftWidth)), T = Math.max(inset, px(cs.borderTopWidth)), R = Math.max(inset, px(cs.borderRightWidth)), B = Math.max(inset, px(cs.borderBottomWidth));
+        clip = { left: r.left + L, top: r.top + T, right: r.right - R, bottom: r.bottom - B };
+        ctx.beginPath(); ctx.roundRect(clip.left, clip.top, Math.max(0, clip.right - clip.left), Math.max(0, clip.bottom - clip.top), Math.max(0, px(cs.borderTopLeftRadius) - Math.max(2, inset))); ctx.clip();
+      }
+      const folded = tag === 'DETAILS' && !el.open; // 접힌 이야기는 제목만 그린다(안쪽 요소도 크기를 갖고 있다)
+      if (!own) for (const node of el.childNodes) {
+        if (folded && node.tagName !== 'SUMMARY') continue;
+        if (node.nodeType === 3) paintText(node, el, cs, k, ink);
+        else if (node.nodeType === 1 && node.tagName !== 'STYLE') {
+          const z = Number(win.getComputedStyle(node).zIndex); // 앞으로 나온 것(메뉴, 낚은 카드)은 뒤에 그린다
+          if (z > 0 && node.tagName !== 'BUTTON') late.push({ node, z, ink, clip }); else paint(node, { ink, clip });
+        }
+      }
+      if (cs.outlineStyle === 'solid' && !el.matches(':focus-visible')) { ctx.beginPath(); ctx.roundRect(r.left + 1, r.top + 1, r.width - 2, r.height - 5, Math.max(0, px(cs.borderTopLeftRadius) - 1)); ctx.lineWidth = px(cs.outlineWidth); ctx.strokeStyle = cs.outlineColor; ctx.stroke(); }
+      // 아래로 더 있으면 가는 막대로 알린다(브라우저의 막대는 투명하다)
+      if (/auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 4) {
+        const h = clip.bottom - clip.top - 20, bar = Math.max(24, (h * el.clientHeight) / el.scrollHeight), y = clip.top + 10 + ((h - bar) * el.scrollTop) / (el.scrollHeight - el.clientHeight);
+        ctx.beginPath(); ctx.roundRect(clip.right - 5, y, 3, bar, 2); ctx.fillStyle = colors.wood; ctx.fill();
+      }
+      if (el === doc.activeElement && el.matches(':focus-visible')) focusRing(ctx, r, cs, colors);
+    }
+    ctx.restore();
+  }
+
+  let failed = false, shown = '';
+  return {
+    touch,
+    stop() { failed = true; observer.disconnect(); },
+    get painted() { return painted; },
+    // 화면 하나가 끝날 때 부른다(main.js). 바뀐 것이 없으면 아무것도 하지 않는다
+    update() {
+      if (failed) return false;
+      try { return this.draw(); } catch (error) { failed = true; observer.disconnect(); canvas.hidden = true; console.error('캔버스 화면을 그리지 못해 HTML 화면으로 바꿉니다', error); onFail(); return false; }
+    },
+    draw() {
+      watch(); heed(observer.takeRecords());
+      // 그리는 곳의 묶음이 달라지면(창 하나가 빠지거나 더해지면) 그 자체로 다시 그린다
+      const set = roots().map((r) => (r && !r.hidden ? r.id || r.className || r.tagName : '-')).join('|'); if (set !== shown) { shown = set; touch(); }
+      if (!dirty && now() > busyUntil) return false;
+      if (sign) { const s = `${sign()}|${canvas.clientWidth}x${canvas.clientHeight}`; if (s === last && !force) { dirty = false; return false; } last = s; force = false; }
+      dirty = false; painted++;
+      // 캔버스가 실제로 놓인 자리와 크기를 쓴다(안전 영역의 여백, 두 손가락 확대, 자판이 뜬 때에도 누르는 자리와 맞게)
+      const at = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(scale, win.devicePixelRatio || 1), cw = Math.round(w * ratio), ch = Math.round(h * ratio);
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      const theme = doc.documentElement.dataset.theme; colors = theme === 'dark' || (!theme && win.matchMedia('(prefers-color-scheme: dark)').matches) ? PALETTE.dark : PALETTE.light;
+      if (!cw || !ch) return false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch); ctx.setTransform(ratio, 0, 0, ratio, -at.left * ratio, -at.top * ratio); ctx.globalAlpha = 1;
+      for (const root of roots()) {
+        if (!root || root.hidden || (root.tagName === 'DIALOG' && !root.open)) continue;
+        late = []; paint(root, { root: true });
+        for (let list = late; list.length; list = late) { late = []; for (const { node, ink, clip } of list.sort((a, b) => a.z - b.z)) paint(node, { ink, clip }); }
+      }
+      return true;
+    },
+  };
+}

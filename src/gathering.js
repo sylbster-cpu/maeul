@@ -502,13 +502,13 @@ export function foundShort({ owned, available, count = 0 }) {
 export function foundHint(kind, { owned, placed, available, count = 0 }) {
   const label = GATHER[kind].label;
   if (owned === 0) {
-    if (count > 0 && placed === 0) return `주운 ${label}을 모두 썼습니다. 숲에서 더 주워 오면 놓을 수 있습니다.`;
-    return placed === 0 ? `아직 주운 ${label}이 없습니다. 숲에서 주워 오면 놓을 수 있습니다.`
+    if (count > 0 && placed === 0) return `주운 ${label}을 모두 썼습니다. 숲에서 더 주워 오세요.`;
+    return placed === 0 ? `아직 주운 ${label}이 없습니다. 숲에서 주워 오세요.`
       : `이 집에 ${label} ${placed}개가 놓여 있지만 주운 것은 없습니다. 숲에서 주워 오면 더 놓을 수 있습니다.`;
   }
   if (placed === 0) return `가진 ${label} ${owned}개를 놓을 수 있습니다.`;
   if (placed > owned) return `놓인 ${label} ${placed}개가 가진 ${owned}개보다 많습니다. 더 놓으려면 숲에서 더 주워 와야 합니다.`;
-  if (available === 0) return `가진 ${label} ${owned}개를 모두 놓았습니다. 놓인 것을 치우면 다시 놓을 수 있습니다.`;
+  if (available === 0) return `가진 ${label} ${owned}개를 모두 놓았습니다.`;
   return `가진 ${label} ${owned}개 가운데 ${placed}개를 놓았습니다. ${available}개 더 놓을 수 있습니다.`;
 }
 // 새 조작으로 보낼 명령들이 가진 것보다 많이 놓게 되지 않는가. 집의 복사본에 명령을 차례대로 집 규칙(state.js validate → apply)으로

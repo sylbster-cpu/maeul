@@ -25,7 +25,7 @@ export function drawFootprints(body, records, now = {}, problems = []) {
   if (!problems.length) {
     summary.textContent = prints.any
       ? (prints.first ? `처음 발자취를 남긴 날은 ${footprintDay(prints.first)}입니다.` : '')
-      : '아직 남긴 발자취가 없습니다. 숲에서 줍고, 물가에서 낚고, 초원의 곤충을 만나면 여기에 모입니다.';
+      : '아직 남긴 발자취가 없습니다. 줍고, 낚고, 곤충을 만나면 모입니다.';
   }
   summary.hidden = !summary.textContent;
   const kids = [nowLine, seasonLine, list, summary, metLine];

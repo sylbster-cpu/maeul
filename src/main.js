@@ -1,4 +1,5 @@
 // 시작점. 자료를 불러오고, 규칙(store)과 화면(view)과 조작(input)을 잇는다.
+import { createCanvasUI } from './canvas-ui.js';
 import { loadAssets } from './assets.js';
 import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE } from './parts.js';
 import { inWater } from './fishing.js';
@@ -211,7 +212,7 @@ async function start(saved = {}) {
     walkToShelter() {
       const spot = SHELTER_HOUSE.door;
       if (guest) {
-        ui.toast('친구 집을 구경하는 동안에는 쉼터로 가지 않습니다. 내 집으로 돌아간 뒤 들어가 주세요');
+        ui.toast('내 집으로 돌아간 뒤 쉼터에 들어갈 수 있습니다');
         pending = null;
         character.goTo(spot.x, spot.z);
         return;
@@ -486,7 +487,7 @@ async function start(saved = {}) {
   // 첫 화면을 그린 뒤에 띄운다. 첫 화면은 그리는 데 오래 걸릴 수 있어, 그 전에 띄우면 화면이 나오기 전에 안내 시간이 지나간다
   let firstHint = () => { try {
     if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:forest-hint-seen')) {
-      ui.toast('집 왼편으로 걸어가면 작은 숲길이 있어요. 날마다 다른 발견이 기다립니다.');
+      ui.toast('집 왼편에 숲길이 있습니다. 날마다 다른 것을 만납니다.');
       window.localStorage.setItem('maeul:forest-hint-seen', '1');
     } else if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:commons-hint-seen')) {
       // 광장과 초원(10단계)으로 가는 길도 집 뒤라 시작 화면에 보이지 않는다. 숲 안내를 본 다음 접속에 한 번 알린다
@@ -517,7 +518,7 @@ async function start(saved = {}) {
     clearTimeout(saveTimer);
     saveTimer = 0;
     ui.setSaveStatus('conflict');
-    ui.toast('다른 탭에서 집이 바뀌었습니다. 이 탭에서는 저장하지 않습니다. 다시 열어 주세요', 'error');
+    ui.toast('다른 탭에서 집이 바뀌어 이 탭은 저장하지 않습니다. 다시 열어 주세요', 'error');
   }
   // 더 새로운 판에서 저장한 집을 읽었으면 이 화면에서는 저장하지 않는다(save.js createSaver 의 locked, PR #42 GPT 검토 1)
   const newerLock = () => { clearTimeout(saveTimer); saveTimer = 0; ui.setSaveStatus(saver.lockReason === 'backup' ? 'held' : 'newer'); return false; };
@@ -577,7 +578,7 @@ async function start(saved = {}) {
   if (shareError) ui.toast(`공유 링크 오류: ${shareError}. 내 집으로 열었습니다`, 'error');
   // 뺀 것의 원문을 남겼는지에 따라 알림이 다르다. 남기지 못했으면 남겼다고 말하지 않는다(PR #48 GPT 재검토)
   if (saver.locked && saver.lockReason === 'backup') ui.toast(`저장된 것 가운데 ${loaded.dropped}개는 지금 규칙에 맞지 않아 빼고 불러왔습니다. 원래 저장 내용을 따로 남기지 못해 이 화면에서는 저장하지 않습니다. 저장 공간을 비운 뒤 새로 고쳐 주세요`, 'error');
-  else if (saver.locked) ui.toast('이 집은 더 새로운 판의 게임에서 저장되었습니다. 이 화면에서는 저장하지 않으니 새로 고쳐 주세요', 'error');
+  else if (saver.locked) ui.toast('더 새로운 판의 집이라 이 화면은 저장하지 않습니다. 새로 고쳐 주세요', 'error');
   else if (loaded && !loaded.ok) ui.toast(`${loaded.reason}. 처음 배치로 시작합니다`, 'error');
   else if (loaded?.dropped) ui.toast(`저장된 것 가운데 ${loaded.dropped}개는 지금 규칙에 맞지 않아 빼고 불러왔습니다. 원래 저장 내용은 따로 남겨 두었습니다`, 'error');
   else if (fishing.loadProblem) ui.toast(fishing.loadProblem, 'error');
@@ -635,6 +636,12 @@ async function start(saved = {}) {
   let forestCurrentDay = koreaDay();
   let forestSite = todaysDiscoverySite();
   let forestCueTime = 3.5; // 처음 단서는 3초쯤 뒤에
+  // 단추와 창을 캔버스에 그린다. 이름표는 걷는 동안 늘 움직이므로 따로 두어 나머지를 다시 그리지 않게 한다
+  const byId = (id) => document.getElementById(id);
+  const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'tag-canvas']) byId(id).hidden = true; };
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('fish-layer'), byId('village-life-panel')?.dataset.panel === 'cook' ? null : byId('village-life-panel')] });
+  const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
+  if (screenCanvas) document.body.classList.add('canvas-ui');
   function frame(now) {
     fpsMeter.tick(now);
     // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
@@ -713,6 +720,7 @@ async function start(saved = {}) {
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
     neighbors?.placeTags?.();
+    tagCanvas?.update(); screenCanvas?.update();
     if (firstHint) {
       firstHint(); firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)

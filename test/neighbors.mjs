@@ -26,7 +26,12 @@ export default async function neighbors(page, { out, logs }) {
   const saved = (key) => g((k) => JSON.parse(window.localStorage.getItem(k)), key);
   const person = (who) => g((w) => window.__game.neighbors.people.find((p) => p.who === w), who);
   const stand = async (who, dx, dz) => { const { pos } = await person(who); await g(([x, z, ax, az]) => { const G = window.__game; G.character.setPlace('yard', x + ax, z + az, 0); G.view.snapFocus(x + ax, z + az); }, [pos.x, pos.z, dx, dz]); await until((w) => window.__game.neighbors.people.find((p) => p.who === w).shown, who); await frames(4); };
-  const openTalk = () => until(() => document.querySelector('#village-life-panel[open][data-panel=neighbor] #neighbor-choices button') && window.__game.neighbors.talking);
+  const opened = () => until(() => document.querySelector('#village-life-panel[open][data-panel=neighbor] #neighbor-choices button') && window.__game.neighbors.talking);
+  // 말을 끝까지 넘긴다. 넘긴 말을 모두 돌려준다
+  const speaking = () => g(() => document.getElementById('village-life-panel').hasAttribute('data-speaking'));
+  const hear = async () => { const heard = [await text('#neighbor-line')]; for (let i = 0; i < 9 && await speaking(); i++) { await page.waitForTimeout(380); await page.locator('.talk-next').tap(); await page.waitForTimeout(40); heard.push(await text('#neighbor-line')); } await page.waitForTimeout(400); return heard; };
+  let heard = [];
+  const openTalk = async () => { const ok = await opened(); heard = ok ? await hear() : []; return ok; };
   const text = (sel) => g((s) => document.querySelector(s)?.textContent || '', sel);
   const closeTalk = async () => { await page.locator('#village-life-panel .life-close').tap(); await until(() => !window.__game.neighbors.talking); };
   const start = async (records) => { await g((list) => { window.localStorage.clear(); for (const [k, v] of Object.entries(list)) window.localStorage.setItem(k, v); }, records); await page.reload({ waitUntil: 'domcontentloaded' }); await ready(); await frames(4); };
@@ -52,15 +57,18 @@ export default async function neighbors(page, { out, logs }) {
   const day = await g(() => window.__game.gathering.day);
   const met = await saved(NEIGHBOR_KEY);
   say('오늘 이야기한 것을 한 번 적는다(첫날은 그대로)', met.met.dani.days === 3 && met.met.dani.last === day && met.met.dani.first === D, met);
-  const box = await g(() => { const r = document.getElementById('village-life-panel').getBoundingClientRect(), G = window.__game, p = G.neighbors.people[0].pos; return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight, head: G.view.screenPoint(p.x, p.z, 1.4).y, small: [...document.querySelectorAll('#village-life-panel button')].filter((b) => b.getBoundingClientRect().height < 43.5).length }; });
+  const box = await g(() => { const r = document.getElementById('village-life-panel').getBoundingClientRect(), G = window.__game, p = G.neighbors.people[0].pos; const lap = [...document.querySelectorAll('.talk-box, .talk-choices')].some((e) => { const q = e.getBoundingClientRect(), f = G.view.screenPoint(p.x, p.z, 1.4); return f.x > q.left && f.x < q.right && f.y > q.top; }); return { lap, top: r.top, left: r.left, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight, head: G.view.screenPoint(p.x, p.z, 1.4).y, small: [...document.querySelectorAll('#village-life-panel button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).length }; });
   say('창이 화면 안에 있고 단추가 44칸 이상이다', box.left >= 0 && box.right <= box.w && box.top >= 0 && box.bottom <= box.h && box.small === 0, box);
-  say('이야기하는 동안 주민의 얼굴이 창에 가리지 않는다', box.head < box.top, box);
+  say('이야기하는 동안 주민의 얼굴이 창에 가리지 않는다', !box.lap, box);
   await page.screenshot({ path: `${out}-1-talk.png` });
-  const line1 = await text('#neighbor-line'); await page.locator('#neighbor-choices button').first().tap(); const line2 = await text('#neighbor-line');
+  const line1 = heard.join(' '); await page.locator('#neighbor-choices button').first().tap(); const line2 = (await hear()).join(' ');
   say('더 이야기하면 다른 말을 한다', line2 && line1 !== line2, line2);
 
   // 3. 건네기: 가진 것만 보이고, 하나만 줄고, 하루 하나다
-  await page.locator('#neighbor-choices [data-act=gift]').tap();
+  // 같은 자리를 잇달아 두 번 누른다. 목록만 열리고, 손가락 아래에 막 나온 것을 건네지 않는다
+  await g(() => { const r = document.querySelector('#neighbor-choices [data-act=gift]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    for (let i = 0; i < 2; i++) document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y })); }); await page.waitForTimeout(400);
+  say('건네기를 두 번 눌러도 목록만 열리고 아무것도 건네지 않는다', await g(() => !!document.querySelector('[data-gift]') && !document.getElementById('village-life-panel').hasAttribute('data-speaking')));
   const items = await g(() => [...document.querySelectorAll('[data-gift]')].map((b) => b.textContent));
   say('가진 것만 수와 함께 보인다(바구니를 만든 순무는 뺀다)', JSON.stringify(items) === JSON.stringify(['순무가진 것 2개', '딸기가진 것 1개', '고등어가진 것 1마리', '솔방울가진 것 2개']), items);
   await page.screenshot({ path: `${out}-2-choose.png` });
@@ -69,9 +77,14 @@ export default async function neighbors(page, { out, logs }) {
   await until(() => /이웃이 되었습니다/.test(document.getElementById('neighbor-status').textContent));
   const farm1 = await saved(FARM_KEY);
   say('잇달아 눌러도 하나만 건네고, 농사 기록 하나에 함께 적힌다', JSON.stringify(farm1.gifts) === JSON.stringify({ dani: { items: { strawberry: 1 }, last: day } }) && farm1.crops.strawberry.count === 1 && farm1.crops.turnip.count === 5 && farm1.version === 8, farm1.gifts);
+  const thanks = await hear(); say('건네면 고맙다는 말도 끊어서 한다', thanks.length >= 2 && thanks.every((t) => t.length <= 46), thanks);
   say('가까운 이웃이 되면 이야기를 하나 꺼낸다', /이야기 듣기/.test(await text('#neighbor-choices')), await text('#neighbor-status'));
   say('오늘은 더 건넬 수 없다', await g(() => document.querySelector('[data-act=gift]').disabled));
-  await page.locator('#neighbor-choices button').first().tap(); await page.screenshot({ path: `${out}-3-story.png` });
+  await page.locator('#neighbor-choices button').first().tap();
+  const mid = await g(() => ({ choices: getComputedStyle(document.querySelector('.talk-choices')).display, line: document.getElementById('neighbor-line').textContent })); await page.screenshot({ path: `${out}-3-story.png` });
+  say('말하는 동안에는 고를 단추가 보이지 않고 한 번에 짧게 말한다', mid.choices === 'none' && mid.line.length <= 46, mid);
+  await page.touchscreen.tap(20, 120); say('상자 밖을 눌러도 다음 말로 넘어간다', (await text('#neighbor-line')) !== mid.line);
+  await page.screenshot({ path: `${out}-3b-next.png` }); await hear();
   await closeTalk();
   const own = await g(() => window.__game.neighbors.giftables().map((x) => x.id + x.have));
   say('건넨 것은 가진 것에서 빠진다', own.join() === 'turnip2,mackerel1,pinecone2', own);
@@ -133,7 +146,7 @@ export default async function neighbors(page, { out, logs }) {
   await stand('boreum', 1.5, 0); await until(() => !document.querySelector('.life-actions [data-act=neighbor]')?.disabled && document.querySelector('.life-actions [data-act=neighbor]'));
   say('아직 모르는 주민은 이름을 밝히지 않는다', /^주민과/.test(await text('.life-actions [data-act=neighbor]')) && (await person('boreum')).tag === '주민');
   await page.locator('.life-actions [data-act=neighbor]').first().tap();
-  say('곁에서는 단추로 이야기한다. 처음에는 이름을 소개한다', await openTalk() && /보름/.test(await text('#neighbor-line')), await text('#neighbor-line'));
+  say('곁에서는 단추로 이야기한다. 처음에는 이름을 소개한다', await openTalk() && /보름/.test(heard.join(' ')) && heard.length >= 2, heard);
   await page.screenshot({ path: `${out}-5-night.png` });
   await closeTalk();
   // 8. 집 안에서는 단추도 이름표도 없다

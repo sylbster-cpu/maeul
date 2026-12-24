@@ -41,7 +41,7 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   const fishy = houseWith(place('g', 'porgy_grill', 1), place('h', 'medaka_bowl', 3));
   const fishyAgain = parse(serialize(fishy.state));
   assert.deepEqual([fishyAgain.ok, fishyAgain.dropped, placedMade(fishyAgain.state).porgy_grill, placedMade(fishyAgain.state).medaka_bowl], [true, 0, 1, 1]);
-  assert.equal(madeHint('medaka_bowl', { owned: 0, placed: 0, available: 0 }), '아직 만든 송사리 어항이 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.');
+  assert.equal(madeHint('medaka_bowl', { owned: 0, placed: 0, available: 0 }), '아직 만든 송사리 어항이 없습니다. 광장 작업대에서 만듭니다.');
   // 붕어찜도 다른 만든 것처럼 놓이고 되읽힌다
   const stew = houseWith(place('c', 'crucian_stew', 3));
   const stewAgain = parse(serialize(stew.state));
@@ -63,7 +63,7 @@ test('놓을 수 있는 수는 만든 수에서 이 집에 놓인 수를 뺀 것
   assert.equal(madeShort({ owned: 2, placed: 2, available: 0 }), '다 놓음');
 });
 test('안내 줄은 만든 수·놓인 수·더 놓을 수 있는 수를 알리고 조사가 맞다', () => {
-  assert.equal(madeHint('sunflower_vase', { owned: 0, placed: 0, available: 0 }), '아직 만든 해바라기 화병이 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.');
+  assert.equal(madeHint('sunflower_vase', { owned: 0, placed: 0, available: 0 }), '아직 만든 해바라기 화병이 없습니다. 광장 작업대에서 만듭니다.');
   assert.match(madeHint('turnip_basket', { owned: 0, placed: 0, available: 0 }), /^아직 만든 순무 바구니가 없습니다/);
   assert.equal(madeHint('turnip_basket', { owned: 2, placed: 0, available: 2 }), '만든 순무 바구니 2개를 놓을 수 있습니다.');
   assert.equal(madeHint('turnip_basket', { owned: 2, placed: 1, available: 1 }), '만든 순무 바구니 2개 가운데 1개를 놓았습니다. 1개 더 놓을 수 있습니다.');
@@ -83,7 +83,7 @@ test('새 조작은 만든 수보다 많이 놓지 못한다. 치우면 다시 �
   // 만든 적이 없는 것
   const none = checkMadeCommands(store.state, mine, [place('v', 'sunflower_vase', 4)]);
   assert.equal(none.ok, false);
-  assert.match(none.reason, /해바라기 화병을 아직 만든 적이 없습니다/);
+  assert.match(none.reason, /해바라기 화병을 아직 만들지 않았습니다/);
   // 농사 기록이 없으면 놓지 못한다
   assert.equal(checkMadeCommands(store.state, null, [place('b', 'turnip_basket', 2)]).ok, false);
   // 집 규칙에 막히는 놓기(겹치는 칸)는 세지 않는다

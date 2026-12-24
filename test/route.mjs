@@ -71,7 +71,7 @@ export default async function routeTour(page, { out, logs }) {
       toast: document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent,
       seated: !!window.__game.character.seated,
     }));
-    say(`${label} 누르면 막혔다고 하지 않는다`, !r.blocked && !r.toast.includes('가구 때문에') && !r.seated, JSON.stringify(r));
+    say(`${label} 누르면 막혔다고 하지 않는다`, !r.blocked && !r.toast.includes('가구에 막') && !r.seated, JSON.stringify(r));
   };
   await quietWalk('탁자를', 3.5, 2.5);
   await quietWalk('화분을', 0.5, 5.5);
@@ -91,7 +91,7 @@ export default async function routeTour(page, { out, logs }) {
   await page.waitForTimeout(200);
   await floorTap(3.5, 1.5);
   const blocked = await page.waitForFunction(() => window.__game.character.routeBlocked &&
-    document.getElementById('toast').textContent.includes('가구 때문에'), null, { timeout: 3500 })
+    document.getElementById('toast').textContent.includes('가구에 막'), null, { timeout: 3500 })
     .then(() => true).catch(() => false);
   const actual = await page.evaluate(() => ({
     warning: document.getElementById('toast').textContent,
