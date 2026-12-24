@@ -8,6 +8,7 @@ import { NEIGHBOR_IDS, knownNeighbor, validGiftDay } from './gifts.js';
 import { CROPS, CROP_ORDER } from './farming.js';
 import { FISH, FISH_ORDER } from './fishing.js';
 import { GATHER, GATHER_ORDER } from './gathering.js';
+import { YIELDS, YIELD_ORDER } from './care.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const spot = (x, z, place) => Object.freeze({ x, z, place });
@@ -17,7 +18,7 @@ const spot = (x, z, place) => Object.freeze({ x, z, place });
 export const NEIGHBORS = Object.freeze({
   dani: Object.freeze({
     label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.3, 1.12, 0.9]), hat: 'straw',
-    likes: Object.freeze(['strawberry', 'mushroom', 'goby']),
+    likes: Object.freeze(['strawberry', 'mushroom', 'goby', 'honey']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(49.5, -32.5, '초원의 밭 옆'), spot(42.5, -33.5, '초원의 밭 옆')]),
       day: Object.freeze([spot(18.5, -29.5, '광장 작업대 옆'), spot(20.5, -28.5, '광장 작업대 옆')]),
@@ -27,7 +28,7 @@ export const NEIGHBORS = Object.freeze({
   }),
   haesol: Object.freeze({
     label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.5, 0.56, 0.66]), hat: 'cap',
-    likes: Object.freeze(['mackerel', 'pinecone', 'turnip']),
+    likes: Object.freeze(['mackerel', 'pinecone', 'turnip', 'apple']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(19.5, 28.5, '바닷가')]),
       day: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(8.5, 28.5, '바닷가')]),
@@ -37,7 +38,7 @@ export const NEIGHBORS = Object.freeze({
   }),
   boreum: Object.freeze({
     label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.55, 1.75, 1.9]), hat: 'scarf',
-    likes: Object.freeze(['sunflower', 'feather', 'medaka']),
+    likes: Object.freeze(['sunflower', 'feather', 'medaka', 'wool']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(31.5, -28.5, '초원 어귀'), spot(33.5, -29.5, '초원 어귀')]),
       day: Object.freeze([spot(48.5, -28.5, '초원 한가운데'), spot(44.5, -26.5, '초원 한가운데')]),
@@ -50,9 +51,9 @@ export const neighborPlace = (who, phase) => { const list = NEIGHBORS[who].spots
 export const TALK_RADIUS = 2.4; // 이만큼 다가서면 이야기할 수 있다
 
 // ---- 건넬 수 있는 것 ----
-export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : null);
-export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind ? GATHER[id] : null; };
-export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER]);
+export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : own(YIELDS, id) ? 'care' : null);
+export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind === 'care' ? YIELDS[id] : kind ? GATHER[id] : null; };
+export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER, ...YIELD_ORDER]);
 export const loves = (who, id) => knownNeighbor(who) && NEIGHBORS[who].likes.includes(id);
 
 // ---- 가까워진 정도 ----
@@ -120,10 +121,10 @@ export const serializeNeighbors = (state) => JSON.stringify({ version: NEIGHBOR_
 
 // ---- 수첩에 적을 것 ----
 // 이야기했거나 무엇을 건넨 주민만 적는다. unmet: 아직 만나지 않은 주민이 있는가(몇인지는 알리지 않는다)
-export function neighborPages(state, farmGifts, gatherGifts) {
+export function neighborPages(state, ...given) {
   const rows = [];
   for (const who of NEIGHBOR_IDS) {
-    const items = giftsOf(who, farmGifts, gatherGifts), entry = state?.met && own(state.met, who) ? state.met[who] : null;
+    const items = giftsOf(who, ...given), entry = state?.met && own(state.met, who) ? state.met[who] : null;
     if (!entry && !Object.keys(items).length) continue;
     const bond = bondOf(bondPoints(state, who, items));
     rows.push({ who, label: NEIGHBORS[who].label, about: NEIGHBORS[who].about, bond, bondLabel: BONDS[bond].label, first: entry?.first ?? null, days: entry?.days ?? 0,

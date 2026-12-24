@@ -6,6 +6,7 @@
 import { FISH, FISHING_KEY, parseFishing } from './fishing.js';
 import { GATHER, CRAFT, GATHER_KEY, parseGather } from './gathering.js';
 import { CROPS, MAKES, FARM_KEY, parseFarm } from './farming.js';
+import { YIELDS, CARE_MAKES, CARE_KEY, parseCare } from './care.js';
 import { INSECTS, PHASE_LABELS, BOOK_KEY, readBook, frogCount, squirrelCount, rabbitCount, snailCount } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
 import { PRICES, GOODS } from './market.js';
@@ -50,15 +51,15 @@ function songDay(songs) {
   return first;
 }
 
-export const FOOTPRINT_ORDER = Object.freeze(['gather', 'fish', 'insect', 'farm', 'make', 'market', 'music']);
-export const FOOTPRINT_LABELS = Object.freeze({ gather: '채집', fish: '낚시', insect: '곤충', farm: '농사', make: '만들기', market: '장터', music: '음악' });
+export const FOOTPRINT_ORDER = Object.freeze(['gather', 'fish', 'insect', 'farm', 'care', 'make', 'market', 'music']);
+export const FOOTPRINT_LABELS = Object.freeze({ gather: '채집', fish: '낚시', insect: '곤충', farm: '농사', care: '농원', make: '만들기', market: '장터', music: '음악' });
 // 저장된 기록들을 읽는다(수첩을 열 때마다. 다른 탭에서 남긴 것도 보인다). 저장소에서는 getItem 만 부른다:
 // 저장기의 load 는 깨진 원문의 사본(:broken)을 남기기도 하므로 쓰지 않고 원문을 읽는 함수만 쓴다.
-// held = { fish, gather, insects, farm }: 이 화면이 들고 있는 기록. 저장소가 없거나 저장된 것을 읽지 못하면 이것을 쓴다(이번 접속의 기록).
+// held = { fish, gather, insects, farm, care }: 이 화면이 들고 있는 기록. 저장소가 없거나 저장된 것을 읽지 못하면 이것을 쓴다(이번 접속의 기록).
 // 돌려주는 것: { records, problems }. problems 는 저장된 것을 읽지 못한 생활의 이름들이다(깨졌거나 더 새 판의 기록, 읽기 거부).
 // 읽지 못한 것을 말없이 0으로 보이면 기록이 사라진 것처럼 보이므로 화면이 그렇다고 알린다
 export function readFootprintRecords(storage, held = {}) {
-  const h = plain(held) ? held : {}, records = { fish: h.fish ?? null, gather: h.gather ?? null, insects: h.insects ?? null, farm: h.farm ?? null, music: null }, problems = [];
+  const h = plain(held) ? held : {}, records = { fish: h.fish ?? null, gather: h.gather ?? null, insects: h.insects ?? null, farm: h.farm ?? null, care: h.care ?? null, music: null }, problems = [];
   if (!storage) return { records, problems };
   const read = (id, key, parse) => {
     try {
@@ -73,27 +74,29 @@ export function readFootprintRecords(storage, held = {}) {
   read('gather', GATHER_KEY, viaParser(parseGather));
   read('insects', BOOK_KEY, viaParser(readBook));
   read('farm', FARM_KEY, viaParser(parseFarm));
+  read('care', CARE_KEY, viaParser(parseCare));
   read('music', MUSIC_KEY, (text) => readMusic(JSON.parse(text))); // 맞지 않으면 던진다
   return { records, problems };
 }
 // 기록들(없거나 깨진 것은 빈 것으로 본다)에서 생활마다의 발자취를 낸다.
-// records = { fish: 낚시 기록, gather: 채집 기록, insects: 곤충 기록, farm: 농사 기록, music: 음악 기록 }
+// records = { fish: 낚시 기록, gather: 채집 기록, insects: 곤충 기록, farm: 농사 기록, care: 농원 기록, music: 음악 기록 }
 // 돌려주는 것: { rows: [{ id, label, kinds, count, text }], first: 가장 이른 날('YYYY-MM-DD') 또는 null, any: 하나라도 있는가 }
 export function footprints(records = {}) {
   const r = plain(records) ? records : {};
-  const gather = tally(r.gather?.log, GATHER), fish = tally(r.fish?.log, FISH), insect = tally(r.insects?.entries, BUGS), farm = tally(r.farm?.crops, CROPS);
-  const crafted = tallyCounts(r.gather?.made, CRAFT), cooked = tallyCounts(r.farm?.made, MAKES);
-  const make = { kinds: crafted.kinds + cooked.kinds, count: crafted.count + cooked.count };
+  const gather = tally(r.gather?.log, GATHER), fish = tally(r.fish?.log, FISH), insect = tally(r.insects?.entries, BUGS), farm = tally(r.farm?.crops, CROPS), care = tally(r.care?.got, YIELDS);
+  const crafted = tallyCounts(r.gather?.made, CRAFT), cooked = tallyCounts(r.farm?.made, MAKES), kept = tallyCounts(r.care?.made, CARE_MAKES);
+  const make = { kinds: crafted.kinds + cooked.kinds + kept.kinds, count: crafted.count + cooked.count + kept.count };
   const songs = plain(r.music?.songs) ? Object.keys(r.music.songs).length : 0;
-  // 장터(2026-12-24): 판 수는 농사와 채집 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
-  const sold = [r.farm?.sold, r.gather?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
-  const market = { kinds: sold[0].kinds + sold[1].kinds + goods.kinds, count: sold[0].count + sold[1].count };
+  // 장터(2026-12-24): 판 수는 농사, 채집, 농원 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
+  const sold = [r.farm?.sold, r.gather?.sold, r.care?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
+  const market = { kinds: sold.reduce((n, t) => n + t.kinds, goods.kinds), count: sold.reduce((n, t) => n + t.count, 0) };
   const line = (id, t, unit, verb) => ({ id, label: FOOTPRINT_LABELS[id], kinds: t.kinds, count: t.count, text: t.kinds ? `${t.kinds}종 · 모두 ${t.count}${unit} ${verb}` : '' });
   const rows = [
     line('gather', gather, '개', '주움'),
     line('fish', fish, '마리', '낚음'),
     line('insect', insect, '마리', '만남'),
     line('farm', farm, '개', '거둠'),
+    line('care', care, '개', '거둠'),
     { id: 'make', label: FOOTPRINT_LABELS.make, kinds: make.kinds, count: make.count, text: make.kinds ? `${make.kinds}가지 · 모두 ${make.count}개 만듦` : '' },
     { id: 'market', label: FOOTPRINT_LABELS.market, kinds: market.kinds, count: market.count, text: [market.count && `${market.count}개 팖`, goods.count && `물건 ${goods.count}개 들임`].filter(Boolean).join(' · ') },
     // 곡은 지금 보관함에 남아 있는 수다(지우면 준다). 다른 줄의 수는 지금까지 모은 수다
@@ -101,7 +104,7 @@ export function footprints(records = {}) {
   ];
   // 처음 남긴 날: 채집·낚시·곤충·농사의 처음 날과 남아 있는 곡을 지은 날 가운데 가장 이른 날(한국 날짜).
   // 만든 것에는 날이 없지만 재료를 먼저 줍거나 거둬야 하므로 더 이를 수 없다
-  const days = [gather.first, fish.first, insect.first, farm.first, songDay(r.music?.songs)].filter(Boolean).sort();
+  const days = [gather.first, fish.first, insect.first, farm.first, care.first, songDay(r.music?.songs)].filter(Boolean).sort();
   return { rows, first: days[0] || null, any: rows.some((row) => row.kinds > 0) };
 }
 export const footprintDay = (day) => (typeof day === 'string' && DAY.test(day) ? day.replaceAll('-', '.') : '');

@@ -5,16 +5,18 @@
 //
 // 판 수와 받은 잎전은 그것이 적힌 기록 안에 함께 적는다: 작물과 물고기는 농사 기록(farming.js), 주운 것은 채집 기록(gathering.js).
 // 산 것과 쓴 잎전은 농사 기록에 함께 적는다. 그래서 가진 수와 잎전이 늘 한 번의 쓰기로 바뀌어, 도중에 끊겨도 반만 적히지 않는다.
-// 가진 잎전 = 농사 기록의 받은 것 + 채집 기록의 받은 것 − 쓴 것. 받은 것은 늘기만 하므로 다른 탭의 옛 수를 읽어도 더 쓰게 되지는 않는다
+// 농원에서 거둔 것(care.js)도 농원 기록 안에 함께 적는다.
+// 가진 잎전 = 농사·채집·농원 기록의 받은 것 − 쓴 것. 받은 것은 늘기만 하므로 다른 탭의 옛 수를 읽어도 더 쓰게 되지는 않는다
 import { seededRandom } from './forest.js';
 import { NEIGHBOR_IDS, knownNeighbor } from './gifts.js';
 
 export const COIN = '잎전';
-// 하나를 팔 때 받는 잎전(초기값. 기르는 시간과 드문 정도를 따랐다). 이름은 CROPS, FISH, GATHER 와 같다(단위 시험이 본다)
+// 하나를 팔 때 받는 잎전(초기값. 기르는 시간과 드문 정도를 따랐다). 이름은 CROPS, FISH, GATHER, YIELDS 와 같다(단위 시험이 본다)
 export const PRICES = Object.freeze({
   turnip: 2, strawberry: 5, sunflower: 9,
   medaka: 3, crucian: 4, carp: 7, catfish: 12, goby: 3, mackerel: 6, porgy: 12,
   pinecone: 2, mushroom: 3, feather: 5,
+  apple: 3, honey: 6, wool: 8, // 농원에서 거둔 것(care.js, 16단계)
 });
 export const PRICE_IDS = Object.freeze(Object.keys(PRICES));
 export const WANTED = 3, WANTED_TIMES = 2; // 하루에 찾는 것의 수와 그 값의 배
@@ -53,7 +55,8 @@ export function stallOn(day) {
   return (no % 2 === 0) === first ? [...one] : SHOP_IDS.filter((id) => !one.includes(id));
 }
 export const priceOf = (id, day) => (own(PRICES, id) ? PRICES[id] * (wantedOn(day).includes(id) ? WANTED_TIMES : 1) : 0);
-export const balance = (farm, gather) => Math.max(0, (farm?.earned || 0) + (gather?.earned || 0) - (farm?.spent || 0));
+// others: 농사 기록 말고 잎전을 받은 기록들(채집, 농원)
+export const balance = (farm, ...others) => Math.max(0, others.reduce((sum, r) => sum + (r?.earned || 0), farm?.earned || 0) - (farm?.spent || 0));
 
 // ---- 기록에 함께 적는 것 ----
 // sold: { 종류: 판 수 }, goods: { 물건: 가진 수 }, thanks: { 주민: 받은 답례의 수 }. 0 인 것은 적지 않는다
@@ -93,7 +96,7 @@ export function trimGoods(rawGoods, rawThanks) {
 // ---- 할 수 있는가 ----
 export const SELL_MAX = 9999; // 한 번에 파는 수의 한도
 export const sellCount = (n) => Number.isSafeInteger(n) && n >= 1 && n <= SELL_MAX;
-// purse: 채집 기록에서 받은 잎전(farm 기록에는 없는 몫)
+// purse: 채집과 농원 기록에서 받은 잎전(farm 기록에는 없는 몫)
 export function buyCheck(farm, item, day, purse = 0) {
   if (!isShop(item)) return { ok: false, reason: '팔지 않는 물건입니다' };
   if (!stallOn(day).includes(item)) return { ok: false, reason: '오늘은 나오지 않은 물건입니다' };
