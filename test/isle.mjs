@@ -46,7 +46,7 @@ export default async function isleTour(page, { out, logs }) {
       if (mode === 'wall') { const box = await page.locator('#tap-stage').boundingBox(); await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.5); await page.waitForTimeout(350); await shot('tap'); wall.hit = await page.locator('#tap-stage').getAttribute('data-taps');
         await page.locator('#isle-panel .life-close').tap(); await until(() => !document.getElementById('isle-panel').open); await go('vein'); await until(() => !!document.querySelector('#isle-panel[open] #tap-stage')); wall.again = await page.locator('#tap-stage').getAttribute('data-taps'); }
       for (let i = 0; i < 9 && await page.locator('#tap-assist:not(:disabled)').count(); i++) await page.locator('#tap-assist').tap();
-      await until(() => /캤습니다/.test(document.getElementById('tap-line')?.textContent || '')); if (kind === 'crystal' || mode === 'wall') { await page.waitForTimeout(400); await shot('found'); } await page.locator('#isle-panel .life-close').tap(); wall.focus = await g(() => document.activeElement?.closest('#actions') !== null);
+      await until(() => /캤습니다/.test(document.getElementById('tap-line')?.textContent || '')); if (kind === 'crystal' || mode === 'wall') { await page.waitForTimeout(400); await shot('found'); } await page.locator('#isle-panel .life-close').tap(); wall.focus = await until(() => !!document.activeElement?.closest('#actions'), null, 3000);
     }
     await until(([k, n]) => (window.__isle.book.store.state.found[k]?.count || 0) > n, [kind, before]); const n = ((await saved()).found[kind]?.count || 0) - before; got[kind] = (got[kind] || 0) + n; return n;
   };
@@ -107,6 +107,7 @@ export default async function isleTour(page, { out, logs }) {
   const twin = await page.context().newPage(); await twin.goto(page.url()); await twin.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   const both = await Promise.all([page, twin].map((p) => p.evaluate(() => window.__game.dock.goods.make('shell_chime').then((r) => r.ok || r.reason)))), third = await g(() => window.__game.dock.goods.make('shell_chime').then((r) => r.ok));
   say('두 탭에서 함께 만들어도 가진 것만큼만 만든다', both.every((r) => r === true) && !third && (await saved()).made.shell_chime === 2, { both, third }); await twin.close();
+  await page.reload(); await ready('__game'); // 다른 탭이 집을 저장했으면 이 탭은 멈추므로(옛 탭이 덮어쓰지 않게) 새로 연다
   const failed = await g(async (k) => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (key, v) { if (key === k) throw new Error('가득'); return real.call(this, key, v); }; const r = await window.__game.dock.goods.make('moss_jar'); Storage.prototype.setItem = real; return { ok: r.ok, why: r.reason, made: window.__game.dock.store.state.made.moss_jar || 0 }; }, ISLE_KEY);
   say('저장하지 못하면 만들기 전으로 돌아가고 까닭을 알린다', !failed.ok && failed.made === 0 && /저장/.test(failed.why), failed);
   say('쪽 오류가 없다', !errors.length, errors.slice(0, 3));
