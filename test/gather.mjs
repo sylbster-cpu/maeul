@@ -203,6 +203,8 @@ export default async function gatherTour(page, { out, logs }) {
   });
   await g((f) => { window.__game.character.teleport(f.x, f.z); window.__game.view.snapFocus(f.x, f.z); }, target);
   await page.waitForTimeout(2000);
+  // 줍는 움직임(게임 시계로 0.32초)은 화면마다 0.05초까지만 나아가므로 느린 기계에서는 2초를 넘긴다. 끝나 제 크기로 돌아올 때까지 기다린다. 돌아오지 않으면 아래가 실패한다
+  await page.waitForFunction(([id, look]) => JSON.stringify(window.__game.view.forest.state.looks[id]) === look, [target.id, JSON.stringify(before8.looks[target.id])], { timeout: 15000, polling: 100 }).catch(() => {});
   const failed8 = await g((id) => ({
     picks: window.__game.view.forest.state.picks, visible: window.__game.view.forest.state.items.includes(id),
     look: window.__game.view.forest.state.looks[id], picked: window.__game.gathering.store.state.picked.includes(id),
