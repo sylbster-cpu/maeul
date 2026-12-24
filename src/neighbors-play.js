@@ -40,6 +40,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   view.addLifeTargets(Object.values(targets));
   const people = Object.fromEntries(NEIGHBOR_IDS.map((who, i) => [who, { who, character: null, tag: null, shown: false, phase: null, at: { ...NEIGHBORS[who].spots.day[0] }, spot: 0, rest: 6 + i * 4, greeted: -Infinity }]));
   const listeners = new Set(), emit = () => { for (const fn of listeners) fn(); };
+  let party = null; // 잔치에 모인 동안: { spots, face } (festival-play.js)
   let time = 0, phaseClock = 0, phase = when().phase, pending = null, talking = null, busy = false;
 
   const where = (p) => (p.character ? p.character.pos : p.at);
@@ -50,6 +51,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     const to = spotsOf(p)[0]; p.at = { x: to.x, z: to.z };
     if (!p.character) return;
     if (p.shown && p.character.goTo(to.x, to.z) && !p.character.routeBlocked) return;
+    p.leaving = false;
     p.character.teleport(to.x, to.z);
   }
   function show(p) {
@@ -61,7 +63,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   }
   function hide(p) {
     p.shown = false; p.character.figure.visible = false;
-    if (p.character.walking) { const to = spotsOf(p)[p.spot]; p.character.teleport(to.x, to.z); } // 가던 곳에 가 있는다
+    p.leaving = false; const to = spotsOf(p)[p.spot]; if (dist(p.character.pos, to) > 0.5) p.character.teleport(to.x, to.z); // 가던 곳, 있을 곳에 가 있는다
     targets[p.who].visible = false;
     if (p.tag) p.tag.hidden = true;
   }
@@ -70,6 +72,19 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     const y = c.figure.position.y, a = view.screenPoint(c.pos.x, c.pos.z, y), b = view.screenPoint(c.pos.x, c.pos.z, y + 2), w = window.innerWidth, h = window.innerHeight;
     return Math.max(a.x, b.x) > -90 && Math.min(a.x, b.x) < w + 90 && Math.max(a.y, b.y) > -90 && Math.min(a.y, b.y) < h + 90;
   }
+  // 잔치에 모은다. plan = { spots: { 주민: { x, z, from } }, face: 바라볼 곳 }. 멀리 있던 주민은 들어오는 자리에서 걸어온다. null 이면 하던 곳으로 돌아간다
+  function gather(plan) {
+    party = plan; pending = null;
+    for (const p of Object.values(people)) {
+      p.leaving = !plan; if (!plan) { settle(p); continue; } // 잔치에서 돌아가는 주민은 내가 곁에 있어도 멈추지 않는다
+      const { x, z, from } = plan.spots[p.who], far = dist(where(p), { x, z }) > 14; p.at = far ? { x: from.x, z: from.z } : { ...where(p) };
+      if (!p.character) show(p); else { if (!p.shown) show(p); if (far) p.character.teleport(from.x, from.z); }
+      p.character.goTo(x, z); if (p.character.routeBlocked) p.character.teleport(x, z);
+    }
+  }
+  // 잔치에서 박수를 친다. all 이면 모두가 손을 흔든다
+  let turnToClap = 0;
+  function cheer(all = false) { const list = Object.values(people).filter((p) => p.shown && !p.character.walking); if (!list.length) return; if (all) for (const p of list) p.character.wave(); else list[turnToClap++ % list.length].character.clap(); }
   const held = (p) => talking === p.who || pending?.who === p.who;
 
   // ---- 다가가기 ----
@@ -264,7 +279,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     follow();
     nearest = null; let nearD = TALK_RADIUS, built = false;
     for (const p of Object.values(people)) {
-      if (p.phase !== phase && !held(p)) settle(p);
+      if (p.phase !== phase && !held(p) && !party) settle(p);
       const d = dist(me, where(p));
       // 한 화면에 한 사람씩만 새로 만든다
       if (!p.shown && outdoors && d < SHOW && (p.character || !built)) { if (!p.character) built = true; show(p); }
@@ -273,14 +288,16 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
       const c = p.character;
       if (outdoors) {
         const close = d < 3.4;
-        if (!c.walking && !held(p) && !close) {
+        if (party) { if (!c.walking) c.face(party.face.x, party.face.z); }
+        else if (!c.walking && !held(p) && !close) {
           p.rest -= dt;
           if (p.rest <= 0) { p.rest = 14 + Math.random() * 18; p.spot = 1 - p.spot; const to = spotsOf(p)[p.spot]; c.goTo(to.x, to.z); }
         }
         // 다가오면 멈춰 돌아보고, 한동안 만에 만났으면 손을 흔든다
-        if (d < GREET && !c.walking && time - p.greeted > 90) { p.greeted = time; c.wave(); }
-        if (close && c.walking && !character.walking) c.stop();
-        if ((close || held(p)) && !c.walking) {
+        if (!party && d < GREET && !c.walking && time - p.greeted > 90) { p.greeted = time; c.wave(); }
+        if (p.leaving && !c.walking) p.leaving = false;
+        if (!party && !p.leaving && close && c.walking && !character.walking) c.stop();
+        if (!party && (close || held(p)) && !c.walking) {
           const want = Math.atan2(me.x - c.pos.x, me.z - c.pos.z), at = turnTo(c.figure.rotation.y, want, Math.min(1, dt * 6));
           if (d > 0.05) c.face(c.pos.x + Math.sin(at), c.pos.z + Math.cos(at));
         }
@@ -297,7 +314,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     let box = null;
     for (const p of Object.values(people)) {
       if (!p.tag) continue;
-      const c = p.character, on = p.shown && c.figure.visible && character.place === 'yard' && dist(character.pos, c.pos) < TAG;
+      const c = p.character, on = p.shown && !party && c.figure.visible && character.place === 'yard' && dist(character.pos, c.pos) < TAG;
       p.tag.hidden = !on;
       if (!on) continue;
       const name = book.state.met[p.who] ? NEIGHBORS[p.who].label : '주민'; if (p.tag.textContent !== name) p.tag.textContent = name;
@@ -307,9 +324,9 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     }
   }
   return {
-    update, placeTags, action, visit, book,
+    update, placeTags, action, visit, book, gather, cheer,
     // 곁에 있어 이야기할 수 있는 주민(village-life.js 의 단추 줄)
-    get near() { return nearest && !talking && !character.walking && !character.seated ? { who: nearest, label: book.state.met[nearest] ? `${andWith(NEIGHBORS[nearest].label)} 이야기하기` : '주민과 이야기하기', run: () => open(nearest) } : null; },
+    get near() { return nearest && !party && !talking && !character.walking && !character.seated ? { who: nearest, label: book.state.met[nearest] ? `${andWith(NEIGHBORS[nearest].label)} 이야기하기` : '주민과 이야기하기', run: () => open(nearest) } : null; },
     bookTab(body, close) {
       if (!talking) book.load();
       const places = Object.fromEntries(NEIGHBOR_IDS.map((who) => [who, neighborPlace(who, phase)]));

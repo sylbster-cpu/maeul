@@ -44,6 +44,8 @@ async function playSong(song){
   stopPlayback();const ticket=playTicket;playing=true;update();message(song.title+' · 재생 중');
   const ok=await audio.play(song.notes,{onNote:showNote,onEnd:()=>{
     if(ticket!==playTicket)return;playing=false;update();message(song.title+' · 재생을 마쳤습니다');
+    // 친구의 곡을 끝까지 들었으면 보관할지 다시 묻는다. 보관한 곡이거나 듣다가 멈췄으면 묻지 않는다
+    if(song===friend&&!kept()&&!document.hidden){$('listen-layer').hidden=false;focusBack($('keep-friend'));}
   }});
   if(ticket===playTicket&&!ok){playing=false;update();message('소리를 시작할 수 없습니다. 소리를 켜고 다시 눌러 주세요');}
 }
@@ -171,6 +173,16 @@ function openLibrary(){
 $('library').addEventListener('click',openLibrary);
 $('close-library').addEventListener('click',()=>{$('library-layer').hidden=true;focusBack($('library'));});
 $('close-listen').addEventListener('click',()=>{$('listen-layer').hidden=true;focusBack(buttons[0]);});
+// 친구의 곡도 내 보관함에 둔다. 광장의 잔치에 올릴 수 있다(2026-12-24, 19단계). 같은 곡을 두 번 두지 않는다
+const kept=()=>Object.entries(library.state.songs).find(([,s])=>s.title===friend.title&&JSON.stringify(s.notes)===JSON.stringify(friend.notes));
+$('keep-friend').addEventListener('click',()=>{
+  if(!friend)return;
+  if(kept()){$('friend-status').textContent='이미 보관함에 있습니다';return;}
+  try{let id=makeId();while(library.state.songs[id])id=makeId();
+    library.commit({type:'setSong',id,song:{title:friend.title,notes:friend.notes,createdAt:Date.now()}});
+    selected=friend;selectedId=id;$('friend-status').textContent='보관했습니다. 잔치에 올릴 수 있습니다.';update();
+  }catch(error){$('friend-status').textContent=error.message;}
+});
 $('listen').addEventListener('click',()=>{$('listen-layer').hidden=true;selected=friend;selectedId=null;playSong(friend);});
 $('back').addEventListener('click',event=>{
   if((draft||recorder)&&!window.confirm('저장하지 않은 연주가 있습니다. 마을로 돌아갈까요?')){event.preventDefault();return;}

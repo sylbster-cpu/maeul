@@ -37,6 +37,8 @@ export default async function renderBudget(page, { logs }) {
   const comparable = size.width === 390 && size.height === 844 && first.quality === 'standard';
   say('잰 조건이 같다(390×844, 표준 품질)', comparable, { size, ...first });
   if (!comparable) return;
+  // 광장에 계절 잔치의 등불이 걸려 있는 것으로 잰다(19단계. 그 계절 내내 걸려 있으므로 그때도 한도 안이어야 한다)
+  await g(async () => { const F = await import('/src/festival.js'), { kstSlot } = await import('/src/gathering.js'), day = kstSlot(new Date()).day; localStorage.setItem(F.FEST_KEY, F.serializeFest(F.apply(F.createFestState(), { type: 'hold', day, songs: [{ title: '시험', notes: [[0, 1]] }], lamps: F.LAMPS }))); dispatchEvent(new StorageEvent('storage', { key: F.FEST_KEY })); });
   const worst = { calls: 0, triangles: 0 };
   for (const [whenName, when] of WHENS) {
     await g((q) => history.replaceState(null, '', q), when);

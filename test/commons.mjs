@@ -77,13 +77,13 @@ export default async function commons(page, { out, logs }) {
     for (const l of LINKS) { const east = l.x0 === 24, [a0, a1, b0, b1] = east ? [l.z0, l.z1, l.x0, l.x1] : [l.x0, l.x1, l.z0, l.z1], put = (a, b) => (east ? [b, a] : [a, b]);
       for (const side of [-1, 1]) for (let k = -0.9; k <= 0.91; k += 0.3) for (const go of [a0 - 2.5, a0 + 0.5, (a0 + a1) / 2, a1 - 0.5, a1 + 2.5]) for (const edge of [a0, a1]) {
         const from = put(edge + k, side < 0 ? b0 - 0.35 : b1 + 0.35), to = put(go, side < 0 ? b1 + 2.5 : b0 - 2.5);
-        C.setPlace('yard', from[0], from[1], 0); C.goTo(to[0], to[1]); if (C.routeBlocked) continue; n++;
+        C.setPlace('yard', from[0], from[1], 0); C.goTo(to[0], to[1]); n++; if (C.routeBlocked) { out.push([...from, ...to, '길 없음']); continue; }
         for (let i = 0; i < 400 && C.walking; i++) C.update(0.05);
         const far = east ? C.pos.x : C.pos.z; if (side < 0 ? far < b1 : far > b0) out.push([...from, ...to, C.pos.x, C.pos.z].map((v) => +v.toFixed(2)));
       } }
     return { n, stuck: out.length, out: out.slice(0, 6) };
   });
-  say('잇는 길 어귀의 어느 옆에 서서 어디를 눌러도 건너편에 닿는다', stuckAt.n > 200 && !stuckAt.stuck, JSON.stringify(stuckAt));
+  say('잇는 길 어귀의 어느 옆에 서서 어디를 눌러도 건너편에 닿는다', stuckAt.n === 560 && !stuckAt.stuck, JSON.stringify(stuckAt));
 
   // 5) 틈(광장과 초원 사이, 길 밖)을 누르면 가장 가까운 걸을 수 있는 데까지만 간다
   await g(() => window.__game.character.goTo(26, -19.5));

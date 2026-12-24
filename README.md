@@ -91,6 +91,8 @@ npm test
 
 조개섬과 등불 동굴(나루, 소라, 갈림길, 벽 두드리기, 지도, 등불, 돌단, 작업대, 수첩, 두 탭. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/isle 390 844 test/isle.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 섬 화면은 `island.html`이고 `?day=2026-12-31` 을 붙이면 그 날의 동굴을 봅니다(확인용. `localhost`에서만 됩니다. 기록도 그 날로 적힙니다).
 
+계절 잔치(곡 고르기, 북 치기, 그만두기, 광장의 등불, 다시 열기, 다시 듣기, 친구의 곡 보관. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/festival 390 844 test/festival.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
+
 쉼터의 나눔 좌판(친구와 바꾸기, 내놓기, 거두기. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" shots/trade 390 844 test/trade.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 접속이 끊기는 경우는 `test/trade.test.mjs`(단위)와 `test/shelter-online.mjs`가, 보안 규칙은 Firestore 에뮬레이터에서 `test/firestore-trades.mjs`가 봅니다.
 
 캔버스에 그린 화면(간판과 단추, 메뉴, 수첩, 이야기 창, 이름표, 목록 넘기기, 화면 돌리기, 그리지 못할 때. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/canvas-ui 390 844 test/canvas-ui.mjs` 로, 작은 화면은 `320 568`, 어두운 테마는 앞에 `SCHEME=dark` 를 붙여 돌립니다. 공유·온라인·계정·화환·요리 창과 쉼터, 작은 연주의 화면은 `test/canvas-pages.mjs` 로 같은 방식으로 확인합니다.

@@ -12,6 +12,7 @@ import { CROPS, PLOTS, FARM_KEY, FARM_VERSION, parseFarm } from '../src/farming.
 import { SEASON_KEY, readSeasonBook } from '../src/season.js';
 import { NEIGHBOR_KEY, readNeighbors } from '../src/neighbors.js';
 import { CARE_KEY, createCareState, serializeCare } from '../src/care.js';
+import { FEST_KEY } from '../src/festival.js';
 import { ISLE_KEY, createIsleState, serializeIsle } from '../src/isle.js';
 import { GATHER_SPOTS } from '../src/forest.js';
 import { footprints } from '../src/footprints.js';
@@ -49,6 +50,7 @@ const FARM_OLD = {
 };
 const BOOK = { version: 1, entries: { cabbage: { count: 3, best: 3.8, first: '2026-12-13' }, stag: { count: 2, best: 5.6, first: '2026-12-11' } } };
 const MUSIC = { version: 1, songs: { '0123456789abcdef': { title: '첫 곡', notes: [[0, 1], [400, 3]], createdAt: Date.parse('2026-12-10T03:00:00Z') } } };
+const FEST_OLD = JSON.stringify({ format: 'festival-log', version: 1, held: { 2972: { day: '2026-12-15', season: 'autumn', songs: [{ title: '첫 곡', notes: [[0, 1], [400, 3]] }], lamps: 5 } } });
 const OLD = {
   [SAVE_KEY]: houseV2(),
   [FISHING_KEY]: JSON.stringify({ format: 'fishing-log', version: 1, log: FISH_LOG }),
@@ -60,6 +62,7 @@ const OLD = {
   [NEIGHBOR_KEY]: NEIGHBORS_OLD,
   [CARE_KEY]: CARE_OLD,
   [ISLE_KEY]: ISLE_OLD,
+  [FEST_KEY]: FEST_OLD,
 };
 const HOUSE_V1 = JSON.stringify({ format: 'house-lab', version: 1, state: { walls: [[0, 0, 4, 0]], floors: [[0, 0]] } });
 
@@ -131,13 +134,14 @@ export default async function returning(page, { out, logs }) {
   say('맞은 계절의 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[SEASON_KEY] === SEASONS_OLD && readSeasonBook(raw1[SEASON_KEY]).ok, raw1[SEASON_KEY]);
   say('농원 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[CARE_KEY] === CARE_OLD && await g(() => window.__game.care.store.state.got.apple.count === 6), raw1[CARE_KEY]);
   say('섬 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[ISLE_KEY] === ISLE_OLD && await g(() => window.__game.dock.store.state.found.shell.count === 3), raw1[ISLE_KEY]);
+  say('잔치 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[FEST_KEY] === FEST_OLD && await g(() => window.__game.festival.store.state.held[2972]?.lamps === 5), raw1[FEST_KEY]);
   say('이웃 기록(1판)을 그대로 읽고 원문이 그대로이며, 옛 판의 농사·채집 기록에는 건넨 것도 장터의 기록도 없다', raw1[NEIGHBOR_KEY] === NEIGHBORS_OLD && readNeighbors(raw1[NEIGHBOR_KEY]).ok && await g(() => { const G = window.__game; return G.neighbors.bond('dani') === 1 && !Object.keys(G.farm.store.state.gifts).length && !Object.keys(G.gathering.store.state.gifts).length && G.market.coins() === 0 && [G.farm.store.state.sold, G.farm.store.state.goods, G.farm.store.state.thanks, G.gathering.store.state.sold].every((o) => o && !Object.keys(o).length); }), raw1[NEIGHBOR_KEY]);
 
   // 2. 수첩의 발자취 칸이 옛 기록을 센다
-  const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, care: JSON.parse(CARE_OLD), isle: JSON.parse(ISLE_OLD), music: MUSIC });
+  const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, care: JSON.parse(CARE_OLD), isle: JSON.parse(ISLE_OLD), music: MUSIC, fest: JSON.parse(FEST_OLD) });
   const shown = await prints();
   const lines = want.rows.filter((r) => r.text); // 기록이 없는 생활(여기서는 만들기)은 줄을 그리지 않는다
-  say('발자취 칸이 옛 기록을 센다(일곱 줄의 글이 규칙과 같다)', lines.length === 7 && lines.every((r) => shown.rows[r.id] === r.text) && Object.keys(shown.rows).length === lines.length && !shown.problem, shown);
+  say('발자취 칸이 옛 기록을 센다(여덟 줄의 글이 규칙과 같다)', lines.length === 8 && lines.every((r) => shown.rows[r.id] === r.text) && Object.keys(shown.rows).length === lines.length && !shown.problem, shown);
   say('발자취 칸이 맞은 계절을 처음 맞은 날과 함께 적는다', shown.met === '이 마을에서 맞은 계절: 여름(2026.12.05), 겨울(2026.12.21)', shown.met);
   await page.screenshot({ path: `${out}-1-prints.png` });
 
