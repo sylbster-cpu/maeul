@@ -108,7 +108,7 @@ export default async function shelterPreview(page,{out,logs}){
   await g(()=>window.__previewFriend.walk(2.5,8.5));
   await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
   // 끝난 손인사 알림이 계속 떠 있지 않고 걷기 안내로 돌아간다(2026-12-04 GPT 의견: 걷는 그림에 지난 인사 알림이 남았다)
-  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 밀어서 둘러보세요',null,{timeout:20000});
   say('친구 소식 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   await page.screenshot({path:out+'-1-walk.png'});
   // 9단계 말풍선: 말하기 단추 → 화면 위쪽 입력 칸 → 내 머리 위 말풍선, 흉내 친구의 대답

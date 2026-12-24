@@ -387,7 +387,7 @@ export default async function onlineShelter(page,{out,logs}){
       inside:tag.left>=stage.left&&tag.right<=stage.right&&tag.top>=stage.top&&feet.y<=stage.bottom&&feet.x>=stage.left&&feet.x<=stage.right};});
   await page.screenshot({path:out+'-together.png'});
   say('친구의 손인사가 화면 안에서 보이고 알림이 뜬다',greeted.message==='바람이 손을 흔듭니다'&&greeted.inside,JSON.stringify(greeted));
-  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 화면을 밀어 둘러보세요',null,{timeout:20000});
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 밀어서 둘러보세요',null,{timeout:20000});
   say('손인사 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   // 9단계 말풍선. 모의 친구는 말이 없던 판 1 문서로 보이다가 판 2 로 말한다
   await page.evaluate(()=>window.__mockPresence.friend({seq:105,version:2,say:'여기 앉아요',said:1}));
