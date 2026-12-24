@@ -5,17 +5,18 @@
 // 주운 것(gathering.js checkFoundCommands)과 같이 이 제한은 놓는 사람의 새 조작(history.js guard)에서만 본다. 되돌리기·다시 하기,
 // 불러오기·공유 링크·친구 집 구경은 막지 않는다. 그래서 만든 것보다 많이 놓인 집은 그대로 두고 더 놓지만 못하게 한다.
 // three.js 를 부르지 않는다. 기록은 읽기만 한다.
-import { PARTS, MADE_PARTS, GOOD_PARTS, CARE_PARTS, ISLE_PARTS } from './parts.js';
+import { PARTS, MADE_PARTS, GOOD_PARTS, CARE_PARTS, ISLE_PARTS, WOOD_PARTS } from './parts.js';
 import { madeCount } from './farming.js';
 import { careMade } from './care.js';
 import { isleMade } from './isle.js';
+import { madeOf as woodMade } from './wood.js';
 import { goodCount, isShop } from './market.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
 
-// 만든 것과 장터의 물건, 농원에서 거둔 것으로 만든 것(2026-12-24)을 같은 방식으로 센다. 앞의 둘은 농사 기록에, 마지막 것은 농원 기록(care.js)에 있다. 조개섬의 것(17단계)은 섬 기록(isle.js)에 있다
-const KINDS = Object.freeze([...MADE_PARTS, ...GOOD_PARTS, ...CARE_PARTS, ...ISLE_PARTS]);
-const madeKind = (part) => (typeof part === 'string' && Object.prototype.hasOwnProperty.call(PARTS, part) ? PARTS[part].made || PARTS[part].good || PARTS[part].care || PARTS[part].isle || null : null);
-const ownedOf = (farm, care, isle, k) => (PARTS[k].isle ? isleMade(isle, k) : PARTS[k].care ? careMade(care, k) : !farm ? 0 : PARTS[k].good ? goodCount(farm, k) : madeCount(farm, k));
+// 만든 것과 장터의 물건, 농원에서 거둔 것으로 만든 것(2026-12-24)을 같은 방식으로 센다. 앞의 둘은 농사 기록에, 마지막 것은 농원 기록(care.js)에 있다. 조개섬의 것(17단계)은 섬 기록(isle.js)에, 그늘숲의 것(18단계)은 그늘숲 기록(wood.js)에 있다
+const KINDS = Object.freeze([...MADE_PARTS, ...GOOD_PARTS, ...CARE_PARTS, ...ISLE_PARTS, ...WOOD_PARTS]);
+const madeKind = (part) => (typeof part === 'string' && Object.prototype.hasOwnProperty.call(PARTS, part) ? PARTS[part].made || PARTS[part].good || PARTS[part].care || PARTS[part].isle || PARTS[part].wood || null : null);
+const ownedOf = (farm, care, isle, wood, k) => (PARTS[k].wood ? woodMade(wood, k) : PARTS[k].isle ? isleMade(isle, k) : PARTS[k].care ? careMade(care, k) : !farm ? 0 : PARTS[k].good ? goodCount(farm, k) : madeCount(farm, k));
 const zero = () => Object.fromEntries(KINDS.map((k) => [k, 0]));
 // 조사: 받침 있는 말 뒤에는 "을"·"이", 없는 말 뒤에는 "를"·"가"
 const closed = (word) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 !== 0;
@@ -30,10 +31,10 @@ export function placedMade(house) {
   }
   return out;
 }
-// 종류마다 만든 수·놓인 수·더 놓을 수 있는 수. 꾸미기 목록과 안내 줄이 함께 쓴다. farm: 농사 기록, care: 농원 기록, isle: 섬 기록(없으면 만든 것이 없다고 본다)
-export function madeCounts(house, farm, care = null, isle = null) {
+// 종류마다 만든 수·놓인 수·더 놓을 수 있는 수. 꾸미기 목록과 안내 줄이 함께 쓴다. farm: 농사 기록, care: 농원 기록, isle: 섬 기록, wood: 그늘숲 기록(없으면 만든 것이 없다고 본다)
+export function madeCounts(house, farm, care = null, isle = null, wood = null) {
   const placed = placedMade(house);
-  return Object.fromEntries(KINDS.map((k) => { const owned = ownedOf(farm, care, isle, k); return [k, { owned, placed: placed[k], available: Math.max(0, owned - placed[k]) }]; }));
+  return Object.fromEntries(KINDS.map((k) => { const owned = ownedOf(farm, care, isle, wood, k); return [k, { owned, placed: placed[k], available: Math.max(0, owned - placed[k]) }]; }));
 }
 // 꾸미기 목록의 버튼 아래 줄
 export function madeShort({ owned, available }) {
@@ -60,7 +61,7 @@ export function madeHint(kind, { owned, placed, available }) {
 }
 // 새 조작으로 보낼 명령들이 만든 것보다 많이 놓게 되지 않는가. 집의 복사본에 명령을 차례대로 집 규칙으로 적용해 보고 그 결과를 센다
 // (gathering.js checkFoundCommands 와 같은 방식). 처음부터 만든 것보다 많이 놓인 집은 그보다 늘리지만 않으면 된다
-export function checkMadeCommands(house, farm, cmds, care = null, isle = null) {
+export function checkMadeCommands(house, farm, cmds, care = null, isle = null, wood = null) {
   const list = Array.isArray(cmds) ? cmds : [];
   if (!house?.spaces) return { ok: true };
   if (!list.some((c) => c?.type === 'placeObject' && madeKind(c.part))) return { ok: true };
@@ -74,7 +75,7 @@ export function checkMadeCommands(house, farm, cmds, care = null, isle = null) {
   }
   const count = placedMade(trial);
   for (const k of KINDS) {
-    const owned = ownedOf(farm, care, isle, k);
+    const owned = ownedOf(farm, care, isle, wood, k);
     if (count[k] <= owned || count[k] <= start[k]) continue;
     const label = PARTS[k].label;
     if (PARTS[k].good) return { ok: false, reason: owned === 0 ? `가진 ${label}${iga(label)} 없습니다${isShop(k) ? '. 광장의 느티 장터에서 삽니다' : ''}` : `가진 ${label} ${owned}개를 모두 놓았습니다` };

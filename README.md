@@ -93,6 +93,8 @@ npm test
 
 따라 치기(곡 고르기, 내려오는 음 누르기, 쉬움과 보통, 칼림바 건반, 판정과 점수와 등급, 끊긴 연주, 기록, 그만두기. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs /music.html shots/follow 390 844 test/follow.mjs`로 본다.
 
+그늘숲(숲 어귀, 함께 가기, 등불로 흩기, 방울로 달래기, 지나가기, 불씨, 다시 만나기, 도구, 수첩, 작업대. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/wood 390 844 test/wood.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 숲 화면은 `wood.html`이고 `?day=2026-12-31` 을 붙이면 그 날의 그늘을 봅니다(확인용. `localhost`에서만 됩니다. 기록도 그 날로 적힙니다).
+
 계절 잔치(곡 고르기, 북 치기, 그만두기, 광장의 등불, 다시 열기, 다시 듣기, 친구의 곡 보관. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/festival 390 844 test/festival.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
 
 쉼터의 나눔 좌판(친구와 바꾸기, 내놓기, 거두기. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" shots/trade 390 844 test/trade.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 접속이 끊기는 경우는 `test/trade.test.mjs`(단위)와 `test/shelter-online.mjs`가, 보안 규칙은 Firestore 에뮬레이터에서 `test/firestore-trades.mjs`가 봅니다.

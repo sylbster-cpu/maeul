@@ -243,7 +243,7 @@ export default async function farmTour(page, { out, logs }) {
   const goLabel = `${CROPS[s3.crop].label} 거두러 가기`;
   const backLabels = backCrops.map((id) => `${CROPS[id].label} 씨앗 받기${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`);
   say('씨앗이 없고 거둔 것이 있으면 씨앗 받기 단추와 익은 칸으로 가는 단추가 뜬다', f.farmBar.text.length === backCrops.length + 1 && backLabels.every((t) => f.farmBar.text.includes(t)) && f.farmBar.text.at(-1) === goLabel && (await toasts()).includes(`거둔 것 하나로 씨앗 ${SEED_YIELD}개를 받을 수 있습니다`), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60) });
-  const backSize = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, left: r.left, right: r.right, vw: window.innerWidth, font: parseFloat(getComputedStyle(b.querySelector('small') || b).fontSize) }; }));
+  const backSize = await g(() => [...document.querySelectorAll('.farm-actions:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, left: r.left, right: r.right, vw: window.innerWidth, font: parseFloat(getComputedStyle(b.querySelector('small') || b).fontSize) }; }));
   say('씨앗 받기 단추는 누를 크기이고 화면 안에 있다', backSize.length > 0 && backSize.every((b) => b.h >= 44 && b.left >= 0 && b.right <= b.vw && b.font >= 11), backSize);
   await page.screenshot({ path: `${out}-8-seed-back.png` });
   const leftBefore = f.crops[s1.crop].count;
@@ -253,10 +253,10 @@ export default async function farmTour(page, { out, logs }) {
   await page.locator(`.farm-actions button[data-seed=${s1.crop}]`).tap();
   await page.waitForFunction((crop) => (window.__game.farm.store.state.seeds[crop] || 0) === 2, s1.crop, { timeout: 30000 });
   await frames(6);
-  const lockedBar = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => [b.textContent, b.disabled]));
+  const lockedBar = await g(() => [...document.querySelectorAll('.farm-actions:not([hidden]) button')].map((b) => [b.textContent, b.disabled]));
   await g(() => { performance.now = window.__realNow; });
-  await page.waitForFunction(() => [...document.querySelectorAll('.farm-actions button')].every((b) => !b.disabled), null, { timeout: 30000 }).catch(() => {});
-  const openBar = await g(() => [...document.querySelectorAll('.farm-actions button')].map((b) => [b.textContent, b.disabled]));
+  await page.waitForFunction(() => [...document.querySelectorAll('.farm-actions:not([hidden]) button')].every((b) => !b.disabled), null, { timeout: 30000 }).catch(() => {});
+  const openBar = await g(() => [...document.querySelectorAll('.farm-actions:not([hidden]) button')].map((b) => [b.textContent, b.disabled]));
   say('씨앗을 받은 직후에는 단추가 잠겼다가 풀린다', lockedBar.length >= 2 && lockedBar.every(([, off]) => off) && openBar.length === lockedBar.length && openBar.every(([, off]) => !off), { 잠김: lockedBar, 풀림: openBar });
   await frames(6);
   f = await farm();
@@ -277,7 +277,7 @@ export default async function farmTour(page, { out, logs }) {
   await frames(6);
   const mixed = await g(() => {
     const dock = document.querySelector('.bottom .dock').getBoundingClientRect();
-    return [...document.querySelectorAll('.farm-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), top: Math.round(r.top), vw: window.innerWidth, dockTop: Math.round(dock.top) }; });
+    return [...document.querySelectorAll('.farm-actions:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), top: Math.round(r.top), vw: window.innerWidth, dockTop: Math.round(dock.top) }; });
   });
   say('심기, 씨앗 받기, 거두러 가기가 함께 떠도 단추마다 누를 폭이 있고 화면 안에 있다', mixed.length === 4 && mixed.at(-1).text === goLabel && mixed.every((b) => b.w >= 44 && b.h >= 44 && b.h <= 96 && b.left >= 0 && b.right <= b.vw && b.top >= 0 && b.bottom <= b.dockTop + 1), mixed);
   await page.screenshot({ path: `${out}-8-seed-mixed.png` });
@@ -346,7 +346,7 @@ export default async function farmTour(page, { out, logs }) {
   });
   let w = await bench();
   const byId = (id) => w.makes.find((m) => m.id === id) || {};
-  say('작업대에 거둔 것과 낚은 것으로 만드는 단추 일곱과 농원의 다섯, 조개섬의 다섯이 있고 누를 크기다', w.open && w.makes.length === 17 && w.makes.every((m) => m.h >= 44) && byId('turnip_basket').text.includes('순무 바구니 · 순무 3개') && !byId('turnip_basket').disabled && !byId('sunflower_vase').disabled, w.makes);
+  say('작업대에 거둔 것과 낚은 것으로 만드는 단추 일곱과 농원의 다섯, 조개섬의 다섯, 그늘숲의 셋이 있고 누를 크기다', w.open && w.makes.length === 20 && w.makes.every((m) => m.h >= 44) && byId('turnip_basket').text.includes('순무 바구니 · 순무 3개') && !byId('turnip_basket').disabled && !byId('sunflower_vase').disabled, w.makes);
   say('낚은 고등어가 없으면 조림 단추가 잠기고 까닭이 적힌다(test/farm-fish.mjs 가 만드는 데까지 본다)', byId('mackerel_stew').disabled === true && byId('mackerel_stew').text.includes('고등어 1마리가 필요합니다 (가진 것 0마리)'), byId('mackerel_stew'));
   say('작물이 모자라면 단추가 잠기고 까닭이 적힌다', byId('berry_basket').disabled === true && byId('berry_basket').text.includes('딸기 2개가 필요합니다 (가진 것 1개)'), byId('berry_basket'));
   say('작업대 창의 글자는 12px 이상이고 가로로 넘치지 않는다', w.minFont >= 12 && w.overflow <= 0, { 가장작은글자: w.minFont, 넘침: w.overflow });

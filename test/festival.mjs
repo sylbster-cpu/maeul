@@ -57,7 +57,7 @@ export default async function festivalTour(page, { out, logs }) {
   say('박자에서 벗어난 북은 등불을 켜지 않는다', early.at < early.first - 300 && early.hits === 0, early);
   // 진짜 손가락으로 친다(누르는 자리가 막히면 닿지 않는다). 북을 치면 캔버스의 북 가죽이 밝아진다
   const drumAt = await boxOf('#fest-drum'), strikes = () => g(() => window.__game.festival.show.strikes), was = await strikes(); await page.touchscreen.tap(drumAt.x + drumAt.w / 2, drumAt.y + drumAt.h * 0.7);
-  say('손가락으로 띠를 누르면 북을 친다', await strikes() === was + 1);
+  say('손가락으로 띠를 누르면 북을 친다', await until((n) => window.__game.festival.show?.strikes === n, was + 1, 2000));
   // 캔버스에 북과 다가오는 등불이 그려진다: 북 가죽, 북통, 길, 등불의 종이
   const seen = await g(() => new Promise((done) => { const c = document.getElementById('ui-canvas'), k = c.width / c.getBoundingClientRect().width, o = c.getBoundingClientRect(), r = document.getElementById('fest-drum').getBoundingClientRect(), found = new Set(), from = performance.now();
     const look = () => { const d = c.getContext('2d').getImageData((r.left - o.left) * k, (r.top - o.top) * k, r.width * k, r.height * k).data; for (let i = 0; i < d.length; i += 4) { const h = (d[i] << 16 | d[i + 1] << 8 | d[i + 2]).toString(16); if (['f7ead0', 'a8562f', 'dfc79b', 'fffdf4', 'ffd980'].includes(h)) found.add(h); } if (found.size === 5 || performance.now() - from > 9000) done([...found]); else setTimeout(look, 120); }; look(); }));
@@ -85,9 +85,11 @@ export default async function festivalTour(page, { out, logs }) {
   const two = (await saved()).held; say('기록은 하나이고 곡이 바뀌며 등불은 그대로다', Object.keys(two).length === 1 && two[no].songs[0].title === `${MINE.title} 2` && two[no].lamps === one.lamps, two[no]);
   await page.locator('.life-panel[data-panel=fest] .life-close').tap(); await page.waitForTimeout(500); await shot('plaza');
   // 잔치 바로 뒤에 멀리 가면 주민은 하던 곳에 가 있는다(연주대 앞에 남지 않는다)
-  await g(() => { const G = window.__game; G.character.setPlace('yard', 16.5, 30.5, 0); G.view.snapFocus(16.5, 30.5); }); await page.waitForTimeout(600);
+  await g(() => { const G = window.__game; G.character.setPlace('yard', 16.5, 30.5, 0); G.view.snapFocus(16.5, 30.5); });
+  // 자리를 옮긴 것은 다음 장면을 그릴 때 드러난다. 느린 기계는 그 한 장면이 늦으므로 시간이 아니라 결과를 기다린다(2026-12-24 main 의 screens)
+  await until((spots) => window.__game.neighbors.people.every((p) => Math.hypot(p.pos.x - spots[p.who].x, p.pos.z - spots[p.who].z) > 1.5), FEST_SPOTS); await until(() => !window.__game.view.outside.getObjectByName('Festival').visible);
   const left = await g(() => window.__game.neighbors.people.map((p) => ({ who: p.who, x: p.pos.x, z: p.pos.z }))); say('멀리 가면 주민이 연주대 앞에 남아 있지 않는다', left.every((p) => Math.hypot(p.x - FEST_SPOTS[p.who].x, p.z - FEST_SPOTS[p.who].z) > 1.5), left);
-  await stand(); await page.waitForTimeout(300);
+  await stand(); await until(() => window.__game.view.outside.getObjectByName('Festival').visible);
   const hung = await g(async () => { const { Color } = await import('/src/three.js'), F = window.__game.view.outside.getObjectByName('Festival'), lamps = F.getObjectByName('FestivalLamps'), c = new Color(); const kinds = Array.from({ length: lamps.count }, (_, i) => { lamps.getColorAt(i, c); return c.getHexString(); }); return { on: kinds.filter((k) => k !== kinds.at(-1)).length, kinds: new Set(kinds).size, glow: F.getObjectByName('FestivalGlow').geometry.drawRange.count, seen: F.getObjectByName('FestivalGlow').material.opacity > 0.1 }; });
   say('켠 수만큼 등불의 빛깔이 바뀌고 빛무리가 있다', hung.glow === one.lamps && hung.seen && (one.lamps === 12 ? hung.kinds === 1 : hung.on === one.lamps), { ...hung, lamps: one.lamps });
   say('광장에 켠 만큼의 등불이 걸려 있다', await g(() => window.__game.view.outside.getObjectByName('Festival').visible && !window.__game.view.outside.getObjectByName('FestivalDrum').visible));
