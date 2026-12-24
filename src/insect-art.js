@@ -4,7 +4,8 @@
 import { INSECTS } from './village-life-rules.js';
 
 const INK = '#38352c';
-const PALETTE = {cabbage:0xeae5cd,swallow:0xd2b158,hopper:0x758a41,cricket:0x76533d,ladybird:0xba4730,beetle:0x387b66,dragonfly:0x5c969b,stag:0x49362b};
+const PALETTE = {cabbage:0xeae5cd,swallow:0xd2b158,hopper:0x758a41,cricket:0x76533d,ladybird:0xba4730,beetle:0x387b66,dragonfly:0x5c969b,stag:0x49362b,
+  sulphur:0xecd25c,peacock:0x24566a,darter:0xc74a34};
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 // 색을 밝히거나(양수) 어둡게(음수) 한다
 function tone(n, k) {
@@ -64,11 +65,13 @@ function flyBody(g,c){
     for(let i=0;i<3;i++)pen(g,[[2,-12+i*5],[8,-8+i*6],[11,-4+i*8]],'#695e49',.8);
   });
 }
+// 흰나비와 노랑나비는 민무늬에 앞날개 끝이 짙고, 호랑나비와 제비나비는 띠와 꼬리가 있다. 제비나비는 바탕이 짙은 청록이다
 function butterflyWing(g,id) {
-  const white=id==='cabbage',c=PALETTE[id],dark=white?'#665e4e':'#3e3628';
+  const white=id==='cabbage'||id==='sulphur',night=id==='peacock',c=PALETTE[id],dark=white?'#665e4e':night?'#16242b':'#3e3628';
+  const edge=id==='sulphur'?'#9a8a45':'#968b6c',tip=id==='sulphur'?'#5c4b2a':'#675f51',dot=night?'#7fb4c2':'#d8c080';
   const hind=()=>hindwing(g,!white),fore=()=>forewing(g);
   hind();wash(g,c,24,18,48,.35);if(!white)band(g,hind,dark,6.3);
-  else {hind();stroke(g,'#968b6c',.85);}
+  else {hind();stroke(g,edge,.85);}
   wingVeins(g,hind,[4,2],[[32,47],[48,43],[60,27],[54,12],[35,3]],white);
   grain(g,hind,0,-5,66,75,280,8);
   if(!white){
@@ -77,21 +80,23 @@ function butterflyWing(g,id) {
   }
   fore();wash(g,c,25,-26,59,.31);
   g.save();fore();g.clip();
-  if(white){g.beginPath();g.moveTo(55,-65);g.bezierCurveTo(66,-51,64,-35,77,-28);g.lineTo(90,-60);g.closePath();fill(g,'#675f51');
-    E(g,45,-27,3.4,3,.3);fill(g,'#6e6250');}
+  if(white){g.beginPath();g.moveTo(55,-65);g.bezierCurveTo(66,-51,64,-35,77,-28);g.lineTo(90,-60);g.closePath();fill(g,tip);
+    E(g,45,-27,3.4,3,.3);fill(g,id==='sulphur'?'#5c4b2a':'#6e6250');}
   else{
     // 호랑나비의 짙은 줄무늬와 바깥 띠. 단순한 방사선 대신 폭과 끝이 다른 띠.
     for(const pts of [[[9,-12],[28,-49],[34,-54],[22,-23],[15,-11]],[[18,-10],[46,-59],[54,-60],[37,-32],[27,-13]],[[31,-4],[64,-58],[69,-55],[57,-35],[43,-11]]]){
       L(g,pts);g.closePath();fill(g,dark);
     }
   }g.restore();
-  if(!white){band(g,fore,dark,5.8);for(const [x,y] of [[70,-47],[67,-37],[60,-25],[50,-16]]){E(g,x,y,2.5,1.25,-.63);fill(g,'#d8c080');}}
-  else{fore();stroke(g,'#968b6c',.85);}
+  if(!white){band(g,fore,dark,5.8);for(const [x,y] of [[70,-47],[67,-37],[60,-25],[50,-16]]){E(g,x,y,2.5,1.25,-.63);fill(g,dot);}}
+  else{fore();stroke(g,edge,.85);}
   wingVeins(g,fore,[4,-7],[[27,-49],[48,-59],[69,-55],[74,-37],[59,-15],[36,-2]],white);
   grain(g,fore,0,-65,84,72,400,43);
 }
 function cabbage(g){g.translate(0,2);g.scale(.89,.89);both(g,()=>butterflyWing(g,'cabbage'));flyBody(g,0x756d55);}
 function swallow(g){g.translate(0,-2);both(g,()=>butterflyWing(g,'swallow'));flyBody(g,0x3b3329);}
+function sulphur(g){g.translate(0,2);g.scale(.92,.92);both(g,()=>butterflyWing(g,'sulphur'));flyBody(g,0x7d7343);}
+function peacock(g){g.translate(0,-2);both(g,()=>butterflyWing(g,'peacock'));flyBody(g,0x20282b);}
 
 // ---- 뛰는 곤충: 옆에서 본 모습, 머리가 오른쪽 ----
 function legs(g,c,list){for(const pts of list){L(g,pts);stroke(g,c,1.9);for(const [x,y] of pts.slice(1,-1)){E(g,x,y,1.25,1.1);fill(g,c);}const [x,y]=pts.at(-1),[px,py]=pts.at(-2);pen(g,[[x,y],[x+(x-px)*.14,y+(y-py)*.14]],c,.75);}}
@@ -179,13 +184,13 @@ function dragonWing(g){
     E(g,tx-9,ty-2,4,1.7,bulge<0?-.2:.25);fill(g,'#525a4d');
   }
 }
-function dragonfly(g,c){
+function dragonfly(g,c,head=0x54675b,eye=0x556c63){
   g.translate(0,-8);both(g,()=>dragonWing(g));
   g.beginPath();g.moveTo(-4,-2);g.lineTo(4,-2);g.lineTo(2.1,72);g.quadraticCurveTo(0,78,-2.1,72);g.closePath();wash(g,c,0,30,42,.55);stroke(g,tone(c,-.6),.85);
   for(let y=5;y<73;y+=8){pen(g,[[-3,y],[3,y]],tone(c,-.49),.95);pen(g,[[-1.5,y+1],[1,y+5]],tone(c,.36),.65);}
-  ellipseWash(g,0,-13,8,14,c);ellipseWash(g,0,-29,7,5,0x54675b);
+  ellipseWash(g,0,-13,8,14,c);ellipseWash(g,0,-29,7,5,head);
   both(g,()=>{for(let i=0;i<3;i++)pen(g,[[4,-19+i*5],[10,-13+i*7],[12,-7+i*7]],'#4e5441',.85);
-    ellipseWash(g,5.8,-30.5,5.2,6,0x556c63);E(g,7,-32,1.4,1.5);fill(g,'rgba(240,243,212,.34)');});
+    ellipseWash(g,5.8,-30.5,5.2,6,eye);E(g,7,-32,1.4,1.5);fill(g,'rgba(240,243,212,.34)');});
 }
 function stag(g, c) {
   g.translate(0, 5); g.scale(0.9, 0.9);
@@ -202,28 +207,38 @@ function stag(g, c) {
   g.save(); E(g, 0, 27, 30, 39); g.clip(); L(g, [[0, -14], [0, 68]]); stroke(g, deep, 2); E(g,-13,12,4,22,.14);fill(g,'rgba(244,209,150,.14)'); g.restore();
 }
 
-const DRAW = { cabbage, swallow, hopper, cricket, ladybird, beetle, dragonfly, stag };
+const darter = (g, c) => dragonfly(g, c, 0x8c4f33, 0x7a3527);
+const DRAW = { cabbage, swallow, hopper, cricket, ladybird, beetle, dragonfly, stag, sulphur, peacock, darter };
 export const INSECT_ART_IDS = Object.freeze(Object.keys(DRAW));
-// 그림 파일의 4열×2행 순서는 INSECT_ART_IDS와 같다. 한 칸은 512×384 픽셀.
+// 그림 파일은 둘이다. 한 칸은 512×384 픽셀이고, 칸의 차례는 ids 와 같다.
+// 첫 파일(4열×2행)은 늘 있는 여덟 종, 둘째 파일(3열×1행)은 철 따라 오는 세 종이다(2026-12-24).
+// 둘째 파일은 첫 파일의 세 칸(흰나비, 호랑나비, 잠자리)에서 빛깔만 바꿔 만들었다(tools/insect-guest-plates.mjs)
 export const INSECT_PLATE_URL = new URL('../assets/insect-plates.webp', import.meta.url).href;
-let plateImage=null,platePromise=null;
+export const INSECT_GUEST_PLATE_URL = new URL('../assets/insect-guest-plates.webp', import.meta.url).href;
+const PLATES = [
+  { url: INSECT_PLATE_URL, cols: 4, width: 2048, height: 768, ids: INSECT_ART_IDS.slice(0, 8), image: null, promise: null },
+  { url: INSECT_GUEST_PLATE_URL, cols: 3, width: 1536, height: 384, ids: ['sulphur', 'peacock', 'darter'], image: null, promise: null }, // 칸 차례대로 적는다. 종을 더하면 그림판에 칸을 더한 뒤 여기에 적는다(적지 않은 종은 캔버스 삽화로 남는다)
+];
+const plateOf = (id) => PLATES.find((p) => p.ids.includes(id)) || null;
 const portraitIds=new WeakMap();
-function loadPlate(){
-  if(platePromise)return platePromise;
+function loadPlate(plate){
+  if(plate.promise)return plate.promise;
   if(typeof Image==='undefined')return null;
-  platePromise=new Promise(resolve=>{
-    const img=new Image();img.onload=()=>{if(img.naturalWidth===2048&&img.naturalHeight===768)plateImage=img;resolve(plateImage);};
-    img.onerror=()=>resolve(null);img.src=INSECT_PLATE_URL;
+  plate.promise=new Promise(resolve=>{
+    const img=new Image();img.onload=()=>{if(img.naturalWidth===plate.width&&img.naturalHeight===plate.height)plate.image=img;resolve(plate.image);};
+    // 읽지 못했으면 다음에 그릴 때 다시 받아 본다(그림판이 둘이라 한쪽만 실패하면 도감 그림과 캔버스 삽화가 섞여 보인다. 독립 검토 2026-12-24)
+    img.onerror=()=>{plate.promise=null;resolve(null);};img.src=plate.url;
   });
-  return platePromise;
+  return plate.promise;
 }
-function paintPlate(canvas,id,img){
+function paintPlate(canvas,id,plate){
+  const img=plate.image;
   if(!img||portraitIds.get(canvas)!==id)return;
-  const idx=INSECT_ART_IDS.indexOf(id),g=canvas.getContext('2d');
+  const idx=plate.ids.indexOf(id),g=canvas.getContext('2d');
   if(!g||idx<0)return;
   const w=canvas.width,h=canvas.height,r=Math.min(w,h)*.12;
   g.clearRect(0,0,w,h);g.save();g.beginPath();g.moveTo(r,0);g.arcTo(w,0,w,h,r);g.arcTo(w,h,0,h,r);g.arcTo(0,h,0,0,r);g.arcTo(0,0,w,0,r);g.closePath();g.clip();
-  g.drawImage(img,idx%4*512,Math.floor(idx/4)*384,512,384,0,0,w,h);g.restore();
+  g.drawImage(img,idx%plate.cols*512,Math.floor(idx/plate.cols)*384,512,384,0,0,w,h);g.restore();
   if(canvas.dataset)canvas.dataset.portraitArt='naturalist';
 }
 
@@ -233,7 +248,8 @@ export function drawInsectPortrait(canvas, id) {
   const g = canvas?.getContext?.('2d');
   if (!sp || !draw || !g) return false;
   portraitIds.set(canvas,id);
-  if(plateImage){paintPlate(canvas,id,plateImage);return true;}
+  const plate=plateOf(id);
+  if(plate?.image){paintPlate(canvas,id,plate);return true;}
   if(canvas.dataset)canvas.dataset.portraitArt='fallback';
   const w = canvas.width, h = canvas.height, r = Math.min(w, h) * 0.12;
   g.clearRect(0, 0, w, h);
@@ -251,17 +267,17 @@ export function drawInsectPortrait(canvas, id) {
   g.lineJoin = 'round'; g.lineCap = 'round';
   draw(g, PALETTE[id]);
   g.restore();
-  loadPlate()?.then(img=>paintPlate(canvas,id,img));
+  if(plate)loadPlate(plate)?.then(()=>paintPlate(canvas,id,plate));
   return true;
 }
 
 // 오른쪽 한 쪽 날개의 투명 질감. 월드 모형과 도감의 색·무늬가 일치한다.
 // 좌우 뒤집기는 3D 모형에서 하며, 곤충 종류 외의 저장 데이터는 받지 않는다.
 export function drawInsectWing(canvas,id){
-  const g=canvas?.getContext?.('2d');if(!g||!['cabbage','swallow','dragonfly','flight'].includes(id))return false;
+  const g=canvas?.getContext?.('2d');if(!g||!['cabbage','swallow','dragonfly','flight','sulphur','peacock','darter'].includes(id))return false;
   const w=canvas.width,h=canvas.height;g.clearRect(0,0,w,h);g.save();
   g.scale(w/92,h/164);g.translate(0,82);g.lineCap='round';g.lineJoin='round';
-  if(id==='dragonfly')dragonWing(g);
+  if(id==='dragonfly'||id==='darter')dragonWing(g);
   else if(id==='flight'){
     g.beginPath();g.moveTo(1,0);g.bezierCurveTo(19,-25,71,-23,83,-2);g.bezierCurveTo(81,16,22,45,1,0);g.closePath();fill(g,'rgba(228,223,185,.72)');stroke(g,'#949176',.8);
     for(const [x,y] of [[28,-12],[50,-15],[80,-2],[69,13],[43,25]])pen(g,[[1,0],[x*.5,y*.55],[x,y]],'#a39a75',.8);
