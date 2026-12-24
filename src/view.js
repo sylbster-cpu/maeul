@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
+import { createThumbs } from './thumbs.js';
 import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
 import { glowPool,lampPoolOpacity } from './lighting-art.js';
 import { createFx, wobble, squash } from './fx.js';
@@ -491,7 +492,11 @@ export function createView({ canvas, assets, store }) {
   }
 
   // ---- 가구 ----
-  function makeObject(partId, look) {
+  // 코드로 그리는 물건은 만드는 값이 크다(꽃수레는 조각 147개를 합친다). 한 번 만든 모양을 두고 기하와 재질을 나눠 쓴다.
+  // 전에는 끌어서 놓는 동안 손가락이 움직일 때마다, 집을 고칠 때마다 다시 만들었다. 화환은 물건마다 모양이 달라 나눠 쓰지 않는다
+  const shapes = new Map();
+  // once: 목록 그림처럼 한 번만 쓰고 버릴 것. 모양을 남겨 두지 않는다
+  function makeObject(partId, look, once = false) {
     const part = PARTS[partId];
     const group = new THREE.Group();
     if (part.wreath) {
@@ -501,21 +506,13 @@ export function createView({ canvas, assets, store }) {
       group.add(node);
       return group;
     }
-    if (part.found) {
-      // 숲에서 주운 것: 코드로 그린 모양(found-model.js)을 집 칸에 맞게 키운다. 다시 그릴 때 버리도록 표시한다
-      const node = buildFound(part.found);
-      node.scale.setScalar(2.1);
-      node.rotation.y = part.found === 'feather' ? Math.PI / 5 : 0;
-      node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
-      group.add(node);
-      return group;
-    }
-    if (part.made || part.good || part.care || part.isle || part.wood) {
-      // 밭에서 거둔 것으로 만든 것: 코드로 그린 모양(farm-model.js). 다시 그릴 때 버리도록 표시한다
-      const node = part.wood ? buildWoodGood(part.wood) : part.isle ? buildIsleGood(part.isle) : part.care ? buildCareGood(part.care) : part.good ? buildGood(part.good) : buildMade(part.made); // 장터의 물건은 market-model.js, 농원의 것은 care-model.js, 조개섬의 것은 isle-model.js, 그늘숲의 것은 wood-model.js
-      node.scale.setScalar(part.scale || 1);
-      node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
-      group.add(node);
+    if (part.found || part.made || part.good || part.care || part.isle || part.wood) {
+      let node = shapes.get(partId);
+      if (!node) {
+        node = codeShape(part);
+        if (once) node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); }); else shapes.set(partId, node);
+      }
+      group.add(node.clone());
       return group;
     }
     const mesh = assets.mesh(part.model);
@@ -524,6 +521,13 @@ export function createView({ canvas, assets, store }) {
     if (layerOf(partId) === 'rug') { mesh.castShadow = false; mesh.position.y += 0.012; }
     group.add(mesh);
     return group;
+  }
+  // 숲에서 주운 것(found-model.js), 밭에서 거둔 것으로 만든 것(farm-model.js), 장터(market-model.js), 농원(care-model.js), 조개섬(isle-model.js), 그늘숲(wood-model.js)의 것
+  function codeShape(part) {
+    const node = part.found ? buildFound(part.found) : part.wood ? buildWoodGood(part.wood) : part.isle ? buildIsleGood(part.isle) : part.care ? buildCareGood(part.care) : part.good ? buildGood(part.good) : buildMade(part.made);
+    node.scale.setScalar(part.found ? 2.1 : part.scale || 1); // 주운 것은 집 칸에 맞게 키운다
+    if (part.found) node.rotation.y = part.found === 'feather' ? Math.PI / 5 : 0;
+    return node;
   }
   // 카메라 쪽이라 낮은 턱으로만 그리는 벽들
   function frontWalls() {
@@ -1049,37 +1053,8 @@ export function createView({ canvas, assets, store }) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  // ---- 목록에 쓸 가구 그림 ----
-  function thumbnails(partIds, size = 112) {
-    const out = {};
-    let small;
-    try { small = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { return out; }
-    small.setSize(size, size, false);
-    const s = new THREE.Scene();
-    s.add(new THREE.HemisphereLight(0xffffff, 0xb0b8a8, 1.5));
-    const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
-    key.position.set(-3, 8, 6);
-    s.add(key);
-    const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    for (const id of partIds) {
-      const node = makeObject(id);
-      s.add(node);
-      const bounds = new THREE.Box3().setFromObject(node);
-      const center = bounds.getCenter(new THREE.Vector3());
-      const half = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2 * 0.86, 0.7);
-      c.left = -half; c.right = half; c.top = half; c.bottom = -half;
-      c.updateProjectionMatrix();
-      c.position.copy(center).add(new THREE.Vector3(1, 0.85, 1).normalize().multiplyScalar(30));
-      c.lookAt(center);
-      small.render(s, c);
-      out[id] = small.domElement.toDataURL('image/png');
-      s.remove(node);
-      node.traverse((o) => { if (o.geometry?.userData.temp) o.geometry.dispose(); if (o.material?.userData?.temp) o.material.dispose(); }); // 주운 것의 그림
-    }
-    small.dispose();
-    small.forceContextLoss?.();
-    return out;
-  }
+  // ---- 목록에 쓸 가구 그림 (src/thumbs.js) ----
+  const thumbnails = (ids) => createThumbs({ ids, makeObject: (id) => makeObject(id, undefined, true) });
 
   function roomFocus() {
     const [w, h] = LEVELS[store.state.house.level].room;

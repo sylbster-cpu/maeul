@@ -8,13 +8,13 @@ import { findArt } from './isle-art.js';
 import { knownWood, woodArt } from './wood-art.js';
 
 export const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-// thumb: 꾸미기 목록의 그림 주소를 주는 함수. 거둔 것과 주운 것은 직접 그리고, 물고기는 수첩의 그림을, 나머지는 꾸미기 목록의 그림을 쓴다
-export function createShelf(thumb = () => '') {
+// thumb: 꾸미기 목록의 그림 요소를 주는 함수(thumbs.js want. 비어 있다가 채워진다). 거둔 것과 주운 것은 직접 그리고, 물고기는 수첩의 그림을, 나머지는 꾸미기 목록의 그림을 쓴다
+export function createShelf(thumb = () => null) {
   const pictures = new Map();
   function picture(id) {
     if (!pictures.has(id)) {
-      const src = thumb(id); let pic = null;
-      if (giftKind(id) === 'fish') { pic = document.createElement('canvas'); pic.width = 240; pic.height = 120; drawFishPortrait(pic, id); } else if (src) { pic = new Image(); pic.src = src; }
+      let pic = null;
+      if (giftKind(id) === 'fish') { pic = document.createElement('canvas'); pic.width = 240; pic.height = 120; drawFishPortrait(pic, id); } else if (!knownFind(id) && !knownWood(id)) pic = thumb(id);
       pictures.set(id, pic);
     }
     return pictures.get(id);
@@ -22,7 +22,7 @@ export function createShelf(thumb = () => '') {
   // small: 재료 표에 넣는 작은 그림(그림자를 그리지 않는다)
   function artOf(id, small = false) {
     const e = el('span', null, small ? 'need-art' : 'market-art'); e.setAttribute('aria-hidden', 'true');
-    if (picture(id)?.complete === false) picture(id).addEventListener('load', () => { e.dataset.ready = '1'; }, { once: true }); // 바뀐 것이 있어야 캔버스가 다시 그린다
+    if (picture(id)?.tagName === 'IMG' && !picture(id).naturalWidth) picture(id).addEventListener('load', () => { e.dataset.ready = '1'; }, { once: true }); // 바뀐 것이 있어야 캔버스가 다시 그린다
     e.paint = (ctx, r) => {
       const x = r.left + r.width / 2, y = r.top + r.height / 2, pic = picture(id), w = pic?.naturalWidth || pic?.width || 0, h = pic?.naturalHeight || pic?.height || 0;
       if (!small) { ctx.fillStyle = '#5b3a1d44'; ctx.beginPath(); ctx.ellipse(x, r.bottom - 5, r.width * 0.32, 5, 0, 0, 7); ctx.fill(); }

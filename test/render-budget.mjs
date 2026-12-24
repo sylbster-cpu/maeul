@@ -22,6 +22,8 @@ const SCENES = [
   ['광장', 12, -26, 91, 37358],
   ['초원의 밭', 46, -32.5, 72, 29900],
 ];
+// 장터의 큰 물건 여섯을 집 앞에 다 놓았을 때(2026-12-25에 잼). 빈 마당보다 그리기 명령은 다섯, 삼각형은 4,300개쯤 는다
+const BIG = [['stone_lantern', 9, 16], ['folding_screen', 13, 16], ['flower_cart', 8, 18], ['swing', 15, 18], ['garden_pond', 9, 13], ['vine_pavilion', 16, 13]], BIG_COST = ['큰 물건 여섯을 놓은 집 앞', 12, 14, 115, 37400];
 const WHENS = [['맑은 낮', '?hour=12&weather=clear'], ['비 오는 밤', '?hour=21&weather=rain']];
 export const callBudget = (calls) => Math.ceil(calls * 1.2) + 4;
 // 삼각형은 20%에 2,000개를 더 둔다: 해변을 줄인 뒤로 잰 값이 작아져, 20%만으로는 새·동물 같은 흔들림(1,500개쯤)에 걸릴 수 있다
@@ -40,10 +42,14 @@ export default async function renderBudget(page, { logs }) {
   // 광장에 계절 잔치의 등불이 걸려 있는 것으로 잰다(19단계. 그 계절 내내 걸려 있으므로 그때도 한도 안이어야 한다)
   await g(async () => { const F = await import('/src/festival.js'), { kstSlot } = await import('/src/gathering.js'), day = kstSlot(new Date()).day; localStorage.setItem(F.FEST_KEY, F.serializeFest(F.apply(F.createFestState(), { type: 'hold', day, songs: [{ title: '시험', notes: [[0, 1]] }], lamps: F.LAMPS }))); dispatchEvent(new StorageEvent('storage', { key: F.FEST_KEY })); });
   const worst = { calls: 0, triangles: 0 };
+  // 여섯을 저마다 가까운 빈자리에 놓는다. 하나라도 놓지 못하면 잰 것이 뜻이 없다
+  const putBig = () => g((list) => list.every(([part, x, y]) => { for (let k = 0; k < 81; k++) if (window.__game.store.dispatch({ type: 'placeObject', space: 'yard', id: `big_${part}`, part, x: x + (k % 9) - 4, y: y + Math.floor(k / 9) - 4, rot: 0, by: 'p1' }).ok) return true; return false; }), BIG);
   for (const [whenName, when] of WHENS) {
+    const last = whenName === WHENS.at(-1)[0]; // 놓은 뒤에는 다른 장면을 재지 않는다
     await g((q) => history.replaceState(null, '', q), when);
     await frames(150); // 날씨와 시간대가 자리 잡게(비, 개구리, 물웅덩이)
-    for (const [name, x, z, calls, triangles] of SCENES) {
+    for (const [name, x, z, calls, triangles] of last ? [...SCENES, BIG_COST] : SCENES) {
+      if (name === BIG_COST[0]) say('큰 물건 여섯을 놓았다', await putBig());
       await g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
       await frames(50);
       const m = await g(() => new Promise((done) => {
