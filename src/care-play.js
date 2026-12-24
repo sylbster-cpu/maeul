@@ -138,7 +138,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     }
     const i = Number(id), g = sheepGrowth(s, i, ms(), today()), out = [];
     if (!g.brushedToday) out.push(button('빗어 주기', SHEEP[i].label, 'brush', () => brush(i)));
-    out.push(g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? '내일 한 번 더 빗으면 훨씬 늘어납니다' : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.'));
+    out.push(g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? `${g.brushedToday ? '내일' : '지금'} 한 번 더 빗으면 훨씬 늘어납니다` : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.'));
     return out;
   }
   // 단추 줄이 달라졌는지 견줄 짧은 글. 달라졌을 때만 요소를 새로 만든다

@@ -36,7 +36,7 @@ export default async function isleTour(page, { out, logs }) {
   // 3. 동굴. 바람을 따라 깊은 방까지 간다. 방마다 캔다
   const day = await g(() => window.__isle.day), cave = caveFor(caveOfDay(day)), calmRoom = (room) => until((r) => window.__isle.where === r && !window.__isle.busy && document.querySelectorAll('#actions button').length > 0, room);
   await go('mouth'); say('동굴 입구로 들어간다', await calmRoom('gate') && /등불 5\/5/.test(await page.locator('#lamp').textContent()));
-  const first = await page.locator('#message').textContent(); say('갈림길에서 두 길의 기척과 바람을 한 번에 읽는다', /^왼쪽에 .+\. 오른쪽에 .+\.$/.test(first) && /바람/.test(first) && first.length <= 34, first); await shot('gate');
+  const first = await page.locator('#message').textContent(); say('갈림길에서 두 길의 기척과 바람을 한 번에 읽는다', /^바람을 따라가면 가장 깊은 방이 나옵니다\.\n왼쪽에 .+\. 오른쪽에 .+\.$/.test(first) && first.split('\n').every((l) => l.length <= 34), first); await shot('gate');
   let here = 'gate'; const path = [], got = {};
   const enter = async (to) => { const out_ = cave.exits[here], key = out_.length === 1 ? 'right' : out_[0] === to ? 'left' : 'right'; await go(key); const ok = await calmRoom(to); here = to; path.push(to); return ok; };
   // 벽의 구석을 먼저 두드린다. 숨은 자리는 가장자리에서 0.14 안에 없으므로(isle.js TAP.edge) 한 번에 드러나지 않는다. 가운데를 두드리면 열 번에 한 번쯤 바로 캐져 다음 순서가 막혔다(2026-12-24 main)
@@ -69,10 +69,10 @@ export default async function isleTour(page, { out, logs }) {
   const map = await g(() => { const p = document.getElementById('isle-panel').getBoundingClientRect(); return { rooms: document.querySelectorAll('.isle-map button').length, on: document.querySelectorAll('.isle-map button:not(:disabled)').length, apart: [...document.querySelectorAll('.isle-map button')].every((b) => { const r = b.getBoundingClientRect(); return [[0.5, 0.12], [0.5, 0.5], [0.5, 0.88]].every(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) === b); }), fit: p.top >= 0 && p.bottom <= window.innerHeight && p.left >= 0 && p.right <= window.innerWidth, spill: [...document.querySelectorAll('.isle-map button, .isle-bag span, .life-close')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > p.bottom || r.right > p.right; }).length }; });
   say('지도에 가 본 방이 적히고 화면 안에 들고, 누르는 자리가 겹치지 않는다', map.rooms === 5 && map.on === 4 && map.apart && map.fit && !map.spill, map);
   await page.locator('.isle-map [data-room=gate]').tap(); say('지도에서 누르면 그 방으로 바로 간다', await calmRoom('gate')); here = 'gate';
-  const other = cave.exits.gate.find((r) => r !== path[0]); say('등불을 다 쓴다', await enter(other) && (await saved()).lit.length === LIGHT);
+  const other = cave.exits.gate.find((r) => r !== path[0]); const sub = await page.locator('#sub').textContent(); say('입구의 부제가 남은 등불의 수를 말한다', sub === '새 방 하나를 밝힐 수 있습니다', sub); say('등불을 다 쓴다', await enter(other) && (await saved()).lit.length === LIGHT);
   const dark = cave.exits[other].filter((r) => !path.includes(r)), shut = await g(() => [...document.querySelectorAll('#actions [data-go=left], #actions [data-go=right]')].map((b) => b.disabled));
   say('등불이 없으면 밝히지 않은 길만 흐려지고 까닭을 알린다', shut.filter(Boolean).length === dark.length && /등불이 다/.test(await page.locator('#message').textContent()), { shut, dark });
-  await go('back'); await calmRoom('gate'); await go('back'); say('돌아 나오면 바닷가다', await calmRoom('shore'));
+  await go('back'); await calmRoom('gate'); const spent = await page.locator('#sub').textContent(); say('등불을 다 쓰면 입구에서도 그렇게 말한다', spent === '오늘은 새 방을 더 밝힐 수 없습니다', spent); await go('back'); say('돌아 나오면 바닷가다', await calmRoom('shore'));
   const total = (await saved()).found;
 
   // 다른 탭이 등불을 쓰고 돌아오면 화면이 기록을 따른다. 다음 날 깊은 방에 가면 별돌은 다음 계절이라고 알린다

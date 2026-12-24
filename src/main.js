@@ -505,7 +505,7 @@ async function start(saved = {}) {
   // 첫 방문에만 짧은 길 안내를 보여 가구 배치의 자유를 지킨다.
   // 첫 화면을 그린 뒤에 띄운다. 첫 화면은 그리는 데 오래 걸릴 수 있어, 그 전에 띄우면 화면이 나오기 전에 안내 시간이 지나간다
   let firstHint = () => { try {
-    if (!guest && character.place === 'yard' && !window.localStorage.getItem('maeul:guide-hint-seen')) {
+    if (!guest && character.place === 'yard' && document.getElementById('open-guide') && !window.localStorage.getItem('maeul:guide-hint-seen')) { // 옛 쪽에는 그 단추가 없다
       // 무엇을 할 수 있는지는 마을 안내가 모두 보인다. 가장 먼저 그 단추를 알린다(2026-12-25)
       ui.toast('「안내」를 누르면 갈 곳을 고를 수 있습니다.');
       window.localStorage.setItem('maeul:guide-hint-seen', '1');

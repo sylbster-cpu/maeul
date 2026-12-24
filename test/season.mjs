@@ -160,7 +160,7 @@ export default async function seasonTour(page, { out, logs }) {
     const news = seen.find((s) => s.text === '마을에 여름이 왔습니다'), at = seen.indexOf(news);
     const stored = await g((k) => window.localStorage.getItem(k), SEASON_KEY);
     if (hinted) say(`${name}: 앞 계절이 적힌 채 새 계절에 열면 첫 화면이 나온 뒤에 알린다`, !!news && news.drawn && at === 0 && JSON.stringify(Object.keys(met(stored))) === JSON.stringify(['summer', 'winter']) && met(stored).winter === '2026-12-16' && [began, kstDayText(new Date())].includes(met(stored).summer), { seen, stored });
-    else say(`${name}: 첫 안내를 먼저 보이고, 그것이 지나간 뒤에 새 계절을 알린다`, !!news && at === 1 && seen[0].text.includes('숲길') && news.at - seen[0].at >= 2600, seen);
+    else say(`${name}: 첫 안내를 먼저 보이고, 그것이 지나간 뒤에 새 계절을 알린다`, !!news && at === 1 && seen[0].text.includes('「안내」') && news.at - seen[0].at >= 2600, seen);
   }
 
   // 7. 읽지 못하는 기록: 그대로 두고 쓰지 않으며, 수첩이 읽지 못했다고 알린다. 발자취의 요약은 그대로 보인다

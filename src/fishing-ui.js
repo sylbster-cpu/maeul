@@ -113,7 +113,8 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
   // 낚시하는 동안(물가로 걸어가는 때부터 결과를 보일 때까지)에는 열지 않는다. 열면 찌를 못 보고 놓친다.
   // 버튼은 없애지 않고 흐리게 둔 채, 누르면 왜 안 되는지 알린다(GPT 글 7210344502). 수첩을 닫아도 낚시는 그대로다
   const busy = () => fishing.phase !== 'idle';
-  function sync() { button.setAttribute('aria-disabled', String(busy())); }
+  const guide = $('open-guide'); // 쟁반의 안내도 낚시하는 동안에는 흐리게 둔다(누르면 village-life.js 가 까닭을 알린다)
+  function sync() { for (const b of [button, guide]) b?.setAttribute('aria-disabled', String(busy())); }
   function open() {
     if (busy()) { toast('낚시가 끝나면 수첩을 열 수 있습니다'); return; }
     render(); renderGather(); showTab(tab);

@@ -56,7 +56,7 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   }
   function title() {
     const kind = where === 'shore' || where === GATE ? null : cave().kinds[where];
-    $('where').textContent = where === 'shore' ? '조개섬' : where === GATE ? '동굴 입구' : KIND[kind].room; $('sub').textContent = where === 'shore' ? '바닷가' : where === GATE ? '새 방 다섯을 밝힐 수 있습니다' : `등불 동굴 ${'abc'.indexOf(where[0]) + 1 || 4}층`;
+    $('where').textContent = where === 'shore' ? '조개섬' : where === GATE ? '동굴 입구' : KIND[kind].room; $('sub').textContent = where === 'shore' ? '바닷가' : where === GATE ? ['오늘은 새 방을 더 밝힐 수 없습니다', ...['하나를', '둘을', '셋을', '넷을', '다섯을'].map((n) => `새 방 ${n} 밝힐 수 있습니다`)][lightLeft(state(), day)] : `등불 동굴 ${'abc'.indexOf(where[0]) + 1 || 4}층`;
     const left = shown = lightLeft(state(), day); $('lamp').hidden = where === 'shore'; $('lamp').textContent = `등불 ${left}/${LIGHT}`; $('lamp').setAttribute('aria-label', `등불로 새 방을 ${left}번 더 밝힙니다`);
   }
   const actions = () => {

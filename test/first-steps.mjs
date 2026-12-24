@@ -22,7 +22,7 @@ export default async function firstSteps(page, { out, logs }) {
 
   // 2) 수첩: 칸을 바꿔도 창의 크기와 단추의 자리가 같다. 낚은 것이 없으면 모르는 물고기 이야기를 하지 않는다
   await page.locator('#fish-log').tap(); const spots = [];
-  for (const t of ['gather', 'fish', 'insect', 'farm', 'people', 'prints']) { await page.locator(`#log-tab-${t}`).tap(); await page.waitForTimeout(80); spots.push(await g(() => { const a = document.getElementById('log-tab-fish').getBoundingClientRect(), b = document.querySelector('#fish-layer .share-panel').getBoundingClientRect(); return `${Math.round(a.top)},${Math.round(b.height)}`; })); }
+  for (const t of ['gather', 'fish', 'insect', 'farm', 'people', 'prints']) { await page.locator(`#log-tab-${t}`).tap(); await page.waitForTimeout(80); spots.push(await g(() => { const a = document.getElementById('log-tab-fish').getBoundingClientRect(), b = document.querySelector('#fish-layer .share-panel').getBoundingClientRect(); return [a.left, a.top, b.left, b.width, b.height].map(Math.round).join(); })); }
   say('수첩의 칸을 바꿔도 창과 칸 단추가 그 자리다', new Set(spots).size === 1, spots);
   await page.locator('#log-tab-fish').tap();
   say('한 마리도 낚지 않았으면 어디를 누를지만 알린다', await g(() => document.getElementById('fish-today').hidden && document.getElementById('fish-now').hidden && !document.getElementById('fish-summary').hidden));
@@ -69,6 +69,30 @@ export default async function firstSteps(page, { out, logs }) {
   const novice = await gate(); await shot('3-gate');
   await g(async () => { const I = await import('/src/isle.js'), s = I.createIsleState(); s.found = { star: { count: 1, first: '2026-12-01' } }; window.localStorage.setItem(I.ISLE_KEY, I.serializeIsle(s)); }); const veteran = await gate();
   say('동굴 입구에서 바람이 무엇인지 처음에만 일러 준다', novice.startsWith('바람을 따라가면') && !veteran.includes('따라가면') && veteran.length > 3, { novice, veteran });
+
+
+  // 8) 다가가기의 규칙을 화면을 세우고 1/30초씩 돌려 본다. 곤충마다 여러 번, 뛰는 곤충은 정면에서도
+  await page.goto(root); await until(() => window.__ready === true); await g(() => { window.requestAnimationFrame = () => 0; }); await page.waitForTimeout(300);
+  const rule = await g(async () => {
+    const G = window.__game, L = G.life, C = G.character; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const btn = () => [...document.querySelectorAll('.life-actions:not(.farm-actions):not([hidden]) button')].at(-1), step = (n = 1) => { for (let i = 0; i < n; i++) { C.update(1 / 30, null); L.update(1 / 30); } };
+    const setup = (i, d, turn) => { L.setRandom(rnd); L.respawn(); C.stop(); C.setPlace('yard', 31.5, -26.5, 0); step(2 + Math.floor(rnd() * 80)); const b = L.insects[i], a = turn == null ? rnd() * 6.28 : b.face + turn, x = b.x + Math.sin(a) * d, z = b.z + Math.cos(a) * d; if (G.areaAt(x, z) !== 'meadow') return null; C.setPlace('yard', x, z, 0); step(1); L.action(`life:bug:${i}`); step(1); return L.insects[i]; };
+    // 단추에 적힌 대로만 누른다
+    const play = (i) => { for (let k = 0; k < 900; k++) { const l = btn()?.textContent; if (L.insects[i].cooldown) return 'flee'; if (l === '잡기') return 'ok'; if (l === '다가가기') btn().click(); step(3); } return 'stuck'; };
+    const out = { front: { n: 0, ok: 0 }, any: { n: 0, ok: 0 }, stare: 0, stareWalk: 0, wary: 0, waryWalk: 0 };
+    const hop = L.insects.findIndex((b) => b.species.kind === 'hop'), fly = L.insects.findIndex((b) => b.species.kind === 'fly');
+    for (let t = 0; t < 30; t++) { const b = setup(hop, 2 + (t % 3), (rnd() - 0.5) * 0.8); if (!b) continue; if (btn()?.textContent === '이쪽을 보는 중') { out.stare++; btn().click(); if (C.walking) out.stareWalk++; } out.front.n++; if (play(hop) === 'ok') out.front.ok++; }
+    for (let t = 0; t < 40; t++) { const i = t % L.insects.length, b = setup(i, 1.5 + rnd() * 4, null); if (!b) continue; out.any.n++; if (play(i) === 'ok') out.any.ok++; }
+    for (let t = 0; t < 10; t++) { const b = setup(fly, 2.2, null); if (!b) continue; C.goTo(b.x, b.z); for (let k = 0; k < 60 && !L.insects[fly].cooldown && L.insects[fly].alert < 0.75; k++) step(); if (L.insects[fly].cooldown) continue; C.stop(); step(1); if (btn()?.textContent !== '경계하는 중') continue; out.wary++; btn().click(); if (C.walking) out.waryWalk++; }
+    let b = null; while (!b) b = setup(fly, 3, 2.2); btn().click(); step(5); out.creep = L.sneak; G.travel.cancel(); C.goTo(b.x + (b.x > 34 ? -8 : 8), b.z); step(2); out.left = L.sneak;
+    // 스스로 켠 살금살금은 떠나도 그대로다
+    b = null; while (!b) b = setup(fly, 3, 2.2); [...document.querySelectorAll('.life-actions button')].find((x) => x.textContent === '살금살금').click(); step(1); btn().click(); step(5); G.travel.cancel(); C.goTo(b.x + (b.x > 34 ? -2.9 : 2.9), b.z); step(2); out.own = L.sneak;
+    return out;
+  });
+  say('단추대로 누르면 정면에서 시작해도 뛰는 곤충을 놓치지 않는다', rule.front.n >= 20 && rule.front.ok >= rule.front.n * 0.9, rule);
+  say('어느 쪽에서든 다가가기로 열에 아홉은 곁까지 간다', rule.any.n >= 25 && rule.any.ok >= rule.any.n * 0.85, rule.any);
+  say('이쪽을 보거나 경계하는 동안에는 눌러도 걷지 않는다', rule.stare > 5 && rule.stareWalk === 0 && rule.wary > 3 && rule.waryWalk === 0, rule);
+  say('다가가다 다른 곳으로 떠나면 살금살금이 꺼지고, 스스로 켠 것은 그대로다', rule.creep === true && rule.left === false && rule.own === true, rule);
 
   say('쪽 오류가 없다', errors.length === 0, errors.join(' / '));
   const passed = logs.filter((l) => l.startsWith('통과')).length, failed = logs.filter((l) => l.startsWith('실패')).length;

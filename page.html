@@ -335,6 +335,7 @@
   #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
   /* 수첩(채집·낚시·곤충·농사·이웃·발자취 여섯 칸). 공유 창의 틀을 같이 쓴다 */
   #fish-layer .share-panel { height: min(100%, 640px); display: flex; flex-direction: column; } #fish-layer .share-panel > * { flex: none; } #fish-layer #fish-close { margin-top: auto; } /* 칸을 바꿔도 창의 크기와 단추의 자리가 그대로다(2026-12-25) */
+  @media (orientation:landscape) and (max-height:520px) { #fish-layer .share-panel { width: min(660px, 100%); } } /* 곤충 칸의 폭(insect-book-ui.js)과 같다 */
   .log-tabs { display: flex; gap: 4px; margin: 0 0 6px; }
   /* 칸이 여섯이라 좁은 화면(320px)에서도 글자가 꺾이거나 창 밖으로 나가지 않게 틈과 옆 여백을 줄이고, 아주 좁으면 세 칸씩 두 줄로 놓는다 */
   .log-tabs button { flex: 1 1 auto; min-width: 44px; min-height: 44px; padding-inline: 4px; white-space: nowrap; }

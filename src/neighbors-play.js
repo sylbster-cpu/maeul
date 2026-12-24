@@ -139,9 +139,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     let played = false; try { played = !!songs(); } catch { /* 음악 기록을 읽지 못하면 말하지 않을 뿐이다 */ }
     return { crops: has(farm?.store?.state?.crops), fish: has(fishing?.store?.state?.log), found: has(gathering?.store?.state?.log), insects: has(life?.book?.entries), songs: played };
   }
-  // 가 보지 않은 곳이 있으면 그것을 먼저 권한다. 다 가 보았으면 가까운 이웃의 소식이다
   function news(who) {
-    const invite = inviteLine(who, today(), unseen()); if (invite) return invite;
     if (bond(who) < 2) return '';
     const at = when(), ms = now().getTime();
     const insect = INSECTS.find((s) => life?.book?.entries?.[s.id] && bugOftenNow(s.id, at.phase, at.weather))?.label || '';
@@ -190,7 +188,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     // 창이 닫히거나 다른 창으로 바뀌었으면 늦게 온 결과를 그리지 않는다
     const alive = () => talking === who && choices.isConnected;
     const met = !!book.state.met[who] || Object.keys(itemsOf(who)).length > 0, was = bond(who);
-    const context = { day: today(), now: when(), seen: seen(), news: news(who), met };
+    const context = { day: today(), now: when(), seen: seen(), news: news(who), invite: inviteLine(who, today(), unseen()), met };
     let nth = 0;
     speak(talkLine(who, { ...context, nth }));
     if (!talkedOn(book.state, who, context.day)) p.character.wave();

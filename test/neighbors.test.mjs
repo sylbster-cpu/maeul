@@ -305,4 +305,8 @@ test('권하는 말: 가 보지 않은 곳만 날마다 하나씩 권하고, 다
   assert.match(inviteLine('haesol', '2026-12-24', { isle: true }), /조개섬/); assert.match(inviteLine('boreum', '2026-12-24', all), /그늘/);
   for (const who of ['dani', 'haesol', 'boreum']) { assert.equal(inviteLine(who, '2026-12-24', {}), ''); assert.equal(inviteLine(who, '2026-12-24'), ''); }
   assert.equal(inviteLine('nobody', '2026-12-24', all), '');
+  // 권하는 말은 날씨 다음, 다른 말보다 먼저다. 처음 만난 주민도 인사 바로 다음에 한다
+  const sunny = { phase: 'day', weather: 'clear', season: 'summer' }, line = inviteLine('haesol', '2026-12-24', { isle: true });
+  assert.equal(dayLines('haesol', '2026-12-24', sunny, {}, '소식', line)[0], line); assert.equal(dayLines('haesol', '2026-12-24', { ...sunny, weather: 'rain' }, {}, '', line)[1], line);
+  assert.equal(talkLine('haesol', { day: '2026-12-24', now: sunny, nth: 1, met: false, invite: line }), line);
 });

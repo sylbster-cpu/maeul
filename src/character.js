@@ -603,6 +603,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
         for (const [px, pz] of route) { d += Math.hypot(px - x, pz - z); x = px; z = pz; }
         return d;
       };
+      left.end = route.length ? { x: route.at(-1)[0], z: route.at(-1)[1] } : null; // 길의 끝
       return left;
     },
     get walking() { return path.length > 0; },

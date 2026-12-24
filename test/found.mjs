@@ -137,7 +137,7 @@ export default async function foundTour(page, { out, logs }) {
     }
     return null;
   });
-  await uiClick(page, '#tool-found_mushroom');
+  await g(() => document.getElementById('tool-found_mushroom').click()); // 감춰져 있다
   await groundTap(room.x + 0.5, room.y + 0.5);
   const mush = { n: (await placed('main', 'found_mushroom')).length, toast: await toast() };
   say('주운 적 없는 것은 방에서도 놓이지 않는다', mush.n === 0 && mush.toast.includes('아직 주운 적이 없습니다'), JSON.stringify(mush));

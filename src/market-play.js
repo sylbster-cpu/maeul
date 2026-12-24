@@ -103,7 +103,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, ui,
     }
     draw(true);
   }
-  return { open, sell, buy, sellables, coins, get used() { return (farmState()?.earned || 0) + purse() > 0 || coins() > 0; }, // 장터에서 팔아 본 적이 있는가(주민의 권하는 말)
+  return { open, sell, buy, sellables, coins, get used() { return (farmState()?.spent || 0) > 0 || [farmState(), gatherState(), careState()].some((r) => Object.keys(r?.sold || {}).length > 0); }, // 장터에서 팔거나 사 본 적이 있는가. 주민의 답례로 받은 잎전은 세지 않는다(주민의 권하는 말)
     get busy() { return busy; }, stall: () => stallOn(today()),
     // 가까워진 주민의 답례(neighbors-play.js). ready: 지금 받을 것 또는 null
     thanks: (who, bond) => thanksReady(farmState(), who, bond), thank: (who, bond) => farm.give({ type: 'thank', who, bond }),
