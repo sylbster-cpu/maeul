@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -60,13 +60,18 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 #actions button{flex:1;min-width:44px;padding:0 4px;white-space:nowrap;font-size:14px}
  .lobby{position:absolute;inset:0;z-index:3;overflow:auto;background:#d9e8bd;display:flex;align-items:safe center;justify-content:center;padding:16px}
 .lobby-panel{background:var(--paper);border:1px solid var(--edge);border-radius:18px;padding:16px;width:min(420px,100%);margin:auto 0}
-.lobby-panel h2{font-size:20px;margin:0 0 10px}.lobby-panel p{font-size:13px;line-height:1.55;margin:8px 0;color:var(--muted)}
+.lobby-panel h2{font-size:20px;margin:0 0 10px}.lobby-panel p{word-break:keep-all;font-size:13px;line-height:1.55;margin:8px 0;color:var(--muted)}
 .lobby-panel button,.lobby-panel a{width:100%;min-height:44px;margin-top:8px;padding:8px;display:flex;align-items:center;justify-content:center}
 .lobby-panel a{text-decoration:none;border:1px solid var(--edge);border-radius:13px;font-weight:650}
 .invite-layer{position:fixed;inset:0;z-index:10;display:flex;align-items:safe center;justify-content:center;background:#35463899;padding:14px;overflow:auto}
 .invite-layer input{display:block;width:100%;min-height:44px;padding:8px;border:1px solid var(--edge);border-radius:8px;font:inherit}
 #loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;background:#d9e8bd;z-index:4}
 @media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}#talk{top:3px}#stage.talking #notice{top:50px}#social{bottom:3px}#stage.social #friend-change{bottom:50px}#sheet{bottom:2px;padding:5px}#choices button{height:44px}.sheet-head{margin:0}}
+/* 보이는 단추와 창은 캔버스에 그린다(src/page-canvas.js). HTML 은 누르는 자리와 화면 읽기만 맡고, 글을 적는 칸만 그대로 보인다 */
+.ui-canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
+body.canvas-loading #loading{opacity:0}
+body.canvas-ui :is(#app,.layer) :has(input),body.canvas-ui .layer{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input)),body.canvas-ui #stage>:not(canvas,:has(input)),body.canvas-ui .layer:not(:has(input)),body.canvas-ui :is(#controls,#talk,#invite-layer,.layer):has(input)>:not(input,:has(input)),body.canvas-ui :is(#controls,#talk,#invite-layer,.layer) :has(input)>:not(input,:has(input)){filter:opacity(0)}
 </style>
 <link rel="stylesheet" href="assets/village-style.css">
 </head>
@@ -102,7 +107,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
     <section class="lobby" id="lobby" hidden>
       <div class="lobby-panel">
         <h2>함께 쉬어 가는 곳</h2>
-        <p>친구들과 같은 쉼터를 꾸며 보세요. 각자 가구 6개까지 자유롭게 놓을 수 있습니다.</p>
+        <p>친구들과 함께 꾸밉니다. 한 사람이 가구를 6개까지 놓습니다.</p>
         <p id="lobby-status" role="status" aria-live="polite">온라인 연결을 확인합니다</p>
         <button id="google-sign-in" class="primary" type="button" hidden>구글로 로그인</button>
         <button id="create-room" class="primary" hidden>새 쉼터 만들기</button>
@@ -112,13 +117,13 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
         <button id="retry-room" hidden>다시 연결</button>
         <button id="switch-account" type="button" hidden>다른 구글 계정으로 로그인</button>
         <a href="?preview=1">혼자 조작 체험</a>
-        <p>다른 브라우저에서도 같은 구글 계정으로 로그인하면 내 자리를 이어 쓸 수 있습니다. 카카오톡에서 로그인이 안 되면 메뉴에서 다른 브라우저로 열어 주세요.</p>
+        <p>카카오톡에서 로그인이 안 되면 다른 브라우저로 열어 주세요.</p>
       </div>
     </section>
     <div class="invite-layer" id="invite-layer" hidden>
       <div class="lobby-panel" role="dialog" aria-modal="true" aria-label="친구 초대">
         <h2>친구 초대</h2>
-        <p>이 주소를 아는 사람이 참여할 수 있습니다. 네 자리까지이며, 공개 게시하지 마세요.</p>
+        <p>주소를 아는 사람은 누구나 참여합니다(네 자리). 친구에게만 보내 주세요.</p>
         <input id="invite-url" readonly aria-label="쉼터 초대 주소">
         <button id="copy-invite" class="primary">주소 복사</button>
         <p id="invite-status" role="status"></p>
@@ -129,6 +134,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
   </main>
   <footer id="actions" aria-label="조작" hidden></footer>
 </div>
+<script type="module" src="./src/loading-canvas.js"></script>
 <script type="module" src="./src/shelter-entry.js"></script>
 </body>
 </html>
