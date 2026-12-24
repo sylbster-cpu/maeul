@@ -411,9 +411,6 @@ jobs:
           # 조개섬과 등불 동굴(17단계, 2026-12-24)
           run_trail isle 390 844 test/isle.mjs 300
           run_trail isle-landscape 844 390 test/isle.mjs 300
-          # 계절 잔치(19단계, 2026-12-24)
-          run_trail festival 390 844 test/festival.mjs 300
-          run_trail festival-landscape 844 390 test/festival.mjs 300
 
       - name: 넓힌 마을 시험 로그·화면 보관
         if: always()
@@ -613,6 +610,9 @@ jobs:
           run_tour market-small 360 640 test/market.mjs / 300
           run_tour care 390 844 test/care.mjs / 300
           run_tour care-landscape 844 390 test/care.mjs / 300
+          # 계절 잔치(19단계, 2026-12-24)
+          run_tour festival 390 844 test/festival.mjs / 300
+          run_tour festival-landscape 844 390 test/festival.mjs / 300
 
       - name: 화면 시험 로그·화면 보관
         if: always()
