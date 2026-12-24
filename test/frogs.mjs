@@ -111,7 +111,7 @@ export default async function frogTour(page, { out, logs }) {
   if (await g(() => document.getElementById('log-tab-gather').getAttribute('aria-pressed')) !== 'true') { await page.locator('#log-tab-gather').tap(); await frames(3); }
   const rows = await g(() => [...document.querySelectorAll('#gather-list li')].map((li) => ({ kind: li.dataset.kind, when: li.querySelector('small[data-when]')?.textContent || '', wide: li.scrollWidth - li.clientWidth })));
   say('주워 본 작은 버섯에는 더 많이 놓이는 때가 적히고, 때를 가리지 않는 솔방울과 줍지 않은 깃털에는 없다',
-    rows.length === 2 && rows.find((r) => r.kind === 'mushroom')?.when === '이른 아침과 비 오는 때에 더 많이 놓입니다' && rows.find((r) => r.kind === 'pinecone')?.when === '' && rows.every((r) => r.wide <= 0), rows);
+    rows.length === 2 && rows.find((r) => r.kind === 'mushroom')?.when === '이른 아침과 비나 눈이 올 때 더 많이 놓입니다' && rows.find((r) => r.kind === 'pinecone')?.when === '' && rows.every((r) => r.wide <= 0), rows);
   await page.screenshot({ path: `${out}-3-gather-log.png` });
   await page.locator('#fish-close').tap(); await frames(3);
 

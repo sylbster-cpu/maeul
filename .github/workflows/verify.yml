@@ -417,7 +417,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # 동물과 날씨(14단계). village 작업이 25분 한도에 가까워져(2026-12-23 PR #132에서 24분: 준비 8분 + 시험 17분) 14단계 시험 다섯을 따로 돌린다
+  # 동물과 날씨(14단계). village 작업이 25분 한도에 가까워져(2026-12-23 PR #132에서 24분: 준비 8분 + 시험 17분) 14단계 시험을 따로 돌린다(2026-12-24에 계절의 생물을 더해 일곱)
   wild:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -447,7 +447,7 @@ jobs:
           cat /tmp/maeul-server.log
           exit 1
 
-      - name: 동물과 날씨 시험(곤충의 때, 개구리, 다람쥐, 물웅덩이)
+      - name: 동물과 날씨 시험(곤충의 때, 개구리, 다람쥐, 물웅덩이, 계절의 생물)
         shell: bash
         run: |
           set -euo pipefail
@@ -466,6 +466,9 @@ jobs:
           run_trail frogs 390 844 test/frogs.mjs 420
           run_trail squirrels 390 844 test/squirrels.mjs 420
           run_trail puddles 390 844 test/puddles.mjs 480
+          # 계절에 따라 달라지는 생물(철 따라 찾아오는 곤충, 계절을 타는 물고기와 주울 거리. 2026-12-24. 이 작업은 2026-12-24에 7분쯤 걸려 여유가 있다)
+          run_trail season-life 390 844 test/season-life.mjs 480
+          run_trail season-life-small 360 640 test/season-life.mjs 480
 
       - name: 동물과 날씨 시험 로그·화면 보관
         if: always()
