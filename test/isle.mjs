@@ -105,6 +105,8 @@ export default async function isleTour(page, { out, logs }) {
   say('작업대에서 수정 등을 만들고, 모자라는 것은 까닭을 읽는다', await until(() => window.__game.dock.store.state.made.crystal_lamp === 1) && /진주가 2알 모자랍니다/.test(lack), lack);
   const put = await g(() => { window.__game.life.closePanel(); const s = window.__game.store, b = document.getElementById('tool-crystal_lamp'), r = s.dispatch({ type: 'placeObject', space: 'yard', id: s.nextId(), part: 'crystal_lamp', x: 12, y: 15, rot: 0 }); return { ok: r.ok, shown: !b.hidden, other: document.getElementById('tool-shell_chime').hidden, count: b.querySelector('.tool-count').textContent }; });
   say('만든 것만 꾸미기 목록에 보이고 집에 놓인다', put.ok && put.shown && put.other && /다 놓음/.test(put.count), put);
+  // 앞 탭의 집 저장(0.4초 뒤)을 먼저 끝낸다. 둘째 탭이 열린 뒤에 저장되면 둘째 탭은 집을 지키려고 잠겨 만들 수 없다(save-guard, 2026-12-24 PR #148 의 CI)
+  await g(() => window.__game.saveNow());
   const twin = await page.context().newPage(); await twin.goto(page.url()); await twin.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   const both = await Promise.all([page, twin].map((p) => p.evaluate(() => window.__game.dock.goods.make('shell_chime').then((r) => r.ok || r.reason)))), third = await g(() => window.__game.dock.goods.make('shell_chime').then((r) => r.ok));
   say('두 탭에서 함께 만들어도 가진 것만큼만 만든다', both.every((r) => r === true) && !third && (await saved()).made.shell_chime === 2, { both, third }); await twin.close();
