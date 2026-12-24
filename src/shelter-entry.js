@@ -7,8 +7,10 @@ import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memor
 import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
 import { mountCanvas } from './page-canvas.js';
+import { createTradeBag } from './trade-bag.js';
+import { createTradeFlow, createTradeSaver, TRADES_KEY } from './trade-book.js';
 const $=id=>document.getElementById(id);
-mountCanvas({roots:()=>[document.querySelector('#app > header'),$('actions'),$('stage')],skip:'#shelter-canvas, #friend-tags',tags:()=>$('friend-tags')});
+mountCanvas({roots:()=>[document.querySelector('#app > header'),$('actions'),$('stage'),$('trade-panel')].filter(Boolean),skip:'#shelter-canvas, #friend-tags',tags:()=>$('friend-tags')});
 const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
 let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
@@ -40,6 +42,15 @@ $('copy-invite').addEventListener('click',async()=>{
 $('close-invite').addEventListener('click',()=>{$('invite-layer').hidden=true;$('invite')?.focus();});
 window.addEventListener('hashchange',()=>location.reload());
 function address(id){history.replaceState(null,'',location.pathname+location.search+'#room='+id);}
+// 거래. 기록을 둘 곳이 없는 브라우저에서는 물건을 뺀 것이 남지 않으므로 열지 않는다
+function trading(){
+  const storage=browserStorage();if(!storage)return null;
+  // 응답이 없으면 기다리기를 그만두고 잠금을 푼다. 늦게 도착한 쓰기는 장부가 다음에 확인한다(trade-service.js)
+  const goods=createTradeBag({storage}),real=connection.trades(),exchange={...real},locks=navigator.locks;
+  for(const name of ['get','look','post','cancel','take'])exchange[name]=(...args)=>withOnlineTimeout(real[name](...args),20000);
+  const lock=work=>locks?.request?locks.request(TRADES_KEY,work):work();
+  return {service:exchange,bag:goods,flow:createTradeFlow({saver:createTradeSaver(storage),ledger:goods,service:exchange,lock})};
+}
 async function enter(id,state){
   if(!memberMark(state,service.uid))throw new Error('쉼터에 먼저 참여해 주세요');
   const previous=memory.seen(id);
@@ -47,7 +58,7 @@ async function enter(id,state){
   const kept=memory.complete(id);
   $('loading').textContent='쉼터 풍경을 불러오는 중입니다';$('loading').hidden=false;
   const game=await mountShelter({uid:service.uid,initial:state,previous,service,id,memory,invite:()=>invite(id),presence:connection.presence(),
-    crafting:createCrafting({storage:browserStorage()})});
+    crafting:createCrafting({storage:browserStorage()}),trading:trading()});
   // 새 규칙이 게시되기 전이나 연결이 끊겨도 기존 브라우저의 재방문은 쓸 수 있다.
   void accountShelter.remember(id).catch(()=>{});
   if(!kept)$('message').textContent='주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';

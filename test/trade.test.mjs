@@ -58,9 +58,13 @@ const line = (more = {}) => ({ room: ROOM, uid: A, side: 'post', mark: 'tree', g
 test('장부: 명령과 되돌리는 명령, 되읽기, 더 새로운 판과 깨진 것', () => {
   const s0 = book.createTradeBook(), s1 = run(book, s0, { type: 'begin', id: T(1), line: line() }); assert.equal(book.validate(s1, { type: 'begin', id: T(1), line: line() }).ok, false); assert.deepEqual(run(book, s1, book.inverseOf(s0)), s0);
   const s2 = run(book, s1, { type: 'posted', id: T(1) }); assert.equal(s2.lines[T(1)].posted, true); assert.deepEqual(run(book, s2, { type: 'finish', id: T(1) }), s0); assert.deepEqual(book.parseTrades(book.serializeTrades(s2)), { ok: true, state: s2, dropped: 0 });
-  for (const bad of [line({ side: 'take' }), line({ claim: T(9) }), line({ give: { id: 'rock', n: 1 } }), line({ want: { id: 'turnip', n: 1 } }), line({ mark: 'sun' }), line({ extra: 1 }), line({ side: 'take', claim: T(9), posted: true })]) assert.equal(book.lineFits(bad), false, JSON.stringify(bad));
+  for (const bad of [line({ side: 'take' }), line({ claim: T(9) }), line({ give: { id: 'Rock!', n: 1 } }), line({ want: { id: 'turnip', n: 1 } }), line({ mark: 'sun' }), line({ extra: 1 }), line({ side: 'take', claim: T(9), posted: true })]) assert.equal(book.lineFits(bad), false, JSON.stringify(bad));
   const st = memory(), saver = book.createTradeSaver(st), newer = JSON.stringify({ format: 'trade-book', version: 2, lines: {} }); st.setItem(book.TRADES_KEY, newer); assert.equal(saver.load().newer, true); assert.equal(saver.save(s1), false); assert.equal(st.getItem(book.TRADES_KEY), newer);
-  st.setItem(book.TRADES_KEY, '{'); assert.equal(saver.load().ok, false); assert.equal(st.getItem(book.TRADES_KEY + ':broken'), '{');
+  // 깨진 장부는 옆에 남기고 빈 장부로 시작한다. 또 깨져도 앞의 것을 덮지 않는다
+  st.setItem(book.TRADES_KEY, '{'); assert.equal(saver.load().broken, true); assert.equal(st.getItem(book.TRADES_KEY + ':broken'), '{'); assert.equal(saver.save(s1), true); assert.deepEqual(saver.load().state, s1);
+  st.setItem(book.TRADES_KEY, '['); assert.equal(saver.load().ok, true); assert.deepEqual([st.getItem(book.TRADES_KEY + ':broken'), st.getItem(book.TRADES_KEY + ':broken2')], ['{', '[']);
+  // 나중에 늘어날 종류의 줄은 지우지 않는다. 새로 시작하지는 못한다
+  const later = line({ give: { id: 'new_fruit', n: 1 } }), kept = JSON.stringify({ format: 'trade-book', version: 1, lines: { [T(3)]: later } }); st.setItem(book.TRADES_KEY, kept); assert.deepEqual(saver.load().state.lines, { [T(3)]: later }); assert.equal(book.validate(s0, { type: 'begin', id: T(3), line: later }).ok, false);
 });
 
 // 가짜 서버: 문서 하나씩의 상태만 지킨다. trouble() 이 'lost' 면 적힌 뒤에 응답을 잃고, 'down' 이면 적히지 않고, 'late' 면 나중에(flush) 적힌다
@@ -68,7 +72,7 @@ function fakeServer() {
   const docs = new Map(), late = []; let n = 0;
   const service = (uid, trouble) => {
     const act = async (work) => { const t = trouble(); if (t === 'down') throw Object.assign(new Error('끊김'), { code: 'unavailable' }); if (t === 'late') { late.push(work); throw new Error('응답 없음'); } const r = work(); if (t === 'lost') throw new Error('응답 없음'); return structuredClone(r); };
-    const offer = (o, state) => ({ version: 1, uid, mark: o.mark, give: o.give, want: o.want, state, by: '', byMark: '', claim: '' }), read = (id) => (docs.has(id) ? readTrade(id, docs.get(id)) : null);
+    const offer = (o, state) => ({ version: 1, uid, mark: o.mark, give: o.give, want: o.want, to: o.to || '', state, by: '', byMark: '', claim: '' }), read = (id) => (docs.has(id) ? readTrade(id, docs.get(id)) : null);
     const make = (id, o, state, step) => () => { if (!docs.has(id)) docs.set(id, offer(o, state)); else if (step && docs.get(id).state === 'open') docs.set(id, { ...docs.get(id), ...step }); return read(id); };
     return { uid, newId: () => T(++n), newClaim: () => 'Claim' + String(++n).padStart(15, '0'), get: (room, id) => act(() => read(id)), look: (room, id) => act(() => read(id)),
       post: (room, id, o) => act(make(id, o, 'open')), cancel: (room, id, o) => act(make(id, o, 'cancelled', { state: 'cancelled' })),
@@ -80,7 +84,7 @@ function device(server, uid, crops, trouble, crash = () => false) {
   const storage = memory(); createFishingSaver(storage).save?.(createFishingState()); storage.setItem(farm.FARM_KEY, farm.serializeFarm(farmOf(crops)));
   storage.setItem(care.CARE_KEY, care.serializeCare({ ...care.createCareState(), got: { apple: { count: 10, first: DAY } } }));
   const bag = createTradeBag({ storage }), stop = () => { if (crash()) throw new Error('탭이 닫힘'); };
-  const ledger = { move: async (cmd) => { stop(); const r = await bag.move(cmd); stop(); return r; } };
+  const ledger = { wrote: (id) => bag.wrote(id), move: async (cmd) => { stop(); const r = await bag.move(cmd); stop(); return r; } };
   return { storage, bag, flow: book.createTradeFlow({ saver: book.createTradeSaver(storage), ledger, service: server.service(uid, trouble) }) };
 }
 test('차례: 바꾸기, 건네기, 거두기, 남이 먼저 받음', async () => {
@@ -91,6 +95,9 @@ test('차례: 바꾸기, 건네기, 거두기, 남이 먼저 받음', async () =
   assert.equal((await a.flow.resume())[0].state, 'got'); assert.deepEqual([a.bag.have().turnip, a.bag.have().strawberry], [6, 2]); assert.deepEqual([a.flow.lines(), b.flow.lines()], [{}, {}]);
   const g = await a.flow.post(ROOM, 'tree', { id: 'apple', n: 3 }, null), gift = readTrade(g.id, server.docs.get(g.id)); assert.equal((await c.flow.take(ROOM, 'star', gift)).state, 'got'); assert.equal(c.bag.have().apple, 13);
   assert.equal((await b.flow.take(ROOM, 'wind', gift)).state, 'back'); assert.equal(b.bag.have().apple, 10); assert.equal((await a.flow.resume())[0].state, 'given');
+  // 낡은 목록으로 끝난 거래를 다시 받지 못한다(두 번 누르기). 내 것과 다른 친구에게 건넨 것은 시작하지 않는다
+  const before = b.bag.have(); assert.equal((await b.flow.take(ROOM, 'wind', trade)).state, 'no'); assert.deepEqual(b.bag.have(), before); assert.deepEqual(b.flow.lines(), {});
+  assert.equal((await a.flow.take(ROOM, 'tree', trade)).state, 'no'); const only = await a.flow.post(ROOM, 'tree', { id: 'apple', n: 1 }, null, B), its = readTrade(only.id, server.docs.get(only.id)); assert.equal((await c.flow.take(ROOM, 'star', its)).state, 'no'); assert.deepEqual([a.flow.lines()[only.id].side, c.flow.lines()], ['post', {}]); await a.flow.cancel(only.id, 'tree');
   const r = await a.flow.post(ROOM, 'tree', { id: 'turnip', n: 6 }, null); assert.equal(a.bag.have().turnip, undefined); assert.equal((await a.flow.cancel(r.id, 'tree')).state, 'back'); assert.equal(a.bag.have().turnip, 6); assert.equal((await a.flow.post(ROOM, 'tree', { id: 'turnip', n: 7 }, null)).state, 'no');
 });
 test('접속과 탭이 아무 데서나 끊겨도, 다시 이어지면 모두의 물건을 더한 수가 처음과 같다(2000번)', async () => {
@@ -111,4 +118,39 @@ test('접속과 탭이 아무 데서나 끊겨도, 다시 이어지면 모두의
     const state = [...server.docs.values()][0]?.state || '없음'; ends[state] = (ends[state] || 0) + 1;
   }
   assert.ok(ends.taken > 200 && ends.cancelled > 200, JSON.stringify(ends));
+});
+
+// 독립 검토(2026-12-24)가 찾은 경우를 섞는다: 낡은 목록으로 끝난 거래를 다시 받기, 장부 저장 실패, 쉼터를 나갔다 들어오기, 여러 거래가 함께, 낸 것과 받은 것이 다른 기록에 있음
+test('낡은 목록, 저장 실패, 나갔다 들어오기, 두 기기를 섞어도 물건의 합이 그대로다(1200번)', async () => {
+  let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, pick = (a) => a[Math.floor(rnd() * a.length)], C = 'carolCc12345678';
+  const denied = () => Object.assign(new Error('거절'), { code: 'permission-denied' }), go = async (work) => { try { return await work(); } catch { return null; } };
+  let wrong = 0, left = 0, takes = 0;
+  for (let k = 0; k < 1200; k++) {
+    let calm = false, n = 0; const newId = (p) => p + String(++n).padStart(15, '0'), docs = new Map(), late = [], members = new Set([A, B, C]);
+    const service = (uid) => {
+      const see = (id) => { const d = docs.get(id); if (!members.has(uid) && !(d && (d.uid === uid || d.by === uid))) return { id, state: 'gone' }; return d ? readTrade(id, d) : null; };
+      const act = async (work) => { const r = calm ? 1 : rnd(); if (r < 0.12) throw new Error('끊김'); if (r < 0.24) { late.push(work); throw new Error('응답 없음'); } const out = work(); if (r < 0.36) throw new Error('응답 없음'); return structuredClone(out); };
+      const make = (id, l, state) => { if (docs.has(id)) return true; if (members.has(uid)) docs.set(id, { version: 1, uid, mark: l.mark, give: l.give, want: l.want, to: '', state, by: '', byMark: '', claim: '' }); return false; };
+      return { uid, newId: () => newId('Trade'), newClaim: () => newId('Claim'), get: (_, id) => act(() => { const t = see(id); if (t?.state === 'gone') throw denied(); return t; }), look: (_, id) => act(() => see(id)),
+        post: (_, id, l) => act(() => { make(id, l, 'open'); return see(id); }), cancel: (_, id, l) => act(() => { if (make(id, l, 'cancelled') && docs.get(id).state === 'open') docs.get(id).state = 'cancelled'; return see(id); }),
+        take: (_, id, mark, claim) => act(() => { const d = docs.get(id); if (d.state === 'open' && members.has(uid)) { if (d.uid === uid) throw denied(); Object.assign(d, { state: 'taken', by: uid, byMark: mark, claim }); } return see(id); }) };
+    };
+    const one = (uid) => {
+      const storage = memory(), bag = createTradeBag({ storage }), saver = book.createTradeSaver(storage), boom = () => { if (!calm && rnd() < 0.05) throw new Error('탭이 닫힘'); };
+      storage.setItem(farm.FARM_KEY, farm.serializeFarm(farmOf({ turnip: 9, strawberry: 9 }))); storage.setItem(care.CARE_KEY, care.serializeCare({ ...care.createCareState(), got: { apple: { count: 9, first: DAY } } }));
+      return { uid, bag, flow: book.createTradeFlow({ saver: { ...saver, save: (x) => (!calm && rnd() < 0.05 ? false : saver.save(x)) }, ledger: { wrote: (id) => bag.wrote(id), move: async (cmd) => { boom(); const r = await bag.move(cmd); boom(); return r; } }, service: service(uid) }) };
+    };
+    const all = [one(A), one(B), one(B), one(C)], total = () => { const sum = {}; for (const d of all) for (const [id, c] of Object.entries(d.bag.have())) sum[id] = (sum[id] || 0) + c; return sum; }, start = total(), seen = [];
+    for (let i = 0; i < 14; i++) {
+      const d = pick(all), r = rnd(); for (const [id, t] of docs) if (t.state === 'open' && !seen.some((x) => x.id === id)) seen.push(readTrade(id, t));
+      if (r < 0.3) { const [g, w] = pick([['turnip', 'apple'], ['apple', 'strawberry'], ['strawberry', 'turnip'], ['apple', null]]); await go(() => d.flow.post(ROOM, 'tree', { id: g, n: 2 }, w ? { id: w, n: 3 } : null)); }
+      else if (r < 0.65 && seen.length) { const got = await go(() => d.flow.take(ROOM, 'wind', pick(seen))); if (got?.state === 'got') takes++; }
+      else if (r < 0.75) { const id = Object.keys(d.flow.lines())[0]; if (id) await go(() => d.flow.cancel(id, 'tree')); }
+      else if (r < 0.85) await go(() => d.flow.resume()); else if (r < 0.92) while (late.length) late.shift()(); else if (rnd() < 0.5) members.delete(C); else if (!late.length) members.add(C);
+    }
+    calm = true; for (let j = 0; j < 3; j++) { for (const d of all) await d.flow.resume(); for (const work of late.splice(0)) try { work(); } catch { /* 늦게 도착한 쓰기도 거절될 수 있다 */ } }
+    for (const d of all) for (const id of Object.keys(d.flow.lines())) await d.flow.cancel(id, 'tree'); for (const d of all) await d.flow.resume();
+    if (all.some((d) => Object.keys(d.flow.lines()).length)) left++; if (JSON.stringify(Object.entries(total()).sort()) !== JSON.stringify(Object.entries(start).sort())) wrong++;
+  }
+  assert.deepEqual({ wrong, left }, { wrong: 0, left: 0 }); assert.ok(takes > 500, String(takes));
 });

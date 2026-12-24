@@ -21,7 +21,7 @@ export const goodsFit = (g) => plain(g) && Object.keys(g).length === 2 && knownT
 export const offerFits = (give, want) => goodsFit(give) && (want === null || (goodsFit(want) && want.id !== give.id));
 export const validTradeId = validShelterId; // 쉼터와 같은 스무 글자
 // 서버 규칙과 같은 꼴. 이 판이 모르는 종류(더 새로운 앱이 내놓은 것)도 거두고 결말을 볼 수는 있어야 하므로 읽기는 이 꼴만 본다
-const goodsShape = (g) => plain(g) && Object.keys(g).length === 2 && typeof g.id === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(g.id) && Number.isInteger(g.n) && g.n >= 1 && g.n <= TRADE_MAX;
+export const goodsShape = (g) => plain(g) && Object.keys(g).length === 2 && typeof g.id === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(g.id) && Number.isInteger(g.n) && g.n >= 1 && g.n <= TRADE_MAX;
 export const knownTrade = (t) => offerFits(t.give, t.want);
 const sameGoods = (a, b) => (a === null || b === null ? a === b : a.id === b.id && a.n === b.n);
 // 표식은 보지 않는다: 나갔다가 다른 표식으로 들어와도 내 거래다
@@ -31,9 +31,12 @@ export const sameTrade = (a, b) => a.uid === b.uid && sameGoods(a.give, b.give) 
 export function readTrade(id, data) {
   const bad = () => { throw new Error('거래 정보가 맞지 않습니다'); };
   if (!validTradeId(id) || !plain(data) || data.version !== TRADE_VERSION || !uidFits(data.uid) || !MARKS.includes(data.mark) || !goodsShape(data.give) || !(data.want === null || (goodsShape(data.want) && data.want.id !== data.give.id))) bad();
-  const { version, uid, mark, state, by, byMark, claim } = data;
+  const { version, uid, mark, to, state, by, byMark, claim } = data;
+  if (to !== '' && (!uidFits(to) || to === uid)) bad();
   if (!(state === 'taken' ? uidFits(by) && by !== uid && MARKS.includes(byMark) && validTradeId(claim) : (state === 'open' || state === 'cancelled') && by === '' && byMark === '' && claim === '')) bad();
-  return { id, version, uid, mark, give: { id: data.give.id, n: data.give.n }, want: data.want ? { id: data.want.id, n: data.want.n } : null, state, by, byMark, claim };
+  return { id, version, uid, mark, give: { id: data.give.id, n: data.give.n }, want: data.want ? { id: data.want.id, n: data.want.n } : null, to, state, by, byMark, claim };
 }
+// 받을 수 있는 거래인가: 내 것이 아니고, 받을 사람을 정했으면 그 사람이 나다
+export const forMe = (trade, uid) => trade.uid !== uid && (trade.to === '' || trade.to === uid);
 // 이 기기가 받은 것인가. 같은 계정의 다른 기기가 받았으면 아니다
 export const takenHere = (trade, uid, claim) => trade.state === 'taken' && trade.by === uid && trade.claim === claim;

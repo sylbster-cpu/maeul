@@ -6,6 +6,7 @@ import { createShelterSession } from './shelter-session.js';
 import { partOf } from './parts.js';
 import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
+import { createTrading } from './trade-ui.js';
 
 const $=id=>document.getElementById(id);
 const walkHint='빈 곳을 눌러 걷고, 밀어서 둘러보세요';
@@ -14,8 +15,9 @@ const hasFinal=word=>(word.charCodeAt(word.length-1)-0xAC00)%28!==0;
 const subject=word=>word+(hasFinal(word)?'이':'가');
 const withWord=word=>word+(hasFinal(word)?'과':'와');
 // presence: 함께 걷기 통로를 주는 것 { source(id, mark) } (실제 서버는 shelter-presence-service.js, 체험은 흉내 친구). 없으면 혼자 걷는다
+// trading: 친구와 물건을 주고받는 것 { service, bag, flow }(trade-service.js, trade-bag.js, trade-book.js). 없으면 거래 단추가 없다
 // crafting: 주운 것으로 가구를 만드는 것(shelter-craft.js). 없으면 만든 가구는 놓지 못한다
-export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null, presence = null, crafting = null }) {
+export async function mountShelter({ uid, initial, previous = null, service = null, id = null, memory = null, invite = null, presence = null, crafting = null, trading = null }) {
 const place=(m,slot,kind,cell,rot=0)=>({type:'place',mark:m,slot,piece:{kind,cell,rot}});
 let state=initial,mark=memberMark(initial,uid);
 if(!mark)throw new Error('쉼터에 먼저 참여해 주세요');
@@ -51,6 +53,7 @@ const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
 // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
 const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
 let removeAsked=null;
+let trades=null;
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병을 걷기 화면에서 누르면 씨앗을 나눠 받는다.
 // 받은 표시는 이 기기의 농사 기록에만 적는다(shelter-craft.js). 쉼터 서버에는 아무것도 보내지 않는다.
 // 조작 체험에는 쉼터 번호가 없어 정한 값을 쓴다
@@ -295,6 +298,7 @@ function renderBar(){
       add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
     }
+    if(trades)add('trade','나눔 좌판',()=>{view.character.stop();together?.settle();trades.open();},{disabled:!connected});
   }else if(mode==='place'){
     add('catalog',tool?label(tool)+' ▴':'가구 ▴',openCatalog,{disabled:!canEdit()});
     add('rotate','돌리기',()=>{rot=(rot+1)%4;message('놓을 방향을 돌렸습니다');},{disabled:!tool});
@@ -450,6 +454,12 @@ async function start(){
       window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
       session.start();
     }
+    // 거래: 쉼터에 들어오면 열린 거래를 듣고, 지난번에 끝을 보지 못한 거래를 이어 한다
+    // 거래를 시작하지 못해도 쉼터 꾸미기는 그대로 된다
+    if(trading)try{
+      trades=createTrading({uid,room,mark:()=>mark,members:()=>state.members,...trading,notice,connected:()=>connected&&!!mark});
+      trades.start();window.addEventListener('pagehide',()=>trades?.end(),{once:true});
+    }catch(error){console.warn('나눔 좌판을 열지 못했습니다',error);trades=null;}
     // 함께 걷기를 시작하지 못해도 쉼터 꾸미기는 그대로 된다
     if(presence&&mark)try{
       startedAt=performance.now();
@@ -497,7 +507,7 @@ async function start(){
     if(view.shareMarks.length)notice('친구의 바구니를 누르면 씨앗을 나눠 받습니다');
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncShares();});
     const debug={get state(){return state;},get mode(){return mode;},get sheet(){return sheet;},get busy(){return busy;},view,
-      get together(){return together;},get tool(){return tool;},crafting};
+      get together(){return together;},get tool(){return tool;},crafting,trades};
     if(!service)window.__shelterPreview=debug;
     else window.__shelter=debug;
     window.__ready=true;

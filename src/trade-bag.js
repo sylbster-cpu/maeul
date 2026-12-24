@@ -34,6 +34,8 @@ export function createTradeBag({ storage }) {
       if (c.ok) for (const id of YIELD_ORDER) put(id, careLeft(c.state, id));
       return out;
     },
+    // 이 거래를 이 기기의 기록에 이미 적었는가. 기록 하나라도 읽지 못하면 null(모른다)
+    wrote(id) { let any = false; for (const home of [farm, found, care]) { const r = read(home); if (!r.ok) return null; if (Object.prototype.hasOwnProperty.call(r.state.traded, id)) any = true; } return any; },
     move(cmd) {
       const home = homeOf(cmd.kind); if (!home) return Promise.resolve({ ok: false, reason: '주고받을 수 없는 것입니다' });
       return locked(home.key, () => {

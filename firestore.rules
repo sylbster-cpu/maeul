@@ -279,16 +279,18 @@ service cloud.firestore {
             && g.n is int && g.n >= 1 && g.n <= 99;
         }
         function tradeNew(d) {
-          return shelterKeys(d, ['version','uid','mark','give','want','state','by','byMark','claim','createdAt','updatedAt'])
+          return shelterKeys(d, ['version','uid','mark','give','want','to','state','by','byMark','claim','createdAt','updatedAt'])
             && d.version is int && d.version == 1
             && d.uid == request.auth.uid && d.mark in marks() && tradeMembers()[d.mark] == request.auth.uid
             && goodsFit(d.give) && (d.want == null || (goodsFit(d.want) && d.want.id != d.give.id))
+            // to: 받을 사람(회원 한 명). 비워 두면 회원 누구나 받는다
+            && d.to is string && (d.to == '' || (d.to != d.uid && d.to in tradeMembers().values()))
             && d.state in ['open', 'cancelled'] && d.by == '' && d.byMark == '' && d.claim == ''
             && d.createdAt == request.time && d.updatedAt == request.time;
         }
         // 회원이면서 내놓은 사람이 아닌 사람만 받는다. 물건과 내놓은 사람은 바꾸지 못한다
         function tradeTake(b, a) {
-          return a.state == 'taken' && request.auth.uid != b.uid
+          return a.state == 'taken' && request.auth.uid != b.uid && (b.to == '' || b.to == request.auth.uid)
             && a.by == request.auth.uid && a.byMark in marks() && tradeMembers()[a.byMark] == request.auth.uid
             && a.claim is string && roomIdFits(a.claim)
             && a.diff(b).affectedKeys().hasOnly(['state','by','byMark','claim','updatedAt']);

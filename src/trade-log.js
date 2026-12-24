@@ -1,6 +1,7 @@
 // 친구와 주고받은 것을 농사·채집·농원 기록 안에 적는 법(2026-12-24, 15단계의 셋째 묶음). 세 기록(farming.js, gathering.js, care.js)이 함께 쓴다.
 // traded = { 거래 번호: { 종류: 수 } }. 내보낸 것은 음수, 받은 것은 양수다. 가진 수 = 거둔 수 + 이 합 − 쓴 수.
 // 거래 번호마다 내보냄과 받음이 한 번씩만 적힌다. 그래서 같은 명령을 몇 번 다시 해도 두 번 빠지거나 두 번 들어오지 않는다.
+// 끝난 거래의 번호도 지우지 않는다. 지우면 낡은 목록으로 같은 거래를 다시 받을 때 처음 하는 거래로 보여 물건이 늘어난다(trade-book.js start).
 // 거둔 수(처음 거둔 날, 수첩의 수)는 바꾸지 않는다: 친구에게 받은 것은 내가 거둔 것이 아니다. three.js 와 DOM 을 부르지 않는다.
 export const TRADE_N = 99; // 한 거래의 수. 서버 규칙(firestore.rules goodsFit)과 같다
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

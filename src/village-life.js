@@ -1,3 +1,4 @@
+import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
 import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
@@ -86,36 +87,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel .talk-next::after{content:'▼';position:absolute;right:16px;bottom:10px;color:#a8733f}
   .life-panel:not([data-speaking]) .talk-next,.life-panel[data-speaking] :is(.talk-choices,#neighbor-status){display:none}
   body:has(.life-panel[data-panel=neighbor][open]) :is(.hint,.life-actions){visibility:hidden}
-  /* 장터(market-play.js)의 좌판과 광장 작업대(bench-play.js), 요리 손질(cook-ui.js)은 같은 틀을 쓴다. 창의 크기는 팔기, 사기, 고르기에서 늘 같다(2026-12-24 사용자 요청). 넘치는 것은 궤짝 자리 안에서만 넘긴다. 그림은 캔버스가 그리고(market-art.js) 여기서는 자리와 글 빛깔을 정한다 */
-  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){box-sizing:border-box;width:min(calc(100vw - 16px),430px);max-width:none;height:min(580px,calc(100dvh - 20px));max-height:none;padding:44px 22px 20px;border:0;border-radius:12px;background:#6b4527;color:#fff4d8;overflow:visible}
-  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush])[open]{display:flex;flex-direction:column}
-  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) h2{align-self:center;margin:0 0 8px;padding:5px 22px 7px;font-size:18px;line-height:1.35;border-radius:8px;background:#8a5a2e;color:#fff8e4}
-  .life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush])>p:empty{display:none}
-  .market-body{display:flex;flex-direction:column;flex:1;min-height:0}
-  .life-panel #market-coins{position:absolute;left:22px;top:98px;display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;padding:0 14px 0 44px;font-size:17px;font-weight:bold;color:#ffe08a}
-  .market-tabs{display:flex;justify-content:flex-end;gap:8px}
-  .life-panel .market-plank,.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close{min-height:48px;margin:0;padding:2px 18px 6px;border:0;border-radius:9px;background:#85562d;color:#fff4d8;text-align:center;font-size:15px;font-weight:bold}
-  .life-panel .market-tabs button{width:86px;padding:2px 4px 6px}.life-panel .market-tabs [aria-pressed=true]{background:#f7d684;color:#4a2f1b}
-  .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close{margin-top:4px}
-  .life-panel .market-board{text-wrap:balance;margin:10px 0 8px;padding:9px 14px;font-size:14px;line-height:1.45;color:#fff4d9;background:#3b2616;border-radius:7px;text-align:center;word-break:keep-all}
-  .market-list{flex:1 1 0;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-content:start;padding:3px}
-  .market-list>p{grid-column:1/-1;margin:20px 6px;text-align:center;word-break:keep-all}
-  .market-list .market-plank{grid-column:1/-1}
-  .life-panel .market-crate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:124px;margin:0;padding:8px 3px 7px;border:0;border-radius:8px;background:#a06b3a;color:#fff4d8;text-align:center;opacity:1}
-  .life-panel .market-big .market-crate{height:168px}.life-panel .market-ask .market-crate{grid-column:2;height:138px}.market-ask .market-plank[data-act=buy]{background:#f7d684;color:#4a2f1b}
-  .market-art{display:block;flex:1;width:84%;min-height:0;margin:4px 0 7px}
-  .market-crate strong{font-size:14px;line-height:19px;white-space:nowrap;color:#fff8e4}
-  .life-panel .market-crate small{display:block;margin:0;font-size:12px;line-height:15px;color:#ffe6b0;white-space:nowrap}
-  .market-tag{position:absolute;right:-3px;top:5px;padding:0 7px 0 23px;font-size:13px;font-weight:bold;line-height:21px;color:#4a2f1b;background:#fff6dc}
-  .market-tag[data-hot]{color:#4a2f1b;background:#f4b740}
-  .life-panel .market-note{min-height:20px;margin:7px 2px 3px;font-size:14px;line-height:20px;text-align:center;color:#ffe9b0;word-break:keep-all}
-  .bench-list .market-crate{height:132px;padding-bottom:6px}
-  .bench-needs{display:flex;justify-content:center;gap:4px;height:20px;margin-top:1px}
-  .bench-need{display:flex;white-space:nowrap;align-items:center;gap:2px;font-size:12px;line-height:20px;font-weight:bold;color:#fff4d8}.bench-need[data-short]{color:#f4b740}
-  .need-art{display:block;width:20px;height:20px}
-  .bench-tag{padding:0 8px 0 14px}
-  @media(max-width:350px){.bench-needs{gap:2px}.bench-need{gap:1px;letter-spacing:-.4px}.need-art{width:14px}.life-panel .market-shelf .market-crate{height:110px}.life-panel .market-ask .market-crate{height:120px}.life-panel .market-tabs button{width:68px}.market-crate strong{font-size:13px}}
-  @media(max-height:480px) and (orientation:landscape){.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]){width:min(96vw,680px)}.market-list{grid-template-columns:repeat(6,minmax(0,1fr))}.life-panel .market-crate{height:112px}.life-panel :is(.market-big,.market-ask) .market-crate{height:104px}.bench-need{letter-spacing:-.4px}.need-art{width:16px}.life-panel[data-panel=market] h2{position:absolute;top:36px;z-index:1}.life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush]){padding-top:26px}.bench-list .market-crate{height:116px}.life-panel #market-coins{top:46px}.life-panel .market-big .market-plank{grid-column:span 3;align-self:center}.life-panel .market-ask .market-crate{grid-column:1/3;grid-row:1/3}.life-panel .market-ask .market-plank{grid-column:3/-1;align-self:center}.life-panel .market-board{margin:4px 0;padding:5px 14px}}
+  ${STALL_STYLE}
   /* 낮은 세로 화면: 고를 것을 두 칸으로 넓게 펴서 주민을 가리지 않는다 */
   @media(max-height:640px) and (orientation:portrait){.life-panel .talk-choices{width:100%}.life-panel #neighbor-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel #neighbor-line{font-size:16px}.life-panel .talk-box{padding-right:26px}}
   .talk-choices{align-self:flex-end;box-sizing:border-box;width:min(250px,72vw);max-height:min(52dvh,340px);overflow:auto;padding:16px;border-radius:18px;background:#fff7e0;border:2px solid #a8733f}

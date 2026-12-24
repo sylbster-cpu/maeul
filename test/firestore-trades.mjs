@@ -24,7 +24,7 @@ try {
   await shelter(a, A).create(room); await shelter(b, B).join(room); await shelter(c, C).join(room);
   let made = 0; const id = () => 'Trade' + String(++made).padStart(15, '0');
   const at = (db, t, r = room) => doc(db, 'shelters', r, 'trades', t), list = (db) => query(collection(db, 'shelters', room, 'trades'), where('state', '==', 'open'), limit(24));
-  const offer = (more = {}) => ({ version: 1, uid: A, mark: 'tree', give: { id: 'turnip', n: 3 }, want: { id: 'apple', n: 2 }, state: 'open', by: '', byMark: '', claim: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...more });
+  const offer = (more = {}) => ({ version: 1, uid: A, mark: 'tree', give: { id: 'turnip', n: 3 }, want: { id: 'apple', n: 2 }, to: '', state: 'open', by: '', byMark: '', claim: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...more });
   const KEY = 'ClaimClaimClaimClaim', take = (uid, mark) => ({ state: 'taken', by: uid, byMark: mark, claim: KEY, updatedAt: serverTimestamp() }), cancel = () => ({ state: 'cancelled', updatedAt: serverTimestamp() });
 
   // 내놓기
@@ -40,7 +40,7 @@ try {
   for (const [name, more] of Object.entries({
     '수 0': { give: { id: 'turnip', n: 0 } }, '수 100': { give: { id: 'turnip', n: 100 } }, '소수': { give: { id: 'turnip', n: 1.5 } }, '음수를 바람': { want: { id: 'apple', n: -1 } }, '글자인 수': { give: { id: 'turnip', n: '3' } },
     '종류의 꼴이 다름': { give: { id: 'Turnip<b>', n: 1 } }, '긴 종류': { give: { id: 'a'.repeat(33), n: 1 } }, '같은 것끼리': { want: { id: 'turnip', n: 1 } }, '물건에 덧붙인 칸': { give: { id: 'turnip', n: 1, note: 'x' } },
-    '이미 받은 것으로 만들기': { state: 'taken', by: B, byMark: 'wind' }, '받은 사람을 미리 적기': { by: B }, '받은 표시를 미리 적기': { claim: KEY }, '모르는 상태': { state: 'held' }, '덧붙인 칸': { note: '글' }, '글자를 바람': { want: 'apple' }, '목록을 바람': { want: ['apple', 1] }, '없음 대신 거짓': { want: false }, '빈 물건': { give: null }, '다른 판': { version: 2 }, '지난 시각': { createdAt: Timestamp.fromMillis(1000) },
+    '이미 받은 것으로 만들기': { state: 'taken', by: B, byMark: 'wind' }, '받은 사람을 미리 적기': { by: B }, '받은 표시를 미리 적기': { claim: KEY }, '모르는 상태': { state: 'held' }, '회원이 아닌 사람에게': { to: X }, '나에게': { to: A }, '받을 사람이 글자가 아님': { to: null }, '덧붙인 칸': { note: '글' }, '글자를 바람': { want: 'apple' }, '목록을 바람': { want: ['apple', 1] }, '없음 대신 거짓': { want: false }, '빈 물건': { give: null }, '다른 판': { version: 2 }, '지난 시각': { createdAt: Timestamp.fromMillis(1000) },
   })) await no(setDoc(at(a, id()), offer(more)), '내놓기: ' + name);
   { const { want, ...short } = offer(); await no(setDoc(at(a, id()), short), '내놓기: 빠진 칸'); }
 
@@ -67,6 +67,11 @@ try {
   const second = id(); await setDoc(at(a, second), offer());
   await yes(updateDoc(at(a, second), cancel()), '내놓은 사람이 거두기'); await no(updateDoc(at(b, second), take(B, 'wind')), '거둔 것을 받기');
 
+  // 받을 사람을 정한 거래
+  const third = id(); await yes(setDoc(at(a, third), offer({ want: null, to: C })), '한 친구에게만 건네기');
+  await no(updateDoc(at(b, third), take(B, 'wind')), '다른 친구에게 건넨 것을 받기'); await no(updateDoc(at(c, third), { ...take(C, 'star'), to: '' }), '받으면서 받을 사람 바꾸기'); await no(updateDoc(at(a, third), { ...cancel(), to: B }), '거두면서 받을 사람 바꾸기');
+  await yes(updateDoc(at(c, third), take(C, 'star')), '건네받을 친구가 받기');
+
   // 서비스: 응답을 잃고 다시 하기, 함께 받기
   const sa = trades(a, A), sb = trades(b, B), sc = trades(c, C), goods = { mark: 'tree', give: { id: 'honey', n: 2 }, want: { id: 'carp', n: 1 } };
   const t1 = sa.newId(room), posted = await sa.post(room, t1, goods);
@@ -79,6 +84,11 @@ try {
   same(takenHere(await winner.take(room, t1, mark, claims[winner.uid]), winner.uid, claims[winner.uid]), true, '받은 기기가 다시 물어도 받은 것 그대로'); same((await sa.cancel(room, t1, goods)).state, 'taken', '받은 뒤에 거두려 하면 받은 것을 안다');
   for (let i = 0; i < 6; i++) { const t = sa.newId(room); await sa.post(room, t, goods); const [p, q] = await Promise.all([sb.take(room, t, 'wind', claims[B]), sa.cancel(room, t, goods)]); assert.deepEqual([p.state, p.by], [q.state, q.by]); assert.notEqual(p.state, 'open'); }
   same(true, true, '받기와 거두기가 엇갈려도 결말은 하나(여섯 번)');
+
+  const t0 = sa.newId(room); same((await sa.post(room, t0, { ...goods, want: null, to: C })).to, C, '서비스로 한 친구에게 건네기'); await assert.rejects(sb.take(room, t0, 'wind', claims[B]), /다른 친구/); same((await sa.cancel(room, t0, { ...goods, want: null })).state, 'cancelled', '한 친구에게 건넨 것 거두기');
+  // 회원인데 거래만 거절되면(규칙이 되돌아감) 없는 것으로 읽지 않는다
+  const denied = { ...api, runTransaction: async () => { throw Object.assign(new Error('거절'), { code: 'permission-denied' }); }, getDocFromServer: (d) => { if (d.path.includes('/trades/')) throw Object.assign(new Error('거절'), { code: 'permission-denied' }); return getDocFromServer(d); } };
+  await assert.rejects(createTradeService({ uid: A, db: a, api: denied, signedUid: () => A }).cancel(room, t0, goods), (e) => e.code === 'permission-denied'); checks++; console.log('통과 회원인데 거절되면 끝난 것으로 읽지 않는다');
 
   // 같은 계정의 두 기기가 함께 받는다
   const twin = trades(login(B), B), keys = [sb.newClaim(room), twin.newClaim(room)], t6 = sa.newId(room); await sa.post(room, t6, { ...goods, want: null });
