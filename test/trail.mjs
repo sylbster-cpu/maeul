@@ -256,6 +256,8 @@ export default async function trailTour(page, { out, logs }) {
   await page.tap('#sound'); // 메뉴는 열린 채로 있다
   // 음악이 잦아들기를 상태로 기다린다. 실제 시간 1.5초로 기다리면 느린 실행에서 흔들렸다(2026-12-04 PR #65, 2026-12-06 PR #69)
   await page.waitForFunction(() => window.__game.audio.muted && window.__game.trailMusic.state.level < 0.05, null, { timeout: 20000 }).catch(() => {});
+  // 곡이 막 시작된 때에는 크기가 이미 0에 가까워 위의 기다림이 바로 끝난다. 소리를 끊는 일(0.15초마다)이 한 번 돌 때까지 더 기다린다(2026-12-24 PR #147)
+  await g(() => new Promise((done) => setTimeout(() => setTimeout(done, 200), 200)));
   const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
   await page.tap('#sound');
   // 빠르게 껐다 켜도 앞에 예약된 소리와 겹치지 않게, 새로 틀 때는 새 크기 조절(session)로 처음부터 튼다
