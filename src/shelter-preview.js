@@ -62,19 +62,22 @@ function previewTrading(uid,friend){
   const put=(id,doc)=>{docs.set(id,doc);queueMicrotask(()=>tell?.());return readTrade(id,doc);};
   const offer=(who,o,state)=>({version:1,uid:who,mark:o.mark,give:o.give,want:o.want,to:o.to||'',state,by:'',byMark:'',claim:''});
   const take=(id,who,mark,claim)=>{const d=docs.get(id);if(!d)throw new Error('거래를 찾을 수 없습니다');return d.state==='open'?put(id,{...d,state:'taken',by:who,byMark:mark,claim}):readTrade(id,d);};
-  const get=async(_room,id)=>docs.has(id)?readTrade(id,docs.get(id)):null;
+  // lab: 자동 시험이 응답을 늦추고(late 밀리초) 잃게 한다(lose 번)
+  const lab={late:0,lose:0,gets:0},slow=async work=>{const made=work();if(lab.late)await new Promise(done=>setTimeout(done,lab.late));if(lab.lose>0){lab.lose--;throw new Error('응답을 잃었습니다');}return made;};
+  const get=(_room,id)=>{lab.gets++;return slow(()=>docs.has(id)?readTrade(id,docs.get(id)):null);};
   put(newId(),offer(friend,{mark:'wind',give:{id:'strawberry',n:2},want:{id:'turnip',n:3}},'open'));
   put(newId(),offer(friend,{mark:'wind',give:{id:'pinecone',n:1},want:null},'open'));
   const service={uid,newId,newClaim:newId,get,look:get,
-    async post(_room,id,o){const made=put(id,offer(uid,o,'open'));if(takes)setTimeout(()=>take(id,friend,'wind',newId()),TAKE_MS);return made;},
-    async cancel(_room,id,o){const d=docs.get(id);return !d?put(id,offer(uid,o,'cancelled')):d.state==='open'?put(id,{...d,state:'cancelled'}):readTrade(id,d);},
-    async take(_room,id,mark,claim){return take(id,uid,mark,claim);},
+    async post(_room,id,o){return slow(()=>{const made=put(id,offer(uid,o,'open'));if(takes)setTimeout(()=>take(id,friend,'wind',newId()),TAKE_MS);return made;});},
+    async cancel(_room,id,o){return slow(()=>{const d=docs.get(id);return !d?put(id,offer(uid,o,'cancelled')):d.state==='open'?put(id,{...d,state:'cancelled'}):readTrade(id,d);});},
+    async take(_room,id,mark,claim){return slow(()=>take(id,uid,mark,claim));},
     watch(_room,onTrades,onStatus){
       tell=()=>onTrades([...docs].map(([id,d])=>readTrade(id,d)).filter(t=>t.state==='open'));
+      lab.fail=code=>{tell=null;onStatus(false,{code});};lab.watches=(lab.watches||0)+1;
       queueMicrotask(()=>{tell?.();onStatus(true);});return()=>{tell=null;};
     }};
   const bag=createTradeBag({storage});
-  window.__previewTrades={docs,storage,keep(){takes=false;},friendTakes:id=>take(id,friend,'wind',newId()),friendPosts:o=>put(newId(),offer(friend,{mark:'wind',...o},'open')).id}; // 자동 시험이 친구를 움직인다
+  window.__previewTrades={docs,storage,lab,keep(){takes=false;},friendTakes:id=>take(id,friend,'wind',newId()),friendPosts:o=>put(newId(),offer(friend,{mark:'wind',...o},'open')).id}; // 자동 시험이 친구를 움직인다
   return {service,bag,flow:createTradeFlow({saver:createTradeSaver(storage),ledger:bag,service})};
 }
 export async function startPreview(){

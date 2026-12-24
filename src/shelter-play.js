@@ -53,7 +53,7 @@ const spare=kind=>Math.max(0,(crafting?.made(kind)??0)-placedMine(kind));
 // 다른 기기에서 만들어 놓은 것은 이 기기에 만든 수가 없어, 치우면 다시 놓지 못한다. 치우기 전에 한 번 더 묻는다(물어 둔 가구의 자리를 적어 둔다)
 const lostIfRemoved=kind=>crafted(kind)&&(crafting?.made(kind)??0)<placedMine(kind);
 let removeAsked=null;
-let trades=null;
+let trades=null,held=''; // held: 꾸미는 동안 온 거래 소식. 걷기로 돌아오면 보인다
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병을 걷기 화면에서 누르면 씨앗을 나눠 받는다.
 // 받은 표시는 이 기기의 농사 기록에만 적는다(shelter-craft.js). 쉼터 서버에는 아무것도 보내지 않는다.
 // 조작 체험에는 쉼터 번호가 없어 정한 값을 쓴다
@@ -205,7 +205,7 @@ function onSaid(result){
 }
 function clearSelection(){selected=null;removeAsked=null;view.select(null);}
 function finish(){
-  showSheet(false);clearSelection();tool=null;setMode('walk');message(walkHint);
+  showSheet(false);clearSelection();tool=null;setMode('walk');message(walkHint);if(held){notice(held);held='';}
 }
 function pickTool(kind){
   tool=kind;rot=0;clearSelection();showSheet(false);setMode('place');
@@ -295,10 +295,10 @@ function renderBar(){
   if(mode==='walk'){
     add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
     if(service){
-      add('refresh-room','다시 읽기',async()=>{try{await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
+      add('refresh-room','다시 읽기',async()=>{try{trades?.again();await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
     }
-    if(trades)add('trade','나눔 좌판',()=>{view.character.stop();together?.settle();trades.open();},{disabled:!connected});
+    if(trades)add('trade','나눔 좌판',()=>{view.character.stop();syncPose();together?.settle();trades.open();},{disabled:!connected});
   }else if(mode==='place'){
     add('catalog',tool?label(tool)+' ▴':'가구 ▴',openCatalog,{disabled:!canEdit()});
     add('rotate','돌리기',()=>{rot=(rot+1)%4;message('놓을 방향을 돌렸습니다');},{disabled:!tool});
@@ -457,7 +457,7 @@ async function start(){
     // 거래: 쉼터에 들어오면 열린 거래를 듣고, 지난번에 끝을 보지 못한 거래를 이어 한다
     // 거래를 시작하지 못해도 쉼터 꾸미기는 그대로 된다
     if(trading)try{
-      trades=createTrading({uid,room,mark:()=>mark,members:()=>state.members,...trading,notice,connected:()=>connected&&!!mark});
+      trades=createTrading({uid,room,mark:()=>mark,members:()=>state.members,...trading,notice:text=>{if(mode==='walk')notice(text);else held=text;},connected:()=>connected&&!!mark});
       trades.start();window.addEventListener('pagehide',()=>trades?.end(),{once:true});
     }catch(error){console.warn('나눔 좌판을 열지 못했습니다',error);trades=null;}
     // 함께 걷기를 시작하지 못해도 쉼터 꾸미기는 그대로 된다

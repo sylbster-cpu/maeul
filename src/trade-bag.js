@@ -34,6 +34,12 @@ export function createTradeBag({ storage }) {
       if (c.ok) for (const id of YIELD_ORDER) put(id, careLeft(c.state, id));
       return out;
     },
+    // 그 종류의 수를 아는가(기록을 읽었는가). 종류를 주지 않으면 네 기록 모두
+    knows(kind) {
+      if (!kind) return [CROP_ORDER[0], FISH_ORDER[0], GATHER_ORDER[0], YIELD_ORDER[0]].every((id) => this.knows(id));
+      const home = homeOf(kind); if (!home || !read(home).ok) return false;
+      return own(GATHER, kind) ? !!placed() : own(FISH, kind) ? createFishingSaver(storage).load()?.ok === true : true;
+    },
     // 이 거래를 이 기기의 기록에 이미 적었는가. 기록 하나라도 읽지 못하면 null(모른다)
     wrote(id) { let any = false; for (const home of [farm, found, care]) { const r = read(home); if (!r.ok) return null; if (Object.prototype.hasOwnProperty.call(r.state.traded, id)) any = true; } return any; },
     move(cmd) {

@@ -103,7 +103,7 @@ export function createTradeFlow({ saver, ledger, service, lock = (work) => work(
     const mine = line.side === 'post' ? trade.state === 'taken' : takenHere(trade, line.uid, line.claim), come = getting(line), out = giving(line);
     const step = mine ? come && { type: 'tradeIn', id, kind: come.id, n: come.n } : out && { type: 'tradeBack', id, kind: out.id };
     const wait = step ? settled(await move(step)) : null; if (wait) return wait;
-    return settled(book({ type: 'finish', id })) || (mine ? { state: come ? 'got' : 'given', goods: come || out } : { state: 'back', goods: out });
+    return settled(book({ type: 'finish', id })) || (mine ? { state: come ? 'got' : 'given', goods: come || out } : { state: 'back', goods: out, side: line.side, by: trade.by });
   }
   const attempt = async (work) => { try { return await work(); } catch (error) { return { state: 'wait', reason: error?.message || '', error }; } };
   // 장부의 한 줄을 이어 한다. 내놓기는 올라간 것을 보지 못했으면 거둔다(번호를 막고 물건을 돌려받는다)
