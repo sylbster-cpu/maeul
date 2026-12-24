@@ -32,11 +32,18 @@ export default async function firstSteps(page, { out, logs }) {
   const notes = []; for (const i of [0, 1]) { const at = await g(async (k) => (await import('/src/care.js')).TREE_SPOTS[k], i); await put(at.x + 1.3, at.z + 1.3); await g((k) => window.__game.travel.lifeAction(`life:tree:${k}`), i); await until(() => !!document.querySelector('.care-actions:not([hidden]) button[data-act=harvest]')); notes.push(await g(() => document.querySelector('.care-actions button[data-act=harvest]')?.textContent || '')); if (i === 0) { await page.locator('.care-actions button[data-act=harvest]').tap(); await until(() => window.__game.care.store.state.got.apple?.count === 2); } }
   say('아직 따지 않은 나무마다 첫 사과라고 적는다', notes.every((t) => t.includes('첫 사과입니다')), notes);
 
+  // 초원 밖에서 보이는 곤충을 누르면 초원까지 걸어간다(전에는 아무 일도 없었다)
+  await put(26.5, -26.5); const outside = await g(() => window.__game.areaAt(window.__game.character.pos.x, window.__game.character.pos.z));
+  await g(() => { const G = window.__game, i = G.life.insects.findIndex((b) => !b.cooldown); G.life.action(`life:bug:${i}`); });
+  const came = await until(() => { const G = window.__game, p = G.character.pos; return !G.character.walking && G.areaAt(p.x, p.z) === 'meadow'; }, null, 60000);
+  say('초원 밖에서 곤충을 누르면 초원으로 걸어간다', outside !== 'meadow' && came, { outside, at: await g(() => ({ ...window.__game.character.pos })) });
+
   // 4) 초원: 다가가기를 누르면 살금살금 걸어가 잡을 수 있다. 잡고 나면 걸음이 돌아온다
   await put(31.5, -26.5); let caught = false; const seen = [];
   const bugButton = () => g(() => [...document.querySelectorAll('.life-actions:not(.farm-actions):not([hidden]) button')].at(-1)?.textContent || '');
-  for (let n = 0; n < 6 && !caught; n++) {
-    const no = await g((k) => { const G = window.__game, list = G.life.insects, i = list.findIndex((b, j) => j >= k % list.length && !b.cooldown && b.species.kind !== 'hop'); if (i < 0) return -1; const b = list[i], a = b.face + 2.2; G.character.setPlace('yard', b.x + Math.sin(a) * 4.2, b.z + Math.cos(a) * 4.2, 0); G.view.snapFocus(b.x, b.z); return i; }, n); if (no < 0) continue;
+  for (let n = 0; n < 12 && !caught; n++) {
+    // 서는 자리는 초원 안에서 고른다: 가장자리의 곤충은 등 뒤 4.2칸이 초원 밖이라 고르지 못했다(24번에 3번. 2026-12-25 main 의 screens 실패)
+    const no = await g(async (k) => { const { areaAt } = await import('/src/commons.js'), G = window.__game, list = G.life.insects, i = list.findIndex((b, j) => j >= k % list.length && !b.cooldown && b.species.kind !== 'hop'); if (i < 0) return -1; const b = list[i], a = [2.2, -2.2, 2.7, -2.7, 1.7, -1.7, 3.14].map((t) => b.face + t).find((t) => areaAt(b.x + Math.sin(t) * 4.2, b.z + Math.cos(t) * 4.2) === 'meadow'); if (a === undefined) return -1; G.character.setPlace('yard', b.x + Math.sin(a) * 4.2, b.z + Math.cos(a) * 4.2, 0); G.view.snapFocus(b.x, b.z); return i; }, n); if (no < 0) { await page.waitForTimeout(500); continue; }
     await page.waitForTimeout(300); await g((i) => window.__game.life.action(`life:bug:${i}`), no);
     const end = Date.now() + 25000; let asked = null;
     while (Date.now() < end) {

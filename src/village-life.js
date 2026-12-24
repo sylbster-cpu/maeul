@@ -1,6 +1,6 @@
 import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT, kstSlot } from './gathering.js';
@@ -302,7 +302,12 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       return;
     }
     if(key.startsWith('life:bug:')){
-      const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
+      const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown)return;
+      // 초원 밖에서 누르면 곤충이 놀라지 않을 자리까지 걸어간다(전에는 아무 일도 없었다. 2026-12-25)
+      if(areaAt(character.pos.x,character.pos.z)!=='meadow'){
+        const to=watchSpot(b,character.pos,(x,z)=>areaAt(x,z)==='meadow'&&!nearCommonSolid(x,z,.34));if(guideWalk.visible)guideWalk.clear();
+        if(to&&walk(to))ui.toast('곤충 가까이 걸어갑니다');return;
+      }
       // 안내를 따라 걷던 중이면 안내를 끝내고 선다: 곤충을 고른 것은 잡겠다는 뜻이고, 그대로 걸으면 곤충 단추가 숨은 채 곤충이 달아난다(독립 검토 2026-12-23)
       if(guideWalk.visible){guideWalk.clear();character.stop();}
       selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
