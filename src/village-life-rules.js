@@ -12,6 +12,7 @@ export const DESTINATIONS=Object.freeze([
   {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
   {id:'work',label:'작업대',about:'주운 것과 밭에서 거둔 것으로 만들기',...FACILITIES.work.stand},
   {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
+  {id:'orchard',label:'농원',about:'사과나무와 벌통, 양 돌보기',x:12.5,z:-41},
   {id:'farm',label:'초원의 밭',about:'주운 씨앗을 심고 길러 거두기',x:46,z:-33.2},
   {id:'forest',label:'숲 공터',about:'솔방울, 버섯, 깃털과 오늘의 발견',x:-8.5,z:-3.5},
   {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},

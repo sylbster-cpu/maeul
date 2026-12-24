@@ -39,6 +39,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.cook-steam i,.cook-fish{animation:none!important;transition:none!important}}
 `;
 let styled = false;
+// 손질 화면의 모양을 한 번만 넣는다. 양 빗기(brush-ui.js)도 같은 틀을 쓴다
+export function cookStyle() { if (styled) return; const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); styled = true; }
 const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
 // 국물과 생선의 빛깔(처음 → 다 됐을 때)
 const SOUP = { mackerel_stew: [[232, 201, 160], [178, 78, 44]], crucian_stew: [[236, 222, 190], [201, 146, 80]] };
@@ -52,7 +54,7 @@ export function openCook({ body, item, calm = false, sound, haptics, onDone, onC
   let state = startCook(item);
   if (!state) return null;
   const spec = COOK[item];
-  if (!styled) { const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); styled = true; }
+  cookStyle();
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const stage = el('div', 'cook-stage'); stage.id = 'cook-stage'; stage.dataset.kind = spec.kind; stage.dataset.item = item; stage.dataset.calm = String(!!calm);
   const bar = el('div', 'cook-bar'), fill = el('i'); bar.append(fill); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-label', '손질한 정도');

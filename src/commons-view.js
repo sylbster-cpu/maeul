@@ -30,11 +30,18 @@ function ribbon(points, half, step = 0.5) {
   return geo;
 }
 
-// 팻말의 글씨. 화살표는 글꼴에 기대지 않고 세모로 그린다
-function signTexture(text, arrow) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 104;
+// 팻말의 글씨. 화살표는 글꼴에 기대지 않고 세모로 그린다. 모든 팻말의 앞뒤를 그림 한 장에 이어 그려 한 번에 그리게 한다(광장의 그리기 수. test/render-budget.mjs)
+const SIGN_W = 256, SIGN_H = 104;
+function signTexture(list) {
+  const c = document.createElement('canvas'); c.width = SIGN_W * 2; c.height = SIGN_H * list.length;
   const g = c.getContext('2d');
+  list.forEach(([text, arrow, back], i) => { for (const [k, way] of [arrow, back].entries()) { g.save(); g.translate(k * SIGN_W, i * SIGN_H); drawSign(g, text, way); g.restore(); } });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function drawSign(g, text, arrow) {
   g.fillStyle = '#e9d7b0'; g.fillRect(0, 0, 256, 104);
   g.strokeStyle = '#6b4a34'; g.lineWidth = 8; g.strokeRect(4, 4, 248, 96);
   g.fillStyle = '#4a3122';
@@ -45,10 +52,18 @@ function signTexture(text, arrow) {
   g.font = '700 60px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, arrow === 'right' ? 100 : 156, 56);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+}
+// 움직이지 않고 재질이 같은 것들을 한 덩어리로 잇는다. 자리와 방향은 꼭짓점에 옮기고, 원래 기하는 버린다. 높이는 lift 만큼 덜 옮긴다(바람이 꼭짓점의 높이를 보는 재질)
+function fuse(meshes, lift = 0) {
+  const first = meshes[0], out = { position: [], normal: [], uv: [] }, v = new THREE.Vector3(), n = new THREE.Matrix3();
+  for (const m of meshes) {
+    m.updateWorldMatrix(true, false); n.getNormalMatrix(m.matrixWorld); const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, { position: P, normal: N, uv: U } = geo.attributes;
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); out.position.push(v.x, v.y - lift, v.z); v.fromBufferAttribute(N, i).applyMatrix3(n).normalize(); out.normal.push(v.x, v.y, v.z); out.uv.push(U.getX(i), U.getY(i)); }
+    if (geo !== m.geometry) geo.dispose();
+  }
+  for (const geo of new Set(meshes.map((m) => m.geometry))) geo.dispose(); for (const m of meshes) m.removeFromParent();
+  const geo = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(out[name], size));
+  const mesh = new THREE.Mesh(geo, first.material); mesh.position.y = lift; mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow; return mesh;
 }
 
 export function createCommonsView(parent, { calm = false } = {}) {
@@ -101,17 +116,20 @@ export function createCommonsView(parent, { calm = false } = {}) {
   // 울타리 나무는 걷는 범위 바로 밖에 두른다. 길이 드나드는 곳은 비운다
   const HEDGE = 0x4f9d5d, MEADOW_GROUND = 0xa6d279;
   const hedgeMat = windy(mat(HEDGE, { flatShading: true }), { from: 0.2, amount: 0.03, key: 'plaza-hedge' });
+  const hedges = [];
   const hedge = (x0, z0, x1, z1) => {
     const w = Math.abs(x1 - x0) || 0.6, d = Math.abs(z1 - z0) || 0.6;
-    add(new THREE.BoxGeometry(w, 0.75, d), hedgeMat, (x0 + x1) / 2, 0.37, (z0 + z1) / 2);
+    hedges.push(add(new THREE.BoxGeometry(w, 0.75, d), hedgeMat, (x0 + x1) / 2, 0.37, (z0 + z1) / 2));
   };
   const O = 0.62; // 걷는 범위에서 울타리 가운데까지
-  hedge(PLAZA.x0 - O - 0.3, PLAZA.z0 - O, PLAZA.x1 + O + 0.3, PLAZA.z0 - O); // 북
+  hedge(PLAZA.x0 - O - 0.3, PLAZA.z0 - O, LINKS[3].x0 - 0.5, PLAZA.z0 - O); // 북(농원으로 가는 길의 서쪽)
+  hedge(LINKS[3].x1 + 0.5, PLAZA.z0 - O, PLAZA.x1 + O + 0.3, PLAZA.z0 - O); // 북(길의 동쪽)
   hedge(PLAZA.x0 - O, PLAZA.z0 - O, PLAZA.x0 - O, PLAZA.z1 + O); // 서
   hedge(PLAZA.x0 - O - 0.3, PLAZA.z1 + O, LINKS[0].x0 - 0.5, PLAZA.z1 + O); // 남(길의 서쪽)
   hedge(LINKS[0].x1 + 0.5, PLAZA.z1 + O, PLAZA.x1 + O + 0.3, PLAZA.z1 + O); // 남(길의 동쪽)
   hedge(PLAZA.x1 + O, PLAZA.z0 - O, PLAZA.x1 + O, LINKS[1].z0 - 0.5); // 동(길의 북쪽)
   hedge(PLAZA.x1 + O, LINKS[1].z1 + 0.5, PLAZA.x1 + O, PLAZA.z1 + O); // 동(길의 남쪽)
+  group.add(fuse(hedges, 0.37));
 
   const stone = mat(0xb9b4a6), stoneLight = mat(0xdcd2bc);
   const waterMat = mat(0x78bccb, { map:surfaceMap('water',4,4),roughness: 0.3, transparent: true, opacity: 0.9 });
@@ -246,18 +264,24 @@ export function createCommonsView(parent, { calm = false } = {}) {
   }
 
   // ---- 길잡이 팻말 ----
-  const boardGeo = new THREE.BoxGeometry(2.1, 0.86, 0.08), faceGeo = new THREE.PlaneGeometry(2.02, 0.8);
-  const signs = SIGNPOSTS.map(([x, z, face, arrow, text]) => {
+  const backWay = (arrow) => (arrow === 'left' ? 'right' : arrow === 'right' ? 'left' : 'up'), rows = SIGNPOSTS.length;
+  const faceMat = new THREE.MeshStandardMaterial({ map: signTexture(SIGNPOSTS.map(([, , , arrow, text]) => [text, arrow, backWay(arrow)])), roughness: 1 }), faces = [];
+  // 이어 그린 그림에서 이 팻말의 앞(0)이나 뒤(1)만 보이는 면
+  const faceOf = (i, k) => { const geo = new THREE.PlaneGeometry(2.02, 0.8), uv = geo.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, (uv.getX(j) + k) / 2, 1 - (i + 1 - uv.getY(j)) / rows); return geo; };
+  const signs = SIGNPOSTS.map(([x, z, face, arrow, text], i) => {
     const sign = new THREE.Group();
     sign.position.set(x, 0, z); sign.rotation.y = face;
     add(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), woodDark, 0, 0.95, 0, { to: sign });
-    add(boardGeo, wood, 0, 1.62, 0.07, { to: sign });
-    add(faceGeo, new THREE.MeshStandardMaterial({ map: signTexture(text, arrow), roughness: 1 }), 0, 1.62, 0.115, { to: sign, cast: false });
-    const backArrow=arrow==='left'?'right':arrow==='right'?'left':'up';
-    const back=add(faceGeo,new THREE.MeshStandardMaterial({map:signTexture(text,backArrow),roughness:1}),0,1.62,0.025,{to:sign,cast:false});back.rotation.y=Math.PI;
+    add(new THREE.BoxGeometry(2.1, 0.86, 0.08), wood, 0, 1.62, 0.07, { to: sign });
+    faces.push(add(faceOf(i, 0), faceMat, 0, 1.62, 0.115, { to: sign, cast: false }));
+    const back = add(faceOf(i, 1), faceMat, 0, 1.62, 0.025, { to: sign, cast: false }); back.rotation.y = Math.PI; faces.push(back);
     group.add(sign);
     return { x, z, text, arrow };
   });
+  // 벤치와 팻말의 나무, 분수와 화단의 돌, 팻말의 글씨를 재질마다 한 덩어리로
+  const same = (m) => { const list = []; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.material === m) list.push(o); }); return list; };
+  for (const m of [wood, woodDark, stone, stoneLight, soil, faceMat]) group.add(fuse(same(m)));
+  for (const g of group.children.filter((o) => o.isGroup && !o.children.length)) group.remove(g); // 비게 된 벤치와 팻말의 묶음
 
   let clock = 0;
   return {

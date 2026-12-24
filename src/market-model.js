@@ -3,19 +3,20 @@
 // 조각마다 따로 그리면 광장의 그리기 수가 한도를 넘으므로(test/render-budget.mjs) 다 만든 뒤 bake 가 빛깔을 꼭짓점에 담아 한 덩어리로 합친다
 import * as THREE from './three.js';
 
-const solid = (geo, color, opts = {}) => {
+// 아래의 작은 도구와 bake 는 농원의 그림(care-model.js, care-view.js)도 함께 쓴다
+export const solid = (geo, color, opts = {}) => {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts }));
   m.castShadow = true;
   return m;
 };
-const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
-const box = (w, h, d, color, opts) => solid(new THREE.BoxGeometry(w, h, d), color, opts);
-const cyl = (a, b, h, n, color, opts) => solid(new THREE.CylinderGeometry(a, b, h, n), color, opts);
-const ball = (r, color, opts, w = 10, h = 8) => solid(new THREE.SphereGeometry(r, w, h), color, opts);
+export const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
+export const box = (w, h, d, color, opts) => solid(new THREE.BoxGeometry(w, h, d), color, opts);
+export const cyl = (a, b, h, n, color, opts) => solid(new THREE.CylinderGeometry(a, b, h, n), color, opts);
+export const ball = (r, color, opts, w = 10, h = 8) => solid(new THREE.SphereGeometry(r, w, h), color, opts);
 
 // 묶음 안의 조각을 합친다. 윤이 나는 것과 스스로 빛나는 것만 따로 남는다. 양면 조각은 뒤집은 면을 하나 더 넣는다
 const color = new THREE.Color(), normalMatrix = new THREE.Matrix3(), v = new THREE.Vector3();
-function bake(group) {
+export function bake(group) {
   const kinds = new Map(); group.updateMatrixWorld(true); const inverse = group.matrixWorld.clone().invert();
   group.traverse((o) => {
     if (!o.isMesh) return;
