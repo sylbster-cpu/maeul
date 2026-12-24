@@ -42,7 +42,7 @@ export const YEAR_STYLE = `
   @media(max-height:480px) and (orientation:landscape){.life-panel[data-panel=year] .talk-box{min-height:112px;padding:20px 36px 10px 20px}.life-panel .year-row :is(.market-art,.year-art){height:36px}.year-line{font-size:15px!important}}
 `;
 
-export function createYear({ character, view, life, neighbors = () => null, ui, art, shelf, records, seasonBook = () => null, storage, guest = false, calm = false, canUse = () => true, walk = () => {}, keep = () => null, muted = () => false, sound = null, haptics = null, fade = () => {}, now = () => new Date() }) {
+export function createYear({ character, view, life, neighbors = () => null, ui, art, shelf, records, unread = () => false, seasonBook = () => null, storage, guest = false, calm = false, canUse = () => true, walk = () => {}, keep = () => null, muted = () => false, sound = null, haptics = null, fade = () => {}, now = () => new Date() }) {
   const none = { bookTab() {}, update() {}, choice: () => null, get playing() { return false; }, home: null };
   const book = guest ? null : createYearBook(storage), music = createKalimbaAudio();
   const style = el('style'); style.textContent = YEAR_STYLE; document.head.append(style);
@@ -60,7 +60,7 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
   look();
 
   // ---- 장면 ----
-  const later = (work) => { if (calm) { work(); return; } const mine = show; fade(true); setTimeout(() => { if (show === mine) work(); fade(false); }, FADE); };
+  const later = (work) => { if (calm) { work(); return; } const mine = show; fade(true); setTimeout(() => { if (show !== mine) return; work(); fade(false); }, FADE); }; // 그사이 그만두었으면 end 가 돌아온 뒤에 밝힌다
   function stand(area, mood) { const s = SCENES[area]; character.teleport(s.x, s.z); character.face(s.face.x, s.face.z); view.snapFocus(s.x, s.z); view.setMood(mood); }
   // 곡이 끝나면 조금 쉬었다 다시 튼다. 창을 닫거나 장면이 바뀌면 멈춘다
   function playTune(i) {
@@ -101,7 +101,7 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
   async function forward() {
     if (!show || show.busy) return; const mine = show, { list, words } = mine; mine.busy = true; mine.page++;
     if (mine.page === list.length + words.length) {
-      let r; const before = seenOn(book.state, mine.no); try { r = await book.see(mine.no, mine.day, mine.first); } catch { r = { ok: false, reason: '돌아본 해를 저장하지 못했습니다' }; }
+      let r; const before = seenOn(book.state, mine.no); try { r = await book.see(mine.no, mine.day, unread() ? null : mine.first); /* 읽지 못한 기록이 있으면 첫날을 굳히지 않는다. 더 이른 흔적이 거기 있을 수 있다 */ } catch { r = { ok: false, reason: '돌아본 해를 저장하지 못했습니다' }; }
       mine.note = !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : before ? '' : '돌등 곁에 돌을 하나 놓았습니다.'; look(); if (show !== mine) return;
     }
     const place = mine.page <= list.length, go = () => { if (show !== mine) return; turn(); mine.busy = false; }; if (place) later(go); else go();

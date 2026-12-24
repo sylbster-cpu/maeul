@@ -305,13 +305,14 @@ async function start(saved = {}) {
       return;
     }
     const n = trailNearest(character.pos.x, character.pos.z);
-    const want = n.d < TRAIL.walk + 0.5 && n.s > TRAIL_CHASE_S + (trail.on ? -0.5 : 0.5);
+    const back = trail.back; if (!trail.fading) trail.back = null; // 한 해 돌아보기에서 막 돌아왔으면 보던 쪽. 이 한 번만 쓴다
+    const want = n.d < TRAIL.walk + 0.5 && n.s > TRAIL_CHASE_S + (trail.on || back ? -0.5 : 0.5);
     if (want !== trail.on && !trail.fading) {
       trail.on = want;
       trail.against = 0;
       trail.lastS = n.s;
       // 처음 열었을 때 숲길 안쪽이면(쉼터에서 돌아옴) 마을 쪽을 본다. 마을에서 들어서면 쉼터 집 쪽을 본다
-      if (want) { trail.dir = trail.back || (!trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1); trail.back = null; }
+      if (want) trail.dir = back || (!trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1);
       character.setPace(want ? TRAIL_PACE : 1);
       if (want) trailMusic.start(); else trailMusic.stop();
       fadeSwap(() => { view.setChase(want); if (want) chaseRig(trailNearest(character.pos.x, character.pos.z), true); }, !trail.started);
@@ -675,7 +676,7 @@ async function start(saved = {}) {
   festival = createFestival({ character, view, life, neighbors: () => neighbors, ui, art: createFestivalView(view.outside, calm), storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading && character.place === 'yard' });
   // 한 해 돌아보기(21단계, src/year-play.js). 광장의 돌등이나 수첩의 발자취 칸에서 연다. 적는 것은 돌아본 해뿐이다(maeul:year)
-  year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf((id) => thumbs[id] || ''), records: () => footprintRecords().records, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
+  year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf((id) => thumbs[id] || ''), records: () => footprintRecords().records, unread: () => footprintRecords().problems.length > 0 || !!readSeasonRecord(storage, seasonBook.state).problem, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading, fade: (on) => canvas.classList.toggle('fading', on),
     walk: () => input.setMode('walk'), keep: () => { const dir = trail.on ? trail.dir : null; return () => { trail.back = trail.on ? null : dir; }; } }); // 숲길에서 열었으면 보던 쪽으로 돌아온다
   let commonsClock = 0, commonsArea = null;
@@ -697,7 +698,7 @@ async function start(saved = {}) {
     // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
-    const dir = input.state.mode === 'walk' || character.place === 'yard' ? input.moveDirection() : input.moveDirection();
+    const dir = year?.playing ? null : input.moveDirection(); // 한 해를 돌아보는 동안에는 눌린 채인 방향 키로 걷지 않는다
     if (dir) { pending = null; fishing.cancel(); } // 방향 키로 걸으면 낚시를 그만둔다
     character.update(dt, dir);
     fishing.update(dt);

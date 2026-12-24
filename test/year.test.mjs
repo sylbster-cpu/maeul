@@ -1,7 +1,7 @@
 // 한 해 돌아보기의 규칙(21단계): 첫날, 해의 셈, 계절마다의 장면, 곡, 주민의 말, 기록과 되돌리기, 저장
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AREAS, LANTERNS_MAX, LANTERNS_MIN, YEAR_KEY, apply, chapters, createYearBook, createYearState, farewell, favorite, firstDay, inverseOf, lanternCount, parseYear, seenYears, serializeYear, traces, tunesFor, validate, yearLabel, yearsDone } from '../src/year.js';
+import { AREAS, LANTERNS_MAX, LANTERNS_MIN, YEAR_KEY, apply, chapters, createYearBook, createYearState, farewell, favorite, firstDay, inverseOf, lanternCount, parseYear, seenOn, seenYears, serializeYear, traces, tunesFor, validate, yearLabel, yearsDone } from '../src/year.js';
 import { VILLAGE_TUNES } from '../src/festival.js';
 import { NEIGHBORS } from '../src/neighbors.js';
 import { STONE_LAMP, COMMON_SOLIDS, nearCommonSolid, areaAt } from '../src/commons.js';
@@ -58,11 +58,11 @@ test('돌아본 해를 적고 되돌린다. 다시 보아도 처음 본 날과 �
   const next = apply(s, cmd); assert.deepEqual([next.first, next.seen], ['2026-11-24', { 1: '2026-12-24' }]); assert.deepEqual(s.seen, {}); assert.equal(validate(next, { ...cmd, day: '2026-12-25' }).ok, false);
   assert.equal(apply(next, { type: 'see', no: 2, day: '2027-01-20', first: '2026-12-08' }).first, '2026-11-24', '한 번 적은 첫날은 바뀌지 않는다');
   assert.deepEqual(apply(next, inverseOf(s, cmd)), s); const wipe = { type: 'setSeen', no: 1, day: null, first: null }; assert.ok(validate(next, wipe).ok); assert.deepEqual(apply(apply(next, wipe), inverseOf(next, wipe)), next);
-  for (const bad of [null, {}, { ...cmd, no: 0 }, { ...cmd, no: 1.5 }, { ...cmd, day: '언제' }, { ...cmd, day: null }, { ...cmd, first: null }, { ...cmd, first: '언제' }, { ...cmd, type: 'setSeen', day: 3 }, { type: 'setSeen', no: 1, day: null }]) assert.equal(validate(s, bad).ok, false);
+  for (const bad of [null, {}, { ...cmd, no: 0 }, { ...cmd, no: 1.5 }, { ...cmd, day: '언제' }, { ...cmd, day: null }, { ...cmd, first: undefined }, { ...cmd, first: '언제' }, { ...cmd, type: 'setSeen', day: 3 }, { type: 'setSeen', no: 1, day: null }]) assert.equal(validate(s, bad).ok, false);
 });
 test('저장하고 되읽는다. 맞지 않는 해만 빼고, 더 새 판은 덮지 않는다', async () => {
   const F = '2026-11-24', s = { version: 1, first: F, seen: { 1: '2026-12-24', 2: '2027-01-20' } }; assert.deepEqual(parseYear(serializeYear(s)).state, s); assert.deepEqual(seenYears(s), [1, 2]);
-  const r = parseYear(JSON.stringify({ format: 'year-log', version: 1, first: 7, seen: { 1: '2026-12-24', '01': '2026-12-24', x: '2026-12-24', 3: 7 } })); assert.deepEqual([r.ok, r.dropped, r.state.first, r.state.seen], [true, 3, null, { 1: '2026-12-24' }]);
+  const r = parseYear(JSON.stringify({ format: 'year-log', version: 1, first: 7, seen: { 1: '2026-12-24', '01': '2026-12-24', x: '2026-12-24', 3: 7 } })); assert.deepEqual([r.ok, r.dropped, r.state.first, r.state.seen], [true, 4, null, { 1: '2026-12-24' }]);
   for (const bad of ['', 'null', '[]', '{"format":"year-log","version":1}', '{"format":"fishing-log","version":1,"seen":{}}']) assert.equal(parseYear(bad).ok, false);
   const box = memory(), book = createYearBook(box, null); assert.ok((await book.see(1, '2026-12-24', F)).ok); assert.ok((await book.see(1, '2026-12-30', F)).ok); assert.deepEqual(JSON.parse(box.m.get(YEAR_KEY)), { format: 'year-log', version: 1, first: F, seen: { 1: '2026-12-24' } });
   const other = createYearBook(box, null); assert.ok((await other.see(2, '2027-01-20', F)).ok); assert.ok((await book.see(3, '2027-02-20', '2026-12-08')).ok); assert.deepEqual([seenYears(book.state), book.state.first], [[1, 2, 3], F], '다른 탭이 적은 해를 지우지 않는다');
@@ -72,4 +72,11 @@ test('저장하고 되읽는다. 맞지 않는 해만 빼고, 더 새 판은 덮
 test('돌등은 광장 안의 막힌 것이고 서는 자리는 비어 있다', () => {
   assert.ok(COMMON_SOLIDS.some(([x, z]) => x === STONE_LAMP.x && z === STONE_LAMP.z)); assert.equal(areaAt(STONE_LAMP.x, STONE_LAMP.z), 'plaza'); assert.equal(nearCommonSolid(STONE_LAMP.stand.x, STONE_LAMP.stand.z, 0.4), false);
   for (const n of Object.values(NEIGHBORS)) for (const spots of Object.values(n.spots)) for (const p of spots) assert.ok(Math.hypot(p.x - STONE_LAMP.x, p.z - STONE_LAMP.z) > 1.5);
+});
+test('읽지 못한 기록이 있어 첫날을 모르면 적지 않고, 다음에 알게 된 날을 적는다. 망가진 첫날은 원문을 남긴다', () => {
+  const s = createYearState(), cmd = { type: 'see', no: 1, day: '2026-12-24', first: null }; assert.ok(validate(s, cmd).ok);
+  const next = apply(s, cmd); assert.equal(next.first, null); assert.equal(seenOn(next, 1), '2026-12-24'); assert.deepEqual(apply(next, inverseOf(s, cmd)), s);
+  assert.equal(apply(next, { type: 'see', no: 2, day: '2027-01-20', first: '2026-10-20' }).first, '2026-10-20');
+  const bad = parseYear(JSON.stringify({ format: 'year-log', version: 1, first: '언제', seen: { 1: '2026-12-24' } })); assert.equal(bad.dropped, 1); assert.equal(bad.state.first, null); assert.equal(seenOn(bad.state, 1), '2026-12-24');
+  assert.equal(parseYear(serializeYear(next)).dropped, 0);
 });

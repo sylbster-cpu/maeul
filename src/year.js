@@ -117,12 +117,12 @@ export const createYearState = () => ({ version: YEAR_VERSION, first: null, seen
 const noFits = (n) => Number.isSafeInteger(n) && n >= 1 && n <= YEAR_MAX;
 export const seenYears = (state) => Object.keys(state?.seen || {}).map(Number).sort((a, b) => a - b);
 export const seenOn = (state, n) => (own(state.seen, String(n)) ? state.seen[n] : null);
-// 명령: see { no, day, first } 그해를 돌아보았다. 다시 보아도 처음 본 날은 그대로다. first 는 해를 세는 첫날이고 적힌 것이 있으면 그대로 둔다
+// 명령: see { no, day, first } 그해를 돌아보았다. 다시 보아도 처음 본 날은 그대로다. first 는 해를 세는 첫날이고 적힌 것이 있으면 그대로 둔다. 아직 알 수 없으면 null 이고 다음에 다시 셈한다
 //       setSeen { no, day, first } 그 해의 기록과 첫날을 그대로 바꾼다(null 이면 지운다)
 export function validate(state, cmd) {
   if (!plain(cmd) || (cmd.type !== 'see' && cmd.type !== 'setSeen')) return no('모르는 명령입니다');
   if (!noFits(cmd.no)) return no('해의 번호가 맞지 않습니다');
-  if (!(cmd.type === 'setSeen' && cmd.first === null) && !validDay(cmd.first)) return no('첫날이 맞지 않습니다');
+  if (cmd.first !== null && !validDay(cmd.first)) return no('첫날이 맞지 않습니다');
   if (cmd.type === 'setSeen' && cmd.day === null) return { ok: true };
   if (!validDay(cmd.day)) return no('날짜가 맞지 않습니다');
   return cmd.type === 'see' && seenOn(state, cmd.no) ? no('이미 돌아본 해입니다') : { ok: true };
@@ -141,7 +141,7 @@ export function parseYear(text) {
     if (!plain(d) || d.format !== 'year-log') return no('돌아본 해의 기록이 아닙니다');
     if (Number(d.version) > YEAR_VERSION) return no('더 새로운 판에서 저장한 기록이라 읽을 수 없습니다', { newer: true });
     if (d.version !== YEAR_VERSION || !plain(d.seen)) return no('돌아본 해의 기록의 판을 알 수 없습니다');
-    const seen = {}; let dropped = 0;
+    const seen = {}; let dropped = d.first == null || validDay(d.first) ? 0 : 1;
     for (const [key, day] of Object.entries(d.seen)) if (String(Number(key)) === key && noFits(Number(key)) && validDay(day)) seen[key] = day; else dropped++;
     return { ok: true, state: { version: YEAR_VERSION, first: validDay(d.first) ? d.first : null, seen }, dropped };
   } catch { return no('돌아본 해의 기록을 읽을 수 없습니다'); }

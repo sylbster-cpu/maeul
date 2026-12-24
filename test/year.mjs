@@ -86,5 +86,24 @@ export default async function yearTour(page, { out, logs }) {
   say('어두워지는 동안에도 돌아보는 중이다', gap.away === gap.playing && gap.kept, gap);
   say('숲길에서 열었으면 보던 쪽으로 돌아온다', await until(() => window.__game.trail.on && !window.__game.trail.fading && !window.__game.year.playing, null, 9000) && await g(() => window.__game.trail.dir === -1), await g(() => [window.__game.trail.on, window.__game.trail.dir]));
   say('가지 않은 곳의 이름을 알리지 않는다', !(await g(() => window.__toasts)).some((t) => /에 왔습니다/.test(t)), await g(() => window.__toasts));
+  // 7. 숲길 어귀(카메라가 켜지고 꺼지는 문턱 사이)에서 열었어도 돌아오고, 쓰지 않은 방향이 남지 않는다
+  await g(async () => { const G = window.__game, { trailPoint } = await import('/src/forest.js'), p = trailPoint(20); G.character.setPlace('yard', p.x, p.z, 0); }); await until(() => window.__game.trail.on && !window.__game.trail.fading);
+  await g(async () => { const G = window.__game, { trailPoint, TRAIL_CHASE_S } = await import('/src/forest.js'), p = trailPoint(TRAIL_CHASE_S + 0.1); G.character.setPlace('yard', p.x, p.z, 0); G.trail.dir = -1; }); await page.waitForTimeout(200); const edge = await g(() => window.__game.trail.on);
+  await g(() => window.__game.year.start(1)); await ready(0); await page.locator('.life-panel[data-panel=year] .life-close').tap(); await until(() => !window.__game.year.playing && !window.__game.trail.fading);
+  say('숲길 어귀에서 열었어도 보던 쪽으로 돌아온다', edge && await until(() => window.__game.trail.on && window.__game.trail.dir === -1 && window.__game.trail.back === null, null, 5000), await g(() => ({ ...window.__game.trail })));
+  // 8. 넘기며 어두워지는 동안 그만두면 앞 장면이 다시 밝아지지 않는다. 방향 키를 누른 채여도 걷지 않는다
+  await g(() => window.__game.character.setPlace('yard', 10.5, -18.5, 0)); await until(() => !window.__game.trail.on && !window.__game.trail.fading); await page.keyboard.down('ArrowUp'); await g(() => window.__game.year.start(1)); await ready(0);
+  const p0 = await g(() => ({ ...window.__game.character.pos })); await page.waitForTimeout(600); const p1 = await g(() => ({ ...window.__game.character.pos })); await page.keyboard.up('ArrowUp'); say('돌아보는 동안 눌린 방향 키로 걷지 않는다', Math.hypot(p1.x - p0.x, p1.z - p0.z) < 0.05, [p0, p1]);
+  // 밝아지는 순간마다 어디에 서 있는지 본다. 시작한 자리로 돌아온 뒤에 한 번만 밝아져야 한다
+  const flash = await g(() => new Promise((done) => {
+    const G = window.__game, C = G.character, home = { ...G.year.home }, dark = new Set(), lit = [];
+    const watch = new MutationObserver((list) => { for (const { target: c } of list) { if (c.classList.contains('fading')) dark.add(c); else if (dark.delete(c)) lit.push(Math.round(Math.hypot(C.pos.x - home.x, C.pos.z - home.z))); } });
+    watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); document.querySelector('.talk-next').click();
+    setTimeout(() => { document.querySelector('.life-panel[data-panel=year] .life-close').click(); setTimeout(() => { watch.disconnect(); done(lit); }, 900); }, 60);
+  }));
+  say('넘기다가 그만두면 앞 장면이 밝아지지 않는다', flash.length === (await g(() => matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0 : 1) && flash.every((d) => d < 1), flash);
+  // 9. 읽지 못한 기록이 있으면 해를 세는 첫날을 굳히지 않는다
+  await g(async () => { const F = await import('/src/fishing.js'), Y = window.__game.year; localStorage.removeItem('maeul:year'); localStorage.setItem(F.FISHING_KEY, F.serializeFishing({ ...F.createFishingState(), log: { crucian: { count: 1, best: 20, first: '2026-11-24' } } })); localStorage.setItem('maeul:isle', JSON.stringify({ format: 'isle-log', version: 99 })); window.dispatchEvent(new StorageEvent('storage', { key: 'maeul:year' })); Y.setClock(() => new Date('2026-12-24T03:00:00Z')); Y.start(1); });
+  await ready(0); for (let i = 1; i <= 7; i++) await next(i); await until(() => !!localStorage.getItem('maeul:year')); const wrote = await saved(); say('읽지 못한 기록이 있으면 첫날을 적지 않는다', wrote?.first === null && !!wrote.seen[1], wrote);
   say('오류가 없다', errors.length === 0, errors);
 }
