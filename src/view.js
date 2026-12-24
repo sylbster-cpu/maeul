@@ -27,6 +27,7 @@ import { buildMade } from './farm-model.js';
 import { buildGood } from './market-model.js';
 import { buildCareGood } from './care-model.js';
 import { buildIsleGood } from './isle-model.js';
+import { buildWoodGood } from './wood-model.js';
 import { PARTS, WALL_HEIGHT, YARD, TREES, HOUSE_CENTER_X, MAT_X, WINDOW_X, LEVELS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS } from './parts.js';
 import { footprint, layerOf, houseRect, cellKey } from './state.js';
 
@@ -509,9 +510,9 @@ export function createView({ canvas, assets, store }) {
       group.add(node);
       return group;
     }
-    if (part.made || part.good || part.care || part.isle) {
+    if (part.made || part.good || part.care || part.isle || part.wood) {
       // 밭에서 거둔 것으로 만든 것: 코드로 그린 모양(farm-model.js). 다시 그릴 때 버리도록 표시한다
-      const node = part.isle ? buildIsleGood(part.isle) : part.care ? buildCareGood(part.care) : part.good ? buildGood(part.good) : buildMade(part.made); // 장터의 물건은 market-model.js, 농원의 것은 care-model.js, 조개섬의 것은 isle-model.js
+      const node = part.wood ? buildWoodGood(part.wood) : part.isle ? buildIsleGood(part.isle) : part.care ? buildCareGood(part.care) : part.good ? buildGood(part.good) : buildMade(part.made); // 장터의 물건은 market-model.js, 농원의 것은 care-model.js, 조개섬의 것은 isle-model.js, 그늘숲의 것은 wood-model.js
       node.scale.setScalar(part.scale || 1);
       node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
       group.add(node);

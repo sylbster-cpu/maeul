@@ -17,7 +17,7 @@ import { drawBench } from './bench-play.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,neighbor=()=>null,market=()=>null,festival=()=>null,thumb=()=>''}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,woodGoods=()=>null,neighbor=()=>null,market=()=>null,festival=()=>null,thumb=()=>''}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨, 생물이 따르는 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다. 계절은 season.js lifeSeasonNow). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
@@ -103,6 +103,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     .guide-places [aria-current] small{display:none}
     .life-panel[data-panel=guide] .life-close{margin:6px 0 0}
   }
+  @media(max-height:340px) and (orientation:landscape){.guide-places{gap:3px 5px}.life-panel[data-panel=guide] p{position:absolute;right:var(--pad);top:var(--pad);margin:0}.life-panel[data-panel=guide] h2{margin-bottom:4px}}
   `;document.head.append(css);
   const menu=document.getElementById('menu'),menuToggle=document.getElementById('menu-toggle');
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
@@ -144,6 +145,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     forest:['버섯과 솔방울','#ffe3a6','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
     shelter:['친구와 나눔','#ffe3a6','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
     pond:['민물낚시','#ffe3a6','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
+    wood:['그늘 만나기','#ffe3a6','M12 2a7 7 0 0 0-7 7v11l3-2 2 2 2-2 2 2 2-2 3 2V9a7 7 0 0 0-7-7ZM9.4 9.6h.2M14.4 9.6h.2'],
     dock:['조개섬 가는 배','#ffe3a6','M3 15h18l-3 5H6z M12 15V3 M12 4l6 8h-6 M10 6 5 12h5'],
     beach:['바다낚시','#ffe3a6','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']
   };
@@ -202,7 +204,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const top=panelType==='craft'?dialog.querySelector('.bench-list')?.scrollTop||0:0;
     const body=panel('광장 작업대','','craft','나가기');if(!body)return;
     if(!saveNow()){body.className='market-body';const p=el('p','집을 저장하지 못해 지금은 만들 수 없습니다.');p.className='market-board';body.append(p);return;}
-    const crafting=createCrafting({storage}),sets=[farmGoods(),careGoods(),isleGoods()].filter(Boolean),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1;
+    const crafting=createCrafting({storage}),sets=[farmGoods(),careGoods(),isleGoods(),woodGoods()].filter(Boolean),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1;
     // 읽어 주는 글: 이름, 드는 것, 만들 수 있는지(없으면 까닭), 놓는 곳
     const say=(name,cost,check,made,extra,where)=>name+' · '+cost+', '+(check.ok?'만든 것 '+made+'개'+extra:check.reason)+'. '+where;
     const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{

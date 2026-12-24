@@ -127,8 +127,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 고르면 목록을 접고 놓을 차례가 된다(이어서 여러 개 놓을 수 있다). 화환은 만들기 창이 먼저 뜬다
     b.addEventListener('click', () => { on.tool(id); setSheet(false); });
     // 주운 것은 이름 아래에 남은 수를 한 줄 더 적는다(setFound)
-    if (part.found || part.made || part.good || part.care || part.isle) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
-    (part.found ? rows.found : part.made || part.care || part.isle ? rows.made : part.good ? rows.good : rows[part.layer] || rows.furniture).appendChild(b);
+    if (part.found || part.made || part.good || part.care || part.isle || part.wood) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
+    (part.found ? rows.found : part.made || part.care || part.isle || part.wood ? rows.made : part.good ? rows.good : rows[part.layer] || rows.furniture).appendChild(b);
     toolButtons.set(id, b);
   }
 
@@ -339,13 +339,13 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 만든 것 버튼: 주운 것과 같은 모양으로 남은 수를 적는다(farm-goods.js madeCounts)
     setMade(counts) {
       for (const [id, part] of Object.entries(PARTS)) {
-        if (!part.made && !part.good && !part.care && !part.isle) continue;
+        if (!part.made && !part.good && !part.care && !part.isle && !part.wood) continue;
         const b = toolButtons.get(id);
-        const c = counts[part.made || part.good || part.care || part.isle] || { owned: 0, placed: 0, available: 0 };
+        const c = counts[part.made || part.good || part.care || part.isle || part.wood] || { owned: 0, placed: 0, available: 0 };
         const short = madeShort(c);
         b.querySelector('.tool-count').textContent = short;
         b.classList.toggle('empty', c.available === 0);
-        if (part.good || part.care || part.isle) b.hidden = c.owned + c.placed === 0;
+        if (part.good || part.care || part.isle || part.wood) b.hidden = c.owned + c.placed === 0;
         b.title = `${part.good ? '가진' : '만든'} 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
         b.setAttribute('aria-label', `${part.label}, ${short}, ${part.good ? '가진' : '만든'} 것 ${c.owned}개`);
       }

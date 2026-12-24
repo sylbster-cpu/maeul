@@ -15,6 +15,7 @@ export const DESTINATIONS=Object.freeze([
   {id:'orchard',label:'농원',about:'사과나무와 벌통, 양 돌보기',x:12.5,z:-41},
   {id:'farm',label:'초원의 밭',about:'주운 씨앗을 심고 길러 거두기',x:46,z:-33.2},
   {id:'forest',label:'숲 공터',about:'솔방울, 버섯, 깃털과 오늘의 발견',x:-8.5,z:-3.5},
+  {id:'wood',label:'숲 어귀',about:'깊은 숲에서 그늘을 돌려보내기',x:-7,z:-14},
   {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},
   {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
   {id:'beach',label:'바닷가',about:'파도를 보고 바다낚시하기',x:12.5,z:28.5},

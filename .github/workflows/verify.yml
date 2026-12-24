@@ -613,6 +613,9 @@ jobs:
           # 계절 잔치(19단계, 2026-12-24)
           run_tour festival 390 844 test/festival.mjs / 300
           run_tour festival-landscape 844 390 test/festival.mjs / 300
+          # 그늘숲(18단계, 2026-12-24)
+          run_tour wood 390 844 test/wood.mjs / 300
+          run_tour wood-landscape 844 390 test/wood.mjs / 300
 
       - name: 화면 시험 로그·화면 보관
         if: always()
