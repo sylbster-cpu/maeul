@@ -554,8 +554,8 @@ export function createFoundBackGuard(gatherStore) {
     for (const k of usedNow) {
       const left = () => cmds.filter((c) => !skip.includes(c.id));
       for (const cmd of [...cmds].reverse()) {
+        if (cmd.type !== 'placeObject' || foundKind(cmd.part) !== k) continue; // 먼저 거른다: 아래 셈은 집 전체를 다시 보아 무겁다
         if (checkFoundCommands(house, gatherStore.state, left(), (x) => x === k).ok) break;
-        if (cmd.type !== 'placeObject' || foundKind(cmd.part) !== k) continue;
         skip.push(cmd.id); if (!labels.includes(GATHER[k].label)) labels.push(GATHER[k].label);
       }
     }

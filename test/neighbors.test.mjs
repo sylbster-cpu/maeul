@@ -275,3 +275,25 @@ test('쓴 적이 없으면 가진 것보다 많이 놓인 집의 되돌리기를
   assert.ok(g.dispatch({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: gather.GATHER.pinecone.min, first: DAY, count: 2 } }).ok); g.replace(before);
   assert.ok(history.run([{ type: 'removeObject', space: 'yard', id: 'b' }]).ok); assert.deepEqual(history.undo(), { ok: true }); assert.equal(gather.placedFound(home.state).pinecone, 3);
 });
+
+test('다시 놓을 수 없게 된 것은 남은 기록에서도 빠진다: 다른 가구의 다시 하기가 이어지고 헛누름이 없다', () => {
+  const part = Object.keys(PARTS).find((id) => PARTS[id].found === 'pinecone'), chair = Object.keys(PARTS).find((id) => /chair|stool/.test(id));
+  const put = (id, name, x) => ({ type: 'placeObject', space: 'yard', id, part: name, x, y: 2, rot: 0, by: 'p1' }), gone = (id) => ({ type: 'removeObject', space: 'yard', id });
+  const start = () => {
+    const home = createStore(createState(), 'p1'), g = gatherWith({ pinecone: 1 }), guard = gather.createFoundBackGuard(g);
+    return { home, history: createHistory(home, { guardBack: (c) => guard(home.state, c) }), ids: () => Object.keys(home.state.spaces.yard.objects).sort(), give: () => assert.ok(g.dispatch({ type: 'give', who: 'dani', id: 'pinecone', day: DAY, placed: {} }).ok) };
+  };
+  const a = start(); for (const c of [[put('a', part, 1)], [put('d', chair, 7)], [gone('a'), gone('d')]]) assert.ok(a.history.run(c).ok);
+  for (let i = 0; i < 3; i++) assert.ok(a.history.undo().ok); a.give();
+  assert.equal(a.history.redo().ok, false); assert.ok(a.history.redo().ok); assert.deepEqual(a.ids(), ['d']); assert.ok(a.history.redo().ok); assert.deepEqual(a.ids(), []);
+  const b = start(); for (const c of [[put('d', chair, 7)], [put('a', part, 1)], [{ type: 'moveObject', space: 'yard', id: 'a', x: 3, y: 2, rot: 0 }], [gone('a')]]) assert.ok(b.history.run(c).ok, JSON.stringify(c));
+  b.give(); assert.match(b.history.undo().reason, /솔방울 1개/); assert.ok(b.history.undo().ok); assert.deepEqual(b.ids(), []);
+});
+
+test('가구가 많은 마당을 치우고 하나를 건넨 뒤에도 되돌리기가 집 전체를 거듭 셈하지 않는다', () => {
+  const home = createStore(createState(), 'p1'), g = gatherWith({ pinecone: 1 }), guard = gather.createFoundBackGuard(g), part = Object.keys(PARTS).find((id) => PARTS[id].found === 'pinecone');
+  assert.ok(g.dispatch({ type: 'give', who: 'dani', id: 'pinecone', day: DAY, placed: {} }).ok);
+  let looked = 0; const house = new Proxy(home.state, { get: (t, k, r) => { if (k === 'spaces') looked++; return Reflect.get(t, k, r); } });
+  const other = Object.keys(PARTS).find((id) => /chair|stool/.test(id)), cmds = [{ type: 'placeObject', space: 'yard', id: 'a', part, x: 1, y: 2, rot: 0, by: 'p1' }, ...Array.from({ length: 60 }, (_, i) => ({ type: 'placeObject', space: 'yard', id: `f${i}`, part: other, x: 1, y: 2, rot: 0, by: 'p1' }))];
+  assert.deepEqual(guard(house, cmds).skip, ['a']); assert.ok(looked < 10, `집을 ${looked}번 봤다`);
+});

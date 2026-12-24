@@ -33,13 +33,17 @@ export function createHistory(store, { limit = 100, guard = null, guardBack = nu
     notify();
   });
 
-  // 쓸 수 없는 물건의 명령을 기록의 양쪽에서 뺀다. 빼고 나니 할 것이 없으면 거절한다
+  // 쓸 수 없는 물건의 명령을 기록의 양쪽에서 뺀다. 빼고 나니 할 것이 없으면 거절한다.
+  // 그 물건은 다시 놓이지 않으므로 남은 기록에서도 뺀다(두면 그 물건이 낀 묶음이 통째로 어긋난다)
   function usable(entry, cmds) {
     const g = guardBack?.(cmds);
     if (!g?.skip?.length) return { entry, note: null };
     const keep = (c) => !g.skip.includes(c.id);
-    const left = { forward: entry.forward.filter(keep), backward: entry.backward.filter(keep) };
-    return left.forward.length && left.backward.length ? { entry: left, note: g.note } : { entry: null, note: g.note };
+    const without = (e) => ({ forward: e.forward.filter(keep), backward: e.backward.filter(keep) });
+    const alive = (e) => e.forward.length > 0 && e.backward.length > 0;
+    for (const stack of [undoStack, redoStack]) stack.splice(0, stack.length, ...stack.map(without).filter(alive));
+    const left = without(entry);
+    return alive(left) ? { entry: left, note: g.note } : { entry: null, note: g.note };
   }
 
   const api = {
