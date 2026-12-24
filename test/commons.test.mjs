@@ -30,6 +30,8 @@ test('광장과 초원은 기존 집터·연못·바닷가·숲·숲길과 겹�
 
 test('잇는 길은 두 땅에 맞닿아 있고, 기존 바깥에서 광장과 초원까지 칸으로 이어진다', () => {
   assert.equal(LINKS.length, 4);
+  // 모서리가 칸의 가운데(.5)에 걸리면 그 바깥 반 칸에 선 주민이 길을 찾고도 지나지 못한다(2026-12-24 사용자 보고: 농원 어귀)
+  for (const a of COMMON_AREAS) for (const v of [a.x0, a.z0, a.x1, a.z1]) assert.ok(Number.isInteger(v), JSON.stringify(a));
   // 길찾기와 같은 뜻으로 칸을 본다: 기존 바깥의 칸이거나 칸 가운데가 새 땅 안이고, 지나가지 못하는 것이 없다
   const open = (cx, cy) => {
     const x = cx + 0.5, z = cy + 0.5;

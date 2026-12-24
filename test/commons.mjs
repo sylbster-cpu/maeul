@@ -70,6 +70,21 @@ export default async function commons(page, { out, logs }) {
   say('잇는 길을 지나 초원에 닿는다', await until(() => { const p = window.__game.character.pos; return !window.__game.character.walking && Math.hypot(p.x - 31.5, p.z + 19.5) < 0.6; }, null, 60000), JSON.stringify(await pos()));
   say('초원에 들어서면 곳 이름을 알린다', (await toast()).includes('초원에 왔습니다') || await until(() => document.getElementById('toast').textContent.includes('초원에 왔습니다'), null, 3000), await toast());
 
+  // 4-2) 잇는 길의 어귀 양옆에 바짝 붙어 서 있어도 길을 지난다(2026-12-24 사용자 보고: 농원 어귀의 오른쪽 울타리 곁에서 광장을 눌러도 움직이지 않았다)
+  const stuckAt = await g(async () => {
+    const C = window.__game.character, { LINKS } = await import('/src/commons.js'), out = []; let n = 0;
+    // 동서로 난 길은 광장과 초원 사이의 것뿐이고 나머지는 남북으로 났다. a 는 길을 가로지르는 쪽, b 는 길을 따라가는 쪽
+    for (const l of LINKS) { const east = l.x0 === 24, [a0, a1, b0, b1] = east ? [l.z0, l.z1, l.x0, l.x1] : [l.x0, l.x1, l.z0, l.z1], put = (a, b) => (east ? [b, a] : [a, b]);
+      for (const side of [-1, 1]) for (let k = -0.9; k <= 0.91; k += 0.3) for (const go of [a0 - 2.5, a0 + 0.5, (a0 + a1) / 2, a1 - 0.5, a1 + 2.5]) for (const edge of [a0, a1]) {
+        const from = put(edge + k, side < 0 ? b0 - 0.35 : b1 + 0.35), to = put(go, side < 0 ? b1 + 2.5 : b0 - 2.5);
+        C.setPlace('yard', from[0], from[1], 0); C.goTo(to[0], to[1]); if (C.routeBlocked) continue; n++;
+        for (let i = 0; i < 400 && C.walking; i++) C.update(0.05);
+        const far = east ? C.pos.x : C.pos.z; if (side < 0 ? far < b1 : far > b0) out.push([...from, ...to, C.pos.x, C.pos.z].map((v) => +v.toFixed(2)));
+      } }
+    return { n, stuck: out.length, out: out.slice(0, 6) };
+  });
+  say('잇는 길 어귀의 어느 옆에 서서 어디를 눌러도 건너편에 닿는다', stuckAt.n > 200 && !stuckAt.stuck, JSON.stringify(stuckAt));
+
   // 5) 틈(광장과 초원 사이, 길 밖)을 누르면 가장 가까운 걸을 수 있는 데까지만 간다
   await g(() => window.__game.character.goTo(26, -19.5));
   await until(() => !window.__game.character.walking);
