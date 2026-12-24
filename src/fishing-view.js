@@ -93,8 +93,8 @@ export function createPondView({ view, figure }) {
   for(let i=0;i<padGeo.attributes.position.count;i++){const x=padGeo.attributes.position.getX(i),y=padGeo.attributes.position.getY(i),k=.84+.14*Math.max(0,Math.min(1,(x+y+1.4)/2.8));pc.push(k,k,k*.97);}
   padGeo.setAttribute('color',new THREE.Float32BufferAttribute(pc,3));
   for(const [x,z,r] of [[29.1,16.6,.30],[29.5,19.25,.27],[28.55,20.35,.22],[28.2,15.45,.20],[29.04,18.0,.18],[28.96,19.55,.17]]){
-    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};group.add(pad);pads.push(pad);
-    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};group.add(flower);lilies.push(flower);}
+    const pad=new THREE.Mesh(padGeo,padMat);pad.rotation.set(-Math.PI/2,0,x*3);pad.scale.setScalar(r);pad.position.set(x,WATER_Y+.009,z);pad.raycast=()=>{};pad.name='LilyPad';group.add(pad);pads.push(pad);
+    if(r>=.26){const flower=new THREE.Mesh(blossomGeometry(.15),flat(0xffe0e8,{vertexColors:true,side:THREE.DoubleSide}));flower.position.set(x,WATER_Y+.025,z);flower.raycast=()=>{};flower.name='Lotus';group.add(flower);lilies.push(flower);}
   }
 
   // ---- 낚싯대: 캐릭터의 오른손에 든다 ----
@@ -305,13 +305,15 @@ export function createPondView({ view, figure }) {
     return new THREE.Vector3(POND.x + POND.rx + 1.2, 1.1, POND.z - POND.rz * 0.5);
   }
   // 화면에서 사람의 몸과 낚싯대, 줄을 가리는 자리인지. 카메라에서 본 가로와 세로로 잰다(앞뒤로 떨어져 있어도 화면에서 겹치면 가린다)
+  // 몸은 발에서 머리 위까지의 네모, 낚싯대와 줄은 몸 앞에서 낚싯대 끝을 지나 찌까지 이은 선이다. 카메라의 기울기(낚시할 때 더 낮다)를 그대로 쓴다
+  function onScreen(x, y, z) { const { right, forward, tilt } = view.basis(); return [x * right.x + z * right.z, y * Math.cos(tilt) + (x * forward.x + z * forward.z) * Math.sin(tilt)]; }
+  const aside = ([u, v], [a, b], [c, d]) => { const x = c - a, y = d - b, k = Math.max(0, Math.min(1, ((u - a) * x + (v - b) * y) / (x * x + y * y || 1))); return Math.hypot(u - a - x * k, v - b - y * k); };
   function overFolk(p) {
-    const { right, forward } = view.basis(), dx = p.x - figure.position.x, dz = p.z - figure.position.z;
-    const u = dx * right.x + dz * right.z, v = p.y * 0.85 + (dx * forward.x + dz * forward.z) * 0.5;
-    if (Math.abs(u) < 0.95 && v > -0.5 && v < 2.5) return true;
-    if (!bobber.visible) return false;
-    const bx = bobber.position.x - figure.position.x, bz = bobber.position.z - figure.position.z, bu = bx * right.x + bz * right.z, k = Math.abs(bu) > 0.1 ? u / bu : 2;
-    return k > 0 && k < 1.1 && v > -1.6 && v < 2.4;
+    const at = onScreen(p.x, p.y, p.z), { x, y, z } = figure.position, foot = onScreen(x, y, z), top = onScreen(x, y + 1.9, z);
+    if (aside(at, foot, top) < 0.95) return true;
+    if (!rod.visible || !bobber.visible) return false;
+    const t = rodTip(), tip = onScreen(t.x, t.y, t.z), bob = onScreen(bobber.position.x, bobber.position.y, bobber.position.z);
+    return aside(at, onScreen(x, y + 1, z), tip) < 0.6 || aside(at, tip, bob) < 0.6;
   }
   function clearWay(from, to) { for (const k of [0.25, 0.5, 0.75, 1]) if (overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k })) return false; return true; }
   function dragonflySpot() {
@@ -352,7 +354,8 @@ export function createPondView({ view, figure }) {
   function updateBrace(dt){
     if(!slim)return;
     const desired=reeling?reelPose(weight,reeling.holding):lift?{brace,effort:effort*.8}:minding()?{brace:.9,effort:under?.35:.1}:{brace:0,effort:0};
-    const a=1-Math.exp(-Math.max(0,dt)*16);
+    // 찌가 물에 닿은 뒤에는 천천히 쥔다. 물고기를 당길 때는 바로 힘을 준다
+    const a=1-Math.exp(-Math.max(0,dt)*(reeling||lift?16:5.5));
     brace+=(desired.brace-brace)*a;effort+=(desired.effort-effort)*a;
     watching+=((minding()?1:0)-watching)*(1-Math.exp(-Math.max(0,dt)*7));
     const p=rodPose(brace);rod.position.set(p.x,p.y,p.z);
@@ -527,7 +530,7 @@ export function createPondView({ view, figure }) {
         // 솟거나 들린 물고기의 자리와 나는 정도(0~1), 머리 쪽 방향
         leaper: leap && leaper.visible ? { x: leaper.position.x, y: leaper.position.y, z: leaper.position.z, k: leap.t, nose: leaper.getWorldDirection(new THREE.Vector3()).toArray(), length: leaper.scale.z } : null,
         presentation: slim&&leap?.t>=1?{two:leap.layout.two,rod:rod.visible,errors:['left','right'].filter(n=>leap.layout[n]).map(n=>art.bones[art.ids[n==='left'?'gripL':'gripR']].getWorldPosition(new THREE.Vector3()).distanceTo(leaper.localToWorld(new THREE.Vector3(...leap.layout[n]))))}:null,
-        glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, z: m.position.z })),
+        glints: glints.filter((m) => m.visible).map((m) => ({ x: m.position.x, y: m.position.y, z: m.position.z })),
         dragonflies: dragonflies.filter((d) => d.visible).map((d) => ({ x: d.position.x, y: d.position.y, z: d.position.z })),
       };
     },

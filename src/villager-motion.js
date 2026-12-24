@@ -134,7 +134,7 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
     B('head').rotation.x+=.12*down-.20*(1-down)+.055*effort;
     // 찌를 지켜보는 자세: 윗몸을 조금 숙이고 고개를 찌 쪽으로 내리며, 무게를 두 다리에 천천히 옮긴다
     const watch=clamp(rodWatch),sway=calm?0:Math.sin(time*1.1)*watch;
-    B('chest').rotation.x+=.05*watch;B('head').rotation.x-=.03*watch;
+    B('chest').rotation.x+=.05*watch;B('head').rotation.x+=.13*watch;
     B('hips').rotation.z+=.014*sway;B('chest').rotation.z-=.018*sway;B('head').rotation.z+=.012*sway;
     B('hips').position.y-=.014*effort;
     for(const n of ['L','R']){

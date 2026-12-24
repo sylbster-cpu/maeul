@@ -649,7 +649,7 @@ export function createView({ canvas, assets, store }) {
   // ---- 가려지면 안 되는 점 (낚시 중의 찌) ----
   // 그 점에서 카메라 쪽으로 곧게 선을 그어 나뭇잎에 걸리면, 그 나무의 잎을 비친다.
   // 2026-11-23 사용자 확인(휴대폰 화면): 찌가 앞쪽 나무에 살짝 가렸다. 전에는 캐릭터가 가릴 때만 비쳤다
-  let watch = [], clearing = false; // clearing: 낚시하는 동안. 앞을 가린 나무를 비치는 데 그치지 않고 거의 비운다
+  let watch = [], clearedFrom = 0, clearing = false; // clearing: 낚시하는 동안. 앞을 가린 나무를 비치는 데 그치지 않고 거의 비운다
   const watchRay = new THREE.Raycaster();
   const toCamera = new THREE.Vector3();
   const watchPoint = new THREE.Vector3();
@@ -925,7 +925,7 @@ export function createView({ canvas, assets, store }) {
       return { forward: { x: fx / len, z: fz / len }, right: { x: -fz / len, z: fx / len } };
     }
     const a = targetAzimuth();
-    return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) } };
+    return { forward: { x: -Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: -Math.sin(a) }, tilt: elevation };
   }
   // 빗줄기가 덮을 상자: 화면에 보이는 땅(내려다보는 카메라는 보이는 범위를 땅에 비춘 것, 숲길의 따라가는 카메라는 주민 앞쪽)에 여유를 둔다.
   // 높이 RAIN_TOP 에서 떨어지는 줄은 화면에서 위쪽으로 올라가 보이므로 아래쪽 깊이를 그만큼 늘린다
@@ -1236,6 +1236,8 @@ export function createView({ canvas, assets, store }) {
       if (place === 'yard') {
         // 카메라가 있는 쪽 (땅 위의 방향)
         const camX = Math.sin(cam.azimuth), camZ = Math.cos(cam.azimuth);
+        // 카메라를 돌리면 비울 나무를 새로 고른다. 그대로 두면 뒤로 간 나무가 유령처럼 남는다
+        if (Math.abs(cam.azimuth - clearedFrom) > 0.02) { clearedFrom = cam.azimuth; for (const tr of trees) tr.cleared = false; }
         for (const tr of trees) {
           // 가까운 나무·찌 주변은 기존 둥근 모델. 품질 변경 시 이전 품질의 거리 여유는 물려받지 않는다.
           const d=Math.hypot(who.x-tr.x,who.z-tr.z);
