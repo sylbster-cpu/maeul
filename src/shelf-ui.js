@@ -3,6 +3,8 @@
 import { giftKind } from './neighbors.js';
 import { drawFishPortrait } from './fish-art.js';
 import { goodsArt } from './market-art.js';
+import { knownFind } from './isle.js';
+import { findArt } from './isle-art.js';
 
 export const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 // thumb: 꾸미기 목록의 그림 주소를 주는 함수. 거둔 것과 주운 것은 직접 그리고, 물고기는 수첩의 그림을, 나머지는 꾸미기 목록의 그림을 쓴다
@@ -23,6 +25,7 @@ export function createShelf(thumb = () => '') {
     e.paint = (ctx, r) => {
       const x = r.left + r.width / 2, y = r.top + r.height / 2, pic = picture(id), w = pic?.naturalWidth || pic?.width || 0, h = pic?.naturalHeight || pic?.height || 0;
       if (!small) { ctx.fillStyle = '#5b3a1d44'; ctx.beginPath(); ctx.ellipse(x, r.bottom - 5, r.width * 0.32, 5, 0, 0, 7); ctx.fill(); }
+      if (knownFind(id)) { findArt(ctx, id, x, y, r.height * 0.44); return; }
       if (goodsArt(ctx, id, x, y, r.height * 0.5) || !w || !h) return;
       const k = Math.min(r.width / w, r.height / h) * (giftKind(id) === 'fish' ? 1 : 1.12); ctx.drawImage(pic, x - (w * k) / 2, y - (h * k) / 2, w * k, h * k);
     };

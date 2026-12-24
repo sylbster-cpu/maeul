@@ -8,6 +8,7 @@
 import { OUTDOOR } from './parts.js';
 import { FACILITIES } from './village-life-rules.js';
 import { TREE_SPOTS, HIVE_SPOTS, ORCHARD_PROPS } from './care.js';
+import { DOCK_SOLIDS } from './dock.js';
 
 const rect = (x0, z0, x1, z1) => Object.freeze({ x0, z0, x1, z1 });
 // 광장: 집터 바로 북쪽. 가운데 (12, -26)
@@ -72,6 +73,7 @@ export const COMMON_SOLIDS = Object.freeze([
   ...TREE_SPOTS.map((t) => [t.x, t.z, 0.45]),
   ...Object.values(HIVE_SPOTS).map((h) => [h.x, h.z, 0.7]),
   ...ORCHARD_PROPS.map((p) => [p.x, p.z, p.r]),
+  ...DOCK_SOLIDS, // 바닷가의 돌단(17단계)
 ].map(Object.freeze));
 // (x, z) 에서 r 만큼 떨어진 안에 지나가지 못하는 것이 있는지
 export const nearCommonSolid = (x, z, r = 0) => COMMON_SOLIDS.some(([sx, sz, sr]) => Math.hypot(x - sx, z - sz) < sr + r);

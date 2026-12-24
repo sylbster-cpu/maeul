@@ -23,9 +23,9 @@ export function bake(group) {
     const m = o.material, glow = m.emissiveIntensity > 0 && m.emissive.getHex() !== 0, key = glow ? `glow:${m.emissive.getHex()}:${m.emissiveIntensity}` : m.roughness < 0.5 ? 'gloss' : 'plain';
     if (!kinds.has(key)) kinds.set(key, { position: [], normal: [], color: [], glow: glow ? m : null, gloss: key === 'gloss' });
     const out = kinds.get(key), geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); if (m.flatShading) geo.computeVertexNormals();
-    const matrix = inverse.clone().multiply(o.matrixWorld), P = geo.attributes.position, N = geo.attributes.normal, flip = matrix.determinant() < 0; normalMatrix.getNormalMatrix(matrix); color.copy(m.color);
+    const matrix = inverse.clone().multiply(o.matrixWorld), P = geo.attributes.position, N = geo.attributes.normal, C = m.vertexColors ? geo.attributes.color : null, flip = matrix.determinant() < 0; normalMatrix.getNormalMatrix(matrix); color.copy(m.color);
     const add = (back) => { for (let i = 0; i < P.count; i += 3) for (const k of back !== flip ? [0, 2, 1] : [0, 1, 2]) {
-      v.fromBufferAttribute(P, i + k).applyMatrix4(matrix); out.position.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i + k).applyMatrix3(normalMatrix).normalize(); const s = back ? -1 : 1; out.normal.push(v.x * s, v.y * s, v.z * s); out.color.push(color.r, color.g, color.b);
+      v.fromBufferAttribute(P, i + k).applyMatrix4(matrix); out.position.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i + k).applyMatrix3(normalMatrix).normalize(); const s = back ? -1 : 1; out.normal.push(v.x * s, v.y * s, v.z * s); if (C) out.color.push(C.getX(i + k) * color.r, C.getY(i + k) * color.g, C.getZ(i + k) * color.b); else out.color.push(color.r, color.g, color.b); // 한 번 합친 것을 다시 합쳐도 빛깔이 남는다
     } };
     add(false); if (m.side === THREE.DoubleSide) add(true);
     geo.dispose(); o.geometry.dispose();

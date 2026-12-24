@@ -56,6 +56,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
   // 내가 주운 기록만 보인다. 종류가 모두 몇 가지인지, 숲에 몇 개 남았는지, 언제 새로 놓이는지,
   // 금빛 고리가 무엇인지는 알려 주지 않는다. 찾아가며 알게 한다
   // (2026-11-26 사용자: "너무 다 가르쳐주면 재미 없어요". 전에는 이 넷을 모두 적었다)
+  const drawers = {}; // 칸 이름 → (칸) => void. 곤충 칸과 농사 칸(farming-play.js)은 밖에서 그린다
   function renderGather() {
     const glist = $('gather-list');
     glist.replaceChildren();
@@ -89,13 +90,13 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     }
     // 화환은 주운 수와 상관없이 재료를 고른다(5단계, 소모하지 않음). 그래서 여기서는 화환을 말하지 않는다(GPT 검토 PR #49)
     $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주워 보세요.';
+    drawers.gather?.($('log-gather')); // 조개섬에서 찾은 것을 아래에 이어 적는다(dock-play.js)
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
   // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가, 발자취 칸(2026-12-23)은 footprints-ui.js 가, 이웃 칸(2026-12-23, 15단계)은 neighbors-ui.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고
   // page.html 에 log-tab-이름 단추와 log-이름 칸을 둔다. 옛 화면 파일에는 곤충 칸이 없으므로 있는 칸만 쓴다
   const TABS = ['gather', 'fish', 'insect', 'farm', 'people', 'prints'].filter((name) => $(`log-tab-${name}`) && $(`log-${name}`));
   let tab = 'gather';
-  const drawers = {}; // 칸 이름 → (칸) => void. 곤충 칸과 농사 칸(farming-play.js)은 밖에서 그린다
   function showTab(next) {
     tab = TABS.includes(next) ? next : 'gather';
     for (const name of TABS) {

@@ -36,11 +36,13 @@ export default async function uiBasics(page, { out }) {
     ctx.translate = function (x, y) { if (x === 0 && y > 0) window.__moves.push([Math.round(performance.now()), +y.toFixed(2)]); return P.translate.call(this, x, y); };
     ctx.scale = function (x, y) { if (x === y && x >= 0.93 && x < 1) window.__pops.push([Math.round(performance.now()), +x.toFixed(3)]); return P.scale.call(this, x, y); }; });
   await wait(400); await g(() => { window.__moves = []; });
-  const held = await g(async () => { const b = document.getElementById('fish-log'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); await new Promise((r) => setTimeout(r, 700)); const down = window.__moves.map((m) => m[1]); window.__moves = [];
+  const press = () => g(async () => { const b = document.getElementById('fish-log'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); await new Promise((r) => setTimeout(r, 700)); const down = window.__moves.map((m) => m[1]); window.__moves = [];
     document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 })); await new Promise((r) => setTimeout(r, 700)); const up = window.__moves.map((m) => m[1]); window.__moves = []; await new Promise((r) => setTimeout(r, 400)); return { down, up, after: window.__moves.length }; });
   const rises = (a) => a.every((v, i) => !i || v >= a[i - 1]), falls = (a) => a.every((v, i) => !i || v <= a[i - 1]);
   const between = (a) => a.some((v) => v > 0.2 && v < 2.8); // 움직임 줄이기가 아니면 사이를 지난다
-  say('단추를 누르면 3px 내려가고, 떼면 올라온다', held.down.at(-1) === 3 && rises(held.down) && falls(held.up) && held.after === 0 && between(held.down) === !calm, held);
+  // 느린 기계는 0.2초에 두어 번만 그려 가운데 모습을 놓칠 수 있다. 세 번까지 눌러 보고, 내려갈 때나 올라올 때 한 번이라도 사이를 지나면 된다
+  const tries = []; do tries.push(await press()); while (tries.length < 3 && !between(tries.at(-1).down) && !between(tries.at(-1).up));
+  say('단추를 누르면 3px 내려가고, 떼면 올라온다', tries.every((h) => h.down.at(-1) === 3 && rises(h.down) && falls(h.up) && h.after === 0) && tries.some((h) => between(h.down) || between(h.up)) === !calm, tries);
   // 두 손가락으로 함께 누른 단추도 저마다 올라온다(떼고 나서 다시 그려도 내려간 것이 없다)
   const two = await g(async () => { const [a, b] = [document.getElementById('fish-log'), document.getElementById('menu-toggle')], send = (el, type, id) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: id })), rest = (ms) => new Promise((r) => setTimeout(r, ms)), low = async () => { window.__moves = []; window.dispatchEvent(new Event('pageshow')); await rest(400); return new Set(window.__moves.map((m) => m[1])).size; };
     send(a, 'pointerdown', 1); send(b, 'pointerdown', 2); await rest(400); const held = await low(); send(a, 'pointercancel', 1); send(b, 'pointercancel', 2); await rest(400); return { held, after: await low() }; });

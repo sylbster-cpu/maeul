@@ -413,6 +413,9 @@ jobs:
           run_trail footprints 320 568 test/footprints.mjs 300
           run_trail footprints-landscape 844 390 test/footprints.mjs 300
           run_trail farm 390 844 test/farm.mjs 420
+          # 조개섬과 등불 동굴(17단계, 2026-12-24)
+          run_trail isle 390 844 test/isle.mjs 300
+          run_trail isle-landscape 844 390 test/isle.mjs 300
 
       - name: 넓힌 마을 시험 로그·화면 보관
         if: always()
@@ -535,13 +538,67 @@ jobs:
           # 나눔 좌판(친구 거래. 15단계의 셋째 묶음, 2026-12-24)
           run_tour trade 360 640 test/trade.mjs /shelter.html?preview=1
           run_tour trade-landscape 844 390 test/trade.mjs /shelter.html?preview=1
-          # 마을 안내의 목록(2026-12-23). 쉼터와 상관없지만 이 작업이 가장 짧아(5분쯤) 여기에 둔다
+          # 마을 안내의 목록(2026-12-23). 쉼터와 상관없지만 여기에 둔다. 이 작업은 20분쯤 걸리므로 더 넣지 않는다
           run_tour village-guide 390 844 test/village-guide.mjs / 240
           run_tour guide-walk 390 844 test/guide-walk.mjs / 420
           # 마을 주민(이야기, 건네기와 보유량, 두 탭, 수첩의 이웃 칸. 15단계, 2026-12-24)
           run_tour neighbors 390 844 test/neighbors.mjs / 300
           run_tour neighbors-small 320 568 test/neighbors.mjs / 300
           run_tour neighbors-landscape 844 390 test/neighbors.mjs / 300
+
+      - name: 공동 쉼터 시험 로그·화면 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shelter-browser-test
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 쉼터 작업이 25분 한도를 넘겨 화면 시험을 나눴다(2026-12-24)
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: Chromium 자동 시험 준비
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: 로컬 게임 서버 실행
+        run: |
+          node tools/serve.mjs > /tmp/maeul-server.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://localhost:5173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/maeul-server.log
+          exit 1
+
+      - name: 화면 시험(캔버스에 그린 단추와 창, 화면 기준)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          run_tour() {
+            local label="$1" width="$2" height="$3" script="$4" url="$5" limit="${6:-210}"
+            echo "=== ${label} ==="
+            TOUCH=1 timeout "$limit" node tools/shot.mjs "$url" "shots/${label}" "$width" "$height" "$script" | tee "shots/${label}.log"
+            if grep -E '^실패  |^\[pageerror\]|^\[shot\] __ready' "shots/${label}.log"; then
+              echo "브라우저 시험 실패: ${label}"
+              exit 1
+            fi
+          }
           # 캔버스에 그린 화면(2026-12-24)
           run_tour canvas-ui 390 844 test/canvas-ui.mjs / 240
           run_tour canvas-ui-small 320 568 test/canvas-ui.mjs / 240
@@ -552,11 +609,11 @@ jobs:
           SCHEME=dark run_tour canvas-pages-dark 390 844 test/canvas-pages.mjs / 240
           run_tour canvas-pages-landscape 844 390 test/canvas-pages.mjs / 240
 
-      - name: 공동 쉼터 시험 로그·화면 보관
+      - name: 화면 시험 로그·화면 보관
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shelter-browser-test
+          name: screens-browser-test
           path: shots/
           if-no-files-found: ignore
           retention-days: 7

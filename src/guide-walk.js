@@ -121,6 +121,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     // 작업대·연주대·장터·초원에는 가까이 가면 기존 활동 단추가 뜬다.
     if (d.id === 'forest') { ui.toast('숲 공터에 도착했습니다. 버섯과 솔방울을 주워 보세요'); return true; }
     if (d.id === 'orchard') { ui.toast('농원에 도착했습니다. 나무나 벌통, 양을 눌러 보세요'); return true; }
+    if (d.id === 'dock') { ui.toast('나루에 도착했습니다. 배를 타면 조개섬으로 갑니다'); return true; }
     return false;
   }
   function update(walkingMode) {
