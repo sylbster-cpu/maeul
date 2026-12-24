@@ -153,7 +153,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let place = startPlace;
   let facing = Math.PI; // 처음에는 북쪽(집 쪽)을 본다
   let path = [];
-  let stuck = 0;
+  let stuck = 0, careful = false; // careful: 질러가다 모서리에 걸려 칸의 가운데를 하나씩 밟아 가는 중
   let routeBlocked = false; // 누른 바닥 칸까지 이어진 길이 없는지
   let pace = 1; // 걸음 빠르기 배율. 쉼터로 가는 숲길에서는 천천히 걷는다(main.js)
   let stride = 0;
@@ -368,6 +368,15 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     return points;
   }
 
+  // 걷다가 걸렸을 때 가던 곳까지 길을 다시 찾아 질러가지 않고 걷는다
+  function detour() {
+    const last = path.at(-1), cell = [Math.floor(last[0]), Math.floor(last[1])], prev = flood();
+    stuck = 0; careful = true;
+    if (!prev.has(cellKey(cell[0], cell[1]))) return;
+    path = trace(prev, cell);
+    if (!path.length || path.at(-1)[0] !== last[0] || path.at(-1)[1] !== last[1]) path.push(last);
+  }
+
   // 누른 곳까지 칸 단위로 길을 찾는다. 막힌 칸을 눌렀으면 가장 가까운 빈 칸으로 간다. 앉아 있었으면 일어난다
   function goTo(x, z) {
     goal = null; seat = null;
@@ -385,7 +394,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     const points = trace(prev, best);
     if (Math.floor(x) === best[0] && Math.floor(z) === best[1] && !blocked(x, z)) points.push([x, z]);
     path = points;
-    stuck = 0;
+    stuck = 0; careful = false;
     return points.length > 0;
   }
 
@@ -403,7 +412,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     if (!path.length && Math.hypot(pos.x - stand.x, pos.z - stand.z) > 0.12) path = [[stand.x, stand.z]];
     goal = { ...target, stand };
     seat = null;
-    stuck = 0;
+    stuck = 0; careful = false;
     return true;
   }
 
@@ -424,7 +433,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     if (!path.length && Math.hypot(pos.x - best.stand.x, pos.z - best.stand.z) > 0.12) path = [[best.stand.x, best.stand.z]];
     goal = { id: spot.id, index: 0, x: spot.x, y: spot.y, z: spot.z, face: spot.face, free: true, stand: best.stand };
     seat = null;
-    stuck = 0;
+    stuck = 0; careful = false;
     return true;
   }
 
@@ -498,11 +507,11 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     else if (path.length) {
       // 보이는 가장 먼 지점으로 곧장 걷는다
       let far = 0;
-      for (let i = Math.min(path.length - 1, 8); i > 0; i--) if (clearLine(pos.x, pos.z, path[i][0], path[i][1])) { far = i; break; }
+      for (let i = careful ? 0 : Math.min(path.length - 1, 8); i > 0; i--) if (clearLine(pos.x, pos.z, path[i][0], path[i][1])) { far = i; break; }
       if (far > 0) path.splice(0, far);
       const dx = path[0][0] - pos.x, dz = path[0][1] - pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.1) {
+      if (dist < (careful ? 0.01 : 0.1)) {
         // 마지막 지점이면 그 자리에 정확히 선다. 전에는 0.1칸 안쪽 어디서든 멈춰, 알린 목적지와 선 자리가 조금 달랐다(2026-12-04 8단계 시험)
         if (path.length === 1 && dist > 0 && !blocked(path[0][0], path[0][1])) { pos.x = path[0][0]; pos.z = path[0][1]; }
         path.shift();
@@ -512,7 +521,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     let moved = false;
     if (dir) {
       let step = SPEED * pace * dt;
-      if (!inputDir && path.length === 1) step = Math.min(step, Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z));
+      if (!inputDir && (careful || path.length === 1)) step = Math.min(step, Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z));
       const nx = pos.x + dir.x * step, nz = pos.z + dir.z * step;
       const ox = pos.x, oz = pos.z;
       const free = blocked(pos.x, pos.z); // 물건 속에 갇혔으면 빠져나올 때까지 충돌을 끈다
@@ -524,8 +533,9 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       const want = Math.atan2(dir.x, dir.z);
       const diff = Math.atan2(Math.sin(want - facing), Math.cos(want - facing));
       facing += diff * Math.min(1, dt * 14);
-      // 벽을 따라 미끄러지는데 거의 나아가지 못하면 막힌 것으로 센다. 전에는 조금이라도 움직이면 걸은 것으로 세어 막힌 채 계속 걸었다(2026-12-24)
-      if (path.length && Math.hypot(pos.x - ox, pos.z - oz) < step * 0.1) { stuck += dt; if (stuck > 0.5) path = []; } else stuck = 0;
+      // 벽을 따라 미끄러지는데 거의 나아가지 못하면 막힌 것으로 센다. 전에는 조금이라도 움직이면 걸은 것으로 세어 제자리걸음이 1초 넘게 이어졌다(2026-12-24).
+      // 질러가던 직선이 팻말 같은 둥근 것의 모서리를 스쳐 걸린 것이면, 멈추기 전에 한 번 길을 다시 찾아 칸의 가운데를 하나씩 밟고 돌아간다
+      if (path.length && Math.hypot(pos.x - ox, pos.z - oz) < step * 0.1) { stuck += dt; if (stuck > (careful ? 0.5 : 0.2)) { if (careful) path = []; else detour(); } } else stuck = 0;
     }
     // 앉으러 간 칸에 닿았으면 올라앉는다. 앞의 의자에서 다 일어난 뒤에 시작한다
     if (goal && !path.length && sitK === 0) {
