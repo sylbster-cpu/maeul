@@ -16,8 +16,9 @@ export default async function canvasUI(page, { logs }) {
   const painted = (d) => d.fill > 0.6 && d.dark > 0.005 && d.see === 0;
 
   for (const [sel, name] of [['#place-toggle', '있는 곳 간판'], ['#menu-toggle', '메뉴 단추'], ['#cam-left', '카메라 단추'], ['#mode-build', '꾸미기 단추'], ['#fish-log', '수첩 단추']]) { const d = await drawn(sel); say(`캔버스가 그리고 HTML 은 보이지 않는다: ${name}`, painted(d), d); }
-  const idle = await g(async () => { const c = document.getElementById('ui-canvas'), ctx = c.getContext('2d'), real = ctx.clearRect; let n = 0; ctx.clearRect = function (...a) { n++; return real.apply(this, a); }; await new Promise((r) => setTimeout(r, 600)); ctx.clearRect = real; return n; });
-  say('바뀐 것이 없으면 다시 그리지 않는다', idle <= 2, `600ms 동안 ${idle}번`);
+  const idle = await g(async () => { const c = document.getElementById('ui-canvas'), ctx = c.getContext('2d'), real = ctx.clearRect; let n = 0; ctx.clearRect = function (...a) { n++; return real.apply(this, a); }; const runs = [];
+    for (let i = 0; i < 5 && runs.at(-1) !== 0; i++) { n = 0; await new Promise((r) => setTimeout(r, 500)); runs.push(n); } ctx.clearRect = real; return runs; });
+  say('바뀐 것이 없으면 다시 그리지 않는다', idle.at(-1) === 0, `500ms 마다 그린 수 ${idle}`); // 막 열린 때에는 글꼴처럼 늦게 오는 변화가 한 번쯤 있다. 변화가 없는 구간에서는 한 번도 그리지 않아야 한다
 
   // 글자가 그 요소의 자리 안에 그려지는지: fillText 를 받아 적고 한 번 다시 그리게 한다
   const written = (sels) => g(async (sels) => {
@@ -49,7 +50,7 @@ export default async function canvasUI(page, { logs }) {
   const talk = await drawn('#village-life-panel'); say('이야기 창을 캔버스가 그린다', painted(talk), talk);
   const tag = await g(() => { const t = [...document.querySelectorAll('#friend-tags > *')].find((e) => !e.hidden); if (!t) return null; const r = t.getBoundingClientRect(), c = document.getElementById('tag-canvas'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(Math.round((r.left + r.width / 2) * k), Math.round((r.top + 3) * k), 1, 1).data; return { a: d[3], text: t.textContent }; });
   say('머리 위 이름표도 캔버스가 그린다', tag?.a > 200, tag);
-  for (let i = 0; i < 6 && await g(() => document.getElementById('village-life-panel').hasAttribute('data-speaking')); i++) await page.locator('.talk-next').tap();
+  for (let i = 0; i < 6 && await g(() => document.getElementById('village-life-panel').hasAttribute('data-speaking')); i++) { await page.waitForTimeout(380); await page.locator('.talk-next').tap(); }
   await page.waitForTimeout(350); await page.locator('.life-close').tap(); await frames(4);
 
   // 꾸미기 목록을 옆으로 넘기면 그림도 따라간다

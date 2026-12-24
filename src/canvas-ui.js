@@ -142,7 +142,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     ctx.restore();
   }
 
-  let failed = false;
+  let failed = false, shown = '';
   return {
     touch,
     stop() { failed = true; observer.disconnect(); },
@@ -154,6 +154,8 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     },
     draw() {
       watch(); heed(observer.takeRecords());
+      // 그리는 곳의 묶음이 달라지면(창 하나가 빠지거나 더해지면) 그 자체로 다시 그린다
+      const set = roots().map((r) => (r && !r.hidden ? r.id || r.className || r.tagName : '-')).join('|'); if (set !== shown) { shown = set; touch(); }
       if (!dirty && now() > busyUntil) return false;
       if (sign) { const s = `${sign()}|${canvas.clientWidth}x${canvas.clientHeight}`; if (s === last && !force) { dirty = false; return false; } last = s; force = false; }
       dirty = false; painted++;
