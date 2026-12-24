@@ -38,12 +38,12 @@ export function madeShort({ owned, available }) {
 export function madeHint(kind, { owned, placed, available }) {
   const label = PARTS[kind].label;
   if (owned === 0) {
-    return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 광장 작업대에서 만들면 놓을 수 있습니다.`
+    return placed === 0 ? `아직 만든 ${label}${iga(label)} 없습니다. 광장 작업대에서 만듭니다.`
       : `이 집에 ${label} ${placed}개가 놓여 있지만 만든 것은 없습니다. 광장 작업대에서 만들면 더 놓을 수 있습니다.`;
   }
   if (placed === 0) return `만든 ${label} ${owned}개를 놓을 수 있습니다.`;
   if (placed > owned) return `놓인 ${label} ${placed}개가 만든 ${owned}개보다 많습니다. 더 놓으려면 광장 작업대에서 더 만들어야 합니다.`;
-  if (available === 0) return `만든 ${label} ${owned}개를 모두 놓았습니다. 놓인 것을 치우면 다시 놓을 수 있습니다.`;
+  if (available === 0) return `만든 ${label} ${owned}개를 모두 놓았습니다.`;
   return `만든 ${label} ${owned}개 가운데 ${placed}개를 놓았습니다. ${available}개 더 놓을 수 있습니다.`;
 }
 // 새 조작으로 보낼 명령들이 만든 것보다 많이 놓게 되지 않는가. 집의 복사본에 명령을 차례대로 집 규칙으로 적용해 보고 그 결과를 센다
@@ -67,7 +67,7 @@ export function checkMadeCommands(house, farm, cmds) {
     const label = PARTS[k].label;
     return {
       ok: false,
-      reason: owned === 0 ? `${label}${eul(label)} 아직 만든 적이 없습니다. 광장 작업대에서 만들어 오세요`
+      reason: owned === 0 ? `${label}${eul(label)} 아직 만들지 않았습니다. 광장 작업대에서 만듭니다`
         : `${label}${eul(label)} 더 놓으려면 광장 작업대에서 더 만들어야 합니다 (만든 것 ${owned}개, 놓인 것 ${start[k]}개)`,
     };
   }

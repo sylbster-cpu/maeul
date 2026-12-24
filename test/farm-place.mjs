@@ -89,7 +89,7 @@ export default async function farmPlaceTour(page, { out, logs }) {
   await clearToast();
   await groundTap(cells[0].x + 0.5, cells[0].y + 0.5);
   const none = { n: (await placed('yard', 'berry_basket')).length, toast: await toast() };
-  say('만든 적 없는 것은 놓이지 않고 왜 안 되는지 알린다', none.n === 0 && none.toast.includes('딸기 바구니를 아직 만든 적이 없습니다'), none);
+  say('만든 적 없는 것은 놓이지 않고 왜 안 되는지 알린다', none.n === 0 && none.toast.includes('딸기 바구니를 아직 만들지 않았습니다'), none);
   await uiClick(page, '#tool-turnip_basket');
   const before = await hint();
   say('고르면 안내 줄에 만든 수가 나온다', before === '만든 순무 바구니 2개를 놓을 수 있습니다.', before);

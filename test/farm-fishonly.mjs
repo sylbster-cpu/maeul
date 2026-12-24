@@ -72,7 +72,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
     && byId('porgy_grill').text.includes('감성돔 구이 · 감성돔 1마리') && byId('medaka_bowl').text.includes('송사리 어항 · 송사리 3마리') && w.makes.every((m) => m.h >= 44), w.makes.slice(5));
   say('낚은 수가 모자라면 잠기고 어디서 낚는지 적힌다', byId('porgy_grill').disabled === true && byId('porgy_grill').text.includes('감성돔 1마리가 필요합니다 (가진 것 0마리) · 바다에서 낚습니다')
     && byId('medaka_bowl').disabled === true && byId('medaka_bowl').text.includes('송사리 3마리가 필요합니다 (가진 것 2마리) · 연못에서 낚습니다'), w.makes.slice(5));
-  say('작업대 안내가 낚은 물고기로도 만든다고 알린다', w.text.includes('밭에서 거둔 것과 낚은 물고기로도 만들 수 있습니다'));
+  say('작업대 안내가 낚은 물고기로도 만든다고 알린다', w.text.includes('거둔 것과 낚은 물고기로도 만듭니다'));
   say('단추가 늘어도 창이 화면 안에 있고 글자는 12px 이상이며 가로로 넘치지 않는다', w.top >= 0 && w.bottom <= w.vh && w.minFont >= 12 && w.overflow <= 0, { 위: w.top, 아래: w.bottom, 화면: w.vh, 가장작은글자: w.minFont, 넘침: w.overflow });
   await page.screenshot({ path: `${out}-1-locked.png` });
   // 맨 아래 닫기 단추까지 내려 누를 수 있다

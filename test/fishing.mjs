@@ -168,7 +168,7 @@ export default async function fishingTour(page, { out, logs }) {
   await pull();
   s = await fishState();
   const earlyToast = await g(() => ({ text: document.getElementById('toast').textContent, kind: document.getElementById('toast').dataset.kind || '' }));
-  say('찌가 흔들릴 때 누르면 이르다는 것을 빨간 오류 없이 알린다', s.last?.verdict === 'early' && earlyToast.text.includes('건드려 보던') && earlyToast.kind !== 'error', JSON.stringify({ last: s.last, earlyToast }));
+  say('찌가 흔들릴 때 누르면 이르다는 것을 빨간 오류 없이 알린다', s.last?.verdict === 'early' && earlyToast.text.includes('조금 일렀습니다') && earlyToast.kind !== 'error', JSON.stringify({ last: s.last, earlyToast }));
   say('놓친 것은 기록하지 않는다', !s.log.crucian);
   await waitPhase('idle', 10000);
 
@@ -181,7 +181,7 @@ export default async function fishingTour(page, { out, logs }) {
   say('연못가에서는 물소리가 들리고, 물기 직전 잠잠할 때는 작아진다(꺼지지는 않는다)', farAmbience?.level === 0 && waitAmbience?.level === 1 && !waitAmbience.ducked && hushAmbience?.ducked === true && hushAmbience.level === 1, JSON.stringify({ farAmbience, waitAmbience, hushAmbience }));
   if (await waitPhase('bite')) await page.screenshot({ path: `${out}-2-bite.png` });
   const late = await page.waitForFunction(() => window.__game.fishing.last?.verdict === 'late' && window.__game.fishing.phase !== 'bite', null, { timeout: 30000 }).then(() => true).catch(() => false);
-  say('잠긴 뒤 한참 누르지 않으면 늦었다는 것을 부드럽게 알린다', late && (await toast()).includes('미끼만'), await toast());
+  say('잠긴 뒤 한참 누르지 않으면 늦었다는 것을 부드럽게 알린다', late && (await toast()).includes('조금 늦었습니다'), await toast());
   await waitPhase('idle', 10000);
 
   // 5) 물고기가 오기 전에 누르면 찌를 거둔다. 던지는 동안 누른 것은 흘려보낸다

@@ -416,5 +416,5 @@ export default async function trailTour(page, { out, logs }) {
   const guestText = await toastsSeen();
   await untilStopped();
   await frames(20);
-  say('친구 집을 구경하는 중에는 쉼터로 가지 않고 알린다', onVillage() && guestText.includes('구경하는 동안'), guestText.slice(0, 30));
+  say('친구 집을 구경하는 중에는 쉼터로 가지 않고 알린다', onVillage() && guestText.includes('내 집으로 돌아간 뒤'), guestText.slice(0, 30));
 }

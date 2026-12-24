@@ -44,7 +44,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     // 아직 잡아 보지 못한 물고기가 몇 종인지는 알리지 않는다. 종류가 모두 몇 가지인지 드러나기 때문이다
     // (2026-11-26 사용자 결정 "①만 빼기". 오늘 잘 잡히는 물고기는 그대로 둔다. 못 잡은 것은 이름 대신 "아직 잡아 보지 못한 물고기")
     const summary = $('fish-summary');
-    summary.textContent = caught.length ? '' : '아직 잡은 물고기가 없습니다. 마당 옆 연못이나 남쪽 바닷가의 물을 눌러 보세요.';
+    summary.textContent = caught.length ? '' : '아직 잡은 물고기가 없습니다. 연못이나 바다를 눌러 보세요.';
     summary.hidden = caught.length > 0;
     $('fish-today').textContent = `오늘 잘 잡히는 물고기는 ${WATER_ORDER.map((w) => `${WATERS[w].label}에서 ${fishing.todayLabel(w)}`).join(', ')}입니다. 한국 날짜로 날마다 바뀝니다.`;
     // 옛 쪽(page.html)이 남아 있는 동안 새 코드만 받은 경우에는 이 칸이 없다(독립 검토 2026-12-23)
@@ -88,7 +88,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       glist.append(row);
     }
     // 화환은 주운 수와 상관없이 재료를 고른다(5단계, 소모하지 않음). 그래서 여기서는 화환을 말하지 않는다(GPT 검토 PR #49)
-    $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주운 것이 여기에 모입니다.';
+    $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주워 보세요.';
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
   // 곤충 칸(2026-12-16 사용자 결정: 곤충 도감을 수첩에 합친다)은 내용을 village-life.js 가, 농사 칸은 farming-play.js 가, 발자취 칸(2026-12-23)은 footprints-ui.js 가, 이웃 칸(2026-12-23, 15단계)은 neighbors-ui.js 가 그린다. 칸을 더하려면 TABS 에 이름을 더하고

@@ -106,7 +106,7 @@ export default async function farmTour(page, { out, logs }) {
   await frames(6);
   f = await farm();
   say('심으면 씨앗이 줄고 칸에 심은 것이 그려진다', total(f.seeds) === 0 && f.plots[1]?.crop === s1.crop && f.plots[1].at === T0 && f.art.plots[1] === `${s1.crop}:0`, { 씨앗: f.seeds, 칸: f.plots[1], 그림: f.art.plots[1] });
-  say('심은 뒤에는 남은 시간이 단추에 보인다', f.farmBar?.text.length === 1 && f.farmBar.text[0].includes('남음') && (await toasts()).includes('게임을 닫아도 자랍니다'), f.farmBar);
+  say('심은 뒤에는 남은 시간이 단추에 보인다', f.farmBar?.text.length === 1 && f.farmBar.text[0].includes('남음') && (await toasts()).includes('뒤에 거둘 수 있습니다'), f.farmBar);
   const grow = growMs(s1.crop);
   await advance(Math.ceil(grow * 0.5)); await page.waitForFunction((key) => window.__game.farmArt.state.plots[1] === key, `${s1.crop}:1`, { timeout: 30000 }).catch(() => {});
   f = await farm();
@@ -303,7 +303,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__game.farm.focused, null, { timeout: 90000 });
   await frames(4);
   f = await farm();
-  say('씨앗도 거둔 것도 없으면 씨앗 안내와 익은 작물 이동 단추가 함께 뜬다', f.farmBar.text.join() === `심을 씨앗이 없어요,${goLabel}` && (await toasts()).includes('초원에 놓인 씨앗 주머니를 주워 오세요'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60), 씨앗: f.seeds, 거둔것: f.crops });
+  say('씨앗도 거둔 것도 없으면 씨앗 안내와 익은 작물 이동 단추가 함께 뜬다', f.farmBar.text.join() === `심을 씨앗이 없어요,${goLabel}` && (await toasts()).includes('초원에서 주워 오세요'), { 단추: f.farmBar.text, 알림: (await toasts()).slice(-60), 씨앗: f.seeds, 거둔것: f.crops });
 
   // 9. 저장하지 못하면 줍지 못한다. 곁에 서 있어도 되풀이하지 않는다
   await g((key) => { const real = Storage.prototype.setItem; window.__realSet = real; window.__failed = 0; Storage.prototype.setItem = function (k, v) { if (k === key) { window.__failed++; throw new Error('가득 참'); } return real.call(this, k, v); }; }, FARM_KEY);
@@ -391,7 +391,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.locator('#log-tab-farm').tap(); await frames(3);
   b = await book();
   const sharedLine = await g(() => document.getElementById('farm-shared')?.textContent || '');
-  say('수첩의 농사 칸에 오늘 나눠 받은 수와 받은 씨앗이 보이고 넘치지 않는다', sharedLine === '오늘 공동 쉼터의 친구 바구니에서 씨앗을 2번 나눠 받았습니다.' &&
+  say('수첩의 농사 칸에 오늘 나눠 받은 수와 받은 씨앗이 보이고 넘치지 않는다', sharedLine === '오늘 쉼터에서 씨앗을 2번 나눠 받았습니다.' &&
     b.rows.some((r) => r.kind === 'strawberry' && r.text.includes(`씨앗 ${seedsAfter.strawberry}개`)) && b.minFont >= 12 && b.overflow <= 0, { 줄: sharedLine, 칸: b.rows });
   await page.screenshot({ path: `${out}-7-book-shared.png` });
   await page.locator('#fish-close').tap(); await frames(3);
