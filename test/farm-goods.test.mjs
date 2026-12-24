@@ -10,6 +10,7 @@ import { createHistory } from '../src/history.js';
 import { serialize, parse } from '../src/save.js';
 import { SHELTER_KINDS } from '../src/shelter-state.js';
 import { MADE_MODELS } from '../src/farm-model.js';
+import { GOODS } from '../src/market.js';
 
 const farm = (made) => ({ ...createFarmState(), made });
 const place = (id, part, x, y = 1, space = 'yard') => ({ type: 'placeObject', id, space, part, x, y, rot: 0 });
@@ -36,7 +37,7 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   assert.ok(again.ok);
   assert.equal(again.dropped, 0);
   assert.equal(again.state.spaces.yard.objects.a.part, 'turnip_basket');
-  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0, porgy_grill: 0, medaka_bowl: 0 });
+  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0, porgy_grill: 0, medaka_bowl: 0, ...Object.fromEntries(GOODS.map((id) => [id, 0])) });
   // 물고기만으로 만든 것도 다른 만든 것처럼 놓이고 되읽힌다
   const fishy = houseWith(place('g', 'porgy_grill', 1), place('h', 'medaka_bowl', 3));
   const fishyAgain = parse(serialize(fishy.state));

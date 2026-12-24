@@ -12,6 +12,7 @@ import { weatherOfBlock, WEATHER_BLOCK_HOURS, BLOCKS_PER_DAY } from './weather.j
 import { seasonOfDay } from './season.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js'; // 주민에게 건넨 것의 셈
+import { amount, countsHold, priceOf, sellCount, trimSold } from './market.js'; // 장터의 셈
 
 // 크기(cm). 같은 것이라도 크기가 달라, 더 큰 것을 찾으러 다닐 이유가 된다(2026-11-24 사용자 결정)
 export const GATHER = Object.freeze({
@@ -175,8 +176,9 @@ export function findById(day, id) {
 // 모르는 id 를 손상으로 보지 않고 "더 새로운 판"으로 알아 저장을 멈추게 판 번호를 올렸다(AGENTS.md 규칙 6)
 // 4판(2026-12-06): 만들기에 쓴 수(spent)와 만든 수(made)가 생겼다. 3판 기록은 둘을 비운 4판이다
 // 5판(2026-12-23): 주민에게 건넨 것(gifts, gifts.js)이 생겼다. 4판 기록은 gifts 를 비운 5판이다. 가진 수는 건넨 수도 뺀 것이다
-export const GATHER_VERSION = 5;
-export function createGatherState() { return { version: GATHER_VERSION, log: {}, day: null, picked: [], spent: {}, made: {}, gifts: {} }; }
+// 6판(2026-12-24): 장터에 판 수(sold)와 받은 잎전(earned)이 생겼다. 5판 기록은 둘을 비운 6판이다
+export const GATHER_VERSION = 6;
+export function createGatherState() { return { version: GATHER_VERSION, log: {}, day: null, picked: [], spent: {}, made: {}, gifts: {}, sold: {}, earned: 0 }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 
 const knownKind = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(GATHER, kind);
@@ -201,8 +203,11 @@ export function craftSpend(made) {
   return out;
 }
 const countOf = (state, kind) => state.log?.[kind]?.count || 0;
-// 만드는 데 쓴 수와 주민에게 건넨 수
-const spentOf = (state, kind) => (state.spent?.[kind] || 0) + giftCount(state.gifts, kind);
+export const soldCount = (state, kind) => state?.sold?.[kind] || 0;
+// 주민에게 건네거나 장터에 판 수
+const goneOf = (state, kind) => giftCount(state?.gifts, kind) + soldCount(state, kind);
+// 만드는 데 쓴 수까지 더한 것
+const spentOf = (state, kind) => (state.spent?.[kind] || 0) + goneOf(state, kind);
 function pickedFits(day, picked) {
   if (day === null) return Array.isArray(picked) && picked.length === 0;
   if (!validDay(day) || !Array.isArray(picked)) return false;
@@ -236,7 +241,7 @@ export function validate(state, cmd) {
     }
     case 'setCrafted':
       if (!countsFit(cmd.spent, knownKind) || !countsFit(cmd.made, knownCraft)) return { ok: false, reason: '만들기 기록이 맞지 않습니다' };
-      if (Object.entries(cmd.spent).some(([kind, n]) => n + giftCount(state.gifts, kind) > countOf(state, kind))) return { ok: false, reason: '주운 수보다 많이 쓴 기록입니다' };
+      if (Object.entries(cmd.spent).some(([kind, n]) => n + goneOf(state, kind) > countOf(state, kind))) return { ok: false, reason: '주운 수보다 많이 쓴 기록입니다' };
       // 쓴 수는 만든 것에 든 수와 같아야 한다(2026-12-07 GPT 검토: 쓰지 않고 만든 기록이 받아들여졌다)
       if (!sameCounts(cmd.spent, craftSpend(cmd.made))) return { ok: false, reason: '쓴 수와 만든 수가 맞지 않습니다' };
       return { ok: true };
@@ -247,7 +252,16 @@ export function validate(state, cmd) {
     }
     case 'setGifts':
       if (!giftsFit(cmd.gifts, knownKind)) return { ok: false, reason: '주민에게 건넨 기록이 맞지 않습니다' };
-      if (Object.entries(giftSpend(cmd.gifts)).some(([kind, n]) => n + (state.spent?.[kind] || 0) > countOf(state, kind))) return { ok: false, reason: '가진 수보다 많이 건넨 기록입니다' };
+      if (Object.entries(giftSpend(cmd.gifts)).some(([kind, n]) => n + (state.spent?.[kind] || 0) + soldCount(state, kind) > countOf(state, kind))) return { ok: false, reason: '가진 수보다 많이 건넨 기록입니다' };
+      return { ok: true };
+    case 'sell': {
+      // 명령에는 팔 것과 수, 날짜, 집에 놓인 수(placed)가 있다. 값은 규칙(market.js)이 날짜로 정한다
+      const check = sellCheck(state, cmd.id, cmd.n, cmd.day, cmd.placed ?? null);
+      return check.ok ? { ok: true } : { ok: false, reason: check.reason };
+    }
+    case 'setSales':
+      if (!countsHold(cmd.sold, knownKind) || !amount(cmd.earned)) return { ok: false, reason: '장터 기록이 맞지 않습니다' };
+      if (Object.entries(cmd.sold).some(([kind, n]) => n + (state.spent?.[kind] || 0) + giftCount(state.gifts, kind) > countOf(state, kind))) return { ok: false, reason: '가진 수보다 많이 판 기록입니다' };
       return { ok: true };
     case 'setPicked':
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '주운 자리 기록이 맞지 않습니다' };
@@ -261,7 +275,7 @@ export function validate(state, cmd) {
 export function apply(state, cmd) {
   const log = { ...state.log };
   let { day, picked } = state;
-  let spent = { ...(state.spent || {}) }, made = { ...(state.made || {}) }, gifts = state.gifts || {};
+  let spent = { ...(state.spent || {}) }, made = { ...(state.made || {}) }, gifts = state.gifts || {}, sold = { ...(state.sold || {}) }, earned = state.earned || 0;
   if (cmd.type === 'pick') {
     const find = findById(cmd.day, cmd.id);
     const was = log[find.kind];
@@ -284,8 +298,12 @@ export function apply(state, cmd) {
     gifts = addGift(gifts, cmd.who, cmd.id, cmd.day);
   } else if (cmd.type === 'setGifts') {
     gifts = copyGifts(cmd.gifts);
+  } else if (cmd.type === 'sell') {
+    sold[cmd.id] = (sold[cmd.id] || 0) + cmd.n; earned += priceOf(cmd.id, cmd.day) * cmd.n;
+  } else if (cmd.type === 'setSales') {
+    sold = { ...cmd.sold }; earned = cmd.earned;
   }
-  return { ...state, log, day, picked, spent, made, gifts };
+  return { ...state, log, day, picked, spent, made, gifts, sold, earned };
 }
 
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다
@@ -303,6 +321,7 @@ export function inverseOf(state, cmd) {
   // 만들기를 되돌리면 쓴 수와 만든 수가 만들기 전으로 돌아간다
   if (cmd.type === 'craft' || cmd.type === 'setCrafted') return { type: 'setCrafted', spent: { ...(state.spent || {}) }, made: { ...(state.made || {}) } };
   if (cmd.type === 'give' || cmd.type === 'setGifts') return { type: 'setGifts', gifts: copyGifts(state.gifts) };
+  if (cmd.type === 'sell' || cmd.type === 'setSales') return { type: 'setSales', sold: { ...(state.sold || {}) }, earned: state.earned || 0 };
   return { type: 'setPicked', day: state.day, picked: [...state.picked] };
 }
 
@@ -338,10 +357,11 @@ const MIGRATIONS = {
   // 3판에는 만들기가 없었다. 쓴 것도 만든 것도 없는 4판이다
   3: (data) => ({ ...data, version: 4, spent: {}, made: {} }),
   4: (data) => ({ ...data, version: 5, gifts: {} }),
+  5: (data) => ({ ...data, version: 6, sold: {}, earned: 0 }),
 };
 
 export function serializeGather(state) {
-  return JSON.stringify({ format: 'gather-log', version: GATHER_VERSION, log: state.log, day: state.day, picked: state.picked, spent: state.spent || {}, made: state.made || {}, gifts: state.gifts || {} });
+  return JSON.stringify({ format: 'gather-log', version: GATHER_VERSION, log: state.log, day: state.day, picked: state.picked, spent: state.spent || {}, made: state.made || {}, gifts: state.gifts || {}, sold: state.sold || {}, earned: state.earned || 0 });
 }
 
 // 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 명령으로 다시 넣어 보며 걸러 낸다
@@ -396,6 +416,11 @@ function readGather(text) {
   const trimmed = trimGifts(data.gifts, knownKind, (kind) => countOf(store.state, kind) - (store.state.spent[kind] || 0));
   if (!store.dispatch({ type: 'setGifts', gifts: trimmed.gifts }).ok) dropped++;
   dropped += trimmed.dropped;
+  // 장터에서 판 것: 다른 데 쓰고 남은 수로 감당되는 만큼만 남긴다. 받은 잎전은 그대로 둔다
+  const sales = trimSold(data.sold, knownKind, (kind) => countOf(store.state, kind) - spentOf(store.state, kind));
+  if (data.earned != null && !amount(data.earned)) dropped++;
+  if (!store.dispatch({ type: 'setSales', sold: sales.sold, earned: amount(data.earned) ? data.earned : 0 }).ok) dropped++;
+  dropped += sales.dropped;
   return repaired ? { ok: true, state: store.state, dropped, repaired } : { ok: true, state: store.state, dropped };
 }
 
@@ -455,10 +480,10 @@ export function placedFound(house) {
   }
   return out;
 }
-// 가진 수 (지금까지 주운 수 − 만드는 데 쓴 수 − 주민에게 건넨 수)
+// 가진 수 (지금까지 주운 수 − 만드는 데 쓴 수 − 주민에게 건넨 수 − 판 수)
 export function ownedFound(gather) {
   const out = zeroCounts();
-  for (const k of GATHER_ORDER) out[k] = Math.max(0, (gather?.log?.[k]?.count || 0) - (gather?.spent?.[k] || 0) - giftCount(gather?.gifts, k));
+  for (const k of GATHER_ORDER) out[k] = Math.max(0, (gather?.log?.[k]?.count || 0) - (gather?.spent?.[k] || 0) - goneOf(gather, k));
   return out;
 }
 // 만드는 데 쓴 수
@@ -475,6 +500,16 @@ export function giveCheck(gather, who, kind, day, placed = null) {
   if (giftedOn(gather?.gifts, who, day)) return { ok: false, again: true, reason: '오늘은 이미 건넸습니다' };
   if (ownedFound(gather)[kind] - (placed?.[kind] || 0) < 1) return { ok: false, reason: `건넬 수 있는 ${GATHER[kind].label} 없음` };
   return { ok: true };
+}
+// 장터에서 그것을 n 개 팔 수 있는가. 받을 잎전(coins)도 알린다. 집에 놓아 둔 것(placed)은 팔지 못한다
+export function sellCheck(gather, kind, n, day, placed = null) {
+  if (!knownKind(kind)) return { ok: false, reason: '팔 수 없는 것입니다' };
+  if (!sellCount(n)) return { ok: false, reason: '수가 맞지 않습니다' };
+  if (!validDay(day)) return { ok: false, reason: '날짜가 맞지 않습니다' };
+  if (!amount(placed?.[kind] ?? 0)) return { ok: false, reason: '집에 놓은 수가 맞지 않습니다' };
+  const have = Math.max(0, ownedFound(gather)[kind] - (placed?.[kind] || 0));
+  if (!amount((gather?.earned || 0) + priceOf(kind, day) * n)) return { ok: false, reason: '잎전을 더 받을 수 없습니다' };
+  return have < n ? { ok: false, reason: `팔 수 있는 ${GATHER[kind].label} ${have}${GATHER[kind].unit}` } : { ok: true, coins: priceOf(kind, day) * n };
 }
 // 만든 수
 export const madeCount = (gather, item) => gather?.made?.[item] || 0;
@@ -562,7 +597,7 @@ export function checkFoundCommands(house, gather, cmds, only = null) {
 // 치운 솔방울을 주민에게 건넨 뒤 되돌리면 건넨 것이 집에 다시 놓여 늘어난다. 쓴 적이 없는 종류는 예전처럼 막지 않는다.
 // 돌려주는 것: { skip: 다시 놓을 수 없는 물건의 id 들, note: 알릴 글 }. 나머지는 그대로 되돌린다
 export function createFoundBackGuard(gatherStore) {
-  const used = (k) => spentFound(gatherStore.state)[k] + giftCount(gatherStore.state.gifts, k);
+  const used = (k) => spentFound(gatherStore.state)[k] + goneOf(gatherStore.state, k);
   const start = Object.fromEntries(GATHER_ORDER.map((k) => [k, used(k)]));
   return (house, cmds) => {
     const skip = [], labels = [], usedNow = GATHER_ORDER.filter((k) => used(k) > start[k]);
@@ -574,6 +609,6 @@ export function createFoundBackGuard(gatherStore) {
         skip.push(cmd.id); if (!labels.includes(GATHER[k].label)) labels.push(GATHER[k].label);
       }
     }
-    return { skip, note: skip.length ? `쓰거나 건넨 ${labels.join(', ')} ${skip.length}개는 다시 놓지 않았습니다` : null };
+    return { skip, note: skip.length ? `쓰거나 보낸 ${labels.join(', ')} ${skip.length}개는 다시 놓지 않았습니다` : null };
   };
 }

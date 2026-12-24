@@ -5,7 +5,7 @@
 // 밭에서 거둔 것으로 만드는 것(순무 바구니 등, 2026-12-16)은 농사 기록(farming.js)의 명령(make)으로 만든다. 광장 작업대에서 만든 것과 같은 기록이다
 // 나눔 바구니(2026-12-16 사용자 결정): 친구가 놓은 바구니·화병에서 씨앗을 나눠 받는다. 농사 기록의 명령(takeShare)으로 적고,
 // 이것도 쉼터 서버에는 아무것도 보내지 않는다(놓은 사람은 누가 받았는지 모른다)
-import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot } from './gathering.js';
+import { CRAFT, GATHER, GATHER_KEY, createGatherSaver, createGatherStore, craftCheck, craftCostText, madeCount, placedFound, kstSlot, ownedFound } from './gathering.js';
 import { MAKES, SHELTER_MAKES, SHARE_MAKES, FARM_KEY, createFarmSaver, createFarmStore, createFarmState, makeCheck, makeCostText, madeCount as farmMadeCount,
   CROPS, shareKey, shareCheck, caughtFrom } from './farming.js';
 import { createFishingSaver } from './fishing.js'; // 낚은 수를 읽기만 한다(고등어 조림)
@@ -138,6 +138,8 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
       if (farmItem(item)) { const r = readFarm(); return r.ok ? farmMadeCount(r.state, item) : 0; }
       const r = read(); return r.ok ? madeCount(r.state, item) : 0;
     },
+    // 주운 것으로 만드는 것의 재료마다 드는 수와 쓸 수 있는 수(광장 작업대의 재료 표)
+    needs(item) { const { lack = {} } = checkNow(item), r = read(), own = r.ok ? ownedFound(r.state) : {}, p = placed().placed || {}; return Object.entries(CRAFT[item].cost).map(([id, need]) => ({ id, need, have: lack[id] ? lack[id].free : Math.max(0, (own[id] || 0) - (p[id] || 0)) })); },
     // 지금 만들 수 있는가
     check(item) { const { state, caught, ...can } = farmItem(item) ? farmCheck(item) : checkNow(item); return can; },
     // 만든다. 결과를 약속(Promise)으로 돌려준다. 저장하지 못하면 만들지 않은 것이다.

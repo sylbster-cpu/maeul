@@ -124,6 +124,17 @@ export const PARTS = {
   // 낚은 물고기만으로 만든다(2026-12-22 사용자 결정 "요리 추가"). 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다)
   porgy_grill: { label: '감성돔 구이', size: [1, 1], made: 'porgy_grill', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
   medaka_bowl: { label: '송사리 어항', size: [1, 1], made: 'medaka_bowl', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.62, 0.3] } },
+  // 장터에서 산 것과 친구가 된 주민이 준 것(2026-12-24, 15단계). good 은 농사 기록의 goods 이름(market.js GOODS, 부품 이름과 같다). 가진 수만큼만 놓는다(farm-goods.js).
+  // 집에만 놓는다. 코드로 그린다(market-model.js)
+  pinwheel: { label: '바람개비', size: [1, 1], good: 'pinwheel', scale: 1.4, bounds: { min: [-0.28, 0, -0.2], max: [0.28, 1.21, 0.2] } },
+  stone_tower: { label: '돌탑', size: [1, 1], good: 'stone_tower', scale: 1.4, bounds: { min: [-0.32, -0.02, -0.27], max: [0.32, 0.7, 0.27] } },
+  sotdae: { label: '솟대', size: [1, 1], good: 'sotdae', scale: 1.5, bounds: { min: [-0.28, -0.02, -0.27], max: [0.32, 1.33, 0.27] } },
+  jar_stand: { label: '장독대', size: [1, 1], good: 'jar_stand', scale: 1.12, bounds: { min: [-0.42, 0, -0.31], max: [0.42, 0.62, 0.31] } },
+  lantern: { label: '청사초롱', size: [1, 1], good: 'lantern', scale: 1.3, bounds: { min: [-0.19, 0, -0.19], max: [0.37, 1.2, 0.19] } },
+  low_bench: { label: '평상', size: [2, 1], good: 'low_bench', bounds: { min: [-0.92, 0, -0.42], max: [0.92, 0.4, 0.42] }, seat: { h: 0.4, z: 0.1, x: [-0.48, 0.42] } },
+  scarecrow: { label: '허수아비', size: [1, 1], good: 'scarecrow', scale: 1.15, bounds: { min: [-0.42, 0, -0.25], max: [0.42, 1.2, 0.25] } },
+  shell_lamp: { label: '조개등', size: [1, 1], good: 'shell_lamp', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.5, 0.26] } },
+  telescope: { label: '망원경', size: [1, 1], good: 'telescope', scale: 1.3, bounds: { min: [-0.28, -0.01, -0.37], max: [0.28, 1.1, 0.3] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
@@ -138,6 +149,8 @@ export const partOf = (id) => (Object.prototype.hasOwnProperty.call(PARTS, id) ?
   : Object.prototype.hasOwnProperty.call(SHELTER_PARTS, id) ? SHELTER_PARTS[id] : undefined);
 // 밭에서 거둔 것으로 만든 것의 부품 이름들
 export const MADE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.made).map(([id]) => id));
+// 장터에서 산 것과 주민이 준 것의 부품 이름들
+export const GOOD_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.good).map(([id]) => id));
 // 주운 것의 종류 → 놓는 부품
 export const FOUND_PARTS = Object.freeze(Object.fromEntries(Object.entries(PARTS).filter(([, p]) => p.found).map(([id, p]) => [p.found, id])));
 

@@ -4,9 +4,11 @@ import { skyWord, SEASON_LABELS } from './season.js';
 export const FACILITIES=Object.freeze({
   stage:Object.freeze({x:8.5,z:-33.5,r:1.5,stand:Object.freeze({x:8.5,z:-30.5}),label:'광장 연주대'}),
   work:Object.freeze({x:16.5,z:-33.5,r:1.45,stand:Object.freeze({x:16.5,z:-30.5}),label:'광장 작업대'}),
+  // 느티 장터(2026-12-24, 15단계). 광장 서쪽의 좌판. 규칙은 market.js
+  market:Object.freeze({x:2.5,z:-26.5,r:1.4,stand:Object.freeze({x:2.5,z:-23.5}),label:'느티 장터'}),
 });
 export const DESTINATIONS=Object.freeze([
-  {id:'plaza',label:'마을 광장',about:'분수, 음악 연주, 주운 것으로 제작',x:12.5,z:-21.5},
+  {id:'plaza',label:'마을 광장',about:'분수, 장터, 음악 연주, 제작',x:12.5,z:-21.5},
   {id:'stage',label:'연주대',about:'광장에서 악기를 연주하는 자리',...FACILITIES.stage.stand},
   {id:'work',label:'작업대',about:'주운 것과 밭에서 거둔 것으로 만들기',...FACILITIES.work.stand},
   {id:'meadow',label:'꽃과 풀의 초원',about:'곤충을 살금살금 따라가 잡고 놓아주기',x:31.5,z:-26.5},
@@ -16,6 +18,8 @@ export const DESTINATIONS=Object.freeze([
   {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
   {id:'beach',label:'바닷가',about:'파도를 보고 바다낚시하기',x:12.5,z:28.5},
 ].map(Object.freeze));
+// 광장에 닿았을 때 고를 수 있는 곳(guide-walk.js). 장터는 안내 목록에 따로 넣지 않고 광장에서 고른다
+export const PLAZA_STOPS=Object.freeze([...DESTINATIONS.filter(d=>d.id==='stage'||d.id==='work'),Object.freeze({id:'market',label:'장터',about:'가진 것을 팔고 물건 사기',...FACILITIES.market.stand})]);
 export const INSECTS=Object.freeze([
   {id:'cabbage',label:'흰나비',habitat:'flowers',color:0xf9e5ac,kind:'fly',size:3.4},
   {id:'swallow',label:'호랑나비',habitat:'flowers',color:0xf2b746,kind:'fly',size:7.8,rare:true},
