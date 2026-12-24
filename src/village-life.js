@@ -13,7 +13,7 @@ import { openCook } from './cook-ui.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,neighbor=()=>null}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨(한국 시각. 확인용 주소 ?hour= 와 ?weather= 를 따른다). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
@@ -62,7 +62,15 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .guide-places span{display:block;color:#35623c;font-size:12px}
   .life-panel[data-panel=guide] .life-close{background:#335f4b;color:white;border:0}
   /* 낮은 가로 화면에서는 그림 옆에 글을 둔다. 낮은 세로 화면(주소창이 높이를 줄인 작은 휴대폰)에는 걸지 않는다. 좁은 칸에서 글이 한두 글자씩 끊긴다 */
+  .life-panel[data-panel=neighbor]{margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+  .life-panel[data-panel=neighbor]::backdrop{background:#26351d26}
+  .life-panel[data-panel=neighbor] #neighbor-line{font-size:16px;line-height:1.55;margin:4px 0 10px;word-break:keep-all}
+  .life-panel[data-panel=neighbor] #neighbor-status{font-size:13px;color:#6a5745;margin:0 0 8px;word-break:keep-all}
+  .life-panel[data-panel=neighbor] .life-close{margin-top:4px}
   @media(max-height:530px) and (orientation:landscape){
+    .life-panel[data-panel=neighbor]{width:min(96vw,640px);max-height:62dvh;padding:10px 14px}
+    .life-panel[data-panel=neighbor] h2{font-size:17px;margin:0}
+    .life-panel[data-panel=neighbor] #neighbor-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
     .life-panel[data-panel=guide]{width:min(96vw,660px);max-height:calc(96dvh - 20px);padding:8px}
     .life-panel[data-panel=guide] h2{font-size:17px;margin:0}
     .life-panel[data-panel=guide] p{margin:2px 0 6px;font-size:13px}
@@ -81,13 +89,13 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
   dialog.addEventListener('close',()=>{cooking?.stop();cooking=null;panelType='';if(openOrigin?.isConnected)openOrigin.focus();openOrigin=null;});
-  function panel(title,description,type){
+  function panel(title,description,type,closeText='닫기'){
     if(!canUse())return null;
     if(!dialog.open){openOrigin=document.activeElement;if(!menu.hidden){menuToggle.click();openOrigin=menuToggle;}travel.cancel();fishing.cancel();character.stop();dialog.showModal();}
     panelType=type;dialog.dataset.panel=type;dialog.replaceChildren();dialog.scrollTop=0;
     const heading=el('h2',title);heading.id='life-heading';dialog.append(heading,el('p',description));
     const body=el('div');dialog.append(body);
-    const end=btn('닫기',close);end.className='life-close';dialog.append(end);return body;
+    const end=btn(closeText,close);end.className='life-close';dialog.append(end);return body;
   }
   // 안내를 쓸 수 있는 때인지 보고, 하던 걷기와 낚시를 그만두고 걷기 방식으로 돌린다
   function ready(){
@@ -262,12 +270,14 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function drawActions(area,active){
     // 밭 칸 앞에서 심거나 거두는 동안에는 곤충 단추를 숨긴다(단추 줄이 두 줄이 되지 않게. farming-play.js)
+    const visitor=active?neighbor():null;
     const stageNear=active&&near('stage'),workNear=active&&near('work'),meadow=active&&area==='meadow'&&!farmFocus();
     const valid=meadow&&selected&&!selected.cooldown;
     const can=!!valid&&!bookBusy&&canCatch(selected,character.pos)&&!character.walking;
     const label=valid?(can?'잡기':selected.alert>.45?'멈춰서 진정시키기':'더 가까이'):'가까운 곤충 찾기';
-    const sig=[stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
-    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!stageNear&&!workNear&&!meadow;
+    const sig=[visitor?.label||'',stageNear,workNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
+    if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!stageNear&&!workNear&&!meadow;
+    if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';actions.append(b);}
     if(stageNear)actions.append(btn('연주하기',stage));
     if(workNear)actions.append(btn('만들기',craftPanel));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
@@ -303,7 +313,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {update,action,bookTab,cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},
+  return {update,action,bookTab,panel,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

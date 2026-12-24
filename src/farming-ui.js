@@ -4,6 +4,7 @@
 import { CROPS, CROP_ORDER, PLOTS, MAKES, MAKE_ORDER, seedCount, cropCount, cropLeft, madeCount, plotGrowth, sharedOn, makeSpend, seededCount, seedCheck, SEED_YIELD, makePlan, partText, partAmount } from './farming.js';
 import { FISH, WATERS } from './fishing.js'; // 물고기의 이름과 사는 물만 읽는다
 import { kstSlot } from './gathering.js';
+import { giftCount } from './gifts.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
 // 남은 시간을 읽기 쉬운 말로. 1분이 안 남으면 "곧"
@@ -37,8 +38,8 @@ export function drawFarmTab(body, state, now, note = null, caught = null) {
       const soon = growing.length ? Math.min(...growing.map((g) => g.left)) : 0;
       row.append(el('small', [ripe ? `거둘 수 있는 칸 ${ripe}칸` : '', growing.length ? `자라는 칸 ${growing.length}칸(${leftText(soon)} 뒤에 거둠)` : ''].filter(Boolean).join(' · ')));
     }
-    const first = state.crops[id]?.first, spent = makeSpend(state.made)[id] || 0, back = seededCount(state, id);
-    if (first) row.append(el('small', `거둔 것 ${cropCount(state, id)}${crop.unit}${spent > 0 ? ` · 만드는 데 쓴 것 ${spent}${crop.unit}` : ''}${back > 0 ? ` · 씨앗으로 돌린 것 ${back}${crop.unit}` : ''} · 처음 거둔 날 ${dayText(first)}`));
+    const first = state.crops[id]?.first, spent = makeSpend(state.made)[id] || 0, back = seededCount(state, id), given = giftCount(state.gifts, id);
+    if (first) row.append(el('small', `거둔 것 ${cropCount(state, id)}${crop.unit}${spent > 0 ? ` · 만드는 데 쓴 것 ${spent}${crop.unit}` : ''}${back > 0 ? ` · 씨앗으로 돌린 것 ${back}${crop.unit}` : ''}${given > 0 ? ` · 주민에게 건넨 것 ${given}${crop.unit}` : ''} · 처음 거둔 날 ${dayText(first)}`));
     list.append(row);
   }
   // 거둔 것으로 만든 것(광장 작업대). 만들어 본 것만 적는다

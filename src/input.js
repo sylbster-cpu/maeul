@@ -66,7 +66,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     if (isWreath(s.tool)) return hints.wreath;
     // 주운 것을 골랐으면 가진 수·놓인 수·더 놓을 수 있는 수를 알린다(2026-11-26 사용자 결정 "가진 수 고쳐요")
     const kind = PARTS[s.tool]?.found;
-    if (kind && gathering) return foundHint(kind, foundCounts(store.state, gathering.store.state)[kind]);
+    if (kind && gathering) return foundHint(kind, { ...foundCounts(store.state, gathering.store.state)[kind], count: gathering.store.state.log[kind]?.count || 0 });
     // 만든 것을 골랐으면 만든 수·놓인 수·더 놓을 수 있는 수를 알린다. farmState: 농사 기록을 돌려주는 함수(main.js)
     const made = PARTS[s.tool]?.made;
     if (made) return madeHint(made, madeCounts(store.state, farmState())[made]);
