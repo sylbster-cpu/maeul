@@ -312,10 +312,16 @@ export function createPondView({ view, figure }) {
     const at = onScreen(p.x, p.y, p.z), { x, y, z } = figure.position, foot = onScreen(x, y, z), top = onScreen(x, y + 1.9, z);
     if (aside(at, foot, top) < 0.95) return true;
     if (!rod.visible || !bobber.visible) return false;
-    const t = rodTip(), tip = onScreen(t.x, t.y, t.z), bob = onScreen(bobber.position.x, bobber.position.y, bobber.position.z);
+    const t = rodTip(), tip = onScreen(t.x, t.y, t.z), end = throwTo || flight?.to || bobber.position, bob = onScreen(end.x, end.y, end.z); // 던지는 동안에는 찌가 떨어질 곳까지로 본다
     return aside(at, onScreen(x, y + 1, z), tip) < 0.6 || aside(at, tip, bob) < 0.6;
   }
-  function clearWay(from, to) { for (const k of [0.25, 0.5, 0.75, 1]) if (overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k })) return false; return true; }
+  function clearWay(from, to) { for (let k = 0.125; k <= 1; k += 0.125) if (overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k })) return false; return true; }
+  function fly(d, to) {
+    const u = d.userData; u.from.copy(d.position); u.to.copy(to); u.t = 0;
+    u.time = 0.25 + u.from.distanceTo(u.to) * 0.18; // 휙 날아간다
+    u.hover = 0.6 + Math.random() * 1.6;
+    d.rotation.y = Math.atan2(u.to.x - u.from.x, u.to.z - u.from.z);
+  }
   function dragonflySpot() {
     if (Math.random() < 0.3) return new THREE.Vector3(POND.x - POND.rx - 0.8 - Math.random() * 1.6, 0.8 + Math.random() * 0.5, POND.z + (Math.random() - 0.5) * POND.rz * 1.6);
     const a = THREE.MathUtils.degToRad(110 + Math.random() * 140), out = Math.random() * 1.1;
@@ -464,16 +470,12 @@ export function createPondView({ view, figure }) {
         const k = ease(u.t);
         d.position.lerpVectors(u.from, u.to, k);
         d.position.y += Math.sin(Math.PI * u.t) * 0.15;
+        // 날아가는 사이에 줄이 놓여 갈 곳이 가리는 자리가 되었으면 다른 곳으로 돌린다
+        if (rod.visible && overFolk(u.to)) { const to = dragonflyGoal(d.position); if (!overFolk(to)) fly(d, to); }
       } else if ((u.hover -= dt) > 0 && !overFolk(d.position)) {
         d.position.y = u.to.y + Math.sin(floatT * 5 + u.to.x) * 0.04; // 머물며 살짝 오르내린다
       } else {
-        u.from.copy(d.position);
-        u.to.copy(dragonflyGoal(d.position));
-        const dist = u.from.distanceTo(u.to);
-        u.time = 0.25 + dist * 0.18; // 휙 날아간다
-        u.t = 0;
-        u.hover = 0.6 + Math.random() * 1.6;
-        d.rotation.y = Math.atan2(u.to.x - u.from.x, u.to.z - u.from.z);
+        fly(d, dragonflyGoal(d.position));
       }
     }
     const far = Math.hypot(figure.position.x - POND.x, figure.position.z - POND.z) > 7;
