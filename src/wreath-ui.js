@@ -72,8 +72,9 @@ export function createWreathUI({ thumbs }) {
       b.replaceChildren();
       b.classList.toggle('filled', !!kind);
       const pic = kind ? icon(kind) : null;
-      if (pic) b.appendChild(pic);
-      else if (kind) b.textContent = label(kind).slice(0, 2);
+      const name = kind ? label(kind).slice(0, 2) : ''; // 그림을 그리지 못하면 이름의 두 글자를 보인다
+      if (pic) { b.appendChild(pic); pic.addEventListener('error', () => pic.replaceWith(name)); }
+      else b.textContent = name;
       b.setAttribute('aria-label', `칸 ${k + 1}: ${kind ? label(kind) : '비었음'}`);
     });
     for (const [kind, b] of fills) b.setAttribute('aria-pressed', String(kind === tool));
