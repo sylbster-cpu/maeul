@@ -58,10 +58,12 @@ export default async function follow(page, { out, logs }) {
 
   // 진짜 탭 한 번은 한 번만 울린다. 소리가 멎어 있었어도 그렇다
   const played = () => g(() => window.__music.audio.played), one = async (id) => { const n = await played(); await page.tap(id); await page.waitForTimeout(500); return (await played()) - n; };
-  await page.getByRole('button', { name: '눈 내리는 지붕 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active); say('탭 한 번에 한 번 울린다', await one('#lanes') === 1 && await one('#note-0') === 1);
-  await g(() => window.__music.audio.unlock()); await g(() => window.__context.suspend()); const quiet = await one('#note-0'); await g(() => window.__context.suspend()); say('소리가 멎어 있었어도 한 번만 울린다', quiet === 1 && await one('#lanes') === 1, quiet);
+  // 누르지 않는 동안 기운이 다해 끝날 수 있으므로(느린 기계) 확인마다 새로 시작한다. 첫 음 앞의 셋을 세는 동안에는 헛쳐도 괜찮다
+  const fresh = async () => { if (await g(() => window.__music.follow.active)) await page.tap('#follow-stop'); if (await page.locator('#result-layer').isVisible()) { await page.waitForTimeout(700); await page.tap('#close-result'); } if (await page.locator('#follow-layer').isHidden()) await page.tap('#follow'); await page.getByRole('button', { name: '눈 내리는 지붕 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active); };
+  await fresh(); say('탭 한 번에 한 번 울린다', await one('#lanes') === 1 && await one('#note-0') === 1);
+  await g(() => window.__music.audio.unlock()); await fresh(); await g(() => window.__context.suspend()); const quiet = await one('#note-0'); await fresh(); await g(() => window.__context.suspend()); say('소리가 멎어 있었어도 한 번만 울린다', quiet === 1 && await one('#lanes') === 1, quiet);
   // 화면이 0.6초 멎은 바로 뒤에 맞혀도 음이 계속 보인다
-  await g(() => new Promise((done) => { const f = window.__music.follow, go = () => { const d = f.debug, b = d.chart.find((x, i) => !d.lit.includes(i) && x.at > d.t); if (b.at - d.t > 40) { requestAnimationFrame(go); return; } const until = performance.now() + 600; while (performance.now() < until); document.getElementById(`note-${b.n}`).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch' })); done(); }; go(); }));
+  await fresh(); await g(() => new Promise((done) => { const f = window.__music.follow, go = () => { const d = f.debug; if (!d) { done(); return; } const b = d.chart.find((x, i) => !d.lit.includes(i) && x.at > d.t); if (b.at - d.t > 40) { requestAnimationFrame(go); return; } const until = performance.now() + 600; while (performance.now() < until); document.getElementById(`note-${b.n}`).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch' })); done(); }; go(); }));
   await page.waitForTimeout(500); say('화면이 멎었다 돌아와도 음이 계속 보인다', await g(() => document.body.classList.contains('canvas-ui') && !!document.querySelector('.ui-canvas') && window.__music.follow.debug.lit.length > 0));
   await page.tap('#follow-stop'); say('그만두면 초점이 따라 치기 단추로 간다', await g(() => document.activeElement?.id) === 'follow');
   // 소리를 여는 동안 다른 일을 고르면 뒤늦게 끼어들지 않고, 소리가 끝내 열리지 않아도 시작한다
