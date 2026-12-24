@@ -7,10 +7,12 @@
 import { validDay } from './gathering.js';
 import { seededRandom } from './forest.js';
 import { KINDS } from './shade.js';
+import { copyLedger, emptyLedger, isLedgerStep, ledgerApply, ledgerCheck, ledgerFits, ledgerOut, trimLedger } from './goods-ledger.js';
 import { createRecordSaver, createRecordStore, recordCommand } from './records.js';
 
 export const WOOD_KEY = 'maeul:wood';
-export const WOOD_VERSION = 1;
+// 2판(2026-12-25): 판 것과 건넨 것(goods-ledger.js)이 생겼다. 1판 기록은 그것을 비운 2판이다
+export const WOOD_VERSION = 2;
 export const FINDS = Object.freeze({
   shard: Object.freeze({ label: '그늘 조각', unit: '개' }),
   thread: Object.freeze({ label: '달빛 실', unit: '가닥' }),
@@ -49,8 +51,9 @@ export function woodOfDay(day) { const random = seededRandom(18120000 + dayNo(da
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v), count = (n) => Number.isSafeInteger(n) && n >= 1;
 const no = (reason, more) => ({ ok: false, reason, ...more }), HOW = ['gone', 'friend'];
+const knownLoot = (id) => typeof id === 'string' && own(FINDS, id);
 export const spotKey = (glade, i) => `${glade}:${i}`;
-export function createWoodState() { return { version: WOOD_VERSION, day: null, taken: [], met: {}, found: {}, gear: {}, made: {}, horn: null }; }
+export function createWoodState() { return { version: WOOD_VERSION, day: null, taken: [], met: {}, found: {}, gear: {}, made: {}, horn: null, ...emptyLedger() }; }
 
 // ---- 셈 ----
 export const foundCount = (s, id) => (own(s?.found || {}, id) ? s.found[id] : 0);
@@ -64,7 +67,8 @@ export function woodSpend({ gear = {}, made = {} }) {
   for (const [item, n] of Object.entries(made)) if (own(WOOD_MAKES, item)) add(WOOD_MAKES[item].cost, n);
   return sum;
 }
-export const woodLeft = (s, id) => foundCount(s, id) - (woodSpend(s)[id] || 0);
+// 가진 수: 얻은 것에서 고치고 만드는 데 쓴 것, 건넨 것, 판 것을 뺀다
+export const woodLeft = (s, id) => foundCount(s, id) - (woodSpend(s)[id] || 0) - ledgerOut(s, id);
 export const costWord = (cost) => Object.entries(cost).map(([id, n]) => `${FINDS[id].label} ${n}${FINDS[id].unit}`).join(', ');
 export const woodNeeds = (s, item) => Object.entries(WOOD_MAKES[item].cost).map(([id, need]) => ({ id, label: FINDS[id].label, unit: FINDS[id].unit, need, have: woodLeft(s, id) }));
 const lacks = (s, cost) => Object.entries(cost).filter(([id, n]) => woodLeft(s, id) < n).map(([id, n]) => `${FINDS[id].label} ${n}${FINDS[id].unit}`).join(', ');
@@ -82,6 +86,7 @@ export function gearCheck(s, id) { if (!own(GEARS, id)) return no('모르는 도
 export function woodMakeCheck(s, item) { if (!own(WOOD_MAKES, item)) return no('모르는 물건입니다'); const miss = lacks(s, WOOD_MAKES[item].cost); return miss ? no(short(miss)) : { ok: true }; }
 export function validate(s, cmd) {
   if (!plain(cmd)) return no('모르는 명령입니다');
+  if (isLedgerStep(cmd.type)) return ledgerCheck(s, cmd, FINDS, (id) => woodLeft(s, id));
   switch (cmd.type) {
     case 'meet': {
       if (!validDay(cmd.day)) return no('날짜가 필요합니다'); if (!HOW.includes(cmd.how)) return no('모르는 방식입니다'); // 자정을 넘긴 옛 탭만 막는다. 기록의 날이 이틀 넘게 앞서면 휴대폰 시계가 틀렸던 것이므로 오늘로 새로 연다
@@ -91,11 +96,11 @@ export function validate(s, cmd) {
     }
     case 'gear': return gearCheck(s, cmd.id);
     case 'make': return woodMakeCheck(s, cmd.item);
-    case 'setWood': return dayFits(cmd.day) && takenFits(cmd.taken) && metFits(cmd.met) && foundFits(cmd.found) && gearFits(cmd.gear) && madeFits(cmd.made) && weekFits(cmd.horn) && holds(cmd) ? { ok: true } : no('그늘숲 기록이 맞지 않습니다');
+    case 'setWood': return dayFits(cmd.day) && takenFits(cmd.taken) && metFits(cmd.met) && foundFits(cmd.found) && gearFits(cmd.gear) && madeFits(cmd.made) && weekFits(cmd.horn) && ledgerFits(cmd, knownLoot) && holds(cmd) ? { ok: true } : no('그늘숲 기록이 맞지 않습니다');
     default: return no('모르는 명령입니다');
   }
 }
-const copy = (s) => ({ day: s.day, taken: [...s.taken], met: Object.fromEntries(Object.entries(s.met).map(([k, e]) => [k, { ...e }])), found: { ...s.found }, gear: { ...s.gear }, made: { ...s.made }, horn: s.horn });
+const copy = (s) => ({ day: s.day, taken: [...s.taken], met: Object.fromEntries(Object.entries(s.met).map(([k, e]) => [k, { ...e }])), found: { ...s.found }, gear: { ...s.gear }, made: { ...s.made }, horn: s.horn, ...copyLedger(s) });
 export function apply(s, cmd) {
   if (cmd.type === 'setWood') return { version: WOOD_VERSION, ...copy(cmd) };
   const next = { version: WOOD_VERSION, ...copy(s) };
@@ -105,6 +110,7 @@ export function apply(s, cmd) {
     for (const [k, n] of Object.entries(loot)) next.found[k] = (next.found[k] || 0) + n; if (loot.horn) next.horn = weekOfDay(cmd.day);
   } else if (cmd.type === 'gear') next.gear[cmd.id] = gearOf(s, cmd.id) + 1;
   else if (cmd.type === 'make') next.made[cmd.item] = madeOf(s, cmd.item) + 1;
+  else if (isLedgerStep(cmd.type)) Object.assign(next, ledgerApply(s, cmd));
   return next;
 }
 // 어느 명령이든 그 전의 기록 전체로 돌아간다
@@ -116,7 +122,7 @@ export const serializeWood = (s) => JSON.stringify({ format: 'wood-log', ...copy
 export function parseWood(text) {
   try {
     const d = JSON.parse(text); if (!plain(d) || d.format !== 'wood-log') return no('그늘숲 기록의 형식이 다릅니다');
-    if (Number(d.version) > WOOD_VERSION) return no('더 새로운 판에서 저장한 그늘숲 기록이라 읽을 수 없습니다', { newer: true }); if (d.version !== WOOD_VERSION) return no('그늘숲 기록의 판을 알 수 없습니다');
+    if (Number(d.version) > WOOD_VERSION) return no('더 새로운 판에서 저장한 그늘숲 기록이라 읽을 수 없습니다', { newer: true }); if (d.version !== 1 && d.version !== WOOD_VERSION) return no('그늘숲 기록의 판을 알 수 없습니다');
     let dropped = 0; const pick = (v, fits, other) => { if (fits(v)) return v; dropped++; return other; }, each = (o, fits, put) => { if (!plain(o)) { dropped++; return; } for (const [k, v] of Object.entries(o)) if (fits(k, v)) put(k, v); else dropped++; };
     const s = { ...createWoodState(), day: pick(d.day, dayFits, null), taken: pick(d.taken, takenFits, []), horn: pick(d.horn, weekFits, null) };
     each(d.met, (k, v) => own(KINDS, k) && metOne(v), (k, v) => { s.met[k] = { gone: v.gone, friend: v.friend, first: v.first }; });
@@ -124,6 +130,7 @@ export function parseWood(text) {
     // 고친 도구와 만든 수는 찾은 수로 감당되는 만큼만 남긴다
     each(d.gear, (k, v) => own(GEARS, k) && count(v), (k, v) => { let n = 0; while (n < v && gearCheck(s, k).ok) s.gear[k] = ++n; if (n !== v) dropped++; });
     each(d.made, (k, v) => own(WOOD_MAKES, k) && count(v), (k, v) => { const n = Math.min(v, ...Object.entries(WOOD_MAKES[k].cost).map(([id, need]) => Math.floor(woodLeft(s, id) / need))); if (n >= 1) s.made[k] = n; if (n !== v) dropped++; });
+    const { dropped: cut, ...ledger } = trimLedger(d, knownLoot, (id) => woodLeft(s, id)); Object.assign(s, ledger); dropped += cut;
     return { ok: true, state: s, dropped };
   } catch { return no('그늘숲 기록을 읽을 수 없습니다'); }
 }

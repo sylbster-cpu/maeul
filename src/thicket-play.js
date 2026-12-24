@@ -3,6 +3,7 @@
 import { THICKET } from './thicket.js';
 import { FINDS, FIND_ORDER, WOOD_KEY, WOOD_MAKES, WOOD_MAKE_ORDER, costWord, createWoodBook, foundCount, madeOf, metCount, woodLeft, woodMakeCheck, woodNeeds } from './wood.js';
 import { KINDS, KIND_ORDER } from './shade.js';
+import { givenOf, soldOf } from './goods-ledger.js';
 import { josa } from './neighbor-talk.js';
 
 const REACH = 0.9, LEAVE = 1.6;
@@ -36,7 +37,7 @@ export function createThicket({ character, view, input, ui, art, storage, guest 
     const box = el('div'), title = el('p', '그늘숲 · 숲 공터 북쪽 끝에서 들어갑니다'), list = el('ul', null, 'log-list'); box.id = 'wood-log'; title.id = 'wood-title'; list.id = 'wood-list'; list.setAttribute('aria-labelledby', title.id);
     const row = (name, text, more, data) => { const li = el('li'); Object.assign(li.dataset, data); li.append(el('strong', name), el('span', text)); if (more) li.append(el('small', more)); list.append(li); };
     for (const id of seen) row(KINDS[id].label, `${metCount(s, id)}번 만남`, `흩음 ${s.met[id].gone} · 달램 ${s.met[id].friend}`, { shade: id });
-    for (const id of FIND_ORDER.filter((x) => foundCount(s, x))) row(FINDS[id].label, `가진 것 ${woodLeft(s, id)}${FINDS[id].unit}`, `얻은 것 ${foundCount(s, id)}${FINDS[id].unit}`, { kind: id });
+    for (const id of FIND_ORDER.filter((x) => foundCount(s, x))) row(FINDS[id].label, `가진 것 ${woodLeft(s, id)}${FINDS[id].unit}`, [`얻은 것 ${foundCount(s, id)}${FINDS[id].unit}`, givenOf(s, id) && `건넨 것 ${givenOf(s, id)}${FINDS[id].unit}`, soldOf(s, id) && `판 것 ${soldOf(s, id)}${FINDS[id].unit}`].filter(Boolean).join(' · '), { kind: id });
     for (const id of WOOD_MAKE_ORDER.filter((x) => madeOf(s, x))) row(WOOD_MAKES[id].label, `만든 것 ${madeOf(s, id)}개`, null, { made: id });
     box.append(title, list); body.append(box);
   }
@@ -48,5 +49,5 @@ export function createThicket({ character, view, input, ui, art, storage, guest 
       return r.ok ? { ok: true, text: `${josa(WOOD_MAKES[item].label, '을', '를')} 만들었습니다. 집 꾸미기의 소품에 있습니다.${r.saved === false ? ' (이번 접속 동안만 남습니다)' : ''}` } : r;
     },
   });
-  return { get state() { return book.state; }, loadProblem: book.problem, update, action, bookTab, goods, refreshFromStorage: book.reload, subscribe: book.subscribe, get focused() { return near; } };
+  return { get state() { return book.state; }, loadProblem: book.problem, update, action, bookTab, goods, give: book.record, refreshFromStorage: book.reload, subscribe: book.subscribe, get focused() { return near; } };
 }

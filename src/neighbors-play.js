@@ -10,6 +10,8 @@ import { createNeighborBook, withNeighborLock } from './neighbors-book.js';
 import { createNeighborTargets, createNeighborFigure } from './neighbors-view.js';
 import { drawNeighborTab } from './neighbors-ui.js';
 import { careLeft } from './care.js';
+import { isleLeft } from './isle.js';
+import { woodLeft } from './wood.js';
 import { cropLeft, fishLeft, caughtFrom, plotGrowth } from './farming.js';
 import { availableFound, placedFound, kstSlot } from './gathering.js';
 import { nearCommonSolid } from './commons.js';
@@ -24,10 +26,11 @@ const GREET = 5, TAG = 10; // 손을 흔드는 거리, 이름표가 보이는 �
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
-export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
+export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, dock = null, thicket = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
   let now = clock;
   const book = createNeighborBook({ storage });
-  const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts];
+  const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts, dock?.store?.state?.gifts, thicket?.state?.gifts];
+  const reread = () => { for (const r of [farm, gathering, care, dock, thicket]) r?.refreshFromStorage?.(); };
   const search = () => globalThis.location?.search || '';
   const when = () => { const at = now(); return { phase: phaseNow(search(), at), weather: weatherNow(search(), at), season: seasonNow(search(), at) }; };
   const today = () => kstSlot(now()).day;
@@ -149,7 +152,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   // 지금 건넬 수 있는 것: [{ id, have }]
   function giftables() {
     const farmState = farm?.store?.state, found = availableFound(store.state, gathering?.store?.state), fish = caught();
-    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, have: kind === 'found' ? found[id] : kind === 'care' ? careLeft(care?.store?.state, id) : !farmState ? 0 : kind === 'crop' ? cropLeft(farmState, id) : fishLeft(farmState, fish, id) }; }).filter((g) => g.have >= 1);
+    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, have: kind === 'found' ? found[id] : kind === 'care' ? careLeft(care?.store?.state, id) : kind === 'isle' ? (dock?.store ? isleLeft(dock.store.state, id) : 0) : kind === 'wood' ? (thicket?.state ? woodLeft(thicket.state, id) : 0) : !farmState ? 0 : kind === 'crop' ? cropLeft(farmState, id) : fishLeft(farmState, fish, id) }; }).filter((g) => g.have >= 1);
   }
   const giftedToday = (who) => gifts().some((g) => giftedOn(g, who, today()));
 
@@ -223,7 +226,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
       if (busy) return;
       busy = true; for (const b of choices.querySelectorAll('button')) b.disabled = true;
       let r, ready = null;
-      try { r = await withNeighborLock(async () => { farm?.refreshFromStorage?.(); gathering?.refreshFromStorage?.(); care?.refreshFromStorage?.(); const at = bond(who); ready = market()?.thanks(who, at); return ready ? market().thank(who, at) : { ok: false, reason: '이미 받았습니다' }; }); } catch { r = { ok: false, reason: '받은 것을 저장하지 못했습니다. 다시 해 주세요' }; }
+      try { r = await withNeighborLock(async () => { reread(); const at = bond(who); ready = market()?.thanks(who, at); return ready ? market().thank(who, at) : { ok: false, reason: '이미 받았습니다' }; }); } catch { r = { ok: false, reason: '받은 것을 저장하지 못했습니다. 다시 해 주세요' }; }
       busy = false; emit();
       if (r.ok) { p.character.bow(); character.bow?.(); haptics?.pulse(8); sound?.('find'); }
       if (!alive()) { if (!r.ok) ui.toast(r.reason, 'error'); return; }
@@ -259,10 +262,12 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   // 잠금의 차례는 늘 주민 → 농사나 채집이다(서로 기다리다 멈추지 않는다)
   function handOver(who, id) {
     return withNeighborLock(async () => {
-      farm?.refreshFromStorage?.(); gathering?.refreshFromStorage?.(); care?.refreshFromStorage?.();
+      reread();
       const day = today();
       if (giftedToday(who)) return { ok: false, again: true, reason: '오늘은 이미 건넸습니다' };
       const kind = giftKind(id);
+      if (kind === 'isle') return dock.give({ type: 'give', who, id, day });
+      if (kind === 'wood') return thicket.give({ type: 'give', who, id, day });
       if (kind === 'care') return care.give({ type: 'give', who, id, day });
       if (kind === 'found') return gathering.give({ type: 'give', who, id, day, placed: placedFound(store.state) });
       return farm.give(kind === 'fish' ? { type: 'give', who, id, day, caught: caught() } : { type: 'give', who, id, day });

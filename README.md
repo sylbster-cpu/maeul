@@ -85,7 +85,7 @@ npm test
 
 마을 주민(눌러서 다가가 이야기하기, 가진 것 건네기와 보유량, 두 탭, 저장 실패, 수첩의 이웃 칸. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/neighbors 390 844 test/neighbors.mjs` 로, 작은 화면은 `320 568`, 가로는 `844 390` 으로 돌립니다.
 
-느티 장터(팔기, 2배, 사기, 놓기, 주민의 답례, 창의 크기, 두 탭, 저장 실패. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/market 390 844 test/market.mjs` 로, 작은 화면은 `360 640` 으로 돌립니다.
+느티 장터(팔기, 2배, 사기, 놓기, 주민의 답례, 창의 크기, 두 탭, 저장 실패, 큰 물건, 섬과 숲에서 얻은 것. 2026-12-25)는 `TOUCH=1 node tools/shot.mjs / shots/market 390 844 test/market.mjs` 로, 작은 화면은 `360 640` 으로 돌립니다.
 
 농원(사과 따기, 벌통 옮기기와 꿀 뜨기, 손으로 빗기와 털 깎기, 만들기, 팔기, 수첩. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/care 390 844 test/care.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
 

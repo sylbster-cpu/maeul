@@ -28,9 +28,9 @@ const NEIGHBORS_OLD = JSON.stringify({ version: 1, met: { dani: { first: '2026-1
 // 1판의 원문(2026-12-24 농원이 처음 나왔을 때의 형식. 주고받은 것이 없다)
 const CARE_OLD = (({ traded, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeCare({ ...createCareState(), got: { apple: { count: 6, first: '2026-12-24' } } })));
 // 섬 기록(2026-12-24에 생김, 1판). 배를 타지 않으면 원문이 그대로 남는다
-const ISLE_OLD = serializeIsle({ ...createIsleState(), found: { shell: { count: 3, first: '2026-12-24' } } });
+const ISLE_OLD = (({ gifts, sold, earned, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeIsle({ ...createIsleState(), found: { shell: { count: 3, first: '2026-12-24' } } })));
 // 그늘숲 기록(2026-12-24에 생김, 1판). 숲에 들어가지 않으면 원문이 그대로 남는다
-const WOOD_OLD = serializeWood({ ...createWoodState(), day: '2026-12-24', taken: ['0:0'], met: { hare: { gone: 2, friend: 1, first: '2026-12-24' } }, found: { shard: 2, thread: 1 } });
+const WOOD_OLD = (({ gifts, sold, earned, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeWood({ ...createWoodState(), day: '2026-12-24', taken: ['0:0'], met: { hare: { gone: 2, friend: 1, first: '2026-12-24' } }, found: { shard: 2, thread: 1 } })));
 const mid = (o) => +((o.min + o.max) / 2).toFixed(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)));

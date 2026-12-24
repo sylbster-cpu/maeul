@@ -5,7 +5,7 @@ import * as log from '../src/trade-log.js';
 import * as book from '../src/trade-book.js';
 import { createTradeBag, TRADE_KINDS } from '../src/trade-bag.js';
 import { readTrade, takenHere } from '../src/trade.js';
-import { PRICE_IDS } from '../src/market.js';
+import { HOME_PRICE_IDS } from '../src/market.js';
 import * as farm from '../src/farming.js';
 import * as gather from '../src/gathering.js';
 import * as care from '../src/care.js';
@@ -16,7 +16,7 @@ const memory = () => { const map = new Map(); return { map, getItem: (k) => map.
 const farmOf = (crops, more = {}) => ({ ...farm.createFarmState(), crops: Object.fromEntries(Object.entries(crops).map(([id, count]) => [id, { count, first: DAY }])), ...more });
 const run = (mod, state, ...cmds) => cmds.reduce((s, cmd) => { const v = mod.validate(s, cmd); assert.equal(v.ok, true, JSON.stringify([cmd, v])); return mod.apply(s, cmd); }, state);
 
-test('종류는 장터의 값과 같고, 기록마다 맡은 것이 하나씩 있다', () => { assert.deepEqual([...TRADE_KINDS].sort(), [...PRICE_IDS].sort()); });
+test('종류는 마을에서 얻는 것의 장터 값과 같고, 기록마다 맡은 것이 하나씩 있다', () => { assert.deepEqual([...TRADE_KINDS].sort(), [...HOME_PRICE_IDS].sort()); });
 test('농사 기록: 내보내면 줄고 돌려놓으면 되돌아오며, 같은 거래는 한 번만 적힌다. 받은 것은 쓰고 팔 수 있지만 거둔 수는 그대로다', () => {
   let s = farmOf({ turnip: 5 }); const out = { type: 'tradeOut', id: T(1), kind: 'turnip', n: 3 };
   const gone = run(farm, s, out); assert.equal(farm.cropLeft(gone, 'turnip'), 2); assert.equal(farm.cropCount(gone, 'turnip'), 5); assert.equal(farm.validate(gone, out).done, true);

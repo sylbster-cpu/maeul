@@ -32,7 +32,8 @@ test('주민: 자료가 빠짐없고, 좋아하는 것은 서로 겹치지 않�
   assert.equal(new Set(all).size, all.length);
   for (const who of NEIGHBOR_IDS) {
     // 농사, 낚시, 채집, 농원 가운데 하나만 하는 사람도 저마다 좋아하는 것을 건넬 수 있다
-    assert.deepEqual(NEIGHBORS[who].likes.map(giftKind).sort(), ['care', 'crop', 'fish', 'found'], who);
+    // 하나는 조개섬이나 그늘숲에서 얻는다
+    const kinds = NEIGHBORS[who].likes.map(giftKind); assert.deepEqual(kinds.slice(0, 4).sort(), ['care', 'crop', 'fish', 'found'], who); assert.equal(kinds.length, 5); assert.ok(['isle', 'wood'].includes(kinds[4]), who);
     assert.ok(!Object.values(COATS).some((c) => c.color === NEIGHBORS[who].coat));
   }
   assert.equal(giftKind('toString'), null); assert.equal(giftInfo('없음'), null); assert.equal(loves('constructor', 'turnip'), false);

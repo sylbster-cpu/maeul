@@ -13,7 +13,7 @@ import { KINDS as SHADES } from './shade.js';
 import { INSECTS, PHASE_LABELS, BOOK_KEY, readBook, frogCount, squirrelCount, rabbitCount, snailCount } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
 import { FEST_KEY, festList, parseFest } from './festival.js';
-import { PRICES, GOODS } from './market.js';
+import { COIN, PRICES, GOODS, balance } from './market.js';
 import { SEASONS, SEASON_LABELS, SEASON_KEY, readSeasonBook, metSeasons, skyWord } from './season.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -97,9 +97,10 @@ export function footprints(records = {}) {
   const make = { kinds: crafted.kinds + cooked.kinds + kept.kinds + built.kinds + carved.kinds, count: crafted.count + cooked.count + kept.count + built.count + carved.count };
   const feasts = plain(r.fest?.held) ? festList(r.fest) : [];
   const songs = plain(r.music?.songs) ? Object.keys(r.music.songs).length : 0;
-  // 장터(2026-12-24): 판 수는 농사, 채집, 농원 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
-  const sold = [r.farm?.sold, r.gather?.sold, r.care?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
+  // 장터(2026-12-24): 판 수는 농사, 채집, 농원, 섬, 그늘숲 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
+  const sold = [r.farm?.sold, r.gather?.sold, r.care?.sold, r.isle?.sold, r.wood?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
   const market = { kinds: sold.reduce((n, t) => n + t.kinds, goods.kinds), count: sold.reduce((n, t) => n + t.count, 0) };
+  const coins = balance(r.farm, r.gather, r.care, r.isle, r.wood); // 가진 잎전
   const line = (id, t, unit, verb) => ({ id, label: FOOTPRINT_LABELS[id], kinds: t.kinds, count: t.count, text: t.kinds ? `${t.kinds}종 · 모두 ${t.count}${unit} ${verb}` : '' });
   const rows = [
     line('gather', gather, '개', '주움'),
@@ -110,7 +111,7 @@ export function footprints(records = {}) {
     line('isle', isle, '개', '찾음'),
     line('wood', wood, '번', '만남'),
     { id: 'make', label: FOOTPRINT_LABELS.make, kinds: make.kinds, count: make.count, text: make.kinds ? `${make.kinds}가지 · 모두 ${make.count}개 만듦` : '' },
-    { id: 'market', label: FOOTPRINT_LABELS.market, kinds: market.kinds, count: market.count, text: [market.count && `${market.count}개 팖`, goods.count && `물건 ${goods.count}개 들임`].filter(Boolean).join(' · ') },
+    { id: 'market', label: FOOTPRINT_LABELS.market, kinds: market.kinds || (coins ? 1 : 0), count: market.count, text: [market.count && `${market.count}개 팖`, goods.count && `물건 ${goods.count}개 들임`, coins && `${COIN} ${coins}개 있음`].filter(Boolean).join(' · ') },
     // 곡은 지금 보관함에 남아 있는 수다(지우면 준다). 다른 줄의 수는 지금까지 모은 수다
     { id: 'music', label: FOOTPRINT_LABELS.music, kinds: songs, count: songs, text: songs ? `${songs}곡 남김` : '' },
     { id: 'fest', label: FOOTPRINT_LABELS.fest, kinds: feasts.length, count: feasts.length, text: feasts.length ? `${feasts.length}번 엶` : '' },

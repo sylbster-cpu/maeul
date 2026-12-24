@@ -1,11 +1,13 @@
 // 느티 장터(15단계, 2026-12-24): 좌판에 다가가 가진 것을 팔고, 그날의 물건을 사서 집에 놓고, 가까워진 주민의 답례를 받는다.
 //   TOUCH=1 node tools/shot.mjs / shots/market 390 844 test/market.mjs
 // 시험은 흉내 낸 손가락 입력이고 실제 휴대폰 확인이 아니다
-import { FARM_KEY, PLOTS } from '../src/farming.js';
+import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
 import { GATHER_KEY } from '../src/gathering.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { NEIGHBOR_KEY } from '../src/neighbors.js';
-import { SHOP, priceOf, stallOn, wantedOn } from '../src/market.js';
+import { ISLE_KEY } from '../src/isle.js';
+import { WOOD_KEY } from '../src/wood.js';
+import { BIG, BIG_IDS, PRICES, SHOP, priceOf, stallOn, wantedOn } from '../src/market.js';
 import { giftInfo } from '../src/neighbors.js';
 import { PARTS } from '../src/parts.js';
 
@@ -63,7 +65,7 @@ export default async function market(page, { out, logs }) {
   const at = await g(() => { const r = document.querySelector('[data-count="5"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await page.touchscreen.tap(at.x, at.y); await page.touchscreen.tap(at.x, at.y); await until(() => /받았습니다/.test(document.getElementById('market-note').textContent)); await page.waitForTimeout(200);
   let f = await saved(FARM_KEY), money = priceOf('turnip', TODAY) * 5;
-  say('판 수와 받은 잎전이 농사 기록에 함께 적힌다. 두 번 눌러도 한 번이다', f.version === 10 && f.sold.turnip === 5 && f.earned === money && f.crops.turnip.count === 7, { sold: f.sold, earned: f.earned });
+  say('판 수와 받은 잎전이 농사 기록에 함께 적힌다. 두 번 눌러도 한 번이다', f.version === FARM_VERSION && f.sold.turnip === 5 && f.earned === money && f.crops.turnip.count === 7, { sold: f.sold, earned: f.earned });
   say('받은 것을 알리고 가진 잎전이 바뀐다', (await note()) === `순무 5개, 잎전 ${money}개를 받았습니다.` && (await text('#market-coins')) === String(money), [await note(), await text('#market-coins')]);
   await tap('[data-sell=goby]'); await tap('[data-count="2"]'); await until(() => /망둥어/.test(document.getElementById('market-note').textContent)); f = await saved(FARM_KEY); money += priceOf('goby', TODAY) * 2;
   say('물고기도 판다. 낚은 기록은 그대로다', f.sold.goby === 2 && f.earned === money && (await saved(FISHING_KEY)).log.goby.count === 2 && !(await has('[data-sell=goby]')));
@@ -154,5 +156,32 @@ export default async function market(page, { out, logs }) {
   await page.locator('#fish-log').tap(); await frames(3); await page.locator('#log-tab-farm').tap(); await frames(3); const farmText = await text('#log-farm li[data-kind=turnip]');
   await page.locator('#log-tab-gather').tap(); await frames(3); const gatherText = await text('#gather-list li[data-kind=pinecone]');
   say('수첩에 장터에서 판 수가 적힌다', /장터에서 판 것 2개/.test(farmText) && /장터에서 판 것 1개/.test(gatherText), [farmText, gatherText]);
+  // 10. 조개섬과 그늘숲의 것을 팔아 큰 물건을 산다(2026-12-25). 두 기록은 옛 1판에서 시작한다
+  const isle1 = JSON.stringify({ format: 'isle-log', version: 1, day: null, lit: [], taken: [], cave: null, seen: [], star: null, found: { shell: { count: 2, first: D }, star: { count: 1, first: D } }, left: {}, made: {} });
+  const wood1 = JSON.stringify({ format: 'wood-log', version: 1, day: null, taken: [], met: { hare: { gone: 3, friend: 0, first: D } }, found: { shard: 3 }, gear: {}, made: {}, horn: null });
+  await start({ ...RECORDS, [FARM_KEY]: farmLog({ sold: {}, earned: BIG.stone_lantern - PRICES.star - PRICES.shard, spent: 0, goods: {}, thanks: {} }, 9), [ISLE_KEY]: isle1, [WOOD_KEY]: wood1 });
+  await atStall(); await frames(3); await g(() => window.__game.market.open());
+  say('섬과 숲에서 얻은 것도 팔 것에 보인다', await g(() => ['shell', 'star', 'shard'].every((id) => document.querySelector(`[data-sell=${id}]`))));
+  await tap('[data-tab=big]'); await settle(); await measure('큰 물건');
+  const big = await g(() => [...document.querySelectorAll('[data-buy]')].map((b) => [b.dataset.buy, b.disabled]));
+  say('큰 물건 여섯이 늘 보이고, 모자라면 누를 수 없다', big.map((x) => x[0]).join() === BIG_IDS.join() && big.every((x) => x[1]), big);
+  await tap('[data-tab=sell]'); await tap('[data-sell=star]'); await tap('[data-count="1"]'); await until(() => /별돌/.test(document.getElementById('market-note').textContent));
+  await tap('[data-sell=shard]'); await tap('[data-count="1"]'); await until(() => /그늘 조각/.test(document.getElementById('market-note').textContent));
+  const si = await saved(ISLE_KEY), sw = await saved(WOOD_KEY);
+  say('판 것은 섬과 숲의 기록에 새 판으로 적히고, 찾은 수는 그대로다', si.version === 2 && si.sold.star === 1 && si.earned === PRICES.star && si.found.star.count === 1 && sw.version === 2 && sw.sold.shard === 1 && sw.earned === PRICES.shard, { si: [si.sold, si.earned], sw: [sw.sold, sw.earned] });
+  await tap('[data-tab=big]'); await tap('[data-buy=stone_lantern]'); await settle(); await page.screenshot({ path: `${out}-10-big.png` }); await tap('[data-act=buy]'); await until(() => /샀습니다/.test(document.getElementById('market-note').textContent)); f = await saved(FARM_KEY);
+  say('섬과 숲에서 번 잎전을 합쳐 큰 물건을 산다', f.goods.stone_lantern === 1 && f.spent === BIG.stone_lantern && (await text('#market-coins')) === '0', { goods: f.goods, spent: f.spent });
+  await tap('[data-tab=big]'); await settle(); say('큰 물건 화면에서도 창의 크기가 같다', new Set(Object.values(sizes)).size === 1, sizes);
+  for (const [width, height] of [[320, 568], [844, 390], [own.width, own.height]]) {
+    await page.setViewportSize({ width, height }); await frames(4);
+    const s = await g(() => { const w = document.getElementById('market-coins'); w.textContent = '9999'; const a = w.getBoundingClientRect(), b = [...document.querySelectorAll('.market-tabs button')].map((e) => ({ r: e.getBoundingClientRect(), over: e.scrollWidth - e.clientWidth })); return { gap: Math.round(b[0].r.left - a.right), small: Math.min(...b.map((x) => Math.min(x.r.width, x.r.height))), over: Math.max(...b.map((x) => x.over)) }; });
+    say(`${width}×${height}: 가진 잎전이 네 자리여도 단추에 가리지 않는다`, s.gap >= 0 && s.small >= 44 && s.over <= 0, s);
+  }
+  await tap('.life-close'); await page.locator('#fish-log').tap(); await frames(3); await page.locator('#log-tab-gather').tap(); await frames(3); const isleText = await text('#isle-list li[data-kind=star]'), woodText = await text('#wood-list li[data-kind=shard]');
+  say('수첩에 섬과 숲에서 판 것이 적힌다', /가진 것 0개/.test(isleText) && /판 것 1개/.test(isleText) && /가진 것 2개/.test(woodText) && /판 것 1개/.test(woodText), [isleText, woodText]);
+  await page.locator('#log-close, .log-close').first().tap().catch(() => {});
+  // 주민에게 섬에서 찾은 것을 건넨다
+  await g(() => window.__game.neighbors.handOver('haesol', 'shell')); const gave = await saved(ISLE_KEY), twice = await g(() => window.__game.neighbors.handOver('haesol', 'turnip'));
+  say('주민에게 건넨 것이 섬 기록에 적히고, 그날은 다른 것도 더 건네지 못한다', gave.gifts.haesol?.items.shell === 1 && twice.ok === false && twice.again === true, { gave: gave.gifts, twice });
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

@@ -1,7 +1,7 @@
 // 느티 장터의 규칙(2026-12-24, 15단계): 값, 좌판, 팔기, 사기, 답례, 옛 기록 읽기
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PRICES, PRICE_IDS, SHOP, SHOP_IDS, STALL, WANTED, WANTED_TIMES, KEEPSAKES, GOODS, THANKS, wantedOn, stallOn, priceOf, balance, buyCheck, thanksReady, goodsHold, trimSold, trimGoods, goodCount } from '../src/market.js';
+import { PRICES, PRICE_IDS, HOME_PRICE_IDS, SHOP, SHOP_IDS, STALL, WANTED, WANTED_TIMES, KEEPSAKES, GOODS, THANKS, wantedOn, stallOn, priceOf, balance, buyCheck, thanksReady, goodsHold, trimSold, trimGoods, goodCount } from '../src/market.js';
 import * as farm from '../src/farming.js';
 import * as gather from '../src/gathering.js';
 import { GIFT_ORDER, NEIGHBORS, BONDS } from '../src/neighbors.js';
@@ -49,11 +49,11 @@ test('오늘의 장터: 날짜만으로 정해지고, 물건은 이틀이면 모
   for (const day of days(120)) {
     const w = wantedOn(day), s = stallOn(day);
     assert.deepEqual(wantedOn(day), w); assert.deepEqual(stallOn(day), s);
-    assert.equal(new Set(w).size, WANTED); assert.ok(w.every((id) => PRICE_IDS.includes(id))); assert.equal(new Set(s).size, STALL); assert.ok(s.every((id) => SHOP_IDS.includes(id)));
+    assert.equal(new Set(w).size, WANTED); assert.ok(w.every((id) => HOME_PRICE_IDS.includes(id))); assert.equal(new Set(s).size, STALL); assert.ok(s.every((id) => SHOP_IDS.includes(id)));
     w.forEach((id) => seen.add(id)); sets.add([...s].sort().join());
     for (const id of PRICE_IDS) assert.equal(priceOf(id, day), PRICES[id] * (w.includes(id) ? WANTED_TIMES : 1));
   }
-  assert.equal(seen.size, PRICE_IDS.length, '모든 종류가 언젠가는 두 배가 된다'); assert.ok(sets.size > 6, `늘 같은 셋이 아니다 ${sets.size}`);
+  assert.equal(seen.size, HOME_PRICE_IDS.length, '모든 종류가 언젠가는 두 배가 된다'); assert.ok(sets.size > 6, `늘 같은 셋이 아니다 ${sets.size}`);
   // 오늘과 내일의 셋은 늘 다르다("날마다 바뀝니다")
   const year = days(730); for (let i = 1; i < year.length; i++) assert.notDeepEqual([...stallOn(year[i])].sort(), [...stallOn(year[i - 1])].sort(), year[i]);
   // 어느 날부터 세어도 사흘 안에 모든 물건을 만난다

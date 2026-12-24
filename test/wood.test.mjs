@@ -37,7 +37,7 @@ test('그늘숲: 만들면 드는 만큼 줄고, 기록을 되읽어도 같다',
 });
 test('그늘숲: 깨진 기록은 맞는 것만 남기고, 새 판은 읽지 않는다', () => {
   for (const bad of ['', '{', 'null', '[]', '{"format":"isle-log","version":1}']) assert.equal(W.parseWood(bad).ok, false);
-  assert.equal(W.parseWood(JSON.stringify({ format: 'wood-log', version: 2 })).newer, true);
+  assert.equal(W.parseWood(JSON.stringify({ format: 'wood-log', version: W.WOOD_VERSION + 1 })).newer, true);
   const r = W.parseWood(JSON.stringify({ format: 'wood-log', version: 1, day: 'x', taken: ['9:9'], met: { hare: { gone: 1, friend: 0, first: DAY }, toString: 3 }, found: { shard: 5, gold: 3 }, gear: { lamp: 2, bell: 1 }, made: { shade_lantern: 2 }, horn: 'a' }));
   assert.equal(r.ok, true); assert.deepEqual(r.state, { ...W.createWoodState(), met: { hare: { gone: 1, friend: 0, first: DAY } }, found: { shard: 5 }, gear: { lamp: 1 } }); assert.ok(r.dropped >= 6);
 });

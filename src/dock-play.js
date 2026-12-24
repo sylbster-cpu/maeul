@@ -4,6 +4,7 @@
 import { DOCK } from './dock.js';
 import { FINDS, FIND_ORDER, ISLE_KEY, ISLE_MAKES, ISLE_MAKE_ORDER, createIsleBook, createIsleSaver, createIsleState, foundCount, isleCostText, isleLeft, isleMade, isleMakeCheck, isleNeeds, isleSpend, isLeft } from './isle.js';
 import { kstSlot } from './gathering.js';
+import { givenOf, soldOf } from './goods-ledger.js';
 import { josa } from './neighbor-talk.js';
 
 const REACH = 0.9, LEAVE = 1.6, GUARD = 350, SHOWN = 3; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 하나를 한 뒤 손가락을 받지 않는 시간(밀리초), 돌단 단추의 수
@@ -18,7 +19,7 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
     const box = el('div'), title = el('p', '조개섬 · 바닷가 나루에서 배로 갑니다'), list = el('ul', null, 'log-list'), used = isleSpend(s.made); box.id = 'isle-log'; title.id = 'isle-title'; list.id = 'isle-list'; list.setAttribute('aria-labelledby', title.id);
     for (const id of seen) {
       const { label, unit } = FINDS[id], li = el('li'); li.dataset.kind = id;
-      li.append(el('strong', label), el('span', `가진 것 ${isleLeft(s, id)}${unit}`), el('small', [`찾은 것 ${foundCount(s, id)}${unit}`, used[id] && `만드는 데 쓴 것 ${used[id]}${unit}`, isLeft(s, id) && `돌단에 올린 것 1${unit}`].filter(Boolean).join(' · '))); list.append(li);
+      li.append(el('strong', label), el('span', `가진 것 ${isleLeft(s, id)}${unit}`), el('small', [`찾은 것 ${foundCount(s, id)}${unit}`, used[id] && `만드는 데 쓴 것 ${used[id]}${unit}`, isLeft(s, id) && `돌단에 올린 것 1${unit}`, givenOf(s, id) && `건넨 것 ${givenOf(s, id)}${unit}`, soldOf(s, id) && `판 것 ${soldOf(s, id)}${unit}`].filter(Boolean).join(' · '))); list.append(li);
     }
     for (const id of ISLE_MAKE_ORDER.filter((x) => isleMade(s, x))) { const li = el('li'); li.dataset.made = id; li.append(el('strong', ISLE_MAKES[id].label), el('span', `만든 것 ${isleMade(s, id)}개`)); list.append(li); }
     box.append(title, list); body.append(box);
@@ -92,5 +93,6 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
     drawActions(canUse() && yard && walk && idle());
     art.update(time, yard ? character.pos : null, view.viewSize);
   }
-  return { store, loadProblem: book.problem, update, action, bookTab, goods, refreshFromStorage: book.reload, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, get focused() { return focus; } };
+  // give: 주민에게 건네거나(neighbors-play.js) 장터에 판다(market-play.js). 명령 하나로 적는다
+  return { store, loadProblem: book.problem, update, action, bookTab, goods, give: book.record, refreshFromStorage: book.reload, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, get focused() { return focus; } };
 }
