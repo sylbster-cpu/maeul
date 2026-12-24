@@ -16,7 +16,8 @@ export const PLAZA = rect(0, -36, 24, -16);
 // 초원: 광장 동쪽. 가운데 (46, -28)
 export const MEADOW = rect(28, -40, 64, -16);
 // 잇는 길(걸을 수 있는 띠). 집 북쪽↔광장, 광장↔초원, 초원 남쪽↔기존 바깥의 북동쪽(한 바퀴 돌 수 있게), 광장↔농원
-export const LINKS = Object.freeze([rect(10, -16, 14, -15), rect(24, -28, 28, -24), rect(30, -16, 34, -15), rect(10.5, -38, 14.5, -36)]);
+// 모서리는 모두 정수 칸에 둔다. 농원 길이 10.5~14.5 라 끝 칸의 가운데가 모서리와 겹쳤고, 그 바깥 반 칸에 선 주민은 길을 찾고도 어귀를 지나지 못했다(2026-12-24 사용자 보고)
+export const LINKS = Object.freeze([rect(10, -16, 14, -15), rect(24, -28, 28, -24), rect(30, -16, 34, -15), rect(10, -38, 15, -36)]);
 // 농원: 광장 북쪽(2026-12-24, 16단계). 사과나무, 벌통, 양이 있다(care.js)
 export const ORCHARD = rect(0, -58, 24, -38);
 export const COMMON_AREAS = Object.freeze([PLAZA, MEADOW, ORCHARD, ...LINKS]);

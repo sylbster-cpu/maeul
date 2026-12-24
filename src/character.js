@@ -514,6 +514,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       let step = SPEED * pace * dt;
       if (!inputDir && path.length === 1) step = Math.min(step, Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z));
       const nx = pos.x + dir.x * step, nz = pos.z + dir.z * step;
+      const ox = pos.x, oz = pos.z;
       const free = blocked(pos.x, pos.z); // 물건 속에 갇혔으면 빠져나올 때까지 충돌을 끈다
       if (free || !blocked(nx, nz)) { pos.x = nx; pos.z = nz; moved = true; }
       // 한 축으로만 미끄러질 때는 그 축으로 실제로 움직일 때만 걸은 것으로 센다. 전에는 움직임이 0이어도 걸은 것으로 세어,
@@ -523,7 +524,8 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       const want = Math.atan2(dir.x, dir.z);
       const diff = Math.atan2(Math.sin(want - facing), Math.cos(want - facing));
       facing += diff * Math.min(1, dt * 14);
-      if (!moved && path.length) { stuck += dt; if (stuck > 0.5) path = []; } else stuck = 0;
+      // 벽을 따라 미끄러지는데 거의 나아가지 못하면 막힌 것으로 센다. 전에는 조금이라도 움직이면 걸은 것으로 세어 막힌 채 계속 걸었다(2026-12-24)
+      if (path.length && Math.hypot(pos.x - ox, pos.z - oz) < step * 0.1) { stuck += dt; if (stuck > 0.5) path = []; } else stuck = 0;
     }
     // 앉으러 간 칸에 닿았으면 올라앉는다. 앞의 의자에서 다 일어난 뒤에 시작한다
     if (goal && !path.length && sitK === 0) {
