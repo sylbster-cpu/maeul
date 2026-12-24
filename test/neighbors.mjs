@@ -117,8 +117,12 @@ export default async function neighbors(page, { out, logs }) {
   await stand('dani', 1.4, 0); await g(() => { const G = window.__game; G.input.setMode('build'); G.neighbors.visit('dani'); });
   say('꾸미기 중에 곁에서 찾아가도 걷기로 돌아온 뒤 이야기한다', await openTalk() && await g(() => window.__game.input.state.mode === 'walk')); await closeTalk();
   // 화면 밖의 주민은 그리지 않는다
-  const seen2 = await g(async () => { const G = window.__game; G.character.setPlace('yard', 12.5, -12.5, 0); G.view.snapFocus(12.5, -12.5); await new Promise((r) => setTimeout(r, 500)); return G.neighbors.people[0]; });
-  say('화면 밖의 주민은 그리지 않고, 화면 안이면 그린다', seen2.shown && !seen2.drawn && seen.drawn, seen2);
+  const from = (x, z) => g(async ([x, z]) => {
+    const G = window.__game; G.character.setPlace('yard', x, z, 0); G.view.snapFocus(x, z); await new Promise((r) => setTimeout(r, 1200));
+    const p = G.neighbors.people[0], at = G.view.screenPoint(p.pos.x, p.pos.z, 1); return { shown: p.shown, drawn: p.drawn, at: [Math.round(at.x), Math.round(at.y)], inside: at.x > 0 && at.x < innerWidth && at.y > 0 && at.y < innerHeight };
+  }, [x, z]);
+  const away = await from(12.5, 14), into = await from(17, -28);
+  say('화면 밖의 주민은 그리지 않고, 화면 안이면 그린다', away.shown && !away.inside && !away.drawn && into.inside && into.drawn, { away, into });
 
   // 7. 다시 열어도 그대로다. 때가 바뀌면 다른 곳에 있다
   await page.goto(page.url().replace(/\/(\?.*)?$/, '/?hour=22')); await ready(); await frames(4);
