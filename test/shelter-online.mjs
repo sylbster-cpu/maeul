@@ -1,5 +1,6 @@
 // 모의 서버로 온라인 화면 흐름을 검증한다. 운영 Firebase를 호출하지 않는다.
 import assert from 'node:assert/strict';
+import { GATHER_VERSION } from '../src/gathering.js';
 export default async function onlineShelter(page,{out,logs}){
   const ID='AbCdEf0123456789GhIj';
   const authMock=`
@@ -187,7 +188,7 @@ export default async function onlineShelter(page,{out,logs}){
   say('만들기를 누르면 저장이 끝날 때까지 버튼이 막힌다',pressed);
   const crafted=await page.evaluate(()=>({record:JSON.parse(localStorage.getItem('maeul:gathering')),tool:window.__shelter.tool,sheet:window.__shelter.sheet,
     message:document.getElementById('message').textContent}));
-  say('만들면 이 기기의 채집 기록에 쓴 수와 만든 수가 적히고 놓을 차례가 된다',crafted.record.version===4&&
+  say('만들면 이 기기의 채집 기록에 쓴 수와 만든 수가 적히고 놓을 차례가 된다',crafted.record.version===GATHER_VERSION&&
     crafted.record.spent.pinecone===4&&crafted.record.made.campfire===1&&crafted.record.log.pinecone.count===5&&
     crafted.tool==='campfire'&&!crafted.sheet&&crafted.message==='모닥불을 만들었습니다 · 놓을 빈 칸을 누르세요',JSON.stringify(crafted));
   await place('6_6');await page.waitForFunction(()=>window.__shelter.state.items.tree['1']?.kind==='campfire');

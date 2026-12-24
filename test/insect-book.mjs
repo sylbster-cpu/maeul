@@ -46,7 +46,7 @@ export default async function insectBook(page, { out, logs }) {
   // 1. 빈 수첩
   await seed(null); await open();
   let v = await look();
-  say('수첩의 칸은 채집·낚시·곤충·농사·발자취이고, 곤충 칸을 누르면 도감이 보인다', v.open && v.title === '수첩' && v.tabs.join() === '채집,낚시,곤충,농사,발자취' && v.pressed === '곤충' && v.shown, { 칸: v.tabs, 눌린칸: v.pressed });
+  say('수첩의 칸은 채집·낚시·곤충·농사·이웃·발자취이고, 곤충 칸을 누르면 도감이 보인다', v.open && v.title === '수첩' && v.tabs.join() === '채집,낚시,곤충,농사,이웃,발자취' && v.pressed === '곤충' && v.shown, { 칸: v.tabs, 눌린칸: v.pressed });
   say('메뉴에는 곤충 도감 단추가 따로 없다', await g(() => ![...document.querySelectorAll('#menu button')].some((b) => b.textContent.includes('곤충'))));
   say('서식처 넷이 제목으로 보인다', JSON.stringify(v.heads) === JSON.stringify(['꽃밭', '키 큰 풀', '바위 주변', '작은 나무 군락']), v.heads);
   say('빈 수첩: 모두 같은 ? 카드이고 누를 수 없다', v.found.length === 0 && v.unknown.length === 8 && new Set(v.unknown).size === 1 && v.unknown[0].includes('아직 발견하지 못함'), v.unknown[0]);

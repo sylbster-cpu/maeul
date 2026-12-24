@@ -156,7 +156,7 @@ export default async function farmTour(page, { out, logs }) {
   await page.waitForFunction(() => !!window.__game.farm.store.state.plots[0], null, { timeout: 30000 });
   await page.locator('#fish-log').tap(); await frames(3);
   const tabs = await g(() => [...document.querySelectorAll('.log-tabs button')].map((b) => ({ text: b.textContent, h: b.getBoundingClientRect().height })));
-  say('수첩의 칸은 채집·낚시·곤충·농사·이웃·발자취이고 단추는 누를 크기다', tabs.map((t) => t.text).join(',') === '채집,낚시,곤충,농사,발자취' && tabs.every((t) => t.h >= 44), tabs);
+  say('수첩의 칸은 채집·낚시·곤충·농사·이웃·발자취이고 단추는 누를 크기다', tabs.map((t) => t.text).join(',') === '채집,낚시,곤충,농사,이웃,발자취' && tabs.every((t) => t.h >= 44), tabs);
   await page.locator('#log-tab-farm').tap(); await frames(3);
   const book = () => g(() => {
     const panel = document.querySelector('#fish-layer .share-panel'), body = document.getElementById('log-farm');
