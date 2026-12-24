@@ -89,8 +89,9 @@ export default async function keepTour(page, { out, logs }) {
   await p2.waitForFunction(() => !document.getElementById('keep-ask').hidden); await p2.click('#keep-yes');
   say('하던 거래가 있으면 바꾸지 않고 까닭을 알린다', await until(p2, '하던 거래가 있어요') && JSON.parse(await get(p2, 'house-lab-web:save')).state.house.roof === JSON.parse(before).state.house.roof, await status(p2));
   await p2.click('#keep-no'); await p2.click('#keep-close');
-  await p2.evaluate(() => window.__game.store.dispatch({ type: 'setExterior', slot: 'roof', value: 'slate' })); await p2.waitForTimeout(800);
-  say('바꾸지 못한 뒤에도 집이 계속 저장된다', JSON.parse(await get(p2, 'house-lab-web:save')).state.house.roof === 'slate');
+  await p2.evaluate(() => window.__game.store.dispatch({ type: 'setExterior', slot: 'roof', value: 'slate' }));
+  // 저장은 0.4초 뒤에 하지만 느린 기계에서는 2초도 걸린다. 끝내 저장되지 않으면 실패다
+  say('바꾸지 못한 뒤에도 집이 계속 저장된다', await p2.waitForFunction(() => JSON.parse(localStorage.getItem('house-lab-web:save')).state.house.roof === 'slate', null, { timeout: 10000, polling: 100 }).then(() => true, () => false));
   // 저장 공간이 꽉 차 집을 저장하지 못할 때: 화면의 집을 담고, 바꾸지는 않는다
   await p2.evaluate(() => { localStorage.removeItem('maeul:trades'); window.__real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'house-lab-web:save') throw new Error('full'); return window.__real.call(this, k, v); }; window.__game.store.dispatch({ type: 'setExterior', slot: 'roof', value: 'moss' }); });
   await menuClick(p2, '#keep-action'); say('저장되지 않는다고 알린다', await until(p2, '저장 공간이 차서'), await status(p2));
