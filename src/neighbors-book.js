@@ -1,14 +1,10 @@
 // 주민과 이야기한 기록을 읽고 쓴다(2026-12-23, 15단계). 규칙과 명령은 neighbors.js 에 있고 여기는 저장소만 다룬다. three.js 와 DOM 을 부르지 않는다.
 // 읽지 못한 기록(깨졌거나 더 새 판) 위에는 쓰지 않는다. 그때와 저장소가 없을 때는 이번 접속 동안만 들고 있는다
+import { withLock } from './records.js';
 import { NEIGHBOR_KEY, emptyNeighbors, readNeighbors, validateNeighbor, applyNeighbor, serializeNeighbors } from './neighbors.js';
 
 // 웹 잠금 안에서 한 번 한다. 잠금이 없거나 얻지 못하면 잠금 없이 한다. 이미 시작한 일은 다시 하지 않는다
-export function withNeighborLock(work, locks = typeof navigator !== 'undefined' ? navigator.locks : null) {
-  if (!locks?.request) return Promise.resolve().then(work);
-  let ran = false;
-  const run = () => { ran = true; return work(); };
-  return Promise.resolve().then(() => locks.request(NEIGHBOR_KEY, run)).catch((error) => { if (ran) throw error; return work(); });
-}
+export const withNeighborLock = (work, locks) => withLock(NEIGHBOR_KEY, work, { locks });
 
 export function createNeighborBook({ storage = null, locks } = {}) {
   let state = emptyNeighbors(), writable = false, problem = false;

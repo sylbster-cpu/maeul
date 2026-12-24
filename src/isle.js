@@ -5,6 +5,7 @@
 // 가 본 방은 지도에 남는다. 계절이 바뀌면(한 주) 동굴의 길도 바뀐다. 체력이나 실패는 없고, 언제 돌아와도 찾은 것은 그대로 가진다.
 // 기록은 이 브라우저에만 따로 둔다(maeul:isle). 집 저장, 공유 링크, Firebase, 다른 생활의 기록과 섞지 않는다(AGENTS.md 규칙 6).
 // 바꾸는 것은 모두 validate → apply 를 지나고 되돌리는 명령(inverseOf)이 있다. three.js 와 DOM 을 부르지 않는다
+import { createRecordStore, createRecordSaver, recordCommand } from './records.js';
 import { validDay } from './gathering.js';
 import { seededRandom } from './forest.js';
 
@@ -174,23 +175,7 @@ export function apply(state, cmd) {
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
 export const inverseOf = (state) => ({ type: 'setIsle', ...copy(state) });
 
-export function createIsleStore(initial = createIsleState()) {
-  let state = initial;
-  const listeners = new Set();
-  return {
-    get state() { return state; },
-    can: (cmd) => validate(state, cmd),
-    dispatch(cmd) {
-      const result = validate(state, cmd);
-      if (!result.ok) return result;
-      const inverse = inverseOf(state); state = apply(state, cmd);
-      for (const fn of listeners) fn(cmd);
-      return { ok: true, inverse };
-    },
-    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  };
-}
+export const createIsleStore = (initial = createIsleState()) => createRecordStore(initial, { validate, apply, inverseOf });
 
 // ---- 저장 ----
 export const serializeIsle = (s) => JSON.stringify({ format: 'isle-log', ...copy(s), version: ISLE_VERSION });
@@ -218,45 +203,17 @@ export function parseIsle(text) {
     return result.ok ? { ok: true, state: store.state, dropped } : result;
   } catch { return no('섬 기록을 읽을 수 없습니다'); }
 }
-const isNewer = (text) => { try { const d = JSON.parse(text); return d?.format === 'isle-log' && Number(d.version) > ISLE_VERSION; } catch { return false; } };
-// 저장소 하나에 읽고 쓴다. 농원 기록(care.js createCareSaver)과 같은 규칙이다: 읽지 못한 기록은 옆(:broken)에 남기고, 더 새로운 판은 덮어쓰지 않는다
-export function createIsleSaver(storage, key = ISLE_KEY) {
-  return {
-    available: !!storage,
-    load() {
-      if (!storage) return null;
-      let text = null;
-      try { text = storage.getItem(key); } catch { return null; }
-      if (text === null) return { ok: true, state: createIsleState(), dropped: 0 };
-      const result = parseIsle(text);
-      if ((!result.ok && !result.newer) || result.dropped > 0) {
-        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ } }
-      return result;
-    },
-    save(state) {
-      if (!storage) return false;
-      try { const now = storage.getItem(key); if (now !== null && isNewer(now)) return false; storage.setItem(key, serializeIsle(state)); return true; } catch { return false; }
-    },
-    newerStored() { try { const now = storage?.getItem(key) ?? null; return now !== null && isNewer(now); } catch { return false; } },
-  };
-}
+// 저장소 하나에 읽고 쓴다. 읽지 못한 기록을 옆(:broken)에 남기고 더 새 판을 덮어쓰지 않는 규칙은 records.js 에 있다
+export const createIsleSaver = (storage, key = ISLE_KEY) => createRecordSaver(storage, key, { format: 'isle-log', version: ISLE_VERSION, empty: createIsleState, parse: parseIsle, serialize: serializeIsle });
 // 기록 하나를 여는 곳(마을의 나루와 작업대, 섬 화면)이 함께 쓰는 쓰기. 다른 탭이 저장한 것을 먼저 읽고 명령을 더한다.
 // 저장소가 있는데 쓰지 못했으면 명령 전으로 되돌린다
-export function createIsleBook(storage, locks = typeof navigator !== 'undefined' ? navigator.locks : null) {
+export function createIsleBook(storage, locks) {
   const saver = createIsleSaver(storage), first = saver.load(), store = createIsleStore(first?.ok ? first.state : createIsleState());
   const problem = !saver.available ? '이 화면에서는 기록이 남지 않습니다. 찾은 것은 이번 접속 동안만 갖고 있습니다' : first?.newer ? '더 새로운 판에서 저장한 섬 기록이 있어, 이 화면에서는 섬 기록을 저장하지 않습니다. 새로 고쳐 주세요'
     : first && !first.ok ? `${first.reason}. 새 기록으로 시작합니다` : first?.dropped ? `섬 기록 가운데 ${first.dropped}개는 맞지 않아 빼고 불러왔습니다` : '';
   const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
-  function record(cmd) {
-    const run = () => {
-      reload();
-      const before = store.state, r = store.dispatch(cmd); if (!r.ok) return r;
-      const saved = saver.save(store.state);
-      if (!saved && saver.available) { store.replace(before); return no(saver.newerStored() ? '더 새로운 판의 섬 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요' : '섬 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요'); }
-      return { ok: true, saved, before };
-    };
-    return locks?.request ? locks.request(ISLE_KEY, run).catch(() => run()) : Promise.resolve(run());
-  }
+  const why = { newer: '더 새로운 판의 섬 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요', full: '섬 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요', read: '섬 기록을 읽지 못해 저장하지 않았습니다. 새로 고쳐 주세요' };
+  const record = (cmd) => recordCommand({ key: ISLE_KEY, saver, store, locks }, cmd).then((r) => (r.ok || r.why === 'rule' ? r : no(why[r.why])));
   return { store, saver, problem, reload, record };
 }
 

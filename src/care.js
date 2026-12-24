@@ -7,6 +7,7 @@
 // 기록은 이 브라우저에만 따로 둔다(maeul:care). 집 저장, 공유 링크, Firebase, 다른 생활의 기록과 섞지 않는다(AGENTS.md 규칙 6).
 // 바꾸는 것은 모두 validate → apply 를 지나고 되돌리는 명령(inverseOf)이 있다. three.js 와 DOM 을 부르지 않는다.
 // 판 수와 받은 잎전, 주민에게 건넨 수, 만드는 데 쓴 수도 이 기록에 적는다(가진 수와 한 번에 적혀야 도중에 끊겨도 반만 적히지 않는다)
+import { createRecordStore, createRecordSaver } from './records.js';
 import { validDay } from './gathering.js';
 import { SEASONS } from './season.js';
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js';
@@ -200,23 +201,7 @@ export function settleClock(state, now) {
   return { type: 'setCare', ...next, trees: next.trees.map(pull), hive: { ...next.hive, at: pull(next.hive.at) }, sheep: next.sheep.map((s) => ({ ...s, at: pull(s.at) })) };
 }
 
-export function createCareStore(initial = createCareState()) {
-  let state = initial;
-  const listeners = new Set();
-  return {
-    get state() { return state; },
-    can: (cmd) => validate(state, cmd),
-    dispatch(cmd) {
-      const result = validate(state, cmd);
-      if (!result.ok) return result;
-      const inverse = inverseOf(state); state = apply(state, cmd);
-      for (const fn of listeners) fn(cmd);
-      return { ok: true, inverse };
-    },
-    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  };
-}
+export const createCareStore = (initial = createCareState()) => createRecordStore(initial, { validate, apply, inverseOf });
 
 // ---- 저장 ----
 export const serializeCare = (s) => JSON.stringify({ format: 'care-log', ...copy(s), version: CARE_VERSION });
@@ -246,28 +231,8 @@ export function parseCare(text) {
     return result.ok ? { ok: true, state: store.state, dropped: dropped + gave.dropped + sales.dropped + deals.dropped } : result;
   } catch { return no('농원 기록을 읽을 수 없습니다'); }
 }
-const isNewer = (text) => { try { const d = JSON.parse(text); return d?.format === 'care-log' && Number(d.version) > CARE_VERSION; } catch { return false; } };
-// 저장소 하나에 읽고 쓴다. 농사 기록(farming.js createFarmSaver)과 같은 규칙이다: 읽지 못한 기록은 옆(:broken)에 남기고, 더 새로운 판은 덮어쓰지 않는다
-export function createCareSaver(storage, key = CARE_KEY) {
-  return {
-    available: !!storage,
-    load() {
-      if (!storage) return null;
-      let text = null;
-      try { text = storage.getItem(key); } catch { return null; }
-      if (text === null) return { ok: true, state: createCareState(), dropped: 0 };
-      const result = parseCare(text);
-      if ((!result.ok && !result.newer) || result.dropped > 0) { // 몇 항목만 걸러 냈을 때도 원문을 남긴다
-        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ } }
-      return result;
-    },
-    save(state) {
-      if (!storage) return false;
-      try { const now = storage.getItem(key); if (now !== null && isNewer(now)) return false; storage.setItem(key, serializeCare(state)); return true; } catch { return false; }
-    },
-    newerStored() { try { const now = storage?.getItem(key) ?? null; return now !== null && isNewer(now); } catch { return false; } },
-  };
-}
+// 저장소 하나에 읽고 쓴다. 읽지 못한 기록을 옆(:broken)에 남기고 더 새 판을 덮어쓰지 않는 규칙은 records.js 에 있다
+export const createCareSaver = (storage, key = CARE_KEY) => createRecordSaver(storage, key, { format: 'care-log', version: CARE_VERSION, empty: createCareState, parse: parseCare, serialize: serializeCare });
 
 // ---- 손으로 빗기 (화면은 brush-ui.js. 기록이 아니다: 다 빗은 뒤에 brush 명령 하나로만 적는다) ----
 // 손가락이 양의 몸 위를 지나간 길이를 센다. 자리는 몸 가운데를 0,0 으로, 반지름을 1 로 본 값이다. 실패가 없고, 단추만 눌러도 끝난다(요리 손질과 같다)

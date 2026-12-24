@@ -2,6 +2,7 @@
 // 집의 상태(state.js)와 따로 둔다. 낚시 기록은 집 저장, 공유 링크, Firebase 에 섞지 않는다.
 // 기록을 바꾸는 것은 모두 명령을 거친다: validate → apply, 그리고 되돌리는 명령(inverseOf).
 // three.js 와 브라우저를 불러오지 않는다. 우연(rng)과 저장소(storage)는 밖에서 넘겨받는다.
+import { createRecordStore, createRecordSaver } from './records.js';
 import { POND, shoreZ } from './parts.js';
 
 // 낚시할 수 있는 물. 연못(마당 동쪽)과 바다(마당 남쪽 바닷가, 2026-11-22 사용자 결정)
@@ -253,26 +254,7 @@ export function inverseOf(state, cmd) {
   return { type: 'setLogEntry', fish: cmd.fish, entry: was ? { ...was } : null };
 }
 
-export function createFishingStore(initial = createFishingState()) {
-  let state = initial;
-  const listeners = new Set();
-  return {
-    get state() { return state; },
-    can: (cmd) => validate(state, cmd),
-    // 검증하고 적용한다. 통과하면 되돌리는 명령(inverse)도 돌려준다
-    dispatch(cmd) {
-      const result = validate(state, cmd);
-      if (!result.ok) return result;
-      const inverse = inverseOf(state, cmd);
-      state = apply(state, cmd);
-      for (const fn of listeners) fn(cmd);
-      return { ok: true, inverse };
-    },
-    // 다른 탭이 저장한 기록으로 바꾼다
-    replace(next) { state = next; for (const fn of listeners) fn({ type: 'replace' }); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  };
-}
+export const createFishingStore = (initial = createFishingState()) => createRecordStore(initial, { validate, apply, inverseOf });
 
 // ---- 저장 ----
 export const FISHING_KEY = 'house-lab-web:fishing';
@@ -308,41 +290,5 @@ export function parseFishing(text) {
   return { ok: true, state: store.state, dropped };
 }
 
-// 더 새로운 판(이 화면보다 나중에 나온 게임)에서 저장한 기록인지. 그런 기록은 읽지도 덮어쓰지도 않는다
-function isNewerRecord(text) {
-  try { const data = JSON.parse(text); return data?.format === 'fishing-log' && Number(data.version) > FISHING_VERSION; } catch { return false; }
-}
-
-// 저장소 하나에 읽고 쓴다. 저장소가 없거나 막혀 있으면 조용히 실패한다.
-// 읽지 못한 기록은 지우지 않고 옆(:broken)에 남겨 둔다. 이미 남겨 둔 것이 있으면 덮어쓰지 않는다.
-// 더 새로운 판의 기록은 망가진 것이 아니므로 옆에 옮기지 않고, 그 위에 쓰지도 않는다(그대로 남는다)
-export function createFishingSaver(storage, key = FISHING_KEY) {
-  return {
-    available: !!storage,
-    load() {
-      if (!storage) return null;
-      let text = null;
-      try { text = storage.getItem(key); } catch { return null; }
-      if (text === null) return { ok: true, state: createFishingState(), dropped: 0 };
-      const result = parseFishing(text);
-      if (!result.ok && !result.newer) {
-        try { if (storage.getItem(`${key}:broken`) === null) storage.setItem(`${key}:broken`, text); } catch { /* 남기지 못해도 계속한다 */ }
-      }
-      return result;
-    },
-    save(state) {
-      if (!storage) return false;
-      try {
-        const now = storage.getItem(key);
-        if (now !== null && isNewerRecord(now)) return false; // 더 새 판의 기록을 1판으로 덮어쓰지 않는다
-        storage.setItem(key, serializeFishing(state));
-        return true;
-      } catch { return false; }
-    },
-    // 지금 저장소에 더 새 판의 기록이 있는지 (저장하지 못한 까닭을 알리는 데 쓴다)
-    newerStored() {
-      if (!storage) return false;
-      try { const now = storage.getItem(key); return now !== null && isNewerRecord(now); } catch { return false; }
-    },
-  };
-}
+// 저장소 하나에 읽고 쓴다. 읽지 못한 기록을 옆(:broken)에 남기고 더 새 판을 덮어쓰지 않는 규칙은 records.js 에 있다
+export const createFishingSaver = (storage, key = FISHING_KEY) => createRecordSaver(storage, key, { format: 'fishing-log', version: FISHING_VERSION, empty: createFishingState, parse: parseFishing, serialize: serializeFishing });
