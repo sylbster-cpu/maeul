@@ -301,8 +301,9 @@ export function createPondView({ view, figure }) {
   // 잠자리가 다음에 머물 곳: 마당 쪽 물가 위나, 가끔 마당 끝까지 나와 집 쪽 사람 눈에 띄게 한다
   function dragonflyGoal(from) {
     for (let k = 0; k < 14; k++) { const p = dragonflySpot(); if (!nearBobber(p, 1.8) && clearWay(from, p)) return p; }
-    // 비켜 갈 길이 없으면 연못 건너편으로 간다
-    return new THREE.Vector3(POND.x + POND.rx + 1.2, 1.1, POND.z - POND.rz * 0.5);
+    // 비켜 갈 길이 없으면 연못 건너편으로 간다. 그 자리도 가리는 쪽이면(동쪽 물가에서 낚시할 때) 다른 쪽을 고른다
+    const away = [[1.2, -0.5], [1.2, 0.5], [-POND.rx * 2 - 1.2, -0.5], [-POND.rx * 2 - 1.2, 0.5]].map(([x, z]) => new THREE.Vector3(POND.x + POND.rx + x, 1.1, POND.z + POND.rz * z));
+    return away.find((p) => clearWay(from, p)) || away.find((p) => !overFolk(p)) || away[0];
   }
   // 화면에서 사람의 몸과 낚싯대, 줄을 가리는 자리인지. 카메라에서 본 가로와 세로로 잰다(앞뒤로 떨어져 있어도 화면에서 겹치면 가린다)
   // 몸은 발에서 머리 위까지의 네모, 낚싯대와 줄은 몸 앞에서 낚싯대 끝을 지나 찌까지 이은 선이다. 카메라의 기울기(낚시할 때 더 낮다)를 그대로 쓴다
@@ -315,7 +316,17 @@ export function createPondView({ view, figure }) {
     const t = rodTip(), tip = onScreen(t.x, t.y, t.z), end = throwTo || flight?.to || bobber.position, bob = onScreen(end.x, end.y, end.z); // 던지는 동안에는 찌가 떨어질 곳까지로 본다
     return aside(at, onScreen(x, y + 1, z), tip) < 0.6 || aside(at, tip, bob) < 0.6;
   }
-  function clearWay(from, to) { for (let k = 0.125; k <= 1; k += 0.125) if (overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k })) return false; return true; }
+  // 가는 길이 가리지 않는지. 가리는 자리에서 떠날 때는 벗어나는 데까지만 봐준다(안 봐주면 갈 곳이 없어 그 자리에 묶이고, 다 봐주면 줄을 가로질러 건너편으로 간다)
+  function clearWay(from, to) {
+    let out = !overFolk(from);
+    const [a, b] = onScreen(from.x, from.y, from.z), [c, d] = onScreen(to.x, to.y, to.z), far = Math.hypot(c - a, d - b);
+    for (let k = 0.125; k <= 1; k += 0.125) {
+      const over = overFolk({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k });
+      if (over && (out || far * k > 0.9)) return false;
+      out ||= !over;
+    }
+    return out;
+  }
   function fly(d, to) {
     const u = d.userData; u.from.copy(d.position); u.to.copy(to); u.t = 0;
     u.time = 0.25 + u.from.distanceTo(u.to) * 0.18; // 휙 날아간다
@@ -470,8 +481,8 @@ export function createPondView({ view, figure }) {
         const k = ease(u.t);
         d.position.lerpVectors(u.from, u.to, k);
         d.position.y += Math.sin(Math.PI * u.t) * 0.15;
-        // 날아가는 사이에 줄이 놓여 갈 곳이 가리는 자리가 되었으면 다른 곳으로 돌린다
-        if (rod.visible && overFolk(u.to)) { const to = dragonflyGoal(d.position); if (!overFolk(to)) fly(d, to); }
+        // 날아가는 사이에 줄이 놓여 갈 곳이 가리는 자리가 되었으면 다른 곳으로 돌린다. 낚싯대를 휘두르거나 감는 동안에는 줄이 쓸고 지나갈 뿐이라 두고, 방금 돌렸으면 조금 날아간 뒤에 다시 본다
+        if (rod.visible && !throwTo && !retract && u.t > 0.25 && overFolk(u.to)) { const to = dragonflyGoal(d.position); if (!overFolk(to)) fly(d, to); }
       } else if ((u.hover -= dt) > 0 && !overFolk(d.position)) {
         d.position.y = u.to.y + Math.sin(floatT * 5 + u.to.x) * 0.04; // 머물며 살짝 오르내린다
       } else {
