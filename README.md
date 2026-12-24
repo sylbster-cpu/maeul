@@ -91,7 +91,7 @@ npm test
 
 조개섬과 등불 동굴(나루, 소라, 갈림길, 벽 두드리기, 지도, 등불, 돌단, 작업대, 수첩, 두 탭. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/isle 390 844 test/isle.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 섬 화면은 `island.html`이고 `?day=2026-12-31` 을 붙이면 그 날의 동굴을 봅니다(확인용. `localhost`에서만 됩니다. 기록도 그 날로 적힙니다).
 
-따라 치기(곡 고르기, 내려오는 음 누르기, 쉬움과 보통, 기록, 그만두기. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs /music.html shots/follow 390 844 test/follow.mjs`로 본다.
+따라 치기(곡 고르기, 내려오는 음 누르기, 쉬움과 보통, 칼림바 건반, 판정과 점수와 등급, 끊긴 연주, 기록, 그만두기. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs /music.html shots/follow 390 844 test/follow.mjs`로 본다.
 
 계절 잔치(곡 고르기, 북 치기, 그만두기, 광장의 등불, 다시 열기, 다시 듣기, 친구의 곡 보관. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/festival 390 844 test/festival.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
 

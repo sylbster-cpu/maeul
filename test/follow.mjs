@@ -1,4 +1,4 @@
-// 따라 치기: 곡 고르기, 내려오는 음을 보고 누르기(쉬움·보통), 놓친 음, 기록, 그만두기, 화면이 가려졌을 때. 흉내 낸 터치이며 실제 휴대폰의 소리와 박자는 따로 봐야 한다
+// 따라 치기: 곡 고르기, 내려오는 음을 보고 누르기(쉬움·보통), 판정과 점수와 연속, 끊긴 연주, 기록, 그만두기, 화면이 가려졌을 때. 흉내 낸 터치이며 실제 휴대폰의 소리와 박자는 따로 봐야 한다
 export default async function follow(page, { out, logs }) {
   const say = (name, ok, more) => logs.push(`${ok ? '통과  ' : '실패  '}${name}${more === undefined ? '' : ` ${JSON.stringify(more)}`}`), g = (fn, arg) => page.evaluate(fn, arg);
   const ready = () => page.waitForFunction(() => window.__ready === true), base = new URL('/music.html', page.url()).href;
@@ -13,6 +13,7 @@ export default async function follow(page, { out, logs }) {
     }; go();
   }), [skip, where]);
   const text = (id) => page.locator(id).textContent(), best = () => g(() => JSON.parse(localStorage.getItem('maeul:follow') || '{}').best || {});
+  const told = async () => { const grade = await page.locator('#result-grade').isVisible() ? await text('#result-grade') : null, said = await text('#result-text'); return { grade, text: said, score: Number(said.replace(/[^0-9]/g, '')) || 0, count: await text('#result-count'), best: await text('#result-best') }; };
 
   await page.addInitScript(() => { const Real = window.AudioContext; window.AudioContext = class extends Real { constructor(...a) { super(...a); window.__context = this; } }; });
   say('처음 열면 따라 칠 곡을 고른다', await page.locator('#follow-layer').isVisible() && await page.locator('.tune').count() === 4);
@@ -24,15 +25,17 @@ export default async function follow(page, { out, logs }) {
   await page.tap('#mode-full'); say('고른 어려움이 켜져 보인다', await page.locator('#mode-full').getAttribute('aria-pressed') === 'true'); await page.getByRole('button', { name: '꽃길 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active);
   const lay = await g(() => { const k = [...document.querySelectorAll('.key')].map((b) => b.getBoundingClientRect()), l = document.getElementById('lanes').getBoundingClientRect(), s = document.getElementById('follow-stop').getBoundingClientRect(); return { row: new Set(k.map((r) => Math.round(r.top))).size, w: Math.min(...k.map((r) => r.width)), h: Math.min(...k.map((r) => r.height)), lanes: l.height, over: l.bottom <= k[0].top + 1, fits: Math.max(s.bottom, ...k.map((r) => r.bottom)) <= innerHeight && document.documentElement.scrollWidth <= innerWidth }; });
   say('건반 여덟이 한 줄로 서고 그 위로 음이 내려올 자리가 있다', lay.row === 1 && lay.w >= 42 && lay.h >= 44 && lay.lanes >= 120 && lay.over && lay.fits, lay);
+  const metal = await g(() => { const c = document.querySelector('.ui-canvas'), s = c.width / c.clientWidth; return [...document.querySelectorAll('.key')].map((b) => { const r = b.getBoundingClientRect(), p = c.getContext('2d').getImageData(Math.round((r.left + r.width / 2) * s), Math.round(r.top * s), 1, Math.round(r.height * s)).data; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.min(p[i], p[i + 1], p[i + 2]) > 205) n = i / 4; return Math.round(n / s); }); });
+  say('건반이 쇠막대로 그려지고 낮은 음일수록 길다', metal.every((h, i) => h > 25 && (!i || h < metal[i - 1])), metal); say('건반의 이름은 읽어 주는 기능에 남는다', await page.locator('#note-0').getAttribute('aria-label') !== null || /도/.test(await text('#note-0')));
   say('녹음과 재생은 감춘다', await page.locator('#record').isHidden() && await page.locator('#play').isHidden());
   // 첫 음이 가는 자리에 노란 음이 그려지고, 시간이 지난 만큼 아래로 내려간다. 느린 기계에서도 맞게 게임의 시계로 잰다
   const seen = await g(() => new Promise((done) => {
-    const c = document.querySelector('.ui-canvas'), k = document.getElementById('note-2').getBoundingClientRect(), l = document.getElementById('lanes').getBoundingClientRect(), s = c.width / c.clientWidth, x = Math.round((k.left + 10) * s), all = [];
+    const c = document.querySelector('.ui-canvas'), k = document.getElementById('note-2').getBoundingClientRect(), l = document.getElementById('lanes').getBoundingClientRect(), s = c.width / c.clientWidth, x = Math.round((k.left + k.width / 2) * s), all = [];
     const low = () => { const p = c.getContext('2d').getImageData(x, 0, 1, Math.round((l.bottom - 34) * s)).data; let y = -1; for (let i = 0; i < p.length / 4; i++) if (p[i * 4] > 250 && Math.abs(p[i * 4 + 1] - 217) < 8 && Math.abs(p[i * 4 + 2] - 128) < 12) y = i / s; return y; };
     const look = () => { const t = window.__music.follow.debug.t; if (t > 1000) all.push([Math.round(t), Math.round(low())]); if (t < 2100 || all.length < 2) requestAnimationFrame(look); else done([all[0], all.at(-1), l.height]); }; look();
   })), pace = (seen[1][1] - seen[0][1]) / (seen[1][0] - seen[0][0]), want = (seen[2] - 6) / 1800; say('음이 그려지고 시간만큼 아래로 내려온다', seen[0][1] > 0 && seen[1][0] - seen[0][0] > 200 && Math.abs(pace / want - 1) < 0.35, { seen, pace, want });
   await page.screenshot({ path: `${out}-lanes.png` });
-  await page.waitForFunction(() => { const d = window.__music.follow.debug; return d.t > d.chart[2].at + 300; }, null, { timeout: 15000 }); say('누르지 않으면 울리지 않고 곡은 이어진다', await g(() => window.__music.audio.played === 0 && window.__music.follow.active));
+  await page.waitForFunction(() => { const d = window.__music.follow.debug; return d.t > d.chart[2].at + 300; }, null, { timeout: 15000 }); say('누르지 않으면 울리지 않고 놓친 것으로 세며 기운이 준다', await g(() => { const d = window.__music.follow.debug; return window.__music.audio.played === 0 && d.last?.id === 'miss' && d.gauge < 100 && d.gauge > 0 && d.score === 0; }), await g(() => { const { last, gauge, score } = window.__music.follow.debug || {}; return { last, gauge, score }; }));
   await page.tap('#follow-stop'); say('그만두면 자유 연주로 돌아온다', !(await g(() => window.__music.follow.active)) && await page.locator('#record').isVisible() && await page.locator('#result-layer').isHidden() && Object.keys(await best()).length === 0);
   await page.tap('#note-0'); await page.waitForFunction(() => window.__music.audio.played === 1); say('그만둔 뒤 건반은 그대로 울린다', true);
 
@@ -40,14 +43,14 @@ export default async function follow(page, { out, logs }) {
   const song = { title: '친구의 노래', notes: [[0, 4], [600, 2], [800, 3], [1400, 7], [2000, 0]], createdAt: 1 }, link = await g(async (s) => (await import('/src/music-state.js')).musicLink(s, location.href), song);
   const visit = async (n) => { await page.goto(`${base}?n=${n}${link.slice(link.indexOf('#'))}`); await ready(); await page.locator('#listen-layer').waitFor(); };
   await visit(1); say('공유 주소로 오면 고르는 창이 가리지 않는다', await page.locator('#follow-layer').isHidden());
-  await page.tap('#follow-friend'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'left'); say('쉬움은 아무 데나 눌러도 맞는다', await text('#result-text') === '4음을 모두 쳤습니다', await text('#result-text'));
+  await page.tap('#follow-friend'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'left'); const first = await told(); say('쉬움은 아무 데나 눌러도 맞고 등급과 점수가 나온다', /놓침 0\n가장 긴 연속 4$/.test(first.count) && /^[SA]$/.test(first.grade) && first.score > 8000 && first.best === '', first);
   say('붙여 둔 음까지 다섯 음이 울린다', await g(() => window.__music.audio.played) === 5, await g(() => window.__music.audio.played)); await page.waitForTimeout(300); await page.screenshot({ path: `${out}-result.png` });
   await page.tap('#follow-other'); await page.tap('#mode-full'); const names = await page.locator('.tune strong').allTextContents(); say('친구의 곡도 고를 수 있다', names.length === 5 && names[4] === '친구의 노래', names);
-  await page.getByRole('button', { name: '친구의 노래 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active); await perform([1], 'keys'); say('보통은 그 건반을 눌러야 하고 놓친 것은 세지 않는다', await text('#result-text') === '5음 가운데 4음', await text('#result-text'));
-  await page.tap('#follow-again'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'wrong'); say('다른 건반은 울리기만 한다', await text('#result-text') === '5음 가운데 0음' && await text('#result-best') === '가장 잘 친 것은 4음', [await text('#result-text'), await text('#result-best')]);
-  await page.tap('#follow-again'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'column'); say('내려오는 자리를 눌러도 된다', await text('#result-text') === '5음을 모두 쳤습니다' && await text('#result-best') === '지금까지 가장 잘 쳤습니다', await text('#result-text'));
-  const kept = Object.values(await best()); say('쉬움과 보통의 가장 잘 친 것을 따로 남긴다', kept.length === 1 && String(kept[0].easy) === '4,4' && String(kept[0].full) === '5,5', kept);
-  await visit(2); await page.tap('#close-listen'); await page.tap('#follow'); await page.tap('#mode-full'); say('다시 와도 기록이 보인다', (await page.locator('.tune-name span').allTextContents())[4] === '5음 가운데 5음');
+  await page.getByRole('button', { name: '친구의 노래 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active); await perform([1], 'keys'); const four = await told(); say('놓치면 연속이 끊기고 점수가 준다', /놓침 1\n가장 긴 연속 [23]$/.test(four.count) && four.score > 4000 && four.score < 8000, four);
+  await page.tap('#follow-again'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'wrong'); const out0 = await told(), kept0 = Object.values(await best())[0]; say('다른 건반만 누르면 연주가 끊기고 기록하지 않는다', out0.text === '연주가 끊겼습니다' && out0.grade === null && kept0.full.score === four.score, [out0, kept0]); await page.waitForTimeout(300); await page.screenshot({ path: `${out}-fail.png` });
+  await page.tap('#follow-again'); await page.waitForFunction(() => window.__music.follow.active); await perform([], 'column'); const five = await told(); say('내려오는 자리를 눌러도 되고, 더 잘 치면 새 기록이라고 알린다', /놓침 0\n가장 긴 연속 5$/.test(five.count) && five.score > four.score && five.best === '새 기록입니다', five);
+  const kept = Object.values(await best()); say('쉬움과 보통의 가장 잘 친 것을 따로 남긴다', kept.length === 1 && kept[0].easy.hit === 4 && kept[0].easy.score === first.score && kept[0].full.hit === 5 && kept[0].full.score === five.score, kept);
+  await visit(2); await page.tap('#close-listen'); await page.tap('#follow'); await page.tap('#mode-full'); say('다시 와도 기록이 보인다', (await page.locator('.tune-name span').allTextContents())[4] === `${five.grade} · ${five.text}`, await page.locator('.tune-name span').allTextContents());
 
   // 진짜 탭 한 번은 한 번만 울린다. 소리가 멎어 있었어도 그렇다
   const played = () => g(() => window.__music.audio.played), one = async (id) => { const n = await played(); await page.tap(id); await page.waitForTimeout(500); return (await played()) - n; };
