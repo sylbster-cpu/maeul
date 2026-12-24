@@ -4,6 +4,77 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>마을 · 그늘숲</title>
+<!-- 미리 받을 것: tools/preload.mjs 가 적는다. 손으로 고치지 않는다 -->
+<link rel="modulepreload" href="src/loading-canvas.js">
+<link rel="modulepreload" href="src/page-canvas.js">
+<link rel="modulepreload" href="src/canvas-ui.js">
+<link rel="modulepreload" href="src/canvas-skins.js">
+<link rel="modulepreload" href="src/market-art.js">
+<link rel="modulepreload" href="src/wood-entry.js">
+<link rel="modulepreload" href="src/assets.js">
+<link rel="modulepreload" href="src/three.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="src/furniture-art.js">
+<link rel="modulepreload" href="src/wood-play.js">
+<link rel="modulepreload" href="src/wood-view.js">
+<link rel="modulepreload" href="src/character.js">
+<link rel="modulepreload" href="src/parts.js">
+<link rel="modulepreload" href="src/forest.js">
+<link rel="modulepreload" href="src/state.js">
+<link rel="modulepreload" href="src/fishing.js">
+<link rel="modulepreload" href="src/records.js">
+<link rel="modulepreload" href="src/commons.js">
+<link rel="modulepreload" href="src/village-life-rules.js">
+<link rel="modulepreload" href="src/season.js">
+<link rel="modulepreload" href="src/care.js">
+<link rel="modulepreload" href="src/gathering.js">
+<link rel="modulepreload" href="src/weather.js">
+<link rel="modulepreload" href="src/gifts.js">
+<link rel="modulepreload" href="src/trade-log.js">
+<link rel="modulepreload" href="src/market.js">
+<link rel="modulepreload" href="src/dock.js">
+<link rel="modulepreload" href="src/fx.js">
+<link rel="modulepreload" href="src/particles.js">
+<link rel="modulepreload" href="src/wind.js">
+<link rel="modulepreload" href="src/villager-art.js">
+<link rel="modulepreload" href="src/villager-motion.js">
+<link rel="modulepreload" href="src/neighbors-view.js">
+<link rel="modulepreload" href="src/neighbors.js">
+<link rel="modulepreload" href="src/farming.js">
+<link rel="modulepreload" href="src/isle.js">
+<link rel="modulepreload" href="src/goods-ledger.js">
+<link rel="modulepreload" href="src/wood.js">
+<link rel="modulepreload" href="src/shade.js">
+<link rel="modulepreload" href="src/art-style.js">
+<link rel="modulepreload" href="src/nature-art.js">
+<link rel="modulepreload" href="src/market-model.js">
+<link rel="modulepreload" href="src/model-kit.js">
+<link rel="modulepreload" href="src/big-model.js">
+<link rel="modulepreload" href="src/isle-model.js">
+<link rel="modulepreload" href="src/wood-model.js">
+<link rel="modulepreload" href="src/wood-art.js">
+<link rel="modulepreload" href="src/neighbor-talk.js">
+<link rel="modulepreload" href="src/bench-play.js">
+<link rel="modulepreload" href="src/shelf-ui.js">
+<link rel="modulepreload" href="src/fish-art.js">
+<link rel="modulepreload" href="src/isle-art.js">
+<link rel="modulepreload" href="src/stall-style.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/haptics.js">
+<link rel="preload" href="assets/models.json" as="fetch" crossorigin>
+<link rel="preload" href="assets/tex_furniture.png" as="image" crossorigin>
+<script>{
+  const again = (text) => {
+    if (document.getElementById('load-again')) return;
+    let p = document.getElementById('loading'); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
+    const b = document.createElement('button'); b.id = 'load-again'; b.type = 'button'; b.textContent = '다시 열기';
+    b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;'; b.onclick = () => location.reload();
+    p.hidden = false; p.textContent = text; p.append(b);
+  };
+  addEventListener('error', (e) => { if (e.target?.type === 'module' && e.target.src) again('다 받지 못했습니다.'); }, true);
+  setTimeout(() => { const p = document.getElementById('loading'); if (p && !p.hidden && !p.querySelector('button')) again('여는 데 오래 걸립니다.'); }, 20000);
+}</script>
+<!-- 미리 받을 것 끝 -->
 <style>
 :root{color-scheme:light;--ink:#4a2f1b;--muted:#76583c;--paper:#fffaec;--edge:#dfc79b;--accent:#f4b740;font:15px 'Village Round','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
 *{box-sizing:border-box}

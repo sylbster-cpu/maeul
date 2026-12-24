@@ -1,5 +1,169 @@
 <title>집짓기 시제품 웹판</title>
 <link rel="preload" href="assets/village-round.woff2" as="font" type="font/woff2" crossorigin>
+<!-- 미리 받을 것: tools/preload.mjs 가 적는다. 손으로 고치지 않는다 -->
+<link rel="modulepreload" href="src/loading-canvas.js">
+<link rel="modulepreload" href="src/page-canvas.js">
+<link rel="modulepreload" href="src/canvas-ui.js">
+<link rel="modulepreload" href="src/canvas-skins.js">
+<link rel="modulepreload" href="src/market-art.js">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/assets.js">
+<link rel="modulepreload" href="src/three.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="src/furniture-art.js">
+<link rel="modulepreload" href="src/parts.js">
+<link rel="modulepreload" href="src/fishing.js">
+<link rel="modulepreload" href="src/records.js">
+<link rel="modulepreload" href="src/commons.js">
+<link rel="modulepreload" href="src/village-life-rules.js">
+<link rel="modulepreload" href="src/season.js">
+<link rel="modulepreload" href="src/care.js">
+<link rel="modulepreload" href="src/gathering.js">
+<link rel="modulepreload" href="src/forest.js">
+<link rel="modulepreload" href="src/weather.js">
+<link rel="modulepreload" href="src/state.js">
+<link rel="modulepreload" href="src/gifts.js">
+<link rel="modulepreload" href="src/trade-log.js">
+<link rel="modulepreload" href="src/market.js">
+<link rel="modulepreload" href="src/dock.js">
+<link rel="modulepreload" href="src/farm-goods.js">
+<link rel="modulepreload" href="src/farming.js">
+<link rel="modulepreload" href="src/isle.js">
+<link rel="modulepreload" href="src/goods-ledger.js">
+<link rel="modulepreload" href="src/wood.js">
+<link rel="modulepreload" href="src/shade.js">
+<link rel="modulepreload" href="src/gathering-play.js">
+<link rel="modulepreload" href="src/view.js">
+<link rel="modulepreload" href="src/art-style.js">
+<link rel="modulepreload" href="src/nature-art.js">
+<link rel="modulepreload" href="src/thumbs.js">
+<link rel="modulepreload" href="src/render-detail.js">
+<link rel="modulepreload" href="src/lighting-art.js">
+<link rel="modulepreload" href="src/fx.js">
+<link rel="modulepreload" href="src/particles.js">
+<link rel="modulepreload" href="src/wind.js">
+<link rel="modulepreload" href="src/beach-view.js">
+<link rel="modulepreload" href="src/coast-clip.js">
+<link rel="modulepreload" href="src/forest-view.js">
+<link rel="modulepreload" href="src/sign-font.js">
+<link rel="modulepreload" href="src/found-model.js">
+<link rel="modulepreload" href="src/wind-shader.js">
+<link rel="modulepreload" href="src/trail-view.js">
+<link rel="modulepreload" href="src/commons-view.js">
+<link rel="modulepreload" href="src/birds.js">
+<link rel="modulepreload" href="src/daylight.js">
+<link rel="modulepreload" href="src/rain-art.js">
+<link rel="modulepreload" href="src/snow-art.js">
+<link rel="modulepreload" href="src/wreath-model.js">
+<link rel="modulepreload" href="src/farm-model.js">
+<link rel="modulepreload" href="src/market-model.js">
+<link rel="modulepreload" href="src/model-kit.js">
+<link rel="modulepreload" href="src/big-model.js">
+<link rel="modulepreload" href="src/care-model.js">
+<link rel="modulepreload" href="src/isle-model.js">
+<link rel="modulepreload" href="src/wood-model.js">
+<link rel="modulepreload" href="src/character.js">
+<link rel="modulepreload" href="src/villager-art.js">
+<link rel="modulepreload" href="src/villager-motion.js">
+<link rel="modulepreload" href="src/input.js">
+<link rel="modulepreload" href="src/sample.js">
+<link rel="modulepreload" href="src/history.js">
+<link rel="modulepreload" href="src/ui.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/trail-music.js">
+<link rel="modulepreload" href="src/haptics.js">
+<link rel="modulepreload" href="src/save.js">
+<link rel="modulepreload" href="src/house-transfer.js">
+<link rel="modulepreload" href="src/share.js">
+<link rel="modulepreload" href="src/share-route.js">
+<link rel="modulepreload" href="src/online-data.js">
+<link rel="modulepreload" href="src/online.js">
+<link rel="modulepreload" href="src/firebase-config.js">
+<link rel="modulepreload" href="src/online-service.js">
+<link rel="modulepreload" href="src/online-ui.js">
+<link rel="modulepreload" href="src/account-home-ui.js">
+<link rel="modulepreload" href="src/google-account.js">
+<link rel="modulepreload" href="src/account-home.js">
+<link rel="modulepreload" href="src/fishing-view.js">
+<link rel="modulepreload" href="src/pond-shore.js">
+<link rel="modulepreload" href="src/fish-art.js">
+<link rel="modulepreload" href="src/fish-hold.js">
+<link rel="modulepreload" href="src/fishing-motion.js">
+<link rel="modulepreload" href="src/fish-flight.js">
+<link rel="modulepreload" href="src/fishing-play.js">
+<link rel="modulepreload" href="src/fishing-spot.js">
+<link rel="modulepreload" href="src/fishing-ui.js">
+<link rel="modulepreload" href="src/wreath-ui.js">
+<link rel="modulepreload" href="src/hint-memory.js">
+<link rel="modulepreload" href="src/fps-meter.js">
+<link rel="modulepreload" href="src/village-friends.js">
+<link rel="modulepreload" href="src/shelter-together.js">
+<link rel="modulepreload" href="src/shelter-presence.js">
+<link rel="modulepreload" href="src/shelter-state.js">
+<link rel="modulepreload" href="src/shelter-memory.js">
+<link rel="modulepreload" href="src/village-members.js">
+<link rel="modulepreload" href="src/village-life.js">
+<link rel="modulepreload" href="src/stall-style.js">
+<link rel="modulepreload" href="src/guide-walk.js">
+<link rel="modulepreload" href="src/insect-book-ui.js">
+<link rel="modulepreload" href="src/insect-art.js">
+<link rel="modulepreload" href="src/shelter-craft.js">
+<link rel="modulepreload" href="src/village-life-view.js">
+<link rel="modulepreload" href="src/insect-model.js">
+<link rel="modulepreload" href="src/cooking.js">
+<link rel="modulepreload" href="src/cook-ui.js">
+<link rel="modulepreload" href="src/shelf-ui.js">
+<link rel="modulepreload" href="src/neighbors.js">
+<link rel="modulepreload" href="src/isle-art.js">
+<link rel="modulepreload" href="src/wood-art.js">
+<link rel="modulepreload" href="src/bench-play.js">
+<link rel="modulepreload" href="src/pond-frogs.js">
+<link rel="modulepreload" href="src/forest-squirrels.js">
+<link rel="modulepreload" href="src/trail-critters.js">
+<link rel="modulepreload" href="src/puddles.js">
+<link rel="modulepreload" href="src/footprints-ui.js">
+<link rel="modulepreload" href="src/footprints.js">
+<link rel="modulepreload" href="src/music-state.js">
+<link rel="modulepreload" href="src/festival.js">
+<link rel="modulepreload" href="src/season-book.js">
+<link rel="modulepreload" href="src/farming-play.js">
+<link rel="modulepreload" href="src/farming-ui.js">
+<link rel="modulepreload" href="src/neighbors-play.js">
+<link rel="modulepreload" href="src/neighbor-talk.js">
+<link rel="modulepreload" href="src/neighbors-book.js">
+<link rel="modulepreload" href="src/neighbors-view.js">
+<link rel="modulepreload" href="src/neighbors-ui.js">
+<link rel="modulepreload" href="src/market-play.js">
+<link rel="modulepreload" href="src/farming-view.js">
+<link rel="modulepreload" href="src/care-play.js">
+<link rel="modulepreload" href="src/brush-ui.js">
+<link rel="modulepreload" href="src/care-view.js">
+<link rel="modulepreload" href="src/dock-play.js">
+<link rel="modulepreload" href="src/dock-view.js">
+<link rel="modulepreload" href="src/thicket-play.js">
+<link rel="modulepreload" href="src/thicket.js">
+<link rel="modulepreload" href="src/thicket-view.js">
+<link rel="modulepreload" href="src/festival-play.js">
+<link rel="modulepreload" href="src/drum-ui.js">
+<link rel="modulepreload" href="src/music-audio.js">
+<link rel="modulepreload" href="src/festival-view.js">
+<link rel="modulepreload" href="src/year-play.js">
+<link rel="modulepreload" href="src/year.js">
+<link rel="modulepreload" href="src/year-view.js">
+<link rel="preload" href="assets/models.json" as="fetch" crossorigin>
+<link rel="preload" href="assets/tex_furniture.png" as="image" crossorigin>
+<script>{
+  const again = (text) => {
+    if (document.getElementById('load-again')) return;
+    let p = document.getElementById('loading'); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
+    const b = document.createElement('button'); b.id = 'load-again'; b.type = 'button'; b.textContent = '다시 열기';
+    b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;'; b.onclick = () => location.reload();
+    p.hidden = false; p.textContent = text; p.append(b);
+  };
+  addEventListener('error', (e) => { if (e.target?.type === 'module' && e.target.src) again('다 받지 못했습니다.'); }, true);
+  setTimeout(() => { const p = document.getElementById('loading'); if (p && !p.hidden && !p.querySelector('button')) again('여는 데 오래 걸립니다.'); }, 20000);
+}</script>
+<!-- 미리 받을 것 끝 -->
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
   /* 한 화면 앱: 3D 집터가 바탕이고, 그 위에 도구 쟁반과 작은 팻말이 뜬다 */
