@@ -443,7 +443,7 @@ async function start(saved = {}) {
   const history = createHistory(store, { guard: (cmds) => {
     const found = gathering ? checkFoundCommands(store.state, gathering.store.state, cmds) : { ok: true };
     return found.ok ? checkMadeCommands(store.state, farmRecord(), cmds) : found;
-  }, guardBack: (cmds) => foundBack?.(store.state, cmds) || { ok: true } }); // 처음 놓인 가구는 기록에 넣지 않는다
+  }, guardBack: (cmds) => foundBack?.(store.state, cmds) || null }); // 처음 놓인 가구는 기록에 넣지 않는다
   // 낚시. 기록은 이 브라우저에 집과 따로 저장한다. 친구 집을 구경하는 중에도 내 낚시 기록에 남는다
   const pondView = createPondView({ view, figure: character.figure });
   view.onSeason((season) => pondView.setSeason(season)); // 연못가의 풀과 갈대도 계절의 빛깔로(src/season.js)

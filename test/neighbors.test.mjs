@@ -164,8 +164,9 @@ test('기록 저장기: 다른 탭의 것을 먼저 읽고, 읽지 못한 것 �
   }
   const full = memory(); full.setItem = () => { throw new Error('가득 참'); }; const c = createNeighborBook({ storage: full, locks: null });
   assert.deepEqual(await c.talk('dani', DAY), { fresh: true, saved: false }); assert.equal(c.state.met.dani.days, 1);
-  c.load(); assert.equal(c.state.met.dani.days, 1, '다시 읽어도 잊지 않는다'); assert.deepEqual(await c.talk('dani', DAY), { fresh: false, saved: true }); assert.equal(full.getItem(NEIGHBOR_KEY), null);
-  delete full.setItem; full.setItem = (k, v) => full.map.set(k, v); assert.deepEqual(await c.talk('haesol', DAY), { fresh: true, saved: true });
+  c.load(); assert.equal(c.state.met.dani.days, 1, '다시 읽어도 잊지 않는다'); assert.deepEqual(await c.talk('dani', DAY), { fresh: false, saved: false }); assert.equal(full.getItem(NEIGHBOR_KEY), null);
+  delete full.setItem; full.setItem = (k, v) => full.map.set(k, v); assert.deepEqual(await c.talk('dani', DAY), { fresh: false, saved: true }, '쓸 수 있게 되면 같은 날 다시 말해도 적는다');
+  assert.deepEqual(await c.talk('haesol', DAY), { fresh: true, saved: true });
   assert.deepEqual(Object.keys(readNeighbors(full.getItem(NEIGHBOR_KEY)).state.met), ['dani', 'haesol']);
   const none = createNeighborBook({ locks: null }); assert.deepEqual(await none.talk('dani', DAY), { fresh: true, saved: false });
 });
@@ -248,7 +249,29 @@ test('꾸미기의 되돌리기: 치운 뒤 건넨 것은 다시 놓이지 않�
     assert.ok((redo ? history.redo() : history.undo()).ok); assert.equal(placed(), 1);
     assert.ok((redo ? history.undo() : history.redo()).ok); assert.equal(placed(), 0);
     assert.ok(g.dispatch({ type: 'give', who: 'dani', id: 'pinecone', day: DAY, placed: { pinecone: 0 } }).ok);
-    const r = redo ? history.redo() : history.undo(); assert.equal(r.ok, false); assert.match(r.reason, /남은 솔방울이 없습니다/); assert.equal(placed(), 0);
+    const r = redo ? history.redo() : history.undo(); assert.equal(r.ok, false); assert.match(r.reason, /솔방울 1개는 다시 놓지 않았습니다/); assert.equal(placed(), 0);
   }
   assert.equal(gather.foundShort({ owned: 0, available: 0, count: 1 }), '남은 것 없음'); assert.match(gather.foundHint('pinecone', { owned: 0, placed: 0, available: 0, count: 1 }), /모두 썼습니다/);
+});
+
+test('모두 치운 뒤 하나를 건네고 되돌리면 건넨 것만 빠지고 나머지는 돌아온다. 다시 하기와 되돌리기도 이어진다', () => {
+  const home = createStore(createState(), 'p1'), g = gatherWith({ pinecone: 2, feather: 1 }), guard = gather.createFoundBackGuard(g);
+  const history = createHistory(home, { guard: (c) => gather.checkFoundCommands(home.state, g.state, c), guardBack: (c) => guard(home.state, c) });
+  const part = (kind) => Object.keys(PARTS).find((id) => PARTS[id].found === kind), put = (id, name, x) => ({ type: 'placeObject', space: 'yard', id, part: name, x, y: 2, rot: 0, by: 'p1' });
+  const ids = () => Object.keys(home.state.spaces.yard.objects).sort();
+  const chair = Object.keys(PARTS).find((id) => /chair|stool/.test(id));
+  for (const cmd of [put('a', part('pinecone'), 1), put('b', part('pinecone'), 3), put('c', part('feather'), 5), put('d', chair, 7)]) assert.ok(history.run([cmd]).ok, cmd.part);
+  assert.ok(history.run(['a', 'b', 'c', 'd'].map((id) => ({ type: 'removeObject', space: 'yard', id }))).ok); assert.deepEqual(ids(), []);
+  assert.ok(g.dispatch({ type: 'give', who: 'dani', id: 'pinecone', day: DAY, placed: {} }).ok);
+  const r = history.undo(); assert.ok(r.ok); assert.match(r.note, /솔방울 1개/);
+  assert.equal(ids().length, 3); assert.ok(ids().includes('c') && ids().includes('d')); assert.equal(gather.placedFound(home.state).pinecone, 1);
+  assert.ok(history.redo().ok); assert.deepEqual(ids(), []); const again = history.undo(); assert.ok(again.ok); assert.equal(ids().length, 3); assert.equal(again.note, undefined);
+});
+
+test('쓴 적이 없으면 가진 것보다 많이 놓인 집의 되돌리기를 막지 않는다(줍기를 저장하지 못해 되돌아간 때도)', () => {
+  const home = createStore(createState(), 'p1'), g = gatherWith({ pinecone: 1 }), guard = gather.createFoundBackGuard(g), part = Object.keys(PARTS).find((id) => PARTS[id].found === 'pinecone');
+  for (const [id, x] of [['a', 1], ['b', 3], ['c', 5]]) assert.ok(home.dispatch({ type: 'placeObject', space: 'yard', id, part, x, y: 2, rot: 0, by: 'p1' }).ok);
+  const history = createHistory(home, { guardBack: (c) => guard(home.state, c) }), before = g.state;
+  assert.ok(g.dispatch({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: gather.GATHER.pinecone.min, first: DAY, count: 2 } }).ok); g.replace(before);
+  assert.ok(history.run([{ type: 'removeObject', space: 'yard', id: 'b' }]).ok); assert.deepEqual(history.undo(), { ok: true }); assert.equal(gather.placedFound(home.state).pinecone, 3);
 });

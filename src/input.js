@@ -392,6 +392,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     cancel(); // 들고 있던 가구는 내려놓는다
     const r = history.undo();
     if (!r.ok) ui.toast(r.reason, r.reason === '되돌릴 것이 없습니다' ? 'info' : 'error');
+    else if (r.note) ui.toast(r.note);
     syncUI();
     refresh();
   }
@@ -399,6 +400,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     cancel();
     const r = history.redo();
     if (!r.ok) ui.toast(r.reason, r.reason === '다시 할 것이 없습니다' ? 'info' : 'error');
+    else if (r.note) ui.toast(r.note);
     syncUI();
     refresh();
   }

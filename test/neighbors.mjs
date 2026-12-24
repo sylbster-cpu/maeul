@@ -114,6 +114,8 @@ export default async function neighbors(page, { out, logs }) {
   await g(() => { const G = window.__game; G.character.setPlace('yard', 14.5, -24.5, 0); G.neighbors.visit('dani'); }); await page.locator('#fish-log').tap();
   await until(() => !window.__game.neighbors.pending); await frames(4);
   say('걷는 동안 연 창 위에 이야기를 덮지 않는다', await g(() => !window.__game.neighbors.talking && !document.getElementById('fish-layer').hidden)); await page.locator('#fish-close').tap();
+  await stand('dani', 1.4, 0); await g(() => { const G = window.__game; G.input.setMode('build'); G.neighbors.visit('dani'); });
+  say('꾸미기 중에 곁에서 찾아가도 걷기로 돌아온 뒤 이야기한다', await openTalk() && await g(() => window.__game.input.state.mode === 'walk')); await closeTalk();
   // 화면 밖의 주민은 그리지 않는다
   const seen2 = await g(async () => { const G = window.__game; G.character.setPlace('yard', 12.5, -12.5, 0); G.view.snapFocus(12.5, -12.5); await new Promise((r) => setTimeout(r, 500)); return G.neighbors.people[0]; });
   say('화면 밖의 주민은 그리지 않고, 화면 안이면 그린다', seen2.shown && !seen2.drawn && seen.drawn, seen2);

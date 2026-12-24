@@ -86,8 +86,10 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     const p = people[who];
     if (!p) return;
     if (!usable()) { if (character.place !== 'yard') ui.toast('집 밖으로 나가면 찾아갈 수 있습니다'); return; }
-    if (dist(character.pos, where(p)) < TALK_RADIUS && !character.walking) { open(who); return; }
-    begin(); p.character?.stop();
+    const here = dist(character.pos, where(p)) < TALK_RADIUS && !character.walking;
+    begin();
+    if (here) { open(who); return; }
+    p.character?.stop();
     const at = beside(p), moved = character.goTo(at.x, at.z);
     if (!moved && !character.routeBlocked && dist(character.pos, where(p)) < TALK_RADIUS) { open(who); return; }
     if (character.routeBlocked || !moved) { pending = null; ui.toast('그곳까지 이어진 길을 찾지 못했습니다', 'error'); return; }

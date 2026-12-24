@@ -5,10 +5,22 @@ import { createCharacter } from './character.js';
 import { NEIGHBORS } from './neighbors.js';
 
 const HEAD_Y = 1.17, CHEST_Y = 0.79; // villager-art.js 의 머리·가슴 관절 높이. 관절의 자식으로 붙이므로 그만큼 뺀다
+// 조각 하나: 모양, 빛깔, 관절에서 본 자리
 function mesh(geo, color, y, base, { x = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0 } = {}) {
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide }));
-  m.position.set(x, y - base, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.castShadow = true;
-  return m;
+  const m = new THREE.Object3D(); m.position.set(x, y - base, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.updateMatrix();
+  return { geo: geo.applyMatrix4(m.matrix), color: new THREE.Color(color) };
+}
+// 조각들을 한 번에 그리는 모양 하나로 합친다(주민 셋이 모이면 조각마다 그리는 수가 쌓인다)
+function joined(parts) {
+  const pos = [], nor = [], col = [];
+  for (const { geo, color } of parts) {
+    const flat = geo.toNonIndexed(), p = flat.attributes.position, n = flat.attributes.normal;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(color.r, color.g, color.b); }
+    flat.dispose(); geo.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+  return out;
 }
 const HATS = {
   straw: () => ['head', [
@@ -28,7 +40,10 @@ const HATS = {
   ]],
 };
 
-const SHADE = { body: new THREE.CylinderGeometry(0.2, 0.25, 1, 8), head: new THREE.SphereGeometry(0.36, 10, 7), mat: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) };
+const SHADE = {
+  geo: joined([mesh(new THREE.CylinderGeometry(0.2, 0.25, 1, 8), 0, 0.52, 0), mesh(new THREE.SphereGeometry(0.36, 10, 7), 0, 1.42, 0)]),
+  mat: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+};
 
 // 누르는 자리. 몸보다 조금 넉넉한 보이지 않는 기둥이다. 주민을 세우기 전에도 있어 목록(view.addLifeTargets)에 미리 넣는다
 export function createNeighborTargets(parent, ids) {
@@ -50,9 +65,10 @@ export function createNeighborFigure({ view, store, assets, who, at }) {
     art.setHair(n.hair);
     // 몸(삼각형 7,500개)을 그림자에서 한 번 더 그리지 않고, 몸통과 머리를 닮은 간단한 모양이 대신 그림자를 드리운다
     character.figure.traverse((o) => { if (o.name === 'VillagerMesh') o.castShadow = false; });
-    for (const [geo, y] of [[SHADE.body, 0.52], [SHADE.head, 1.42]]) { const m = new THREE.Mesh(geo, SHADE.mat); m.position.y = y; m.castShadow = true; character.figure.add(m); }
+    const shade = new THREE.Mesh(SHADE.geo, SHADE.mat); shade.castShadow = true; character.figure.add(shade);
     const [bone, parts] = HATS[n.hat]();
-    for (const part of parts) art.bones[art.ids[bone]].add(part);
+    const worn = new THREE.Mesh(joined(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })); worn.castShadow = true;
+    art.bones[art.ids[bone]].add(worn);
   }
   character.setPace(0.45); // 산책하는 걸음
   return character;

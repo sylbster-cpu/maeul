@@ -543,13 +543,22 @@ export function checkFoundCommands(house, gather, cmds, only = null) {
   return { ok: true };
 }
 
-// 꾸미기의 되돌리기와 다시 하기에 거는 제한(history.js guardBack). 이번 접속에서 쓰거나 건네어 가진 수가 줄어든 종류만 본다:
-// 치운 솔방울을 주민에게 건넨 뒤 되돌리면 건넨 것이 집에 다시 놓여 늘어난다. 줄어든 적이 없는 종류는 예전처럼 막지 않는다
+// 꾸미기의 되돌리기와 다시 하기에 거는 제한(history.js guardBack). 이번 접속에서 만들기에 쓰거나 건넨 종류만 본다:
+// 치운 솔방울을 주민에게 건넨 뒤 되돌리면 건넨 것이 집에 다시 놓여 늘어난다. 쓴 적이 없는 종류는 예전처럼 막지 않는다.
+// 돌려주는 것: { skip: 다시 놓을 수 없는 물건의 id 들, note: 알릴 글 }. 나머지는 그대로 되돌린다
 export function createFoundBackGuard(gatherStore) {
-  const most = ownedFound(gatherStore.state);
-  gatherStore.subscribe(() => { const now = ownedFound(gatherStore.state); for (const k of GATHER_ORDER) most[k] = Math.max(most[k], now[k]); });
+  const used = (k) => spentFound(gatherStore.state)[k] + giftCount(gatherStore.state.gifts, k);
+  const start = Object.fromEntries(GATHER_ORDER.map((k) => [k, used(k)]));
   return (house, cmds) => {
-    const now = ownedFound(gatherStore.state);
-    return checkFoundCommands(house, gatherStore.state, cmds, (k) => now[k] < most[k]);
+    const skip = [], labels = [], usedNow = GATHER_ORDER.filter((k) => used(k) > start[k]);
+    for (const k of usedNow) {
+      const left = () => cmds.filter((c) => !skip.includes(c.id));
+      for (const cmd of [...cmds].reverse()) {
+        if (checkFoundCommands(house, gatherStore.state, left(), (x) => x === k).ok) break;
+        if (cmd.type !== 'placeObject' || foundKind(cmd.part) !== k) continue;
+        skip.push(cmd.id); if (!labels.includes(GATHER[k].label)) labels.push(GATHER[k].label);
+      }
+    }
+    return { skip, note: skip.length ? `쓰거나 건넨 ${labels.join(', ')} ${skip.length}개는 다시 놓지 않았습니다` : null };
   };
 }

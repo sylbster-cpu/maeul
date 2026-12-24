@@ -31,13 +31,14 @@ export function createNeighborBook({ storage = null, locks } = {}) {
     return withNeighborLock(() => {
       load();
       const cmd = { type: 'talk', who, day };
-      if (!validateNeighbor(state, cmd)) return { fresh: false, saved: writable };
-      const next = applyNeighbor(state, cmd);
-      state = next;
-      if (!writable) return { fresh: true, saved: false };
-      try { storage.setItem(NEIGHBOR_KEY, serializeNeighbors(next)); } catch { unsaved[who] = next.met[who]; return { fresh: true, saved: false }; }
+      const fresh = validateNeighbor(state, cmd);
+      if (fresh) state = applyNeighbor(state, cmd);
+      if (!writable) return { fresh, saved: false };
+      if (!fresh && !Object.keys(unsaved).length) return { fresh, saved: true };
+      // 앞서 쓰지 못한 것이 있으면 새로 적을 것이 없어도 다시 써 본다
+      try { storage.setItem(NEIGHBOR_KEY, serializeNeighbors(state)); } catch { unsaved[who] = state.met[who]; return { fresh, saved: false }; }
       for (const k of Object.keys(unsaved)) delete unsaved[k];
-      return { fresh: true, saved: true };
+      return { fresh, saved: true };
     }, locks);
   }
   load();
