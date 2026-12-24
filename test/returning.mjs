@@ -10,12 +10,15 @@ import { FISH, FISHING_KEY, FISHING_VERSION, parseFishing } from '../src/fishing
 import { GATHER, GATHER_KEY, GATHER_VERSION, parseGather } from '../src/gathering.js';
 import { CROPS, PLOTS, FARM_KEY, FARM_VERSION, parseFarm } from '../src/farming.js';
 import { SEASON_KEY, readSeasonBook } from '../src/season.js';
+import { NEIGHBOR_KEY, readNeighbors } from '../src/neighbors.js';
 import { GATHER_SPOTS } from '../src/forest.js';
 import { footprints } from '../src/footprints.js';
 
 const BOOK_KEY = 'maeul:insects', MUSIC_KEY = 'maeul:music';
 // 맞은 계절의 기록(2026-12-23에 생김, 1판). 자동 시험은 여름으로 열리므로 여름을 이미 맞은 기록을 심으면 원문이 그대로 남는다
 const SEASONS_OLD = JSON.stringify({ version: 1, met: { summer: '2026-12-05', winter: '2026-12-21' } });
+// 이야기한 기록(2026-12-24에 생김, 1판). 말을 걸지 않으면 원문이 그대로 남는다
+const NEIGHBORS_OLD = JSON.stringify({ version: 1, met: { dani: { first: '2026-12-10', last: '2026-12-15', days: 3 } } });
 const mid = (o) => +((o.min + o.max) / 2).toFixed(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -47,6 +50,7 @@ const OLD = {
   [BOOK_KEY]: JSON.stringify(BOOK),
   [MUSIC_KEY]: JSON.stringify(MUSIC),
   [SEASON_KEY]: SEASONS_OLD,
+  [NEIGHBOR_KEY]: NEIGHBORS_OLD,
 };
 const HOUSE_V1 = JSON.stringify({ format: 'house-lab', version: 1, state: { walls: [[0, 0, 4, 0]], floors: [[0, 0]] } });
 
@@ -116,6 +120,7 @@ export default async function returning(page, { out, logs }) {
   say('저장소의 원문이 여전히 온전히 읽힌다(버린 것 없음)', read1.ok && read1.dropped === 0 && same(read1.house, WANT.house) && same(read1.fish, WANT.fish) && same(read1.gather, WANT.gather) && same(read1.farm, WANT.farm), read1.versions);
   say('곤충과 음악의 원문은 그대로다', raw1[BOOK_KEY] === OLD[BOOK_KEY] && raw1[MUSIC_KEY] === OLD[MUSIC_KEY]);
   say('맞은 계절의 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[SEASON_KEY] === SEASONS_OLD && readSeasonBook(raw1[SEASON_KEY]).ok, raw1[SEASON_KEY]);
+  say('이웃 기록(1판)을 그대로 읽고 원문이 그대로이며, 옛 판의 농사·채집 기록에는 건넨 것이 없다', raw1[NEIGHBOR_KEY] === NEIGHBORS_OLD && readNeighbors(raw1[NEIGHBOR_KEY]).ok && await g(() => { const G = window.__game; return G.neighbors.bond('dani') === 1 && !Object.keys(G.farm.store.state.gifts).length && !Object.keys(G.gathering.store.state.gifts).length; }), raw1[NEIGHBOR_KEY]);
 
   // 2. 수첩의 발자취 칸이 옛 기록을 센다
   const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, music: MUSIC });
@@ -141,7 +146,7 @@ export default async function returning(page, { out, logs }) {
   say('숲에서 하나를 주웠다(채집의 수가 늘었다)', count(second.gather) > before, { 전: before, 뒤: count(second.gather) });
   say('채집 기록이 새 판으로 적히고 옛 것이 남는다', read2.versions.gather === GATHER_VERSION && read2.ok && read2.dropped === 0 && keptOld(read2.gather, GATHER_LOG) && count(read2.gather) === count(second.gather), { 판: read2.versions.gather, 기록: read2.gather });
   say('집이 새 판으로 적히고 그대로다', saved !== false && read2.versions.house === SAVE_VERSION && same(read2.house, WANT.house), { saved, 판: read2.versions.house });
-  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악, 계절)', same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY] && raw2[SEASON_KEY] === SEASONS_OLD, read2.versions);
+  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악, 계절, 이웃)', same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY] && raw2[SEASON_KEY] === SEASONS_OLD && raw2[NEIGHBOR_KEY] === NEIGHBORS_OLD, read2.versions);
   say('고쳐 쓴 뒤에도 사본을 남기지 않는다', spare(raw2).length === 0, spare(raw2));
 
   // 4. 다시 열어도 같다
