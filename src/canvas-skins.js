@@ -117,7 +117,7 @@ const SKINS = [
     ctx.restore(); return { inset: 8 };
   }],
   // 주민의 말: 아래의 상자, 위에 걸친 이름표, 넘기는 표시. 고를 것은 따로 뜬 작은 틀
-  ['.life-panel[data-panel=neighbor]', () => {}],
+  ['.life-panel:is([data-panel=neighbor],[data-panel=year])', () => {}], // year: 한 해 돌아보기(year-play.js). 주민의 말과 같은 상자를 쓴다
   ['.talk-box, .talk-choices', (ctx, r) => framed(ctx, r, PALETTE.light, { side: 5 })],
   ['.talk-box h2', (ctx, r) => { wood(ctx, r.left, r.top, r.width, r.height, 9, PALETTE.light); return { ink: '#fff8e4' }; }],
   ['.talk-next', (ctx, r) => { const x = r.right - 25, y = r.bottom - 21; ctx.beginPath(); ctx.moveTo(x - 8, y - 5); ctx.lineTo(x + 8, y - 5); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = ctx.fillStyle = PALETTE.light.wood; ctx.stroke(); ctx.fill(); }],

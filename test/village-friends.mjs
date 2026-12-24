@@ -245,6 +245,16 @@ export default async function villageFriends(page, { out, logs }) {
   await page.waitForTimeout(600);
   say('알아본 뒤에는 쉼터를 다시 읽지 않는다', await g(() => window.__mock.gets) === 3);
 
+  // 한 해를 돌아보며 옮겨 다니는 동안 친구에게는 시작한 자리만 간다(21단계)
+  await g(async () => { const F = await import('/src/fishing.js'); localStorage.setItem(F.FISHING_KEY, F.serializeFishing({ ...F.createFishingState(), log: { crucian: { count: 3, best: 20, first: '2026-11-24' }, mackerel: { count: 1, best: 30, first: '2026-12-08' } } })); const G = window.__game; G.year.setClock(() => new Date('2026-12-24T03:00:00Z')); G.character.setPlace('yard', 10.5, -18.5, 0); });
+  await until(() => { const w = window.__mock.writes.at(-1); return !!w?.to && Math.hypot(w.to.x - 10.5, w.to.z + 18.5) < 0.6; }, null, 45000); // 시작한 자리를 알린 다음부터 센다
+  const sent = (await writes()).length, went = await g(() => window.__game.year.start(1)); await until(() => { const s = window.__game.year.show; return s && !s.busy && s.page === 0; });
+  const far = []; for (let i = 1; i <= 3; i++) { await page.locator('.talk-next').tap(); await until((k) => { const s = window.__game.year.show; return s && !s.busy && s.page === k; }, i); await skip(5000); await put('wind', doc(WIND, 12 + i, spot, spot)); await page.waitForTimeout(700); far.push(await g(() => Math.hypot(window.__game.character.pos.x - 10.5, window.__game.character.pos.z + 18.5))); }
+  // 먼 장면에 있는 동안 생존 신호가 한 번은 나가게 한 뒤에 센다. 신호는 진짜 시간 20초마다 나가고 skip 으로 앞당겨지지 않으므로 넉넉히 기다린다
+  const beats = (await writes()).length; await until((n) => window.__mock.writes.length > n, beats, 45000);
+  const told = (await writes()).slice(sent), off = told.filter((w) => ['here', 'from', 'to'].some((k) => w[k] && Math.hypot(w[k].x - 10.5, w[k].z + 18.5) > 0.6));
+  say('한 해를 돌아보는 동안 친구에게는 시작한 자리가 간다', went && Math.max(...far) > 5 && told.length > 0 && off.length === 0, JSON.stringify({ went, far, told: told.length, off }));
+
   const passed = logs.filter((l) => l.startsWith('통과')).length, failed = logs.filter((l) => l.startsWith('실패')).length;
   logs.push(`마을 친구 보이기 확인: ${passed} 통과, ${failed} 실패`);
 }

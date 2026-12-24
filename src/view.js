@@ -982,7 +982,8 @@ export function createView({ canvas, assets, store }) {
   // 테마(밝게/어둡게)의 빛을 바탕으로 기억하고, 그 위에 한국 시각의 시간대 빛을 덧입힌다(src/daylight.js, 정돈 둘째 묶음).
   // 해의 방향은 바꾸지 않는다(빛깔과 세기만). 그래서 그림자를 새로 그릴 일이 없다(GPT 재검토 PR #62: 해 방향을 바꾸면 forceShadow)
   const themeBase = { sun: new THREE.Color(), sunPower: 2.4, skyPower: 1.2, skyTop: '#bfe3ee', skyBottom: '#e6f3dc' };
-  const hourOf = () => hourOverride(window.location.search) ?? kstHours(new Date());
+  let mood = null; // 한 해를 돌아보는 동안의 풍경 { hour, weather, season }(year-play.js). null 이면 지금의 때를 따른다
+  const hourOf = () => mood?.hour ?? hourOverride(window.location.search) ?? kstHours(new Date());
   let light = daylight(hourOf()), skyBottomNow = '#e6f3dc', lightWait = 0;
   // 날씨(src/weather.js). 시간대 빛과 함께 5초마다 다시 본다. 비가 오면 낮의 빛이 조금 흐려지고 하늘이 잿빛을 띤다(weather.js rainLight, rainSky).
   // 새벽·저녁·밤에는 더 어둡히지 않는다("밤에도 어두워 안 보이지 않게 밝기는 둔다")
@@ -1025,8 +1026,8 @@ export function createView({ canvas, assets, store }) {
   const cssHex = (n) => '#' + n.toString(16).padStart(6, '0');
   function applyDaylight() {
     light = daylight(hourOf());
-    weather = weatherNow(window.location.search);
-    const nowSeason = seasonNow(window.location.search);
+    weather = mood?.weather ?? weatherNow(window.location.search);
+    const nowSeason = mood?.season ?? seasonNow(window.location.search);
     if (nowSeason !== season) { season = nowSeason; applySeason(); }
     const wet = rainLight(light, weather);
     sun.color.copy(themeBase.sun).multiply(new THREE.Color(light.sunTint));
@@ -1101,6 +1102,9 @@ export function createView({ canvas, assets, store }) {
     commons, // 광장과 초원 (src/commons-view.js)
     trail, // 숲길 (src/trail-view.js. 자동 시험이 계절의 빛깔을 읽는다)
     get season() { return season; },
+    // 풍경의 때와 날씨와 계절을 잠깐 바꾼다. 생물과 기록은 지금의 때를 그대로 따른다. null 이면 되돌린다
+    setMood(next) { mood = next; applyDaylight(); },
+    get mood() { return mood; },
     // 계절이 바뀔 때(와 지금 한 번) 부른다. 화면 밖에서 만든 것(연못가 fishing-view.js)이 빛깔을 맞춘다
     onSeason(fn) { seasonWatchers.push(fn); fn(season); },
     // 자동 시험이 읽는다: 마당의 땅과 나무 잎의 지금 빛깔, 눈이 오는지
