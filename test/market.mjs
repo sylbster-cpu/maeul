@@ -95,7 +95,7 @@ export default async function market(page, { out, logs }) {
   await tap('[data-act=back]'); say('그만두면 사지 않는다', (await saved(FARM_KEY)).earned === 100 && !(await saved(FARM_KEY)).goods[item]);
   await tap(`[data-buy=${item}]`); await tap('[data-act=buy]'); await until(() => /샀습니다/.test(document.getElementById('market-note').textContent)); f = await saved(FARM_KEY);
   say('산 것과 쓴 잎전이 함께 적힌다', f.goods[item] === 1 && f.spent === SHOP[item] && (await text('#market-coins')) === String(100 - SHOP[item]), { goods: f.goods, spent: f.spent });
-  for (const [width, height] of [[320, 568], [844, 390], [390, 844]]) {
+  for (const [width, height] of [[320, 568], [844, 390], [390, 844], [own.width, own.height]]) {
     await page.setViewportSize({ width, height }); await frames(4);
     const s = await g(() => { const d = document.getElementById('village-life-panel'), r = d.getBoundingClientRect(), b = [...d.querySelectorAll('button')]; return { view: r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, over: d.scrollWidth - d.clientWidth, min: Math.min(...b.map((e) => Math.min(e.offsetHeight, e.offsetWidth))), clip: [...d.querySelectorAll('.market-crate strong, .market-crate small')].filter((e) => { const q = e.getBoundingClientRect(), c = e.parentElement.getBoundingClientRect(); return q.left < c.left + 2 || q.right > c.right - 2; }).length + b.filter((e) => !e.matches('.market-crate') && e.scrollWidth > e.clientWidth + 1).length }; });
     await page.screenshot({ path: `${out}-5-${width}.png` });
