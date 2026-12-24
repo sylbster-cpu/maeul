@@ -99,7 +99,7 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
     login.hidden = identity.google;
     if (!identity.google) {
       login.textContent = identity.uid ? '구글 계정 연결' : '구글로 로그인';
-      announce('구글 계정에 저장한 집은 다른 브라우저에서도 열 수 있습니다.');
+      announce('로그인하면 저장한 집을 볼 수 있습니다.');
       return;
     }
     session = { uid: identity.uid, home: createAccountHome({ uid: identity.uid, db, api }) };
@@ -114,7 +114,7 @@ export function createAccountHomeUI({ guest, readDevice, replaceDevice }) {
     $('account-home-load').hidden = !cloud;
     controls.hidden = false;
     copies.hidden = false;
-    announce('집을 계정에 저장한 뒤 다른 브라우저에서 불러올 수 있습니다.');
+    announce('저장한 집은 다른 브라우저에서 불러옵니다.');
   }
 
   function open() {

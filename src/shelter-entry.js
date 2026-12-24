@@ -6,7 +6,9 @@ import { getShelterConnection } from './shelter-online.js';
 import { createShelterMemory, shelterRoomId, shelterLink } from './shelter-memory.js';
 import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
+import { mountCanvas } from './page-canvas.js';
 const $=id=>document.getElementById(id);
+mountCanvas({roots:()=>[document.querySelector('#app > header'),$('actions'),$('stage')],skip:'#shelter-canvas, #friend-tags',tags:()=>$('friend-tags')});
 const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
 let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
@@ -48,14 +50,14 @@ async function enter(id,state){
     crafting:createCrafting({storage:browserStorage()})});
   // 새 규칙이 게시되기 전이나 연결이 끊겨도 기존 브라우저의 재방문은 쓸 수 있다.
   void accountShelter.remember(id).catch(()=>{});
-  if(!kept)$('message').textContent='이 브라우저에 주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';
+  if(!kept)$('message').textContent='주소를 기억하지 못했습니다. 초대 주소를 따로 보관해 주세요.';
   return game;
 }
 async function run(action){
   if(busy)return;
   busy=true;for(const id of controls)$(id).disabled=true;
   // 쓰기를 임의로 타임아웃 처리하지 않는다. 늦게 성공하는 요청을 두 번 만들지 않게 한다.
-  const slow=setTimeout(()=>status('서버 응답을 기다리고 있습니다. 이미 한 요청을 다시 보내지 않습니다.'),8000);
+  const slow=setTimeout(()=>status('서버 응답을 기다리고 있습니다.'),8000);
   try{await action();}
   catch(error){
     $('loading').hidden=true;$('lobby').hidden=false;status(errorText(error));
@@ -97,8 +99,8 @@ async function connect(){
   if(!account.google){
     $('google-sign-in').textContent=account.uid?'구글 계정 연결':'구글로 로그인';
     status(account.uid
-      ? '이 브라우저에서 쓰던 계정에 구글을 연결하면 기존 쉼터 자리와 온라인 집을 이어 쓸 수 있습니다.'
-      : '구글 계정으로 로그인해 주세요. 예전에 익명으로 만든 자리는 원래 브라우저에서 먼저 구글 계정을 연결해야 합니다.');
+      ? '구글 계정을 연결하면 지금 쉼터 자리와 온라인 집을 이어 씁니다.'
+      : '구글 계정으로 로그인해 주세요. 로그인하지 않고 만든 자리는 그 브라우저에서 먼저 구글 계정을 연결해야 합니다.');
     buttons('google-sign-in');
     return;
   }
@@ -108,7 +110,7 @@ async function connect(){
   pending=memory.pending();
   if(requested){
     if(pending===requested){
-      $('create-room').textContent='쉼터 만들기 이어서';status('이 브라우저에서 만들던 쉼터입니다. 같은 주소로 이어서 만듭니다.');
+      $('create-room').textContent='쉼터 만들기 이어서';status('만들던 쉼터가 있습니다. 같은 주소로 이어서 만듭니다.');
       buttons('create-room','switch-account','retry-room');
     }else{pending=null;await readRoom(requested);}
     return;

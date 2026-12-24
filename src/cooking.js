@@ -8,13 +8,13 @@ const TAU = Math.PI * 2;
 // turns: 저어야 하는 바퀴 수. sear: 한 면이 익는 데 걸리는 초
 export const COOK = Object.freeze({
   mackerel_stew: Object.freeze({ kind: 'stir', turns: 3, title: '고등어 조림 끓이기', verb: '젓기',
-    guide: '냄비 위에서 손가락을 둥글게 돌려 저어 주세요. 젓기 단추를 눌러도 됩니다.',
+    guide: '손가락을 둥글게 돌려 저어 주세요. 단추를 눌러도 됩니다.',
     lines: Object.freeze(['순무와 고등어를 냄비에 담았습니다', '보글보글 끓어오릅니다', '양념이 배어듭니다', '고등어 조림이 다 됐습니다']) }),
   crucian_stew: Object.freeze({ kind: 'stir', turns: 3, title: '붕어찜 찌기', verb: '끼얹기',
-    guide: '냄비 위에서 손가락을 둥글게 돌려 국물을 끼얹어 주세요. 끼얹기 단추를 눌러도 됩니다.',
+    guide: '손가락을 둥글게 돌려 국물을 끼얹어 주세요. 단추를 눌러도 됩니다.',
     lines: Object.freeze(['순무를 깔고 붕어를 올렸습니다', '김이 오르기 시작합니다', '국물이 자작하게 졸아듭니다', '붕어찜이 다 됐습니다']) }),
   porgy_grill: Object.freeze({ kind: 'flip', sear: 1.6, title: '감성돔 굽기', verb: '뒤집기',
-    guide: '한 면이 노릇해지면 생선을 누르거나 뒤집기 단추를 눌러 뒤집어 주세요. 늦어도 타지 않습니다.',
+    guide: '노릇해지면 생선이나 단추를 눌러 뒤집어 주세요. 늦어도 타지 않습니다.',
     lines: Object.freeze(['석쇠에 감성돔을 올렸습니다', '한 면이 노릇해졌습니다. 뒤집어 주세요', '뒤집었습니다. 반대쪽을 굽습니다', '감성돔 구이가 다 됐습니다']) }),
 });
 // Object.hasOwn 은 쓰지 않는다(옛 브라우저에 없다. state.js 와 같다). toString 같은 이름이 요리로 읽히지 않게 제 것만 본다
