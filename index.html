@@ -159,14 +159,17 @@ img { max-width: 100%; }
   /* 메뉴: 화면 위에 겹쳐 띄운다(3D 화면의 위치를 바꾸지 않는다). 바깥을 누르면 닫히기만 하고 걷지 않는다 */
   .menu {
     position: absolute; right: 0; top: calc(100% + 6px); z-index: 5;
-    width: min(240px, calc(100vw - 32px)); box-sizing: border-box;
+    width: min(316px, calc(100vw - 32px)); box-sizing: border-box;
     max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain;
-    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px;
     background: var(--panel); border: 2px solid var(--panel-edge); border-radius: var(--radius);
     box-shadow: 0 4px 0 var(--panel-edge); pointer-events: auto;
   }
   .menu[hidden] { display: none; }
-  .menu > button { flex-shrink: 0; min-height: 44px; padding: 6px 12px; text-align: left; }
+  /* 그림 타일. 그림은 캔버스가 위쪽 빈자리에 그린다(src/canvas-skins.js 의 MENU_ART) */
+  .menu > button { min-width: 0; min-height: 74px; padding: 8px 2px; font-size: 13px; line-height: 1.2; text-align: center; }
+  body.canvas-ui .menu > button { padding-top: 42px; }
+  .menu > .menu-row, .menu > .menu-build { grid-column: 1 / -1; }
   .menu-row { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
   .menu-row span { flex: 1; font-size: 14px; padding-left: 4px; }
   .menu-row button { width: 48px; height: 44px; padding: 0; }
@@ -462,7 +465,14 @@ img { max-width: 100%; }
   }
 
 
+  .ui-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+  #tag-canvas { z-index: 1; }
+  body.canvas-ui :is(.overlay, #fish-layer, #friend-tags) { opacity: 0; }
+  body.canvas-ui #village-life-panel:not([data-panel=cook]) { opacity: 0; }
+  body.canvas-ui #village-life-panel:not([data-panel=cook])::backdrop { background: transparent; }
+
   .loading {
+    z-index: 9;
     position: absolute; inset: 0; display: grid; place-items: center;
     background: linear-gradient(var(--sky-top-now, var(--sky-top)), var(--sky-bottom-now, var(--sky-bottom)));
     font: 400 20px var(--font-display); color: var(--ink);
@@ -505,15 +515,15 @@ img { max-width: 100%; }
           <button type="button" id="online-action" hidden>온라인</button>
           <button type="button" id="account-home-action" hidden>계정 집 저장</button>
           <button type="button" id="shelter-action" hidden>공동 쉼터</button>
+          <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
+          <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
+          <button type="button" id="fps-toggle" aria-pressed="false">속도 표시 꺼짐</button>
+          <button type="button" id="music-action" hidden>작은 연주</button>
           <div class="menu-row" role="group" aria-label="화면 크기">
             <span>화면 크기</span>
             <button type="button" id="zoom-out" aria-label="축소"><span class="glyph">－</span></button>
             <button type="button" id="zoom-in" aria-label="확대"><span class="glyph">＋</span></button>
           </div>
-          <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
-          <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
-          <button type="button" id="fps-toggle" aria-pressed="false">화면 속도 표시 꺼짐</button>
-          <button type="button" id="music-action" hidden>작은 연주</button>
           <!-- 꾸미기 중에만: 자주 쓰지 않거나 한꺼번에 바꾸는 것(6단계 HUD B) -->
           <div class="menu-build" id="menu-build" hidden>
             <button type="button" id="redo" disabled title="다시 하기 (Ctrl+Shift+Z)">다시 하기</button>
@@ -529,18 +539,18 @@ img { max-width: 100%; }
     <aside class="help" id="help" aria-label="조작법">
       <h2>조작법</h2>
       <dl>
-        <dt>걷기</dt><dd>WASD, 방향키, 또는 땅 누르기</dd>
-        <dt>드나들기</dt><dd>집이나 현관 깔개, 또는 왼쪽 위의 있는 곳 버튼 누르기</dd>
-        <dt>앉기</dt><dd>의자 누르기. 다른 곳을 누르면 일어남</dd>
-        <dt>낚시</dt><dd>마당 옆 연못이나 남쪽 바닷가의 물 누르기. 찌가 완전히 잠기면 화면 누르기. 날마다 잘 잡히는 물고기가 바뀜</dd>
-        <dt>수첩</dt><dd>주운 것과 채집 기록, 낚시 기록 보기</dd>
-        <dt>메뉴 ☰</dt><dd>집 공유, 온라인, 화면 크기, 소리와 진동</dd>
-        <dt>꾸미기</dt><dd>목록에서 골라 이어서 놓고 완료. <kbd>B</kbd> 로도 바꾸기</dd>
-        <dt>가구 돌리기</dt><dd><kbd>R</kbd></dd>
-        <dt>카메라</dt><dd>↶ ↷ 버튼이나 <kbd>Q</kbd> <kbd>E</kbd> 로 돌리고, 두 손가락이나 휠로 확대</dd>
-        <dt>그만두기</dt><dd><kbd>Esc</kbd> 또는 오른쪽 버튼</dd>
-        <dt>되돌리기</dt><dd><kbd>Ctrl</kbd>+<kbd>Z</kbd> (맥은 <kbd>Cmd</kbd>)</dd>
-        <dt>다시 하기</dt><dd>꾸미는 중 메뉴 ☰, 또는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dd>
+        <dt>걷기</dt><dd>땅 누르기 (WASD)</dd>
+        <dt>드나들기</dt><dd>집, 현관 깔개, 왼쪽 위 간판 누르기</dd>
+        <dt>앉기</dt><dd>의자 누르기</dd>
+        <dt>낚시</dt><dd>물 누르기. 찌가 쏙 잠기면 다시 누르기</dd>
+        <dt>수첩</dt><dd>모은 것과 만난 이웃 보기</dd>
+        <dt>메뉴 ☰</dt><dd>공유, 온라인, 소리, 화면 크기</dd>
+        <dt>꾸미기</dt><dd>골라서 놓고 완료 (<kbd>B</kbd>)</dd>
+        <dt>돌리기</dt><dd>돌리기 버튼 (<kbd>R</kbd>)</dd>
+        <dt>카메라</dt><dd>화살표 버튼 (<kbd>Q</kbd> <kbd>E</kbd>). 두 손가락으로 확대</dd>
+        <dt>그만두기</dt><dd>그만두기 버튼 (<kbd>Esc</kbd>)</dd>
+        <dt>되돌리기</dt><dd>되돌리기 버튼 (<kbd>Ctrl</kbd>+<kbd>Z</kbd>)</dd>
+        <dt>다시 하기</dt><dd>꾸미는 중 메뉴 ☰</dd>
       </dl>
       <div class="help-actions">
         <button type="button" id="hints-again">처음 안내 다시 보기</button>
@@ -592,7 +602,7 @@ img { max-width: 100%; }
   <div class="share-layer" id="share-layer" hidden>
     <section class="share-panel" role="dialog" aria-modal="true" aria-labelledby="share-title">
       <h2 id="share-title">내 집 보여 주기</h2>
-      <p id="share-description">지금 꾸민 집을 친구가 그대로 구경할 수 있습니다. 구경하는 사람은 수정할 수 없고, 원래 자기 집도 그대로 남습니다.</p>
+      <p id="share-description">링크를 받은 친구가 지금 모습의 집을 구경합니다. 친구는 고칠 수 없습니다.</p>
       <textarea id="share-link" rows="3" readonly aria-label="집 공유 주소"></textarea>
       <div class="share-actions">
         <button type="button" id="share-native">친구에게 보내기</button>
@@ -600,7 +610,7 @@ img { max-width: 100%; }
         <button type="button" id="share-close">닫기</button>
       </div>
       <button type="button" id="share-restore-previous" hidden>보관된 다른 집과 맞바꾸기</button>
-      <p id="share-footnote" style="margin-top: 10px; margin-bottom: 0">이 링크는 공유한 순간의 집 모습입니다. 이후 바꾼 모습은 새 링크를 보내야 보입니다.</p>
+      <p id="share-footnote" style="margin-top: 10px; margin-bottom: 0">나중에 바꾼 모습은 새 링크를 보내야 보입니다.</p>
     </section>
   </div>
 
@@ -707,10 +717,14 @@ img { max-width: 100%; }
       <div id="log-farm" hidden></div>
       <div id="log-people" hidden></div>
       <div id="log-prints" hidden></div>
-      <p>수첩은 이 브라우저에만 저장됩니다. 다른 기기나 브라우저와 이어지지 않고, 집 공유 링크에도 들어가지 않습니다.</p>
+      <p>수첩은 이 브라우저에만 저장됩니다. 다른 기기로 옮겨지지 않습니다.</p>
       <button type="button" id="fish-close">닫기</button>
     </section>
   </div>
+  <!-- 보이는 단추와 창은 이 캔버스 둘에 그린다(src/canvas-ui.js, 2026-12-24 사용자 결정 "모두 캔버스"). 위아래의 HTML 은 투명하게 남아 누르는 자리와 화면 읽기만 맡는다 -->
+  <canvas id="tag-canvas" class="ui-canvas" aria-hidden="true"></canvas>
+  <canvas id="ui-canvas" class="ui-canvas" aria-hidden="true"></canvas>
+
   <div class="loading" id="loading">집터를 준비하고 있습니다</div>
 </div>
 

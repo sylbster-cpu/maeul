@@ -17,7 +17,7 @@ export function createFpsMeter({ button, chip, storage = null, search = '', doc 
     chip.hidden = !on;
     if (button) {
       button.setAttribute('aria-pressed', String(on));
-      button.textContent = on ? '화면 속도 표시 켜짐' : '화면 속도 표시 꺼짐';
+      button.textContent = on ? '속도 표시 켜짐' : '속도 표시 꺼짐';
     }
   }
   function set(next) {
