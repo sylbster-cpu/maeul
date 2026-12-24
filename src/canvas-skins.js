@@ -119,13 +119,13 @@ const SKINS = [
   // 장터(market-play.js): 줄무늬 차양을 친 좌판. 물건은 궤짝에, 값은 꼬리표에, 가진 잎전은 주머니에(그림은 market-art.js)
   ['.life-panel[data-panel=market]', (ctx, r) => { dim('rgba(24,16,8,0.42)')(ctx); stallFront(ctx, r); }],
   // 광장 작업대(bench-play.js)와 요리 손질: 연장이 걸린 벽. 창의 크기와 틀은 장터와 같다
-  ['.life-panel:is([data-panel=craft],[data-panel=cook])', (ctx, r) => { dim('rgba(24,16,8,0.42)')(ctx); benchFront(ctx, r); }],
-  ['.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) h2', (ctx, r) => { ctx.lineWidth = 2; ctx.strokeStyle = PALETTE.light.woodDark; for (const x of [r.left + 16, r.right - 16]) { ctx.beginPath(); ctx.moveTo(x, r.top - 9); ctx.lineTo(x, r.top + 3); ctx.stroke(); } wood(ctx, r.left, r.top, r.width, r.height, 8, PALETTE.light); }],
+  ['.life-panel:is([data-panel=craft],[data-panel=cook],[data-panel=brush])', (ctx, r, { el }) => { dim('rgba(24,16,8,0.42)')(ctx); benchFront(ctx, r, el.dataset.panel === 'brush' ? 'wool' : ''); }],
+  ['.life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) h2', (ctx, r) => { ctx.lineWidth = 2; ctx.strokeStyle = PALETTE.light.woodDark; for (const x of [r.left + 16, r.right - 16]) { ctx.beginPath(); ctx.moveTo(x, r.top - 9); ctx.lineTo(x, r.top + 3); ctx.stroke(); } wood(ctx, r.left, r.top, r.width, r.height, 8, PALETTE.light); }],
   ['#market-coins', (ctx, r) => { box(ctx, r.left + 13, r.top + 6, r.width - 13, r.height - 12, 12); ctx.fillStyle = '#2b1809'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#c9963f'; ctx.stroke(); pouch(ctx, r.left + 18, r.top + r.height / 2 + 1, 20); }],
   ['.market-board', (ctx, r) => chalkboard(ctx, r)],
   ['.market-crate', (ctx, r, { el }) => crate(ctx, r, { hot: 'hot' in el.dataset, off: el.disabled || el.getAttribute('aria-disabled') === 'true' })],
   ['.market-tag', (ctx, r, { el }) => { tag(ctx, r, 'hot' in el.dataset); if (!el.matches('.bench-tag')) coin(ctx, r.left + 14, r.top + r.height / 2, 5.5); }],
-  ['.market-plank, .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook]) .life-close', (ctx, r, { el, down }) => {
+  ['.market-plank, .life-panel:is([data-panel=market],[data-panel=craft],[data-panel=cook],[data-panel=brush]) .life-close', (ctx, r, { el, down }) => {
     const on = el.getAttribute('aria-pressed') === 'true' || el.dataset.act === 'buy' || (el.matches('.cook-assist') && el.dataset.ready !== 'false'), { left: x, top: y, width: w } = r, h = r.height - 4; ctx.save(); box(ctx, x, y + (down ? 2 : 4), w, h, 9); ctx.fillStyle = '#26150a'; ctx.fill();
     const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#ffe9b0' : '#94602f'); g.addColorStop(1, on ? '#f0c563' : '#7a4a22'); box(ctx, x, y, w, h, 9); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#33200f'; ctx.stroke(); nail(ctx, x + 8, y + h / 2, PALETTE.light); nail(ctx, x + w - 8, y + h / 2, PALETTE.light); ctx.restore();
   }],

@@ -24,7 +24,7 @@ export default async function commons(page, { out, logs }) {
 
   // 1) 그려진 것과 처음의 길 안내
   const counts = await g(() => window.__game.view.commons.counts);
-  say('광장과 초원이 그려져 있다', counts.flowers > 150 && counts.blades > 200 && counts.bushes > 40 && counts.rocks === 5 && counts.grove === 6 && counts.signs === 6 && counts.benches === 3, JSON.stringify(counts));
+  say('광장과 초원이 그려져 있다', counts.flowers > 150 && counts.blades > 200 && counts.bushes > 40 && counts.rocks === 5 && counts.grove === 6 && counts.signs === 8 && counts.benches === 3, JSON.stringify(counts));
   // 첫 접속에는 숲 안내가 뜬다(예전 그대로). 광장과 초원 안내는 그다음 접속에 한 번 뜬다
   const first = await toast();
   await page.reload();

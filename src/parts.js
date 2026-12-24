@@ -135,6 +135,13 @@ export const PARTS = {
   scarecrow: { label: '허수아비', size: [1, 1], good: 'scarecrow', scale: 1.15, bounds: { min: [-0.42, 0, -0.25], max: [0.42, 1.2, 0.25] } },
   shell_lamp: { label: '조개등', size: [1, 1], good: 'shell_lamp', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.5, 0.26] } },
   telescope: { label: '망원경', size: [1, 1], good: 'telescope', scale: 1.3, bounds: { min: [-0.28, -0.01, -0.37], max: [0.28, 1.1, 0.3] } },
+  // 농원에서 거둔 것으로 만든 것(2026-12-24, 16단계). care 는 농원 기록의 만든 것(care.js CARE_MAKES, 부품 이름과 같다). 만든 수만큼만 놓는다(farm-goods.js).
+  // 집에만 놓는다(공동 쉼터의 가구 종류는 운영 규칙에 있다). 코드로 그린다(care-model.js)
+  apple_basket: { label: '사과 바구니', size: [1, 1], care: 'apple_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
+  honey_pot: { label: '꿀단지', size: [1, 1], care: 'honey_pot', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.66, 0.26] } },
+  apple_pie: { label: '꿀사과 파이', size: [1, 1], care: 'apple_pie', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.4, 0.32] } },
+  wool_cushion: { label: '양털 방석', size: [1, 1], care: 'wool_cushion', scale: 1.4, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.24, 0.34] } },
+  wool_rug: { label: '양털 깔개', size: [2, 2], care: 'wool_rug', layer: 'rug', bounds: { min: [-0.95, 0, -0.95], max: [0.95, 0.06, 0.95] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
@@ -151,6 +158,8 @@ export const partOf = (id) => (Object.prototype.hasOwnProperty.call(PARTS, id) ?
 export const MADE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.made).map(([id]) => id));
 // 장터에서 산 것과 주민이 준 것의 부품 이름들
 export const GOOD_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.good).map(([id]) => id));
+// 농원에서 거둔 것으로 만든 것의 부품 이름들
+export const CARE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.care).map(([id]) => id));
 // 주운 것의 종류 → 놓는 부품
 export const FOUND_PARTS = Object.freeze(Object.fromEntries(Object.entries(PARTS).filter(([, p]) => p.found).map(([id, p]) => [p.found, id])));
 

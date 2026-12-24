@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { placedMade, madeCounts, madeShort, madeHint, checkMadeCommands } from '../src/farm-goods.js';
 import { MAKES, MAKE_ORDER, SHARE_MAKES, SHELTER_MAKES, createFarmState } from '../src/farming.js';
-import { PARTS, MADE_PARTS } from '../src/parts.js';
+import { createCareState } from '../src/care.js';
+import { PARTS, MADE_PARTS, CARE_PARTS } from '../src/parts.js';
 import { createState, createStore } from '../src/state.js';
 import { createHistory } from '../src/history.js';
 import { serialize, parse } from '../src/save.js';
@@ -37,7 +38,7 @@ test('집 규칙은 만든 것을 다른 가구처럼 놓는다(만든 수는 �
   assert.ok(again.ok);
   assert.equal(again.dropped, 0);
   assert.equal(again.state.spaces.yard.objects.a.part, 'turnip_basket');
-  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0, porgy_grill: 0, medaka_bowl: 0, ...Object.fromEntries(GOODS.map((id) => [id, 0])) });
+  assert.deepEqual(placedMade(again.state), { turnip_basket: 1, berry_basket: 0, sunflower_vase: 1, mackerel_stew: 0, crucian_stew: 0, porgy_grill: 0, medaka_bowl: 0, ...Object.fromEntries([...GOODS, ...CARE_PARTS].map((id) => [id, 0])) });
   // 물고기만으로 만든 것도 다른 만든 것처럼 놓이고 되읽힌다
   const fishy = houseWith(place('g', 'porgy_grill', 1), place('h', 'medaka_bowl', 3));
   const fishyAgain = parse(serialize(fishy.state));
@@ -117,4 +118,13 @@ test('기록 관리자의 guard 로 쓰면 놓기는 막고 되돌리기·다시
 test('집에 놓기 규칙 파일은 three.js 를 부르지 않는다', () => {
   const text = fs.readFileSync(new URL('../src/farm-goods.js', import.meta.url), 'utf8');
   assert.ok(!/from '\.\/three\.js'|from 'three'/.test(text));
+});
+test('농원에서 거둔 것으로 만든 것: 농원 기록에 적힌 만든 수만큼만 놓는다', () => {
+  const store = houseWith(place('a', 'apple_basket', 1)), care = { ...createCareState(), made: { apple_basket: 2 } };
+  assert.deepEqual(madeCounts(store.state, farm({}), care).apple_basket, { owned: 2, placed: 1, available: 1 });
+  assert.deepEqual(madeCounts(store.state, farm({}), care).wool_rug, { owned: 0, placed: 0, available: 0 });
+  assert.ok(checkMadeCommands(store.state, farm({}), [place('b', 'apple_basket', 2)], care).ok);
+  assert.equal(checkMadeCommands(store.state, farm({}), [place('b', 'apple_basket', 2), place('c', 'apple_basket', 3)], care).ok, false);
+  assert.equal(checkMadeCommands(store.state, farm({}), [place('b', 'wool_rug', 4)], care).ok, false);
+  assert.equal(checkMadeCommands(store.state, farm({}), [place('b', 'apple_basket', 2)]).ok, false, '농원 기록이 없으면 놓지 못한다');
 });

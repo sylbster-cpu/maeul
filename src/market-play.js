@@ -2,6 +2,7 @@
 // 파는 것은 그것이 적힌 기록(농사 또는 채집)에, 사는 것은 농사 기록에 명령 하나로 적는다. three.js 를 부르지 않는다
 import { COIN, SELL_MAX, SHOP, WANTED_TIMES, balance, buyCheck, goodCount, priceOf, stallOn, thanksReady, wantedOn } from './market.js';
 import { GIFT_ORDER, giftInfo, giftKind } from './neighbors.js';
+import { careLeft } from './care.js';
 import { cropLeft, fishLeft, caughtFrom } from './farming.js';
 import { availableFound, placedFound, kstSlot } from './gathering.js';
 import { PARTS } from './parts.js';
@@ -10,17 +11,17 @@ import { el, createShelf } from './shelf-ui.js';
 import { coins as coinPile } from './market-art.js';
 
 const SETTLE = 350; // 화면이 바뀐 뒤 손가락을 받지 않는 시간(밀리초). 잇달아 누른 손가락이 막 나온 단추로 팔거나 사지 않게 한다
-export function createMarket({ store, farm, gathering, fishing, ui, panel, thumb = () => '', canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
+export function createMarket({ store, farm, gathering, fishing, care = null, ui, panel, thumb = () => '', canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
   let now = clock, busy = false, quiet = 0, tab = 'sell';
   const today = () => kstSlot(now()).day;
-  const farmState = () => farm.store.state, gatherState = () => gathering?.store?.state;
+  const farmState = () => farm.store.state, gatherState = () => gathering?.store?.state, careState = () => care?.store?.state;
   const caught = () => caughtFrom(fishing?.store?.state?.log);
-  const coins = () => balance(farmState(), gatherState());
-  const refresh = () => { farm.refreshFromStorage?.(); gathering?.refreshFromStorage?.(); };
+  const coins = () => balance(farmState(), gatherState(), careState()), purse = () => (gatherState()?.earned || 0) + (careState()?.earned || 0); // purse: 농사 기록 밖에서 받은 잎전
+  const refresh = () => { farm.refreshFromStorage?.(); gathering?.refreshFromStorage?.(); care?.refreshFromStorage?.(); };
   // 팔 수 있는 것: [{ id, have, price }]. 집에 놓아 둔 것은 세지 않는다
   function sellables() {
     const found = availableFound(store.state, gatherState()), fish = caught(), day = today();
-    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, price: priceOf(id, day), have: kind === 'found' ? found[id] : kind === 'crop' ? cropLeft(farmState(), id) : fishLeft(farmState(), fish, id) }; }).filter((x) => x.have >= 1);
+    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, price: priceOf(id, day), have: kind === 'found' ? found[id] : kind === 'care' ? careLeft(careState(), id) : kind === 'crop' ? cropLeft(farmState(), id) : fishLeft(farmState(), fish, id) }; }).filter((x) => x.have >= 1);
   }
   const unsaved = (r) => (r.saved === false ? ' 이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다.' : '');
   // 하는 동안 다시 누르지 못하게 하고, 두 기록을 다시 읽은 뒤 명령 하나를 적는다
@@ -36,25 +37,26 @@ export function createMarket({ store, farm, gathering, fishing, ui, panel, thumb
     // 주운 것은 집에 놓아 둔 것을 빼고 센다. 집을 저장하지 못하면(더 새로운 판, 저장 공간) 화면의 집과 저장된 집이 달라 놓아 둔 것까지 팔 수 있으므로 팔지 않는다(작업대와 같다)
     if (kind === 'found' && !saveNow()) return { ok: false, reason: '집을 저장하지 못해 주운 것을 팔 수 없습니다' };
     const r = kind === 'found' ? await gathering.give({ type: 'sell', id, n, day, placed: placedFound(store.state) }, '팔지')
+      : kind === 'care' ? await care.give({ type: 'sell', id, n, day })
       : await farm.give(kind === 'fish' ? { type: 'sell', id, n, day, caught: caught() } : { type: 'sell', id, n, day });
     return r.ok ? { ...r, coins: price } : r;
   });
-  const buy = (item, day = today()) => act(async () => (day !== today() ? { ok: false, turned: true, reason: '날이 바뀌어 좌판이 달라졌습니다' } : farm.give({ type: 'buy', item, day, purse: gatherState()?.earned || 0 })));
+  const buy = (item, day = today()) => act(async () => (day !== today() ? { ok: false, turned: true, reason: '날이 바뀌어 좌판이 달라졌습니다' } : farm.give({ type: 'buy', item, day, purse: purse() })));
 
   // ---- 화면: 좌판 앞. 물건은 궤짝에 담겨 있고 값은 꼬리표에 적혀 있다(그림은 market-art.js 와 canvas-skins.js) ----
   const { artOf } = createShelf(thumb);
   function open() {
     const body = panel('느티 장터', '', 'market', '나가기'); if (!body) return;
     refresh();
-    const purse = body.previousElementSibling, status = el('p'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div');
-    body.className = 'market-body'; purse.id = 'market-coins'; purse.setAttribute('role', 'img'); status.id = 'market-note'; status.className = 'market-note'; status.setAttribute('role', 'status'); board.id = 'market-board'; list.id = 'market-list';
+    const wallet = body.previousElementSibling, status = el('p'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div');
+    body.className = 'market-body'; wallet.id = 'market-coins'; wallet.setAttribute('role', 'img'); status.id = 'market-note'; status.className = 'market-note'; status.setAttribute('role', 'status'); board.id = 'market-board'; list.id = 'market-list';
     body.append(tabs, board, list, status);
     const btn = (kids, run, cls) => { const b = el('button', null, cls); b.type = 'button'; b.append(...kids); b.addEventListener('click', (e) => { if (busy || (e.detail && performance.now() < quiet)) return; run(); }); return b; };
     // 궤짝 하나: 그림, 값 꼬리표, 이름, 아래의 작은 글. 읽어 주기 기능에는 say 를 읽힌다
     const crate = ({ art, price, name, small, say, hot = false }, run) => { const t = el('span', String(price), 'market-tag'); if (hot) t.dataset.hot = ''; const b = btn([art, t, el('strong', name), el('small', small)], run, 'market-crate'); if (hot) b.dataset.hot = ''; b.setAttribute('aria-label', say); return b; };
     const alive = () => list.isConnected;
     const show = (text, kids, focus, view) => {
-      const have = coins(); purse.textContent = String(have); purse.setAttribute('aria-label', `가진 ${COIN} ${have}개`); board.textContent = text; list.className = 'market-list ' + view; list.replaceChildren(...kids); list.scrollTop = 0; quiet = performance.now() + SETTLE;
+      const have = coins(); wallet.textContent = String(have); wallet.setAttribute('aria-label', `가진 ${COIN} ${have}개`); board.textContent = text; list.className = 'market-list ' + view; list.replaceChildren(...kids); list.scrollTop = 0; quiet = performance.now() + SETTLE;
       if (focus) (list.querySelector('button:not(:disabled)') || tabs.querySelector('[aria-pressed=true]'))?.focus({ preventScroll: true });
     };
     const done = (r, text) => {
@@ -73,7 +75,7 @@ export function createMarket({ store, farm, gathering, fishing, ui, panel, thumb
       const kids = rows.map(({ id, have, price }) => {
         const info = giftInfo(id), hot = wanted.includes(id), b = crate({ art: artOf(id), price, name: info.label, small: `${have}${info.unit}`, hot, say: `${info.label}, 하나에 ${COIN} ${price}개, 가진 것 ${have}${info.unit}${hot ? `, 오늘 ${WANTED_TIMES}배` : ''}` }, () => sellOne(id, day)); b.dataset.sell = id; return b;
       });
-      show(`오늘은 ${WANTED_TIMES}배! ${wanted.map((id) => giftInfo(id).label).join(', ')}`, kids.length ? kids : [el('p', '팔 것이 없습니다. 밭과 물가, 숲에서 모아 오세요.')], focus, 'market-shelf');
+      show(`오늘은 ${WANTED_TIMES}배! ${wanted.map((id) => giftInfo(id).label).join(', ')}`, kids.length ? kids : [el('p', '팔 것이 없습니다. 밭과 물가, 숲, 농원에서 모아 오세요.')], focus, 'market-shelf');
     }
     function sellOne(id, day) {
       const row = sellables().find((x) => x.id === id); if (!row) { draw(true); return; }
@@ -88,7 +90,7 @@ export function createMarket({ store, farm, gathering, fishing, ui, panel, thumb
     function buyTab(focus) {
       const day = today();
       const kids = stallOn(day).map((item) => {
-        const check = buyCheck(farmState(), item, day, gatherState()?.earned || 0), have = goodCount(farmState(), item), label = PARTS[item].label;
+        const check = buyCheck(farmState(), item, day, purse()), have = goodCount(farmState(), item), label = PARTS[item].label;
         const b = crate({ art: artOf(item), price: SHOP[item], name: label, small: check.ok ? (have ? `가진 것 ${have}개` : '새 물건') : `${check.short || 0}개 모자람`, say: `${label}, ${COIN} ${SHOP[item]}개, 가진 것 ${have}개${check.ok ? '' : `, ${check.reason}`}` }, () => buyOne(item, day)); b.disabled = !check.ok; b.dataset.buy = item; return b;
       });
       show('오늘의 물건. 날마다 바뀝니다.', kids, focus, 'market-big');

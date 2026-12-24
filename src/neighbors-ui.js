@@ -4,11 +4,11 @@ import { neighborPages } from './neighbors.js';
 import { storiesAt } from './neighbor-talk.js';
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
-// state: 이야기한 기록, farmGifts·gatherGifts: 건넨 것. places: { 주민: 지금 있는 곳 }(구경하는 동안에는 없다). visit: 찾아가기를 눌렀을 때.
+// state: 이야기한 기록, gifts: 기록마다의 건넨 것(농사, 채집, 농원). places: { 주민: 지금 있는 곳 }(구경하는 동안에는 없다). visit: 찾아가기를 눌렀을 때.
 // problem: 저장된 기록을 읽지 못했는가
-export function drawNeighborTab(body, { state, farmGifts, gatherGifts, places = null, visit = null, problem = false }) {
+export function drawNeighborTab(body, { state, gifts = [], places = null, visit = null, problem = false }) {
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-  const { rows, unmet } = neighborPages(state, farmGifts, gatherGifts);
+  const { rows, unmet } = neighborPages(state, ...gifts);
   const list = el('ul', null, 'log-list'); list.id = 'neighbor-list';
   for (const r of rows) {
     const li = el('li'); li.dataset.who = r.who;

@@ -135,8 +135,8 @@ export function seasonGround(base, season, dim = false) {
   return season === 'winter' ? to.map((v) => v * SNOW_BRIGHT) : to;
 }
 // 땅 위에 그리는 밝은 표시(누른 자리, 씨앗 주머니와 곤충의 고리)의 빛깔. 눈 덮인 땅에서는 밝은 고리가 묻히므로 짙은 빛깔로 바꾼다.
-// kind: 'tap'(누른 자리) | 'seed'(씨앗 주머니) | 'bug'(곤충). 모르는 종류와 계절은 바탕색 그대로
-const MARKS = Object.freeze({ tap: { winter: 0x3a6a8c }, seed: { autumn: 0xfffbea, winter: 0xc9781f }, bug: { winter: 0xd08a1e } });
+// kind: 'tap'(누른 자리) | 'seed'(씨앗 주머니) | 'bug'(곤충) | 'ready'(농원에서 거둘 것) | 'pick'(농원에서 고른 것). 모르는 종류와 계절은 바탕색 그대로
+const MARKS = Object.freeze({ tap: { winter: 0x3a6a8c }, seed: { autumn: 0xfffbea, winter: 0xc9781f }, bug: { winter: 0xd08a1e }, ready: { winter: 0xc9781f }, pick: { winter: 0x3a6a8c } });
 export function seasonMark(kind, base, season) {
   return own(MARKS, kind) && own(MARKS[kind], season) ? MARKS[kind][season] : base;
 }
