@@ -2,12 +2,14 @@
 import { NOTES,MAX_TIME,MAX_NOTES,MAX_SONGS,createRecorder,validTitle,musicLink,readMusicLink } from './music-state.js';
 import { createMusicLibrary } from './music-store.js';
 import { createKalimbaAudio } from './music-audio.js';
+import { createFollow } from './follow-play.js';
 import { mountCanvas } from './page-canvas.js';
 const $=id=>document.getElementById(id);
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 const library=createMusicLibrary(storage()),audio=createKalimbaAudio();
 let view=null,recorder=null,draft=null,selected=null,selectedId=null,recordStart=0,recordTimer=0,playTicket=0,playing=false,friend=null;
 const keyTimers=[],buttons=[];
+let follow=null;
 let bubbleTimer=0;
 const message=text=>{$('status').textContent=text;};
 const focusBack=button=>{try{button?.focus({preventScroll:true});}catch{button?.focus();}};
@@ -25,16 +27,19 @@ function currentDraft(){
   return {...draft,title:name};
 }
 function update(){
+  const following=!!follow?.active;
+  for(const id of ['record','play','library','follow'])$(id).hidden=following;
+  $('follow').disabled=!!recorder;
   $('record').setAttribute('aria-pressed',String(!!recorder));
   $('record').textContent=recorder?'■ 녹음 끝':'● 녹음';
   $('play').disabled=!!recorder||(!playing&&!draft&&!selected);
   $('play').textContent=playing?'■ 정지':'▶ 재생';
   $('library').disabled=!!recorder;
-  $('draft').hidden=!draft||!!recorder;
+  $('draft').hidden=!draft||!!recorder||following;
   $('save').disabled=!!library.locked;
   $('draft-warning').hidden=!library.locked;
   $('draft-warning').textContent=library.locked?'곡을 저장할 수 없습니다. 화면을 닫거나 새로고침하기 전에 공유 주소를 복사해 두면 다시 들을 수 있습니다.':'';
-  $('stage-tag').textContent=recorder?'녹음 중':playing?'감상 중':'자유 연주';
+  if(!following)$('stage-tag').textContent=recorder?'녹음 중':playing?'감상 중':'자유 연주';
 }
 function stopPlayback(){
   playTicket++;playing=false;audio.stop();update();
@@ -75,7 +80,8 @@ function beginRecord(){
 function sound(n){
   audio.note(n).then(ok=>{if(!ok&&!document.hidden&&!recorder&&audio.state!=='running')message('소리를 시작하지 못했습니다. 다시 눌러 주세요');});
 }
-function tap(n,{audible=true}={}){
+function tap(n,{audible=true,event=null}={}){
+  if(follow.press(n,event))return;
   if(playing)stopPlayback();
   showNote(n);
   if(audible)sound(n);
@@ -96,13 +102,21 @@ for(const [n,note] of NOTES.entries()){
     // 누르는 즉시 건반과 녹음은 반응하고, 아직 잠긴 소리만 손을 뗄 때 시작한다.
     const locked=audio.state!=='running'&&event.pointerType!=='mouse';
     if(locked)waiting.add(event.pointerId);
-    tap(n,{audible:!locked});
+    tap(n,{audible:!locked,event});
   });
   b.addEventListener('pointerup',event=>{if(waiting.delete(event.pointerId))sound(n);});
   b.addEventListener('pointercancel',event=>waiting.delete(event.pointerId));
   // 키보드·접근성 도구의 실제 클릭만 받는다. 손가락 클릭을 두 번 울리지 않는다.
   b.addEventListener('click',event=>{if(event.detail===0&&event.pointerType!=='touch'&&event.pointerType!=='pen')tap(n);});
 }
+follow=createFollow({storage:storage(),audio,keys:buttons,sound,show:showNote,message,onChange:update,
+  songs:()=>[...Object.values(library.state.songs).sort((a,b)=>b.createdAt-a.createdAt),...(friend&&!kept()?[friend]:[])],
+  before:()=>{
+    if(recorder)return false;
+    if(draft&&!window.confirm('저장하지 않은 녹음을 지우고 따라 칠까요?'))return false;
+    draft=null;stopPlayback();return true;
+  },
+  listen:song=>{selected=song;selectedId=null;playSong(song);}});
 $('record').addEventListener('click',beginRecord);
 $('play').addEventListener('click',()=>{
   if(playing){stopPlayback();message('재생을 멈췄습니다');return;}
@@ -183,13 +197,14 @@ $('keep-friend').addEventListener('click',()=>{
     selected=friend;selectedId=id;$('friend-status').textContent='보관했습니다. 잔치에 올릴 수 있습니다.';update();
   }catch(error){$('friend-status').textContent=error.message;}
 });
+$('follow-friend').addEventListener('click',()=>{$('listen-layer').hidden=true;selected=friend;selectedId=null;follow.begin(friend);});
 $('listen').addEventListener('click',()=>{$('listen-layer').hidden=true;selected=friend;selectedId=null;playSong(friend);});
 $('back').addEventListener('click',event=>{
   if((draft||recorder)&&!window.confirm('저장하지 않은 연주가 있습니다. 마을로 돌아갈까요?')){event.preventDefault();return;}
   stopPlayback();
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(recorder)finishRecord();stopPlayback();}
+  if(document.hidden){follow.stop('따라 치기를 멈췄습니다');if(recorder)finishRecord();stopPlayback();}
 });
 window.addEventListener('pagehide',()=>{audio.stop();clearInterval(recordTimer);});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
@@ -198,6 +213,8 @@ try{
   friend=readMusicLink(location.hash);
   if(friend){selected=friend;selectedId=null;$('friend-title').textContent='「'+friend.title+'」 · '+friend.notes.length+'음';$('listen-layer').hidden=false;}
 }catch(error){message(error.message);}
+// 처음 열면 따라 칠 곡부터 고른다. 자유 연주는 창을 닫으면 된다. 공유 주소로 왔으면 그 곡이 먼저다
+if(!location.hash)follow.open();
 if(library.locked&&!location.hash)message(library.locked+' · 자유 연주는 계속 할 수 있습니다.');
 update();
 // WebGL이나 CDN에 문제가 있어도 실제 악기 연주는 사용할 수 있다.
@@ -207,6 +224,6 @@ import('./music-view.js').then(({createMusicView})=>{
   catch{ $('music-canvas').hidden=true; }
 }).catch(()=>{});
 window.__music={get state(){return library.state;},get draft(){return draft?{...draft,notes:draft.notes.map(n=>n.slice())}:null;},
-  get recording(){return !!recorder;},get playing(){return playing;},get hasScene(){return !!view;},audio};
-mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('library-layer'),$('share-layer'),$('listen-layer')],skip:'#music-canvas'});
+  get recording(){return !!recorder;},get playing(){return playing;},get hasScene(){return !!view;},audio,get follow(){return follow;}};
+mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('follow-layer'),$('result-layer'),$('library-layer'),$('share-layer'),$('listen-layer')],skip:'#music-canvas'});
 window.__ready=true;

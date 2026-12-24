@@ -48,6 +48,7 @@ export function createKalimbaAudio(){
     voices.clear();
   }
   return {
+    unlock,
     get state(){return ctx?.state||'idle';},get playing(){return playing;},get played(){return played;},
     get muted(){return muted;},
     // 스피커나 이어폰까지 가는 데 걸리는 시간(밀리초). 블루투스는 길다. 알려 주지 않는 브라우저에서는 0에 가깝다
