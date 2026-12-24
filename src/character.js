@@ -142,7 +142,7 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {
 // 바뀌지 않는 지형의 셈(아래 terrainSolid 들). 나와 친구, 마을 주민이 같은 땅을 걸으므로 함께 쓴다(주민마다 따로 셈하면 첫 걸음이 끊긴다. 2026-12-24)
 const terrain = new Map(), terrainEdges = new Map(), terrainNear = new Map();
 
-export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, coat }) {
+export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat }) {
   let ownLook=readLook(null);
   if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
   const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview() });
@@ -206,6 +206,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       }
       boxes.push([minX, minZ, maxX, maxZ]);
     }
+    if (solids) boxes.push(...solids()); // 가구가 아닌 막힌 것(섬과 동굴의 바위, isle-view.js)
   }
   buildColliders();
 
@@ -317,6 +318,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 가구나 집, 물, 나무줄기가 차지해 걸을 수 없는 칸인지. 물과 줄기는 칸 가운데에 설 수 없으면 걸을 수 없는 칸이다
   function solidCell(cx, cy) {
     if (store.derived.occ[place].furniture.has(cellKey(cx, cy))) return true;
+    if (solids?.().some(([x0, z0, x1, z1]) => cx + 0.5 > x0 - RADIUS && cx + 0.5 < x1 + RADIUS && cy + 0.5 > z0 - RADIUS && cy + 0.5 < z1 + RADIUS)) return true;
     if (place !== 'yard') return false;
     if (terrainSolid(cx, cy)) return true;
     const house = houseRect(store.state.house.level);

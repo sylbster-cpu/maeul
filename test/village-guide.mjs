@@ -1,4 +1,4 @@
-// 마을 안내의 목록: 열 장소가 그림과 함께 보이고, 지금 있는 곳이 표시되고, 누르면 그곳으로 걸어간다.
+// 마을 안내의 목록: 열한 장소가 그림과 함께 보이고, 지금 있는 곳이 표시되고, 누르면 그곳으로 걸어간다.
 // 실행: node tools/serve.mjs 를 띄워 두고
 //   TOUCH=1 node tools/shot.mjs / shots/village-guide 390 844 test/village-guide.mjs
 // 2026-12-20 GPT 초안(#114)의 화면과 시험을 옮기고(2026-12-23), 낮은 세로 화면, 걸어서 닿은 자리의 현재 위치, 집 안에서 열었을 때를 더했다.
@@ -39,8 +39,8 @@ export default async function villageGuide(page, { out, logs }) {
   // 1. 목록의 모양(네 화면 크기)
   await open();
   let w = await shape();
-  say('열 장소가 정해진 순서대로 이름, 설명, 그림과 함께 나온다', w.ids.join() === DESTINATIONS.map((d) => d.id).join() && w.labels.join() === DESTINATIONS.map((d) => d.label).join()
-    && w.icons === 10 && w.notes.every((t, i) => t.length >= 2 && t !== DESTINATIONS[i].about) && new Set(w.notes).size === 10 && w.text === '갈 곳을 누르면 그곳까지 걸어갑니다.' && w.disabled === 0, { ids: w.ids, notes: w.notes });
+  say('열한 장소가 정해진 순서대로 이름, 설명, 그림과 함께 나온다', w.ids.join() === DESTINATIONS.map((d) => d.id).join() && w.labels.join() === DESTINATIONS.map((d) => d.label).join()
+    && w.icons === 11 && w.notes.every((t, i) => t.length >= 2 && t !== DESTINATIONS[i].about) && new Set(w.notes).size === 11 && w.text === '갈 곳을 누르면 그곳까지 걸어갑니다.' && w.disabled === 0, { ids: w.ids, notes: w.notes });
   for (const [width, height] of [[320, 568], [360, 640], [844, 390], [568, 320]]) {
     await page.setViewportSize({ width, height }); await frames(3);
     w = await shape();
@@ -120,8 +120,8 @@ export default async function villageGuide(page, { out, logs }) {
     await page.locator('[data-destination=plaza]').tap({ force: true }).catch(() => {});
     await frames(4);
     const after = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking, open: !!document.querySelector('dialog[open]') }));
-    say('집 안에서 열면 밖으로 나가라고 알리고, 열 단추가 모두 꺼져 눌러도 아무 일도 없다',
-      w.text === '집 밖으로 나가면 길을 안내받을 수 있습니다.' && w.disabled === 10 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
+    say('집 안에서 열면 밖으로 나가라고 알리고, 열한 단추가 모두 꺼져 눌러도 아무 일도 없다',
+      w.text === '집 밖으로 나가면 길을 안내받을 수 있습니다.' && w.disabled === 11 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
     await page.tap('.life-close');
   } else say('집 안으로 들어가 안내를 열어 본다', false, '집 안으로 들어가지 못했습니다');
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));

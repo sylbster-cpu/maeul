@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마을 · 조개섬</title>
+<style>
+:root{color-scheme:light;--ink:#4a2f1b;--muted:#76583c;--paper:#fffaec;--edge:#dfc79b;--accent:#f4b740;font:15px 'Village Round','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#3a4a52;color:var(--ink);overflow:hidden}
+[hidden]{display:none!important}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button,a{font:inherit;color:inherit}
+button,.back{min-height:44px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);font-weight:650;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true],button.primary{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#f6f7e8;border-bottom:1px solid var(--edge);flex:none;min-height:56px}
+.back{display:flex;align-items:center;justify-content:center;min-width:54px;padding:0 8px;text-decoration:none;font-size:13px}
+.heading{flex:1;min-width:0;line-height:1.25}
+h1{font-size:17px;margin:0 0 2px;font-weight:730}
+.sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lamp{font-size:14px;font-weight:700;white-space:nowrap;color:#fff4d8}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#notice{position:absolute;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
+#notice span{display:inline-block;padding:7px 11px;background:#fffdf0eb;border:1px solid #dfc79b;border-radius:12px;max-width:100%;font-size:13px}
+#actions{display:flex;gap:5px;padding:6px 8px;background:#f6f7e8;border-top:1px solid var(--edge);flex:none;height:68px;align-items:stretch}
+#actions button{flex:1;min-width:44px;padding:0 4px;white-space:nowrap;font-size:14px}
+#loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;word-break:keep-all;background:#3a4a52;z-index:4}
+@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}}
+#isle-canvas{transition:opacity .2s ease-out}#stage.dim #isle-canvas{opacity:0}@media(prefers-reduced-motion:reduce){#isle-canvas{transition:none}}
+#lamp{display:flex;align-items:center;min-height:44px;padding:0 4px}
+#map-open{padding:0 14px}
+/* 보이는 단추와 창은 캔버스에 그린다(src/page-canvas.js). HTML 은 누르는 자리와 화면 읽기만 맡고, 글을 적는 칸만 그대로 보인다 */
+.ui-canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
+body.canvas-loading #loading{opacity:0}
+body.canvas-ui :is(#app,.layer) :has(input),body.canvas-ui .layer{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input)),body.canvas-ui #stage>:not(canvas,:has(input)),body.canvas-ui .layer:not(:has(input)),body.canvas-ui .life-panel,body.canvas-ui :is(#controls,#talk,#invite-layer,.layer) :has(input)>:not(input,:has(input)){filter:opacity(0)}
+</style>
+<link rel="stylesheet" href="assets/village-style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="back" id="home" href="./">마을로</a>
+    <div class="heading"><h1 id="where">조개섬</h1><div class="sub" id="sub">바닷가</div></div>
+    <div id="lamp" hidden>등불 5</div>
+    <button id="map-open" type="button">지도</button>
+  </header>
+  <main id="stage">
+    <canvas id="isle-canvas" aria-label="조개섬"></canvas>
+    <div id="notice" aria-live="polite"><span id="message"></span></div>
+    <div id="loading" role="status">섬으로 가는 중입니다</div>
+  </main>
+  <footer id="actions" aria-label="조작" hidden></footer>
+</div>
+<script type="module" src="./src/loading-canvas.js"></script>
+<script type="module" src="./src/isle-entry.js"></script>
+</body>
+</html>

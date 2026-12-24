@@ -142,6 +142,12 @@ export const PARTS = {
   apple_pie: { label: '꿀사과 파이', size: [1, 1], care: 'apple_pie', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.4, 0.32] } },
   wool_cushion: { label: '양털 방석', size: [1, 1], care: 'wool_cushion', scale: 1.4, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.24, 0.34] } },
   wool_rug: { label: '양털 깔개', size: [2, 2], care: 'wool_rug', layer: 'rug', bounds: { min: [-0.95, 0, -0.95], max: [0.95, 0.06, 0.95] } },
+  // 조개섬에서 찾은 것으로 만든 것(2026-12-24, 17단계). isle 은 섬 기록의 만든 것(isle.js ISLE_MAKES, 부품 이름과 같다). 만든 수만큼만, 집에만 놓는다. 코드로 그린다(isle-model.js)
+  shell_chime: { label: '소라 풍경', size: [1, 1], isle: 'shell_chime', scale: 1.4, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1, 0.25] } },
+  moss_jar: { label: '이끼 유리병', size: [1, 1], isle: 'moss_jar', scale: 1.5, bounds: { min: [-0.22, 0, -0.22], max: [0.22, 0.56, 0.22] } },
+  fossil_slab: { label: '화석 돌판', size: [1, 1], isle: 'fossil_slab', scale: 1.2, bounds: { min: [-0.38, 0, -0.2], max: [0.36, 0.82, 0.22] } },
+  crystal_lamp: { label: '수정 등', size: [1, 1], isle: 'crystal_lamp', scale: 1.3, bounds: { min: [-0.34, 0, -0.32], max: [0.34, 0.78, 0.32] } },
+  pearl_box: { label: '진주 보석함', size: [1, 1], isle: 'pearl_box', scale: 1.5, bounds: { min: [-0.25, 0, -0.3], max: [0.25, 0.48, 0.18] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
@@ -160,6 +166,8 @@ export const MADE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => 
 export const GOOD_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.good).map(([id]) => id));
 // 농원에서 거둔 것으로 만든 것의 부품 이름들
 export const CARE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.care).map(([id]) => id));
+// 조개섬에서 찾은 것으로 만든 것의 부품 이름들
+export const ISLE_PARTS = Object.freeze(Object.entries(PARTS).filter(([, p]) => p.isle).map(([id]) => id));
 // 주운 것의 종류 → 놓는 부품
 export const FOUND_PARTS = Object.freeze(Object.fromEntries(Object.entries(PARTS).filter(([, p]) => p.found).map(([id, p]) => [p.found, id])));
 

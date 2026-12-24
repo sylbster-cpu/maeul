@@ -18,6 +18,7 @@ export const DESTINATIONS=Object.freeze([
   {id:'shelter',label:'숲길과 공동 쉼터',about:'나무 사이 길을 걸어 친구를 만나러 가기',x:-52.8,z:-6.2},
   {id:'pond',label:'연못',about:'물가에서 낚시하기',x:24.5,z:18.5},
   {id:'beach',label:'바닷가',about:'파도를 보고 바다낚시하기',x:12.5,z:28.5},
+  {id:'dock',label:'나루',about:'배를 타고 조개섬으로 가기',x:22.5,z:29.5},
 ].map(Object.freeze));
 // 광장에 닿았을 때 고를 수 있는 곳(guide-walk.js). 장터는 안내 목록에 따로 넣지 않고 광장에서 고른다
 export const PLAZA_STOPS=Object.freeze([...DESTINATIONS.filter(d=>d.id==='stage'||d.id==='work'),Object.freeze({id:'market',label:'장터',about:'가진 것을 팔고 물건 사기',...FACILITIES.market.stand})]);
