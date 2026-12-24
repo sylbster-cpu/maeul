@@ -1,6 +1,6 @@
 // 마을 생활(광장의 연주대·작업대, 초원의 곤충, 주민 외형, 화면 품질)의 규칙과 자료. three.js를 불러오지 않는다.
 // 체험판 V6(preview/v6)에서 만들어 2026-12-16 운영으로 옮겼다. 곤충 기록은 집 저장, 낚시·채집 기록과 섞지 않는다.
-import { skyWord } from './season.js';
+import { skyWord, SEASON_LABELS } from './season.js';
 export const FACILITIES=Object.freeze({
   stage:Object.freeze({x:8.5,z:-33.5,r:1.5,stand:Object.freeze({x:8.5,z:-30.5}),label:'광장 연주대'}),
   work:Object.freeze({x:16.5,z:-33.5,r:1.45,stand:Object.freeze({x:16.5,z:-30.5}),label:'광장 작업대'}),
@@ -25,6 +25,10 @@ export const INSECTS=Object.freeze([
   {id:'beetle',label:'비단벌레',habitat:'rocks',color:0x39b994,kind:'crawl',size:3.0,rare:true},
   {id:'dragonfly',label:'잠자리',habitat:'grove',color:0x79c7d8,kind:'fly',size:5.3},
   {id:'stag',label:'사슴벌레',habitat:'grove',color:0x785541,kind:'crawl',size:4.8},
+  // 철 따라 찾아오는 곤충(2026-12-24, 아래 GUEST_SHARE). season 이 적힌 종은 그 계절에만 보인다. 늘 있는 여덟 종의 차례를 바꾸지 않게 뒤에 둔다
+  {id:'sulphur',label:'노랑나비',habitat:'flowers',color:0xf0d04f,kind:'fly',size:4.6,season:'spring'},
+  {id:'peacock',label:'제비나비',habitat:'grove',color:0x2f5d6b,kind:'fly',size:9.4,season:'summer'},
+  {id:'darter',label:'고추잠자리',habitat:'grass',color:0xd2452f,kind:'fly',size:4.1,season:'autumn'},
 ].map(Object.freeze));
 // 서식처마다 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 전에는 서식처마다 한 자리뿐이라 한 번 가 보면 자리를 다 알았다.
 // 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐,
@@ -57,6 +61,7 @@ export function pickBugSpot(habitat,player,roll,current=null){
 // 시간대와 날씨에 따라 자주 보이는 종이 달라진다(2026-12-23, 14단계 "같은 길에서도 시간과 날씨에 따라 다른 생물을 발견한다").
 // 값은 그 서식처의 둘째 종이 나올 몫이다. phase 는 daylight.js 의 시간대 이름(새벽 dawn, 낮 day, 저녁 dusk, 밤 night).
 // 어느 때든 두 종 모두 나온다: 흔한 종은 20% 이상, 드문 종은 15% 이상(특정 시간에 접속하지 못해도 수첩을 채울 수 있다. 로드맵 14단계의 완료 기준).
+// 철 따라 찾아온 곤충이 있는 주의 그 서식처에서는 이 몫이 0.7배가 된다(흔한 종 14% 이상, 드문 종 10.5% 이상. 아래 GUEST_SHARE).
 // 밤(한국 시각 저녁 6시 반쯤부터 새벽 5시 반쯤까지)이 가장 길고 접속도 많을 때라, 드문 종의 밤 몫을 너무 낮추지 않는다(독립 검토 2026-12-23).
 // 시간대의 길이로 고르게 본 드문 종의 몫은 호랑나비 약 19%, 비단벌레 약 17%다(전에는 늘 20%). 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
 export const BUG_PHASES=Object.freeze(['dawn','day','dusk','night']);
@@ -70,6 +75,12 @@ export const BUG_TIMES=Object.freeze({
 // 비가 오면(weather.js) 둘째 종의 몫이 적어도 이만큼이 된다: 바위의 비단벌레와 나무 군락의 사슴벌레가 더 자주 나온다
 export const BUG_RAIN=Object.freeze({rocks:.30,grove:.65});
 const own=(object,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(object,key);
+// 철 따라 찾아오는 곤충(2026-12-24, 14단계의 마지막 묶음). 봄에는 꽃밭에 노랑나비, 여름에는 나무 군락에 제비나비, 가을에는 풀밭에 고추잠자리가 온다.
+// 그 계절(한 주, season.js)에만 보이고, 그 서식처에서 이만큼의 몫을 차지한다. 늘 있는 두 종은 나머지를 전과 같은 비율로 나눈다(계절을 타지 않는다).
+// 겨울에는 찾아오는 곤충이 없다. 한 계절을 놓치면 세 주 뒤에 다시 온다. 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
+export const GUEST_SHARE=.30;
+const residents=habitat=>INSECTS.filter(i=>i.habitat===habitat&&!i.season);
+export const bugGuest=(habitat,season)=>(typeof season==='string'&&INSECTS.find(i=>i.habitat===habitat&&i.season===season))||null;
 // 그 서식처의 둘째 종이 나올 몫. 시간대를 모르면 null
 export function bugShare(habitat,phase,weather='clear'){
   if(!BUG_PHASES.includes(phase)||!own(BUG_TIMES,habitat))return null;
@@ -77,17 +88,22 @@ export function bugShare(habitat,phase,weather='clear'){
   return weather==='rain'&&own(BUG_RAIN,habitat)?Math.max(timed,BUG_RAIN[habitat]):timed;
 }
 // phase 를 주지 않으면 시간대를 가리지 않던 전의 고르기 그대로다(드문 종 20%, 나머지는 반반. 주사위와 종의 대응도 전과 같다)
-export function bugSpecies(habitat,roll,phase,weather){
-  const candidates=INSECTS.filter(i=>i.habitat===habitat);if(candidates.length!==2)return null;
+// season 을 주면 그 계절에 찾아온 곤충이 주사위의 맨 위 GUEST_SHARE 를 차지하고, 나머지 주사위는 전의 몫 그대로 늘 있는 두 종에게 간다
+export function bugSpecies(habitat,roll,phase,weather,season=null){
+  const candidates=residents(habitat);if(candidates.length!==2)return null;
+  const guest=bugGuest(habitat,season);
+  if(guest){if(roll>=1-GUEST_SHARE)return guest;roll=roll/(1-GUEST_SHARE);}
   const second=bugShare(habitat,phase,weather);
   if(second==null)return candidates[1].rare?(roll<.20?candidates[1]:candidates[0]):candidates[roll<.5?0:1];
   return candidates[roll<second?1:0];
 }
-// 그 종이 그 시간대와 날씨에 나올 몫(0~1)
-export function bugChance(id,phase,weather='clear'){
+// 그 종이 그 시간대와 날씨(와 계절)에 나올 몫(0~1). 계절을 주지 않으면 찾아오는 곤충이 없는 때의 몫이다
+export function bugChance(id,phase,weather='clear',season=null){
   const s=INSECTS.find(i=>i.id===id);if(!s)return 0;
   const second=bugShare(s.habitat,phase,weather);if(second==null)return 0;
-  return INSECTS.filter(i=>i.habitat===s.habitat)[1]===s?second:1-second;
+  const guest=bugGuest(s.habitat,season);
+  if(s.season)return guest===s?GUEST_SHARE:0;
+  return (residents(s.habitat)[1]===s?second:1-second)*(guest?1-GUEST_SHARE:1);
 }
 // 그 종이 더 자주 보이는 시간대들(가장 큰 몫의 4분의 3 이상인 때). 가장 큰 몫이 가장 작은 몫의 1.5배가 안 되면 때를 가리지 않는 것으로 본다(빈 목록)
 export function bugBestPhases(id){
@@ -96,16 +112,21 @@ export function bugBestPhases(id){
   return BUG_PHASES.filter((p,i)=>chances[i]>=max*.75-1e-9);
 }
 // 비가 올 때 더 자주 보이는 종인가(BUG_RAIN 에 든 서식처의 둘째 종)
-export function bugLikesRain(id){const s=INSECTS.find(i=>i.id===id);return !!s&&own(BUG_RAIN,s.habitat)&&INSECTS.filter(i=>i.habitat===s.habitat)[1]===s;}
+export function bugLikesRain(id){const s=INSECTS.find(i=>i.id===id);return !!s&&own(BUG_RAIN,s.habitat)&&residents(s.habitat)[1]===s;}
 // 지금(그 시간대와 날씨에) 그 종이 더 자주 보이는가: 때를 가리는 종이고, 지금의 실제 몫이 맑은 날 가장 큰 몫의 4분의 3 이상일 때.
 // 비 오는 낮의 잠자리처럼, 맑은 날에는 자주 보이는 때라도 비 때문에 짝(사슴벌레)에게 몫을 내준 종은 빠진다(독립 검토 2026-12-23)
-export function bugOftenNow(id,phase,weather='clear'){
+// 찾아오는 곤충은 그 계절이면 늘 참이다(다른 계절에는 아예 없다). 늘 있는 종은 계절을 보지 않는다:
+// 찾아온 곤충이 있는 주에는 늘 있는 종의 몫이 어느 때나 똑같이 0.7배가 되므로, 그 주 안에서 어느 때가 더 나은지는 달라지지 않는다.
+// "더 자주"는 같은 주의 다른 때와 견준 말이다(봄 낮의 호랑나비는 17.5%로 다른 주의 낮 25%보다 적지만, 그 주에서는 낮이 가장 많다. 독립 검토 2026-12-24)
+export function bugOftenNow(id,phase,weather='clear',season=null){
+  const s=INSECTS.find(i=>i.id===id);
+  if(s?.season)return BUG_PHASES.includes(phase)&&s.season===season;
   if(!bugBestPhases(id).length&&!bugLikesRain(id))return false;
   const max=Math.max(...BUG_PHASES.map(p=>bugChance(id,p)));
   return max>0&&bugChance(id,phase,weather)>=max*.75-1e-9;
 }
-// 곤충을 고른 때의 표시(시간대와 날씨). 이것이 달라지면 멀리 있는 곤충을 다시 고른다
-export const bugStamp=(phase,weather)=>phase+'/'+weather;
+// 곤충을 고른 때의 표시(시간대와 날씨, 계절). 이것이 달라지면 멀리 있는 곤충을 다시 고른다
+export const bugStamp=(phase,weather,season=null)=>phase+'/'+weather+(season?'/'+season:'');
 // 다시 고를 곤충의 자리 번호들: 고른 때(stamp)가 지금과 다른 곤충 가운데, 고른 곤충·떠나는 중이거나 쉬는 곤충·가까이(BUG_TURN_FAR 칸 안) 있는 곤충을 뺀 것.
 // 가까이 있던 곤충은 주민이 멀어진 뒤의 확인 때 다시 골라진다. BUG_TURN_FAR 은 화면 가장자리보다 가까워, 멀리 보이는 곤충이 사라졌다
 // 다른 자리에 나타나는 일은 있다(달아난 곤충이 다시 나타나는 것과 같은 모습이다). player 가 없으면(집 안 등) 거리를 보지 않는다
@@ -115,18 +136,22 @@ export function bugsToTurn(bugs,selected,player,stamp){
   bugs.forEach((b,i)=>{if(b&&b.stamp!==stamp&&b!==selected&&!b.leave&&!b.cooldown&&(!player||distance(b,player)>BUG_TURN_FAR))out.push(i);});
   return out;
 }
-// 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다
+// 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다. 겨울에는 비 대신 눈이 오므로(season.js) "비나 눈"이라고 적는다
 export function bugWhen(id){
+  const s=INSECTS.find(i=>i.id===id);
+  if(s?.season)return SEASON_LABELS[s.season]+'에만 보입니다';
   const best=bugBestPhases(id),rain=bugLikesRain(id);
-  if(!best.length)return rain?'비가 올 때 더 자주 보입니다':'때를 가리지 않고 보입니다';
-  return best.map(p=>PHASE_LABELS[p]).join('과 ')+(rain?', 그리고 비가 올 때':'에')+' 더 자주 보입니다';
+  if(!best.length)return rain?'비나 눈이 올 때 더 자주 보입니다':'때를 가리지 않고 보입니다';
+  return best.map(p=>PHASE_LABELS[p]).join('과 ')+(rain?', 그리고 비나 눈이 올 때':'에')+' 더 자주 보입니다';
 }
 // 지금(그 시간대와 날씨에) 더 자주 보이는 종을 알리는 글(수첩 곤충 칸의 머리). 아직 만나지 못한 종은 이름을 알리지 않고 수만 센다
-// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(곤충의 몫은 비와 같다)
-export function bugNowNote(phase,book,weather='clear',season=null){
+// season: 지금의 계절(season.js). 겨울에 비가 올 토막이면 눈이 온다고 적는다(곤충의 몫은 비와 같다).
+// 그 계절에 찾아온 곤충도 함께 적는다(없던 것이 생겼으니 "더 자주"가 맞다. 어느 계절에만 오는지는 만난 뒤 카드에서 알게 된다)
+// life: 생물이 따르는 계절(season.js lifeSeasonNow). 주지 않으면 season 과 같다
+export function bugNowNote(phase,book,weather='clear',season=null,life=season){
   if(!BUG_PHASES.includes(phase))return '';
   const head='지금은 '+skyWord(weather,season)+PHASE_LABELS[phase]+'입니다.';
-  const now=INSECTS.filter(s=>bugOftenNow(s.id,phase,weather));if(!now.length)return head;
+  const now=INSECTS.filter(s=>bugOftenNow(s.id,phase,weather,life));if(!now.length)return head;
   const known=now.filter(s=>book?.entries?.[s.id]).map(s=>s.label),unknown=now.length-known.length;
   const parts=[...known];if(unknown)parts.push('아직 만나지 못한 곤충 '+unknown+'종');
   // 곤충 이름은 모두 받침 없이 끝나 '가', "몇 종"은 받침으로 끝나 '이'(단위 시험이 이름의 끝 글자를 본다)

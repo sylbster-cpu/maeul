@@ -8,7 +8,7 @@ import { createLifeView } from './village-life-view.js';
 import { COOK, cooked } from './cooking.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
-import { seasonNow } from './season.js';
+import { seasonNow, lifeSeasonNow } from './season.js';
 import { openCook } from './cook-ui.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
@@ -16,12 +16,12 @@ const BENCH_SETTLE=400;
 export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,neighbor=()=>null}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
-  // 지금의 시간대와 날씨(한국 시각. 확인용 주소 ?hour= 와 ?weather= 를 따른다). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
-  const phase=()=>phaseNow(globalThis.location?.search||''),weather=()=>weatherNow(globalThis.location?.search||''),stamp=()=>bugStamp(phase(),weather());
+  // 지금의 시간대와 날씨, 생물이 따르는 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다. 계절은 season.js lifeSeasonNow). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
+  const phase=()=>phaseNow(globalThis.location?.search||''),weather=()=>weatherNow(globalThis.location?.search||''),season=()=>lifeSeasonNow(globalThis.location?.search||''),stamp=()=>bugStamp(phase(),weather(),season());
   // 곤충의 주사위. 자동 시험이 setRandom 으로 바꾼다(Math.random 을 통째로 바꾸면 three.js 의 재질 번호까지 같아진다. 독립 검토 2026-12-23)
   let random=Math.random;
   // 곤충은 서식처마다 한 마리. 나타나는 자리(home)는 서식처의 여러 자리 가운데 고르고, 달아나거나 잡힌 뒤에는 다른 자리로 옮긴다
-  const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,random(),phase(),weather()),stamp:stamp(),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
+  const bugs=BUG_SITES.map((s,i)=>{const home=pickBugSpot(s.habitat,character.place==='yard'?character.pos:null,random());return {habitat:s.habitat,x:home.x,z:home.z,home,species:bugSpecies(s.habitat,random(),phase(),weather(),season()),stamp:stamp(),face:i*1.7,alert:0,cooldown:0,leave:null,appear:1};});
   let phaseClock=0;
   let time=0,sneak=false,selected=null,last={...character.pos},quality=browserQuality(),book=emptyBook(),bookWritable=true,bookBusy=false;
   try{const r=readBook(storage?.getItem(BOOK_KEY));if(r.ok)book=r.state;else bookWritable=false;}catch{bookWritable=false;}
@@ -175,7 +175,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     // 쓸 수 있는지는 잡을 때 잠금 안에서 다시 읽어 정한다. 이번 접속의 기록만 들고 있을 때(bookWritable=false)는 읽지 않는다(덮지 않는다)
     let stale=false;
     try{if(bookWritable&&storage){const latest=readBook(storage.getItem(BOOK_KEY));if(latest.ok)book=latest.state;else stale=true;}}catch{stale=true;}
-    showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather(),seasonNow(globalThis.location?.search||'')),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
+    showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather(),seasonNow(globalThis.location?.search||''),season()),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   // settle: 요리 손질에서 돌아온 때다. 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
   function craftPanel(settle=false){
@@ -227,7 +227,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   guideButton.dataset.art='guide';lookButton.dataset.art='look';qualityButton.dataset.art='quality';
   for(const b of [guideButton,lookButton,qualityButton])menu.insertBefore(b,menu.querySelector('.menu-row'));
   const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
-  function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,random(),phase(),weather()),stamp:stamp(),face:random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
+  function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,random(),phase(),weather(),season()),stamp:stamp(),face:random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
   // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
   function leave(b,why){const p=character.pos,dx=b.x-p.x,dz=b.z-p.z,d=Math.hypot(dx,dz);b.leave={why,t:0,dx:d>.05?dx/d:Math.sin(b.face),dz:d>.05?dz/d:Math.cos(b.face)};}
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
@@ -295,7 +295,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function update(dt){
     guideWalk.update(input.state.mode==='walk'&&!dialog.open);
     time+=dt;const p=character.pos,area=character.place==='yard'?areaAt(p.x,p.z):null;
-    // 15초마다: 고른 때(시간대와 날씨)가 지금과 다른 곤충 가운데 멀리 있는 것을 지금의 몫으로 다시 고른다. 고른 곤충과 가까운 곤충은 멀어진 뒤에 바뀐다(bugsToTurn)
+    // 15초마다: 고른 때(시간대와 날씨, 계절)가 지금과 다른 곤충 가운데 멀리 있는 것을 지금의 몫으로 다시 고른다. 고른 곤충과 가까운 곤충은 멀어진 뒤에 바뀐다(bugsToTurn)
     phaseClock+=dt;if(phaseClock>=15){phaseClock=0;for(const i of bugsToTurn(bugs,selected,character.place==='yard'?p:null,stamp()))resetBug(bugs[i]);}
     const active=canUse()&&character.place==='yard'&&input.state.mode==='walk'&&fishing.phase==='idle'&&!dialog.open;
     if(area!=='meadow'||!active){if(sneak){sneak=false;character.setPace(1);}selected=null;}
@@ -322,7 +322,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {update,action,bookTab,panel,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},
+  return {update,action,bookTab,panel,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

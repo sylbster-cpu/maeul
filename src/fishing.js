@@ -55,7 +55,8 @@ export const FAVOR = 1.5;
 // 시간대와 비의 배수는 곱하지 않고 큰 쪽 하나만 쓴다(fishFactor). 오늘 잘 잡히는 물고기의 FAVOR 는 그 위에 늘 곱한다
 // (2026-11-22 사용자 결정의 효과가 어느 때에도 남는다). 값은 셋이 겹쳐도 "아주 드묾" 물고기가 25%, "드묾" 물고기가 40%를 넘지 않게 골랐다:
 // 낚은 카드의 등급 표시와 어긋나지 않는다(독립 검토 2026-12-23. 단위 시험이 모든 경우를 본다).
-// "더 자주"는 여느 때(배수 없는 몫)보다 많다는 뜻이다. 비 오는 밤의 메기처럼, 함께 늘어난 다른 물고기 때문에 맑은 밤보다는 조금 적은 때가 있다
+// "더 자주"는 여느 때(배수 없는 몫)보다 많다는 뜻이다. 비 오는 밤의 메기처럼, 함께 늘어난 다른 물고기 때문에 맑은 밤보다는 조금 적은 때가 있다.
+// 계절이 생긴 뒤(2026-12-24)로는 배수가 붙어도 몫이 여느 때보다 줄 수 있어(비 오는 봄날의 붕어: 큰 물고기들이 비에 더 많이 늘어난다) fishNow 가 실제 몫을 견준다
 const has = (object, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
 export const FISH_TIMES = Object.freeze({
   medaka: Object.freeze({ day: 1.3 }),
@@ -66,24 +67,47 @@ export const FISH_TIMES = Object.freeze({
 });
 // 비가 오면 큰 물고기가 조금 더 자주 온다
 export const FISH_RAIN = Object.freeze({ carp: 1.5, catfish: 1.5, porgy: 1.5 });
+// 계절을 타는 물고기(2026-12-24, 14단계의 마지막 묶음). 계절(한 주, season.js)마다 연못과 바다에서 한 종씩 조금 더 자주 온다.
+// 시간대·비의 배수와 곱하지 않고 큰 쪽 하나만 쓴다. 드문 물고기(잉어, 메기, 감성돔)의 값은 그 물고기의 시간대·비 배수보다 크지 않게 골라
+// 등급의 한도(아주 드묾 25%, 드묾 40%)가 그대로 지켜진다(단위 시험이 모든 경우를 본다). 어느 계절에도 모든 물고기가 나온다.
+// 수첩의 고정 글(fishWhen)에는 적지 않고 "지금은 …" 글에만 나온다
+export const FISH_SEASONS = Object.freeze({
+  spring: Object.freeze({ crucian: 1.3, mackerel: 1.3 }),
+  summer: Object.freeze({ catfish: 1.5, goby: 1.25 }),
+  autumn: Object.freeze({ carp: 1.4, mackerel: 1.3 }), // 주민 보름의 가을 말("가을 고등어는 살이 올라요", neighbor-talk.js)과 맞춘다
+  winter: Object.freeze({ crucian: 1.3, porgy: 1.5 }),
+});
+export const fishSeasonFactor = (id, season) => (has(FISH_SEASONS, season) && has(FISH_SEASONS[season], id) ? FISH_SEASONS[season][id] : 1);
 export const fishTimeFactor = (id, phase) => (has(FISH_TIMES, id) && has(FISH_TIMES[id], phase) ? FISH_TIMES[id][phase] : 1);
 export const fishRainFactor = (id, weather) => (weather === 'rain' && has(FISH_RAIN, id) ? FISH_RAIN[id] : 1);
-// 그 물고기에 곱하는 배수: 오늘 잘 잡히는 물고기면 FAVOR, 거기에 시간대와 비의 배수 가운데 큰 쪽
-export const fishFactor = (id, favored = null, when = null) => (id === favored ? FAVOR : 1) * Math.max(fishTimeFactor(id, when?.phase), fishRainFactor(id, when?.weather));
+// 그 물고기에 곱하는 배수: 오늘 잘 잡히는 물고기면 FAVOR, 거기에 시간대와 비, 계절의 배수 가운데 큰 쪽
+export const fishFactor = (id, favored = null, when = null) => (id === favored ? FAVOR : 1) * Math.max(fishTimeFactor(id, when?.phase), fishRainFactor(id, when?.weather), fishSeasonFactor(id, when?.season));
 // 그 물고기가 더 자주 낚이는 시간대들(차례는 새벽, 낮, 저녁, 밤)
 export const fishBestPhases = (id) => (has(FISH_TIMES, id) ? ['dawn', 'day', 'dusk', 'night'].filter((p) => fishTimeFactor(id, p) > 1) : []);
-// 지금(그 시간대와 날씨에) 그 물에서 더 자주 낚이는 물고기들
-export const fishNow = (water, phase, weather = 'clear') => fishIn(water).filter((id) => fishFactor(id, null, { phase, weather }) > 1);
+// 그 물에서 그 물고기가 나오는 몫(오늘 잘 잡히는 물고기는 셈하지 않는다). when 이 없으면 배수 없는 여느 때의 몫
+export function fishShare(id, water, when = null) {
+  const ids = fishIn(water);
+  if (!ids.includes(id)) return 0;
+  const weightOf = (other) => FISH[other].weight * fishFactor(other, null, when);
+  return weightOf(id) / ids.reduce((sum, other) => sum + weightOf(other), 0);
+}
+// 지금(그 시간대와 날씨, 계절에) 그 물에서 더 자주 낚이는 물고기들: 배수가 붙었고, 실제 몫이 여느 때보다 많은 것.
+// 계절이 없을 때는 배수가 붙은 물고기의 몫이 늘 여느 때보다 많아 전과 같다(단위 시험이 본다)
+export function fishNow(water, phase, weather = 'clear', season = null) {
+  const when = { phase, weather, season };
+  return fishIn(water).filter((id) => fishFactor(id, null, when) > 1 && fishShare(id, water, when) > fishShare(id, water) + 1e-9);
+}
 const PHASE_WORDS = { dawn: '새벽', day: '낮', dusk: '저녁', night: '밤' };
-// 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다. 때를 가리지 않으면 빈 글
+// 수첩에 적는 글. 네 시간대 이름 모두 받침으로 끝나 '과'로 잇는다. 때를 가리지 않으면 빈 글.
+// 겨울에는 비 대신 눈이 오므로(season.js) "비나 눈"이라고 적는다
 export function fishWhen(id) {
   const best = fishBestPhases(id), rain = has(FISH_RAIN, id);
-  if (!best.length) return rain ? '비가 올 때 더 자주 낚입니다' : '';
-  return `${best.map((p) => PHASE_WORDS[p]).join('과 ')}${rain ? ', 그리고 비가 올 때' : '에'} 더 자주 낚입니다`;
+  if (!best.length) return rain ? '비나 눈이 올 때 더 자주 낚입니다' : '';
+  return `${best.map((p) => PHASE_WORDS[p]).join('과 ')}${rain ? ', 그리고 비나 눈이 올 때' : '에'} 더 자주 낚입니다`;
 }
 
 // 어떤 물고기가 올지. rng 는 0 이상 1 미만의 수를 돌려주는 함수. favored 는 오늘 잘 잡히는 물고기, water 는 던진 물,
-// when 은 지금의 시간대와 날씨({ phase, weather }. 주지 않으면 시간대와 날씨를 가리지 않던 전의 몫이다)
+// when 은 지금의 시간대와 날씨, 계절({ phase, weather, season }. 주지 않으면 때를 가리지 않던 전의 몫이다)
 export function rollFish(rng, favored = null, water = 'pond', when = null) {
   const ids = fishIn(water);
   const weightOf = (id) => FISH[id].weight * fishFactor(id, favored, when);

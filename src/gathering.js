@@ -9,6 +9,7 @@
 import { FOREST_DISCOVERIES, GATHER_SPOTS, TRAIL_GATHER_SPOTS, discoveryForDay, discoverySiteForDay, seededRandom } from './forest.js';
 import { PARTS } from './parts.js';
 import { weatherOfBlock, WEATHER_BLOCK_HOURS, BLOCKS_PER_DAY } from './weather.js';
+import { seasonOfDay } from './season.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js'; // 주민에게 건넨 것의 셈
 
@@ -70,7 +71,8 @@ export function specialForDay(day) {
 
 // ---- 때에 따라 더 많이 놓이는 것 (14단계, 2026-12-23) ----
 // 이른 아침(3~9시)과 비 오는 시간대에는 작은 버섯이, 맑은 한낮(9~15시)에는 새 깃털이 더 많이 놓인다. 솔방울은 늘 같다.
-// 게임 안의 규칙이다. 몫은 평소 셋 가운데 하나(33%)에서 47%쯤이 되고, 다른 둘은 26%쯤으로 줄 뿐 어느 때에도 모두 놓인다.
+// 게임 안의 규칙이다. 몫은 평소 셋 가운데 하나(33%)에서 47%쯤이 되고, 다른 둘은 26%쯤으로 줄 뿐 어느 때에도 모두 놓인다
+// (계절의 배수 GATHER_SEASONS 까지 곱하면 한 종류의 몫은 21%에서 57%쯤 사이다).
 // 시간대의 날씨는 그 시간대 한가운데(시작하고 1시간 반 뒤)의 날씨(weather.js)다. 날씨는 두 시간, 채집은 세 시간씩 끊기므로
 // 화면에 보이는 비와 늘 같지는 않다(세 시간 가운데 적어도 두 시간은 같다. 독립 검토 2026-12-23: 시작하는 때의 날씨를 쓰면
 // 한 시간만 같은 시간대가 절반이었다). 날짜와 시간대만으로 정하므로 모두에게 같고,
@@ -84,27 +86,40 @@ export function slotWeather(day, slot) {
   if (!validSlot(slot)) throw new TypeError('시간대가 맞지 않습니다');
   return weatherOfBlock(dayNumber(day) * BLOCKS_PER_DAY + Math.floor((slot + 0.5) * SLOT_HOURS / WEATHER_BLOCK_HOURS));
 }
-// 그 시간대에 종류마다 놓이는 무게
-export function gatherWeights(slot, weather = 'clear') {
+// 계절을 타는 주울 거리(2026-12-24, 14단계의 마지막 묶음). 그 날의 계절(season.js, 한국 날짜의 한 주)에 따라 무게에 이만큼을 곱한다:
+// 봄에는 새 깃털, 가을에는 작은 버섯, 겨울에는 솔방울이 더 많이 놓인다. 여름에는 곱하지 않는다(계절이 생기기 전과 같다).
+// 시간대·비의 무게와 곱해도 한 종류의 몫은 60%를 넘지 않고, 어느 계절에도 모두 놓인다(단위 시험이 본다).
+// 날짜만으로 정하므로 모두에게 같고, 확인용 주소(?season=)는 따르지 않는다(날씨와 같은 까닭: 주울 때의 검증이 같은 답을 내야 한다)
+export const GATHER_SEASONS = Object.freeze({
+  spring: Object.freeze({ feather: 1.5 }),
+  autumn: Object.freeze({ mushroom: 1.5 }),
+  winter: Object.freeze({ pinecone: 1.8 }),
+});
+export const daySeason = (day) => { if (!validDay(day)) throw new TypeError('YYYY-MM-DD 날짜가 필요합니다'); return seasonOfDay(dayNumber(day)).id; };
+// 그 시간대에 종류마다 놓이는 무게. season 을 주지 않으면 계절을 곱하지 않는다
+export function gatherWeights(slot, weather = 'clear', season = null) {
   const rain = weather === 'rain', w = Object.fromEntries(GATHER_ORDER.map((kind) => [kind, 1])); // 종류가 늘어도 무게 1에서 시작한다
   if (EARLY_SLOTS.includes(slot) || rain) w.mushroom = GATHER_MORE;
   if (MIDDAY_SLOTS.includes(slot) && !rain) w.feather = GATHER_MORE;
+  const more = typeof season === 'string' && Object.prototype.hasOwnProperty.call(GATHER_SEASONS, season) ? GATHER_SEASONS[season] : null;
+  if (more) for (const kind of GATHER_ORDER) if (Object.prototype.hasOwnProperty.call(more, kind)) w[kind] *= more[kind];
   return w;
 }
 // 그 시간대에 그 종류가 놓이는 몫(0~1)
-export function gatherShare(kind, slot, weather = 'clear') {
-  const w = gatherWeights(slot, weather);
+export function gatherShare(kind, slot, weather = 'clear', season = null) {
+  const w = gatherWeights(slot, weather, season);
   return Object.prototype.hasOwnProperty.call(w, kind) ? w[kind] / GATHER_ORDER.reduce((s, k) => s + w[k], 0) : 0;
 }
 // 주사위(0 이상 1 미만) 하나로 종류를 고른다. 무게가 모두 같으면 전의 고르기(셋으로 나눈 칸)와 같다
-export function gatherKind(roll, slot, weather = 'clear') {
-  const w = gatherWeights(slot, weather), total = GATHER_ORDER.reduce((s, k) => s + w[k], 0);
+export function gatherKind(roll, slot, weather = 'clear', season = null) {
+  const w = gatherWeights(slot, weather, season), total = GATHER_ORDER.reduce((s, k) => s + w[k], 0);
   let t = (Number.isFinite(roll) ? Math.min(Math.max(roll, 0), 1 - 1e-12) : 0) * total;
   for (const kind of GATHER_ORDER) { if (t < w[kind]) return kind; t -= w[kind]; }
   return GATHER_ORDER[GATHER_ORDER.length - 1];
 }
 // 수첩에 적는 글. 주워 본 것에만 보인다(fishing-ui.js). 때를 가리지 않는 것은 빈 글
-const GATHER_WHEN = Object.freeze({ mushroom: '이른 아침과 비 오는 때에 더 많이 놓입니다', feather: '맑은 한낮에 더 많이 놓입니다' });
+// 겨울에는 비 대신 눈이 오므로(season.js) "비나 눈"이라고 적는다. 계절의 몫(GATHER_SEASONS)은 적지 않는다
+const GATHER_WHEN = Object.freeze({ mushroom: '이른 아침과 비나 눈이 올 때 더 많이 놓입니다', feather: '맑은 한낮에 더 많이 놓입니다' });
 export const gatherWhen = (kind) => (Object.prototype.hasOwnProperty.call(GATHER_WHEN, kind) ? GATHER_WHEN[kind] : '');
 
 // 그 날 그 시간대에 숲에 놓이는 것들. [{ id, x, z, kind, size, special }]. 숲의 보통 것 6개, 쉼터로 가는 숲길의 4개, 오늘의 발견.
@@ -117,11 +132,11 @@ export function findsForDay(day, slot) {
   const key = `${day}#${slot}`;
   if (cache.has(key)) return cache.get(key);
   const rand = seededRandom(((dayNumber(day) * SLOTS + slot) * 2654435761 + 0x9a7e) >>> 0);
-  const weather = slotWeather(day, slot);
+  const weather = slotWeather(day, slot), season = daySeason(day);
   const order = GATHER_SPOTS.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   const finds = order.slice(0, DAILY_FINDS).sort((a, b) => a - b).map((i) => {
-    const kind = gatherKind(rand(), slot, weather);
+    const kind = gatherKind(rand(), slot, weather, season);
     const { min, max } = GATHER[kind];
     // 작은 것이 흔하고 큰 것은 드물다. 보통 것은 크기 범위의 85%까지만 나온다(그 위는 오늘의 발견)
     const size = round1(min + (max - min) * SPECIAL_FROM * rand() ** 1.6);
@@ -131,7 +146,7 @@ export function findsForDay(day, slot) {
   const trailOrder = TRAIL_GATHER_SPOTS.map((_, i) => i);
   for (let i = trailOrder.length - 1; i > 0; i--) { const j = Math.floor(trailRand() * (i + 1)); [trailOrder[i], trailOrder[j]] = [trailOrder[j], trailOrder[i]]; }
   for (const i of trailOrder.slice(0, DAILY_TRAIL_FINDS).sort((a, b) => a - b)) {
-    const kind = gatherKind(trailRand(), slot, weather);
+    const kind = gatherKind(trailRand(), slot, weather, season);
     const { min, max } = GATHER[kind];
     const size = round1(min + (max - min) * SPECIAL_FROM * trailRand() ** 1.6);
     finds.push(Object.freeze({ id: `${slot}:t${i}`, ...TRAIL_GATHER_SPOTS[i], kind, size, special: false }));

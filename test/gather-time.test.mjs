@@ -54,6 +54,6 @@ test('채집의 때: 이른 아침과 비 오는 때에는 버섯이, 맑은 한
   assert.ok(Math.abs(tally.night.mushroom / total(tally.night) - 1 / 3) < 0.05, JSON.stringify(tally.night));
   assert.ok(wetAll > 500 && wetMush / wetAll > 0.42, `${wetMush}/${wetAll}`);
   // 수첩의 글
-  assert.equal(gatherWhen('mushroom'), '이른 아침과 비 오는 때에 더 많이 놓입니다'); assert.equal(gatherWhen('feather'), '맑은 한낮에 더 많이 놓입니다');
+  assert.equal(gatherWhen('mushroom'), '이른 아침과 비나 눈이 올 때 더 많이 놓입니다'); assert.equal(gatherWhen('feather'), '맑은 한낮에 더 많이 놓입니다');
   assert.equal(gatherWhen('pinecone'), ''); assert.equal(gatherWhen('toString'), '');
 });

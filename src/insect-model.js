@@ -43,11 +43,13 @@ export function builder(){
   return {oval,rod,chain,finish};
 }
 // +Z는 머리 쪽(게임의 face/정면 접근과 일치).
+// 철 따라 오는 나비(노랑나비, 제비나비)는 몸의 빛깔만 다르다. 날개의 무늬는 insect-art.js 가 그린다
+const BUTTERFLY_BODY={cabbage:[0x8a826a,0x655748],swallow:[0x453a2b,0x655748],sulphur:[0x8f8450,0x6d6238],peacock:[0x23292c,0x2f3a3e]};
 function butterfly(b,id){
-  const white=id==='cabbage',c=white?0x8a826a:0x453a2b;
+  const [c,head]=BUTTERFLY_BODY[id];
   b.oval([0,0,-.10],[.037,.039,.15],c);
   b.oval([0,.01,.053],[.058,.057,.095],c);
-  b.oval([0,.016,.157],[.042,.045,.043],0x655748);
+  b.oval([0,.016,.157],[.042,.045,.043],head);
   for(const k of [-1,1]){
     b.oval([k*.031,.027,.178],[.015,.017,.015],dark);
     const a=[[k*.016,.035,.183],[k*.052,.055,.248],[k*.087,.055,.30]];
@@ -55,13 +57,16 @@ function butterfly(b,id){
     for(let i=0;i<3;i++)b.chain([[k*.028,-.015,.04-i*.043],[k*.079,-.075,.06-i*.043],[k*.105,-.085,.092-i*.051]],.007,dark);
   }
 }
-function dragonfly(b){
+// 배의 두 빛깔(마디마다 번갈아), 가슴, 머리, 눈. 고추잠자리는 배가 붉고 가슴과 머리가 붉은 갈색이다
+const DRAGONFLY_BODY={dragonfly:[0x62999e,0x3d6970,0x567e70,0x657b65,0x536e62],darter:[0xc9452f,0x9d3023,0x9a5a36,0x8c4f33,0x7a3527]};
+function dragonfly(b,id){
+  const [tailA,tailB,chest,head,eye]=DRAGONFLY_BODY[id];
   for(let i=0;i<8;i++){
-    const r=.032-i*.0022;b.oval([0,0,-.06-i*.045],[r,r,.030],i%2?0x62999e:0x3d6970);
+    const r=.032-i*.0022;b.oval([0,0,-.06-i*.045],[r,r,.030],i%2?tailA:tailB);
   }
-  b.oval([0,.014,.060],[.065,.06,.092],0x567e70);b.oval([0,.02,.158],[.055,.04,.041],0x657b65);
+  b.oval([0,.014,.060],[.065,.06,.092],chest);b.oval([0,.02,.158],[.055,.04,.041],head);
   for(const k of [-1,1]){
-    b.oval([k*.047,.032,.181],[.040,.038,.038],0x536e62);
+    b.oval([k*.047,.032,.181],[.040,.038,.038],eye);
     for(let i=0;i<3;i++)b.chain([[k*.030,-.025,.092-i*.05],[k*.071,-.060,.12-i*.05],[k*.095,-.073,.16-i*.05]],.008,dark);
   }
 }
@@ -122,12 +127,15 @@ function beetle(b,id){
   }
   if(lady)b.oval([0,shellY(0,.065)+.002,.065],[.025,.01,.025],dark);
 }
-export const INSECT_MODEL_IDS=Object.freeze(['cabbage','swallow','hopper','cricket','ladybird','beetle','dragonfly','stag']);
+export const INSECT_MODEL_IDS=Object.freeze(['cabbage','swallow','hopper','cricket','ladybird','beetle','dragonfly','stag','sulphur','peacock','darter']);
+const isButterfly=id=>Object.prototype.hasOwnProperty.call(BUTTERFLY_BODY,id),isDragonfly=id=>Object.prototype.hasOwnProperty.call(DRAGONFLY_BODY,id);
+// 날개 한 쪽의 너비와 길이
+const WING_SIZE={dragonfly:[.52,.65],darter:[.48,.60],swallow:[.45,.69],peacock:[.50,.74],cabbage:[.39,.60],sulphur:[.42,.62]};
 export function buildInsectBody(id){
   if(!INSECT_MODEL_IDS.includes(id))return null;
   const b=builder();
-  if(id==='cabbage'||id==='swallow')butterfly(b,id);
-  else if(id==='dragonfly')dragonfly(b);
+  if(isButterfly(id))butterfly(b,id);
+  else if(isDragonfly(id))dragonfly(b,id);
   else if(id==='hopper'||id==='cricket')hopper(b,id);
   else beetle(b,id);
   return b.finish();
@@ -148,13 +156,12 @@ export function createInsectModelFactory(makeCanvas=()=>document.createElement('
     if(!cache.has(id))cache.set(id,buildInsectBody(id));
     const root=new THREE.Group();root.name='insect:'+id;
     const body=new THREE.Mesh(cache.get(id),bodyMat);body.name='insect-body';body.raycast=()=>{};root.add(body);
-    const fly=id==='cabbage'||id==='swallow'||id==='dragonfly',hop=id==='hopper'||id==='cricket';
+    const dragon=isDragonfly(id),fly=isButterfly(id)||dragon,hop=id==='hopper'||id==='cricket';
     const wings=[];
     // 기는 곤충은 놓아 주었을 때만 뒷날개를 펼친다(기존 방생 연출 보존).
     if(!hop){
       const mat=wingMaterial(fly?id:'flight');
-      const width=id==='dragonfly'?.52:id==='swallow'?.45:id==='cabbage'?.39:.28;
-      const height=id==='dragonfly'?.65:id==='swallow'?.69:id==='cabbage'?.60:.48;
+      const [width,height]=WING_SIZE[id]||[.28,.48];
       for(const side of [-1,1]){
         const pivot=new THREE.Group();pivot.position.set(side*.022,fly?.012:.07,fly?0:-.02);root.add(pivot);
         const mesh=new THREE.Mesh(wingGeo,mat);mesh.name='insect-wing';mesh.position.set(side*width/2,0,.016);mesh.scale.set(side*width,1,height);
@@ -164,7 +171,7 @@ export function createInsectModelFactory(makeCanvas=()=>document.createElement('
     function animate(t,calm,release=false){
       for(const {pivot,side} of wings){
         pivot.visible=fly||release;
-        pivot.rotation.z=(calm?.18:Math.sin(t*(id==='dragonfly'?23:16))*(id==='dragonfly'?.24:.76)+.12)*side;
+        pivot.rotation.z=(calm?.18:Math.sin(t*(dragon?23:16))*(dragon?.24:.76)+.12)*side;
       }
     }
     return {root,animate};

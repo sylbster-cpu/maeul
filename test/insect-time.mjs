@@ -99,7 +99,7 @@ export default async function insectTime(page, { out, logs }) {
   await page.locator('button.bug-card[data-bug=stag]').tap(); await frames(3);
   v = await look();
   const row = (name) => (v.rows.find(([k]) => k === name) || [])[1];
-  say('사슴벌레의 상세에 자주 보이는 때가 적힌다', row('자주 보이는 때') === '밤, 그리고 비가 올 때 더 자주 보입니다' && row('사는 곳') === '작은 나무 군락' && v.inside && !v.sideways && v.tiny === 0, v.rows);
+  say('사슴벌레의 상세에 자주 보이는 때가 적힌다', row('자주 보이는 때') === '밤, 그리고 비나 눈이 올 때 더 자주 보입니다' && row('사는 곳') === '작은 나무 군락' && v.inside && !v.sideways && v.tiny === 0, v.rows);
   await page.screenshot({ path: `${out}-3-detail.png` });
   await page.locator('.bug-back').tap(); await frames(3);
   await page.locator('button.bug-card[data-bug=cabbage]').tap(); await frames(3);
