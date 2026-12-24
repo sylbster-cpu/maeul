@@ -282,6 +282,9 @@ jobs:
           # 느티 장터(2026-12-24). 이 작업에 여유가 있어 여기에 둔다
           run_trail market 390 844 test/market.mjs 300
           run_trail market-small 360 640 test/market.mjs 300
+          # 농원(16단계)
+          run_trail care 390 844 test/care.mjs 300
+          run_trail care-landscape 844 390 test/care.mjs 300
 
       - name: 숲길 시험 로그·화면 보관
         if: always()
