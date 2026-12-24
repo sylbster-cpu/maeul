@@ -211,12 +211,12 @@ export default async function guideWalk(page, { out, logs }) {
   await begin('plaza'); await finish();
   s = await state();
   await page.screenshot({ path: `${out}-plaza.png` });
-  say('광장에 닿으면 "연주대 가기", "작업대 가기", 닫기가 나온다', s.buttons.join() === '연주대 가기,작업대 가기,닫기' && fits(s), { buttons: s.buttons, ...brief(s) });
+  say('광장에 닿으면 "연주대 가기", "작업대 가기", "장터 가기", 닫기가 나온다', s.buttons.join() === '연주대 가기,작업대 가기,장터 가기,닫기' && fits(s), { buttons: s.buttons, ...brief(s) });
   for (const [width, height] of SIZES.slice(1)) {
     await page.setViewportSize({ width, height }); await frames(3);
     const t = await state();
     await page.screenshot({ path: `${out}-plaza-${width}.png` });
-    say(`${width}×${height}: 도착 단추 셋이 화면 안에 있고 44px 이상이며 글이 한 줄이고 다른 단추와 겹치지 않는다`, fits(t), brief(t));
+    say(`${width}×${height}: 도착 단추 넷이 화면 안에 있고 44px 이상이며 글이 한 줄이고 다른 단추와 겹치지 않는다`, fits(t), brief(t));
   }
   await page.setViewportSize(start); await frames(3);
   await bar.getByText('작업대 가기').tap(); await frames(2);
@@ -232,7 +232,7 @@ export default async function guideWalk(page, { out, logs }) {
   await begin('plaza'); await frames(3);
   s = await state();
   const moved = await g((from) => Math.hypot(window.__game.character.pos.x - from.x, window.__game.character.pos.z - from.z), spot);
-  say('광장에 서서 광장을 누르면 걷지 않고 바로 "연주대 가기", "작업대 가기"가 나온다', s.shown && !s.walking && moved < 0.01 && s.buttons.join() === '연주대 가기,작업대 가기,닫기' && !s.live.includes('도착'), { buttons: s.buttons, walking: s.walking, moved, live: s.live });
+  say('광장에 서서 광장을 누르면 걷지 않고 바로 "연주대 가기", "작업대 가기", "장터 가기"가 나온다', s.shown && !s.walking && moved < 0.01 && s.buttons.join() === '연주대 가기,작업대 가기,장터 가기,닫기' && !s.live.includes('도착'), { buttons: s.buttons, walking: s.walking, moved, live: s.live });
   await g(() => window.__game.life.update(1 / 60)); await frames(2);
   say('그 단추는 서 있는 동안 남아 있다', (await state()).shown);
   await g(() => { const { character: c, life } = window.__game; c.goTo(12, 12); life.update(0.02); }); await frames(2);

@@ -120,7 +120,7 @@ export default async function returning(page, { out, logs }) {
   say('저장소의 원문이 여전히 온전히 읽힌다(버린 것 없음)', read1.ok && read1.dropped === 0 && same(read1.house, WANT.house) && same(read1.fish, WANT.fish) && same(read1.gather, WANT.gather) && same(read1.farm, WANT.farm), read1.versions);
   say('곤충과 음악의 원문은 그대로다', raw1[BOOK_KEY] === OLD[BOOK_KEY] && raw1[MUSIC_KEY] === OLD[MUSIC_KEY]);
   say('맞은 계절의 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[SEASON_KEY] === SEASONS_OLD && readSeasonBook(raw1[SEASON_KEY]).ok, raw1[SEASON_KEY]);
-  say('이웃 기록(1판)을 그대로 읽고 원문이 그대로이며, 옛 판의 농사·채집 기록에는 건넨 것이 없다', raw1[NEIGHBOR_KEY] === NEIGHBORS_OLD && readNeighbors(raw1[NEIGHBOR_KEY]).ok && await g(() => { const G = window.__game; return G.neighbors.bond('dani') === 1 && !Object.keys(G.farm.store.state.gifts).length && !Object.keys(G.gathering.store.state.gifts).length; }), raw1[NEIGHBOR_KEY]);
+  say('이웃 기록(1판)을 그대로 읽고 원문이 그대로이며, 옛 판의 농사·채집 기록에는 건넨 것도 장터의 기록도 없다', raw1[NEIGHBOR_KEY] === NEIGHBORS_OLD && readNeighbors(raw1[NEIGHBOR_KEY]).ok && await g(() => { const G = window.__game; return G.neighbors.bond('dani') === 1 && !Object.keys(G.farm.store.state.gifts).length && !Object.keys(G.gathering.store.state.gifts).length && G.market.coins() === 0 && [G.farm.store.state.sold, G.farm.store.state.goods, G.farm.store.state.thanks, G.gathering.store.state.sold].every((o) => o && !Object.keys(o).length); }), raw1[NEIGHBOR_KEY]);
 
   // 2. 수첩의 발자취 칸이 옛 기록을 센다
   const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, music: MUSIC });
