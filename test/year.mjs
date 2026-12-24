@@ -99,7 +99,8 @@ export default async function yearTour(page, { out, logs }) {
     const G = window.__game, C = G.character, home = { ...G.year.home }, dark = new Set(), lit = [];
     const watch = new MutationObserver((list) => { for (const { target: c } of list) { if (c.classList.contains('fading')) dark.add(c); else if (dark.delete(c)) lit.push(Math.round(Math.hypot(C.pos.x - home.x, C.pos.z - home.z))); } });
     watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); document.querySelector('.talk-next').click();
-    setTimeout(() => { document.querySelector('.life-panel[data-panel=year] .life-close').click(); setTimeout(() => { watch.disconnect(); done(lit); }, 900); }, 60);
+    document.querySelector('.life-panel[data-panel=year] .life-close').click(); // 어두워지기 시작한 바로 그때 그만둔다. 시간을 두면 느린 기계에서 장면이 먼저 바뀐다
+    const wait = () => { if (G.year.playing || document.querySelector('canvas.fading')) { requestAnimationFrame(wait); return; } setTimeout(() => { watch.disconnect(); done(lit); }, 400); }; wait();
   }));
   say('넘기다가 그만두면 앞 장면이 밝아지지 않는다', flash.length === (await g(() => matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0 : 1) && flash.every((d) => d < 1), flash);
   // 9. 읽지 못한 기록이 있으면 해를 세는 첫날을 굳히지 않는다
