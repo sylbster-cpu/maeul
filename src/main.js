@@ -28,6 +28,8 @@ import { onlineVisitUid, onlineErrorText, withOnlineTimeout } from './online-dat
 import { getOnlineService, ONLINE_TIMEOUT_MS } from './online.js';
 import { createOnlineUI } from './online-ui.js';
 import { createAccountHomeUI } from './account-home-ui.js';
+import { recoverKeep } from './keep.js';
+import { createKeepUI } from './keep-ui.js';
 import { createPondView } from './fishing-view.js';
 import { createFishing } from './fishing-play.js';
 import { createFishingUI, createCatchCard } from './fishing-ui.js';
@@ -117,10 +119,12 @@ async function start(saved = {}) {
   const canImport = guest && window.location.hash.startsWith('#home=');
   // 불러오는 순서: 공유 스냅샷 → 열어 둔 화면에서 넘겨받은 상태 → 브라우저에 저장된 집 → 처음 배치
   const storage = openStorage();
-  // 집 교체 도중 브라우저가 종료됐어도 두 집을 보호한다.
+  // 보관한 마을로 바꾸다 끊겼으면 바꾸기 전으로 돌린다. 집과 기록을 읽기 전에 한다(src/keep.js)
   let transferError = '';
+  const keepUndone = await recoverKeep(storage).catch(() => { transferError = '마을을 바꾸다 끊겼는데 되돌리지 못했어요. 저장 공간을 비우고 새로 고쳐 주세요'; return false; });
+  // 집 교체 도중 브라우저가 종료됐어도 두 집을 보호한다.
   try { recoverInterruptedHouseTransfer(storage); }
-  catch (error) { transferError = error.message; }
+  catch (error) { transferError ||= error.message; }
   const saveGuard = createHouseSaveGuard(storage);
   const saver = createSaver(storage);
   // 더 새로운 판에서 저장한 집이면 이 화면은 그 집의 일부만 안다. 저장뿐 아니라 온라인 게시·공유 링크·집 가져오기도 하지 않는다.
@@ -580,6 +584,11 @@ async function start(saved = {}) {
       window.location.reload();
     },
   });
+  // 마을 보관(22단계, src/keep-ui.js). 집과 기록을 파일이나 글로 꺼내고 되살린다
+  const keepUI = createKeepUI({ guest, storage, toast: (message, kind) => ui.toast(message, kind), saveNow, liveHouse: () => serialize(store.state, { place: character.place, pos: { x: standing().x, z: standing().z } }),
+    blocked: () => (transferError || (newerHouse() ? lockText() : switchingHouse ? '새로 고친 뒤 다시 해 주세요' : '')),
+    // 바꾸는 동안과 바꾼 뒤에는 이 화면의 옛 집이 새 마을을 덮지 않는다. 바꾸지 못했고 집이 그대로면 다시 저장한다
+    hold: (on) => { switchingHouse = on || !saveGuard.isCurrent(); clearTimeout(saveTimer); saveTimer = 0; ui.setHouseTransition(switchingHouse); } });
   function saveSoon() {
     if (guest || switchingHouse || !saver.available) return;
     if (saver.locked) { newerLock(); return; }
@@ -698,7 +707,7 @@ async function start(saved = {}) {
   // 단추와 창을 캔버스에 그린다. 이름표는 걷는 동안 늘 움직이므로 따로 두어 나머지를 다시 그리지 않게 한다
   const byId = (id) => document.getElementById(id);
   const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'tag-canvas']) byId(id).hidden = true; };
-  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('wreath-layer'), byId('village-life-panel')] });
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel')] });
   const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
   if (screenCanvas) document.body.classList.add('canvas-ui');
   function frame(now) {
@@ -782,9 +791,12 @@ async function start(saved = {}) {
     tagCanvas?.update(); screenCanvas?.update();
     thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
-      firstHint(); firstHint = null; firstDrawn = true;
+      const news = keepUndone ? '마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요' : keepUI?.told;
+      // 기록을 읽지 못했다는 말 등이 떠 있으면 그것이 지나간 뒤에 알린다. 첫 안내는 다음에 열 때 한다
+      if (news) { if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(news), 3200); else ui.toast(news); } else firstHint();
+      firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
-      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
+      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), news ? 6400 : 3200); else ui.toast(text); }
     }
     requestAnimationFrame(frame);
   }
