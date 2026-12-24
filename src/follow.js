@@ -13,7 +13,7 @@ export const EASY_GAP = 450; // 쉬움에서 누르는 자리는 이보다 촘�
 export const JUDGES = Object.freeze([{ id: 'exact', label: '딱!', within: 70, point: 1, heal: 5 }, { id: 'good', label: '좋아요', within: 140, point: 0.7, heal: 3 }, { id: 'close', label: '아슬', within: 220, point: 0.4, heal: 0 }].map(Object.freeze));
 export const MISS = Object.freeze({ id: 'miss', label: '놓침' });
 export const SCORE_MAX = 10000, SCORE_CHAIN = 1000; // 모두 딱 맞고 한 번도 끊기지 않으면 만 점. 그 가운데 천 점이 가장 긴 연속의 몫이다
-export const GAUGE = 100, DRAIN = Object.freeze({ easy: 9, full: 14 }); // 기운. 놓칠 때마다 이만큼 줄고 0이 되면 거기서 끝난다
+export const GAUGE = 100, DRAIN = Object.freeze({ easy: 9, full: 14 }), STRAY = 3; // 기운. 놓칠 때마다 이만큼 줄고 0이 되면 거기서 끝난다. 헛치면 STRAY 만큼 준다(마구 눌러 끝까지 가지 못하게)
 const FAIL_SHARE = 0.6; // 짧은 곡도 이만큼 내리 놓치면 끝난다
 export const GRADES = Object.freeze([['S', 9500], ['A', 8500], ['B', 7000], ['C', 0]].map(Object.freeze));
 export const gradeOf = (score) => GRADES.find(([, least]) => score >= least)[0];
@@ -31,7 +31,13 @@ export function chartOf(notes, mode) {
 // 한 번 치기. press(음, 때): 쉬움은 어느 건반이든 되고, 보통은 그 음의 건반이어야 한다. 맞히면 그 자리의 번호, 아니면 -1
 export function createRun(notes, mode) {
   const chart = chartOf(notes, mode), lit = new Set(), missed = new Set(), counts = { exact: 0, good: 0, close: 0, miss: 0 }, drain = Math.max(DRAIN[mode], GAUGE / (chart.length * FAIL_SHARE));
-  let shift = 0, points = 0, chain = 0, longest = 0, gauge = GAUGE, last = null, passed = 0;
+  let shift = 0, points = 0, chain = 0, longest = 0, gauge = GAUGE, last = null, passed = 0; const cuts = new Set(); // cuts: 헛쳐서 연속이 끊긴 자리
+  // 연속은 누른 차례가 아닌 음의 차례로 센다. 놓침은 0.22초 뒤에야 정해지므로 그사이 맞힌 다음 음까지 지우지 않게 한다. 아직 정해지지 않은 음은 끊지 않되 가장 긴 연속에는 잇지 않는다
+  function recount() {
+    let now = 0, sure = 0; longest = 0;
+    chart.forEach((_, i) => { if (cuts.has(i)) now = sure = 0; if (missed.has(i)) now = sure = 0; else if (lit.has(i)) { now++; longest = Math.max(longest, ++sure); } else sure = 0; });
+    chain = cuts.has(chart.length) ? 0 : now;
+  }
   return {
     chart, lit, missed, counts, mode, end: chart.at(-1).at + TAIL,
     get score() { return Math.round(((SCORE_MAX - SCORE_CHAIN) * points + SCORE_CHAIN * longest) / chart.length); },
@@ -42,17 +48,21 @@ export function createRun(notes, mode) {
       let n = 0;
       while (passed < chart.length && at - shift > chart[passed].at + HIT) {
         const i = passed++; if (lit.has(i) || gauge <= 0) continue;
-        missed.add(i); counts.miss++; chain = 0; gauge = Math.max(0, gauge - drain); if (gauge < 1e-6) gauge = 0; last = { ...MISS, at, i }; n++;
+        missed.add(i); counts.miss++; gauge = Math.max(0, gauge - drain); if (gauge < 1e-6) gauge = 0; last = { ...MISS, at, i }; n++;
       }
+      if (n) recount();
       return n;
     },
     get shift() { return shift; },
     press(n, at) {
       let best = -1, gap = HIT + 1; if (gauge <= 0) return -1;
       chart.forEach((b, i) => { const d = Math.abs(at - shift - b.at); if (d < gap && !lit.has(i) && !missed.has(i) && (mode === 'easy' || b.n === n)) { best = i; gap = d; } });
-      if (best < 0) { if (at - shift > chart[0].at - HIT) chain = 0; return -1; } // 헛치면 연속이 끊긴다. 첫 음 앞에서는 괜찮다
-      const judge = JUDGES.find((j) => gap <= j.within); counts[judge.id]++; points += judge.point; chain++; longest = Math.max(longest, chain); gauge = Math.min(GAUGE, gauge + judge.heal); last = { id: judge.id, label: judge.label, at, i: best };
-      lit.add(best); /* 다음부터는 이 손의 버릇만큼 옮겨 본다. 그림은 옮기지 않는다 */ shift = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, shift + (at - shift - chart[best].at) * 0.15));
+      if (best < 0) { // 헛치면 연속이 끊기고 기운이 조금 준다. 첫 음 앞과 모두 지난 뒤에는 괜찮다
+        if (at - shift > chart[0].at - HIT && lit.size + missed.size < chart.length) { cuts.add(Math.max(-1, ...lit) + 1); gauge = Math.max(0, gauge - STRAY); recount(); }
+        return -1;
+      }
+      const judge = JUDGES.find((j) => gap <= j.within); counts[judge.id]++; points += judge.point; gauge = Math.min(GAUGE, gauge + judge.heal); last = { id: judge.id, label: judge.label, at, i: best };
+      lit.add(best); recount(); /* 다음부터는 이 손의 버릇만큼 옮겨 본다. 그림은 옮기지 않는다 */ shift = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, shift + (at - shift - chart[best].at) * 0.15));
       return best;
     },
   };
@@ -90,7 +100,7 @@ export function validate(state, cmd) {
 }
 export function apply(state, cmd) {
   const best = { ...state.best };
-  if (cmd.type === 'play') { const had = bestOf(state, cmd.song, cmd.mode); best[cmd.song] = { ...(best[cmd.song] || {}), [cmd.mode]: { score: Math.max(cmd.score, had?.score || 0), hit: Math.max(cmd.hit, had?.hit || 0), chain: Math.max(cmd.chain, had?.chain || 0), of: cmd.of } }; }
+  if (cmd.type === 'play') { const old = bestOf(state, cmd.song, cmd.mode), had = old && { ...old, ...(old.of === cmd.of ? null : { hit: 0, chain: 0 }) }; /* 자리 수가 달라졌으면(EASY_GAP 을 바꾼 때) 맞힌 수는 잇지 않는다 */ best[cmd.song] = { ...(best[cmd.song] || {}), [cmd.mode]: { score: Math.max(cmd.score, had?.score || 0), hit: Math.max(cmd.hit, had?.hit || 0), chain: Math.max(cmd.chain, had?.chain || 0), of: cmd.of } }; }
   else if (cmd.entry) best[cmd.song] = copyEntry(cmd.entry); else delete best[cmd.song];
   return { version: FOLLOW_VERSION, best };
 }

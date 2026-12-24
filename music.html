@@ -47,7 +47,7 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 .layer{position:fixed;inset:0;z-index:5;background:#2b1a0c9e;display:flex;align-items:safe center;justify-content:center;padding:12px;overflow:auto}
 .panel{width:min(460px,100%);max-height:100%;overflow:auto;background:var(--paper);border:1px solid var(--edge);border-radius:17px;padding:var(--pad)}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.panel-head h2{font-size:17px;margin:0}
-.panel-head button{padding:0 12px}.panel p{font-size:13px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
+.panel-head button{padding:0 12px;flex:none;white-space:nowrap}.panel-head h2{min-width:0;overflow-wrap:anywhere}.panel p{font-size:13px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
 .song{border-top:1px solid var(--edge);padding:10px 0;display:grid;gap:6px}
 .song .bar button{font-size:12px}
 #share-url{font-size:12px}
@@ -62,9 +62,9 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
   header{min-height:48px;padding:2px 8px}
   main{flex-direction:row}
   #controls{width:min(57vw,480px);max-height:100%;overflow:auto;border-top:0;border-left:1px solid var(--edge);padding:6px}
-  .key{height:98px;gap:1px;padding:2px}.key .tine{height:14px}.key .label{font-size:11px}
+  .key{height:auto;min-height:98px;gap:1px;padding:2px}.key .tine{height:14px}.key .label{font-size:11px}
   #stage-tag{top:4px;left:4px}
-  .following main{flex-direction:column}.following #controls{width:auto;border-left:0;padding:0 2px 4px}.following .key{height:84px}
+  .following main{flex-direction:column}.following #controls{width:auto;border-left:0;padding:0 2px 4px}.following .key{height:84px;min-height:0}
 }
 @media(max-height:560px) and (max-width:549px){.key{height:104px}.key .tine{height:16px}#controls{gap:5px;padding:6px}#draft{padding:4px;gap:3px}}
 @media(prefers-reduced-motion:no-preference){.key{transition:background .06s}#note-bubble{transition:opacity .14s}}
@@ -107,7 +107,7 @@ body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input
   </section>
 </div>
 <div id="result-layer" class="layer" hidden>
-  <section class="panel" role="dialog" aria-modal="true" aria-label="따라 친 곡">
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-grade result-text result-count result-best">
     <div class="panel-head"><h2 id="result-title"></h2><button id="close-result">닫기</button></div>
     <div id="result-grade" role="img"></div><strong id="result-text"></strong><p id="result-count"></p><p id="result-best" role="status"></p>
     <div class="bar"><button id="follow-again" class="primary">다시 치기</button><button id="follow-other">다른 곡</button></div>

@@ -7,11 +7,12 @@ import { DO, paintBoard, paintTine } from './kalimba-keys.js';
 
 const APPROACH = 1800; // 음이 맨 위에서 줄까지 내려오는 시간(밀리초)
 const INK = '#4a2f1b', $ = (id) => document.getElementById(id), points = (n) => `${n.toLocaleString('ko-KR')}점`;
+const SETTLE = 500; // 결과 창의 단추를 받기까지(ms)
 
 // keys: 건반 단추들. sound(음), show(음): 울리고 건반을 밝힌다. songs(): 보관함의 곡. before(): 하던 재생을 멈추고 시작해도 되면 참. listen(곡), onChange(): 화면의 단추를 맞춘다
 export function createFollow({ storage, audio, keys, sound, show, songs, before, listen, message, onChange }) {
   const book = createFollowBook(storage), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const lanes = $('lanes'), layer = $('follow-layer'), result = $('result-layer'), badge = $('result-grade');
+  const lanes = $('lanes'), layer = $('follow-layer'), result = $('result-layer'), badge = $('result-grade'); let showing = null;
   let mode = 'easy', run = null, song = null, start = 0, frame = 0, seen = 0, queue = [], glow = new Map(), press = [], cols = [], begun = 0; const waiting = new Map(); // waiting: 소리가 잠겨 있어 손을 뗄 때 울릴 음
   const clock = (event) => { const now = performance.now(), at = event?.timeStamp; return (at > 0 && at <= now && now - at < 300 ? at : now) - start; };
   const focus = (el) => { try { el?.focus({ preventScroll: true }); } catch { el?.focus(); } };
@@ -48,7 +49,9 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
   }
   function showResult({ title, grade, text, count, best }) {
     $('result-title').textContent = title; badge.dataset.grade = grade || ''; badge.textContent = grade || ''; badge.hidden = !grade; if (grade) badge.setAttribute('aria-label', `등급 ${grade}`); $('result-text').textContent = text; $('result-count').textContent = count; $('result-best').textContent = best;
-    message(text); result.hidden = false; focus($('follow-again'));
+    message(grade ? `등급 ${grade}, ${text}` : text); result.hidden = false;
+    // 치던 손가락이 막 뜬 창의 단추를 누르지 않게 잠깐 받지 않는다
+    const panel = result.querySelector('.panel'), mine = (showing = {}); panel.inert = true; setTimeout(() => { if (showing !== mine) return; panel.inert = false; if (!result.hidden && !run) focus($('follow-again')); }, SETTLE);
   }
   function finish() {
     const { score, longest, counts, lit, chart } = run, hit = lit.size, of = chart.length, key = songKey(song.notes), had = bestOf(book.state, key, mode), what = mode; leave();
@@ -58,11 +61,11 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
   }
   // 기운이 다하면 거기서 끝난다. 끝까지 치지 못한 것은 기록하지 않는다
   function fail() {
-    const { score, longest, chart, lit, missed } = run, got = lit.size + missed.size; leave(); audio.play([[0, 2], [170, 1], [340, 0]]);
-    showResult({ title: `「${song.title}」`, grade: null, text: '연주가 끊겼습니다', count: `${chart.length}음 가운데 ${got}음까지 왔습니다\n${points(score)} · 가장 긴 연속 ${longest}`, best: '' });
+    const { score, longest, chart, lit, missed } = run, of = chart.length, got = lit.size + missed.size; leave(); audio.play([[0, 2], [170, 1], [340, 0]]);
+    showResult({ title: `「${song.title}」`, grade: null, text: got < of ? '연주가 끊겼습니다' : '기운이 다했습니다', count: `${got < of ? `${of}음 가운데 ${got}음까지 왔습니다` : `${of}음 가운데 ${lit.size}음을 맞혔습니다`}\n${points(score)} · 가장 긴 연속 ${longest}`, best: '' });
   }
   function open() {
-    cancel();     layer.hidden = false; result.hidden = true;
+    cancel(); layer.hidden = false; result.hidden = true;
     for (const id of Object.keys(MODES)) $(`mode-${id}`).setAttribute('aria-pressed', String(id === mode));
     $('follow-help').textContent = mode === 'easy' ? '박자에 맞춰 아무 데나 누릅니다. 많이 놓치면 끝납니다.' : '내려오는 자리의 건반을 누릅니다. 많이 놓치면 끝납니다.';
     const rows = [...Object.values(VILLAGE_TUNES), ...songs()].map((s) => {
@@ -110,6 +113,9 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
     const outlined = (text, x, y, px, fill = INK) => { font(px); ctx.lineWidth = Math.max(4, px * 0.16); ctx.strokeStyle = '#fffaec'; ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y); };
     const low = r.height < 260; // 가로 화면은 낮아 판정과 겹치므로 연속 수를 점수 아래에 둔다
     if (run.chain >= 3 && !low) { const px = Math.min(56, r.height * 0.2), y = r.top + r.height * 0.3; ctx.globalAlpha = 0.85; outlined(String(run.chain), mid, y, px); outlined('연속', mid, y + px * 0.72, 15); ctx.globalAlpha = 1; }
+    // 판정과 점수. 내려오는 음을 가리지 않게 먼저 그린다
+    const last = run.last, age = last ? t - last.at : 9999; if (age < 520) { ctx.globalAlpha = Math.min(1, (520 - Math.max(0, age)) / 200); outlined(last.label, mid, line - 44 - (still ? 0 : Math.min(1, Math.max(0, age) / 160) * 6), 26, last.id === 'exact' ? '#a8562f' : INK); ctx.globalAlpha = 1; }
+    ctx.textAlign = 'right'; outlined(points(run.score), r.right - 14, r.top + 42, 20); if (low && run.chain >= 3) outlined(`${run.chain} 연속`, r.right - 14, r.top + 66, 17); ctx.textAlign = 'center';
     for (let i = run.chart.length - 1; i >= 0; i--) {
       const b = run.chart[i], c = cols[b.n], w = Math.min(c.w - 6, 64), on = glow.get(i);
       if (on !== undefined) { const k = Math.max(0, t - on) / 320; if (k < 1) { ctx.globalAlpha = 1 - k; ctx.lineWidth = 4; ctx.strokeStyle = '#f4b740'; const g = still ? 0 : k * 14; ctx.beginPath(); ctx.roundRect(c.x - w / 2 - g, line - 13 - g, w + g * 2, 26 + g * 2, 13 + g); ctx.stroke(); ctx.globalAlpha = 1; } continue; }
@@ -118,10 +124,8 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
       if (DO.includes(b.n)) { ctx.beginPath(); ctx.arc(c.x, y - 0.5, 4, 0, 7); ctx.fillStyle = '#c7762b'; ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke(); } // 건반의 점과 같은 표시
       ctx.globalAlpha = 1;
     }
-    // 판정, 기운, 점수
-    const last = run.last, age = last ? t - last.at : 9999; if (age < 520) { ctx.globalAlpha = Math.min(1, (520 - Math.max(0, age)) / 200); outlined(last.label, mid, line - 44 - (still ? 0 : Math.min(1, Math.max(0, age) / 160) * 6), 26, last.id === 'exact' ? '#a8562f' : INK); ctx.globalAlpha = 1; }
+    // 기운
     const gx = r.left + 12, gw = r.width - 24, full = run.gauge / GAUGE; ctx.beginPath(); ctx.roundRect(gx, r.top + 10, gw, 14, 7); ctx.fillStyle = '#5a3820'; ctx.fill(); if (full > 0) { ctx.beginPath(); ctx.roundRect(gx + 2.5, r.top + 12.5, Math.max(9, (gw - 5) * full), 9, 4.5); ctx.fillStyle = full < 0.3 ? '#d9683a' : '#f4b740'; ctx.fill(); }
-    ctx.textAlign = 'right'; outlined(points(run.score), r.right - 14, r.top + 42, 20); if (low && run.chain >= 3) outlined(`${run.chain} 연속`, r.right - 14, r.top + 66, 17); ctx.textAlign = 'center';
     // 첫 음을 기다리는 동안 셋을 센다
     const left = LEAD - t; if (left > 300) { const n = Math.ceil((left - 300) / 700); ctx.font = "54px 'Village Round',system-ui,sans-serif"; ctx.lineWidth = 8; ctx.strokeStyle = '#fffaec'; const y = r.top + r.height * 0.42, x = r.left + r.width / 2; ctx.strokeText(String(n), x, y); ctx.fillStyle = INK; ctx.fillText(String(n), x, y); }
     ctx.restore(); return { own: true, live: true };
