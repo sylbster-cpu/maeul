@@ -13,7 +13,7 @@ import { el, createShelf } from './shelf-ui.js';
 import { coins as coinPile } from './market-art.js';
 
 const SETTLE = 350; // 화면이 바뀐 뒤 손가락을 받지 않는 시간(밀리초). 잇달아 누른 손가락이 막 나온 단추로 팔거나 사지 않게 한다
-export function createMarket({ store, farm, gathering, fishing, care = null, dock = null, thicket = null, ui, panel, thumb = () => '', canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
+export function createMarket({ store, farm, gathering, fishing, care = null, dock = null, thicket = null, ui, panel, thumb = () => null, canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
   let now = clock, busy = false, quiet = 0, tab = 'sell';
   const today = () => kstSlot(now()).day;
   const farmState = () => farm.store.state, gatherState = () => gathering?.store?.state, careState = () => care?.store?.state, isleState = () => dock?.store?.state, woodState = () => thicket?.state;

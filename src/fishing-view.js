@@ -487,7 +487,9 @@ export function createPondView({ view, figure }) {
       } else if ((u.hover -= dt) > 0 && !overFolk(d.position)) {
         d.position.y = u.to.y + Math.sin(floatT * 5 + u.to.x) * 0.04; // 머물며 살짝 오르내린다
       } else {
-        fly(d, dragonflyGoal(d.position));
+        const to = dragonflyGoal(d.position);
+        // 비켜 갈 길이 없고 지금 자리가 가리지 않으면 그대로 머문다. 전에는 낚싯줄을 가로질러 건너편으로 갔다(2026-12-24 main 의 CI)
+        if (rod.visible && !overFolk(d.position) && !clearWay(d.position, to)) u.hover = 0.5; else fly(d, to);
       }
     }
     const far = Math.hypot(figure.position.x - POND.x, figure.position.z - POND.z) > 7;

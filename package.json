@@ -6,7 +6,7 @@
   "scripts": {
     "serve": "node tools/serve.mjs",
     "pack": "node tools/pack-models.mjs",
-    "index": "node tools/make-index.mjs",
+    "index": "node tools/preload.mjs && node tools/make-index.mjs",
     "test": "node --test test/*.test.mjs",
     "tour": "node tools/shot.mjs / shots/tour 1280 800 test/tour.mjs"
   },

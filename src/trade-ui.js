@@ -29,7 +29,7 @@ const FRAME = `
 `;
 
 // flow: trade-book.js 의 차례, bag: trade-bag.js, service: trade-service.js(체험에서는 흉내), notice: 쉼터의 알림 한 줄, alive: 이 쉼터의 회원이고 이어져 있는가
-export function createTrading({ uid, room, mark, members = () => ({}), service, bag, flow, notice = () => {}, connected = () => true, thumb = () => '', onChange = () => {} }) {
+export function createTrading({ uid, room, mark, members = () => ({}), service, bag, flow, notice = () => {}, connected = () => true, thumb = () => null, onChange = () => {} }) {
   let trades = [], online = false, refused = false, stop = null, retry = 0, acting = false, settling = null, lost = false, round = 0, frame = 0, tried = new Set(), quiet = 0, tab = 'board', painting = null, repaint = null, note = '', checked = false, watching = false;
   const owed = new Set(), asked = new Map(), WAITING = '연결을 기다리고 있습니다.'; // owed: 끝을 확인하지 못한 거래, asked: 내가 거두거나 올리려다 답을 못 받은 것
   const { artOf } = createShelf(thumb);

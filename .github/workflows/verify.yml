@@ -472,6 +472,9 @@ jobs:
           run_trail insect-time 390 844 test/insect-time.mjs 420
           run_trail insect-time-small 360 640 test/insect-time.mjs 420
           run_trail frogs 390 844 test/frogs.mjs 420
+          # 여는 속도(2026-12-25): 목록의 그림을 볼 때 그리는지, 파일 하나를 받지 못했을 때 멈추지 않는지
+          run_trail thumbs 390 844 test/thumbs.mjs 300
+          run_trail load-fail 390 844 test/load-fail.mjs 300
           run_trail fishing-look 390 844 test/fishing-look.mjs 300
           run_trail fishing-look-landscape 844 390 test/fishing-look.mjs 300
           run_trail squirrels 390 844 test/squirrels.mjs 420

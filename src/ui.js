@@ -124,7 +124,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     wall: addGroup('벽에 거는 것', 'main', 'wall'),
   };
   for (const [id, part] of Object.entries(PARTS)) {
-    const b = tile(`tool-${id}`, part.label, (box) => { if (thumbs[id]) { const img = new Image(); img.src = thumbs[id]; img.alt = ''; box.appendChild(img); } });
+    const b = tile(`tool-${id}`, part.label, (box) => { const img = thumbs.picture(id); if (img) box.appendChild(img); });
     // 고르면 목록을 접고 놓을 차례가 된다(이어서 여러 개 놓을 수 있다). 화환은 만들기 창이 먼저 뜬다
     b.addEventListener('click', () => { on.tool(id); setSheet(false); });
     // 주운 것은 이름 아래에 남은 수를 한 줄 더 적는다(setFound)
@@ -328,7 +328,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
       const art = $('catalog-art');
       art.replaceChildren();
       if (ICONS[tool]) art.innerHTML = ICONS[tool];
-      else if (thumbs[tool]) { const img = new Image(); img.src = thumbs[tool]; img.alt = ''; art.appendChild(img); }
+      else { const img = thumbs.picture(tool); if (img) art.appendChild(img); }
       const name = PARTS[tool]?.label || { select: '옮기기', erase: '치우기' }[tool] || '';
       $('catalog-label').textContent = name;
       $('open-catalog').setAttribute('aria-label', `목록 열기. 지금 고른 것: ${name}`);

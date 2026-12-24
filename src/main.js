@@ -471,7 +471,7 @@ async function start(saved = {}) {
   // 이 마을의 첫 기록은 말없이 적고, 그 뒤 새 계절을 맞으면 알린다.
   // 열 때 맞은 계절은 첫 화면을 그린 뒤에 알린다(아래 firstHint 와 같은 까닭. 기록은 이미 적혀 다시 알릴 기회가 없다)
   const seasonBook = createSeasonBook({ storage });
-  let seasonNews = null, firstDrawn = false;
+  let seasonNews = null, firstDrawn = false, frames = 0;
   view.onSeason(() => {
     const met = seasonBook.meet();
     if (!met || met.first) return;
@@ -622,7 +622,7 @@ async function start(saved = {}) {
   trailCritters = createTrailCritters({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:(id)=>thumbs[id]||''});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:thumbs.want});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
   view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
@@ -652,7 +652,7 @@ async function start(saved = {}) {
   if(thicket.loadProblem)ui.toast(thicket.loadProblem,'error');
   fishingUI.setTab('gather',(body)=>{dock.bookTab(body);thicket.bookTab(body);}); // 수첩의 채집 칸 아래
   // 느티 장터(15단계, src/market-play.js). 판 것과 산 것은 농사·채집 기록에 적는다. 구경하는 동안에는 열지 않는다
-  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,ui,panel:life.panel,thumb:(id)=>thumbs[id]||'',haptics,sound:(name,options)=>audio.play(name,options),
+  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,ui,panel:life.panel,thumb:thumbs.want,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>Math.hypot(character.pos.x-FACILITIES.market.stand.x,character.pos.z-FACILITIES.market.stand.z)<2.1});
   // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord(),careRecord(),isleRecord(),woodRecord()));
@@ -684,7 +684,7 @@ async function start(saved = {}) {
   festival = createFestival({ character, view, life, neighbors: () => neighbors, ui, art: createFestivalView(view.outside, calm), storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading && character.place === 'yard' });
   // 한 해 돌아보기(21단계, src/year-play.js). 광장의 돌등이나 수첩의 발자취 칸에서 연다. 적는 것은 돌아본 해뿐이다(maeul:year)
-  year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf((id) => thumbs[id] || ''), records: () => footprintRecords().records, unread: () => footprintRecords().problems.length > 0 || !!readSeasonRecord(storage, seasonBook.state).problem, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
+  year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf(thumbs.want), records: () => footprintRecords().records, unread: () => footprintRecords().problems.length > 0 || !!readSeasonRecord(storage, seasonBook.state).problem, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading, fade: (on) => canvas.classList.toggle('fading', on),
     walk: () => input.setMode('walk'), keep: () => { const dir = trail.on ? trail.dir : null; return () => { trail.back = trail.on ? null : dir; }; } }); // 숲길에서 열었으면 보던 쪽으로 돌아온다
   let commonsClock = 0, commonsArea = null;
@@ -780,7 +780,8 @@ async function start(saved = {}) {
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
     neighbors?.placeTags?.();
     tagCanvas?.update(); screenCanvas?.update();
-    if (firstHint) {
+    thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
+    if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
       firstHint(); firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
       if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }

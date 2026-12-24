@@ -4,17 +4,12 @@
 // 미리 보기는 SVG 와 목록 그림이다. WebGL 판을 따로 만들지 않는다(GPT 검토). 결과는 벽에 걸린 것을 3D 로 본다
 import { WREATH_SLOTS, WREATH_FILLS, WREATH_RIBBONS, DEFAULT_WREATH, FOUND_PARTS, PARTS } from './parts.js';
 
-export function createWreathUI({ thumbs = {} } = {}) {
+export function createWreathUI({ thumbs }) {
   const $ = (id) => document.getElementById(id);
   const layer = $('wreath-layer');
   const ring = $('wreath-ring');
   const label = (kind) => PARTS[FOUND_PARTS[kind]].label;
-  const icon = (kind) => {
-    const src = thumbs[FOUND_PARTS[kind]];
-    if (!src) return null;
-    const img = new Image(); img.src = src; img.alt = '';
-    return img;
-  };
+  const icon = (kind) => thumbs.picture(FOUND_PARTS[kind]);
   let look = null; // 고치는 중인 모양
   let tool = WREATH_FILLS[0]; // 고른 재료 (null 이면 빼기)
   let handlers = null;
@@ -77,8 +72,9 @@ export function createWreathUI({ thumbs = {} } = {}) {
       b.replaceChildren();
       b.classList.toggle('filled', !!kind);
       const pic = kind ? icon(kind) : null;
-      if (pic) b.appendChild(pic);
-      else if (kind) b.textContent = label(kind).slice(0, 2);
+      const name = kind ? label(kind).slice(0, 2) : ''; // 그림을 그리지 못하면 이름의 두 글자를 보인다
+      if (pic) { b.appendChild(pic); pic.addEventListener('error', () => pic.replaceWith(name)); }
+      else b.textContent = name;
       b.setAttribute('aria-label', `칸 ${k + 1}: ${kind ? label(kind) : '비었음'}`);
     });
     for (const [kind, b] of fills) b.setAttribute('aria-pressed', String(kind === tool));
