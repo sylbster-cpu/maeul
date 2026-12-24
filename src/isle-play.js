@@ -14,15 +14,17 @@ const KIND = Object.freeze({
 const FRAME = `
   .life-panel{position:fixed;margin:auto;color:#4a2f1b;font:inherit;overflow:auto}
   .life-panel::backdrop{background:transparent}
+  .life-panel .isle-map button{left:var(--x);top:var(--y)}
   .isle-map{position:relative;flex:1 1 0;min-height:180px;margin:6px 0}
   .life-panel .isle-map button{position:absolute;width:48px;height:48px;min-height:0;margin:-24px 0 0 -24px;padding:0;border:0;border-radius:50%;background:none}
   .isle-bag{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:4px 0 6px}
   .isle-bag span{display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:18px;color:#fff4d8}
   .isle-bag i{display:block;width:34px;height:34px}
-  @media(max-height:480px) and (orientation:landscape){.life-panel[data-panel=craft] .isle-map{min-height:120px}.isle-bag{grid-template-columns:repeat(6,1fr)}.isle-bag span{flex-direction:row;justify-content:center;gap:4px}.isle-bag i{width:24px;height:24px}}
+  @media(max-height:480px) and (orientation:landscape){.life-panel[data-panel=craft] .isle-map{min-height:120px}.life-panel .isle-map button{left:var(--y);top:var(--x)}.isle-bag{grid-template-columns:repeat(6,1fr)}.isle-bag span{flex-direction:row;justify-content:center;gap:4px}.isle-bag i{width:24px;height:24px}}
 `;
-// 지도의 자리(0~1). 위가 입구, 아래가 깊은 방
+// 지도의 자리(0~1). 위가 입구, 아래가 깊은 방. 가로 화면에서는 눕혀 왼쪽이 입구다(세로로 두면 위아래 방의 누르는 자리가 겹친다)
 const SPOT = Object.freeze({ gate: [0.5, 0.09], a1: [0.3, 0.29], a2: [0.7, 0.29], b1: [0.17, 0.49], b2: [0.5, 0.49], b3: [0.83, 0.49], c1: [0.17, 0.7], c2: [0.5, 0.7], c3: [0.83, 0.7], deep: [0.5, 0.91] });
+const LYING = '(max-height:480px) and (orientation:landscape)', lying = () => window.matchMedia(LYING).matches, spotOf = (room) => (lying() ? [SPOT[room][1], SPOT[room][0]] : SPOT[room]);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function mountIsle({ canvas, assets, storage, today, calm = false, sound = () => {}, surf = () => {}, haptics = null, onHome = () => {} }) {
@@ -30,8 +32,11 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   const sheet = el('style'); sheet.textContent = STALL_STYLE + FRAME; document.head.append(sheet);
   const dialog = el('dialog', null, 'life-panel'); dialog.id = 'isle-panel'; dialog.setAttribute('aria-labelledby', 'isle-heading'); document.body.append(dialog);
   const view = createIsleView({ canvas, assets, calm });
-  let where = 'shore', trail = [], goal = null, busy = false, day = today(), noted = 0;
+  let where = 'shore', trail = [], goal = null, busy = false, day = today(), noted = 0, shown = LIGHT;
   const cave = () => caveFor(caveOfDay(day)), exits = () => (where === 'shore' ? [] : cave().exits[where]), sideOf = (i) => (exits().length === 1 ? 'right' : ['left', 'right'][i]);
+  // 별돌은 동굴 하나에 하나라 내일 와도 없다
+  const empty = () => (where === 'deep' ? '별돌은 한 계절에 하나입니다. 다음 계절에 다시 자랍니다.' : '오늘은 이미 캔 자리입니다. 내일 다시 옵니다.');
+  const taps = new Map(); // 두드리던 벽. 그만두었다 다시 열어도 두드린 수가 이어진다
   const say = (text) => { $('message').textContent = text; noted++; };
 
   function desc(at) {
@@ -42,7 +47,7 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   // 이곳에서 보이는 것을 짧게 적는다. 화면을 보지 않아도 길을 고를 수 있다
   function look() {
     if (where === 'shore') { const left = view.room.shells.filter(Boolean).length; return left ? `소라 껍데기가 ${left}개 보입니다.` : '파도가 밀려옵니다.'; }
-    const out = exits().map((to, i) => { const c = cave(), k = KIND[c.kinds[to]].hint, w = windy(c, to) && to !== 'deep'; return `${exits().length === 1 ? '안쪽' : i ? '오른쪽' : '왼쪽'}에 ${k}${w ? ', 바람' : ''}`; });
+    const out = exits().map((to, i) => { const c = cave(), k = to === 'deep' && !roomFind(state(), to, day) ? '깊은 방' : KIND[c.kinds[to]].hint, w = windy(c, to) && to !== 'deep'; return `${exits().length === 1 ? '안쪽' : i ? '오른쪽' : '왼쪽'}에 ${k}${w ? ', 바람' : ''}`; });
     if (lightLeft(state(), day) === 0 && exits().length) return '등불이 다 되었습니다. 찾은 것은 그대로 갖고 나갑니다.';
     if (where === 'deep') return '동굴의 가장 깊은 곳입니다.';
     return out.length ? `${out.join('. ')}.` : '막다른 방입니다.';
@@ -50,7 +55,7 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   function title() {
     const kind = where === 'shore' || where === GATE ? null : cave().kinds[where];
     $('where').textContent = where === 'shore' ? '조개섬' : where === GATE ? '동굴 입구' : KIND[kind].room; $('sub').textContent = where === 'shore' ? '바닷가' : where === GATE ? '등불을 켰습니다' : `등불 동굴 ${'abc'.indexOf(where[0]) + 1 || 4}층`;
-    const left = lightLeft(state(), day); $('lamp').hidden = where === 'shore'; $('lamp').textContent = `등불 ${left}/${LIGHT}`; $('lamp').setAttribute('aria-label', `등불로 새 방을 ${left}번 더 밝힙니다`);
+    const left = shown = lightLeft(state(), day); $('lamp').hidden = where === 'shore'; $('lamp').textContent = `등불 ${left}/${LIGHT}`; $('lamp').setAttribute('aria-label', `등불로 새 방을 ${left}번 더 밝힙니다`);
   }
   const actions = () => {
     if (where === 'shore') return [['mouth', '동굴로'], ['shell', '소라 줍기', !view.room.shells.some(Boolean)], ['boat', '배 타기']];
@@ -67,10 +72,10 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
 
   // 걸어가서 하는 일. 다른 곳을 누르면 앞의 일은 그만둔다
   function go(key) { if (busy || dialog.open) return; goal = { key, wait: 0 }; if (view.gap(key) > 0.6) view.walkTo(key); }
-  view.onFrame((dt) => { if (!goal || busy || view.character.walking) return; goal.wait += dt; if (goal.wait < 0.08) return; const { key } = goal; goal = null; if (view.gap(key) < 1.6) { view.face(key); reach(key); } });
+  view.onFrame((dt) => { if (!goal || busy || dialog.open || view.character.walking) return; goal.wait += dt; if (goal.wait < 0.08) return; const { key } = goal; goal = null; if (view.gap(key) < 1.6) { view.face(key); reach(key); } });
   canvas.addEventListener('pointerdown', (e) => {
     if (busy || dialog.open || view.sailing) return; const at = view.hit(e.clientX, e.clientY); if (!at) return;
-    if (at.key) { if (at.key === 'vein' && view.room.taken) { say('오늘은 이미 캔 자리입니다. 내일 다시 옵니다.'); return; } go(at.key); } else { goal = null; view.character.goTo(at.x, at.z); }
+    if (at.key) { if (at.key === 'vein' && view.room.taken) { say(empty()); return; } go(at.key); } else { goal = null; view.character.goTo(at.x, at.z); }
   });
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   // 화면을 어둡게 했다가 다음 곳을 보인다
@@ -78,7 +83,20 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
     busy = true; $('stage').classList.add('dim'); if (!calm) await wait(210);
     where = at; view.setRoom(desc(at), from); refresh(text ?? undefined); surf(at === 'shore' ? 1 : at === GATE ? 0.3 : 0); await wait(30); $('stage').classList.remove('dim'); busy = false;
   }
+  // 기록이 끝날 때까지 다른 일을 받지 않는다(다른 탭이 기록을 잡고 있으면 기다릴 수 있다)
+  async function write(cmd) { busy = true; try { return await book.record(cmd); } finally { busy = false; } }
+  // 다른 탭이 등불을 쓰거나 캤거나, 두고 간 사이 날이 바뀌었으면 화면을 기록에 맞춘다
+  function sync() {
+    book.reload(); if (busy || dialog.open || view.sailing || !view.room) return; if (today() !== day) { dawn(); return; }
+    const same = JSON.stringify(desc(where)) === JSON.stringify(view.room); if (!same) view.setRoom(desc(where)); if (!same || shown !== lightLeft(state(), day)) refresh();
+  }
+  // 섬에 있는 사이 날이 바뀌었으면 그 날로 적지 않고 바닷가에서 새 날을 시작한다. 지난 날로 적으면 다른 화면이 오늘 쓴 등불과 캔 자리가 지워진다
+  async function dawn() {
+    if (today() === day) return false; day = today(); goal = null; trail = []; book.reload(); if (dialog.open) dialog.close();
+    await change('shore', 'boat', '날이 밝았습니다. 등불이 새로 찼습니다.'); return true;
+  }
   async function reach(key) {
+    if (key !== 'boat' && await dawn()) return;
     if (key === 'boat') { await leave(); return; }
     if (key === 'mouth') { trail = []; day = today(); await change(GATE, 'back'); return; }
     if (key === 'back') {
@@ -86,17 +104,19 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
       const from = where, to = trail.pop() ?? backOf(cave(), where)[0], i = cave().exits[to].indexOf(from); where = to; await change(to, sideOf(i)); return;
     }
     if (key === 'left' || key === 'right') {
-      const to = exits()[key === 'left' || exits().length === 1 ? 0 : 1], fresh = !litOn(state(), day).includes(to), r = await book.record({ type: 'enter', room: to, day }); if (!r.ok) { refresh(r.reason); return; }
+      const to = exits()[key === 'left' || exits().length === 1 ? 0 : 1], fresh = !litOn(state(), day).includes(to), r = await write({ type: 'enter', room: to, day }); if (!r.ok) { refresh(r.reason); return; }
       trail.push(where); if (fresh) sound('find'); else sound('step'); await change(to, 'back'); return;
     }
     if (key.startsWith('shell')) {
-      const spot = Number(key[5]); if (!view.room.shells[spot]) return; const r = await book.record({ type: 'shell', spot, day }); if (!r.ok && !r.again) { say(r.reason); return; }
+      const spot = Number(key[5]); if (!view.room.shells[spot]) return; const r = await write({ type: 'shell', spot, day }); if (!r.ok && !r.again) { say(r.reason); return; }
       view.character.bow(); sound('pick'); haptics?.pulse(8); view.dropShell(spot); refresh(r.ok ? `소라 껍데기를 주웠습니다. 모두 ${isleLeft(state(), 'shell')}개입니다.` : r.reason); return;
     }
-    if (key === 'vein') { const kind = roomFind(state(), where, day); if (!kind) { say('오늘은 이미 캔 자리입니다. 내일 다시 옵니다.'); return; } if (NEEDS_TAP.includes(kind)) tapping(kind); else { view.character.bow(); await took(kind, YIELD[kind][1]); } }
+    if (key === 'vein') { const kind = roomFind(state(), where, day); if (!kind) { view.setTaken(); refresh(empty()); return; } if (NEEDS_TAP.includes(kind)) tapping(kind); else { view.character.bow(); await took(kind, YIELD[kind][1]); } }
   }
   async function took(kind, n) {
-    const first = !foundCount(state(), kind), r = await book.record({ type: 'take', room: where, day, n }); if (!r.ok) { refresh(r.reason); return r; }
+    // 두드리는 사이 자정이 지났으면 찾은 것은 지난 날로 적는다. 다른 화면이 이미 새 날을 적었을 때만 적지 않는다
+    book.reload(); if (state().day > day) { await dawn(); return { ok: false, reason: '날이 바뀌었습니다.' }; }
+    const first = !foundCount(state(), kind), r = await write({ type: 'take', room: where, day, n }); taps.delete(`${day}:${where}`); if (!r.ok) { refresh(r.reason); return r; }
     view.setTaken(); sound('chime'); haptics?.pulse([12, 40, 18], { ticks: 2 }); const { label, unit } = FINDS[kind]; refresh(`${josa(`${label} ${n}${unit}`, '을', '를')} 얻었습니다.${first ? ' 처음 찾은 것입니다.' : ''}`); return r;
   }
 
@@ -106,18 +126,18 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   }
   function tapping(kind) {
     const { body, close } = panel('craft', KIND[kind].room); close.textContent = '그만두기';
-    openTap({ body, kind, calm, sound, haptics, onDone: async (tap) => { const n = tapYield(tap, kind), r = await took(kind, n), line = body.querySelector('#tap-line'); if (line) line.textContent = r.ok ? `${josa(`${FINDS[kind].label} ${n}${FINDS[kind].unit}`, '을', '를')} 캤습니다.` : r.reason; close.textContent = '닫기'; if (dialog.open) close.focus({ preventScroll: true }); } });
+    const spot = `${day}:${where}`; openTap({ body, kind, calm, sound, haptics, from: taps.get(spot), onTap: (tap) => taps.set(spot, tap), onDone: async (tap) => { const n = tapYield(tap, kind), r = await took(kind, n), line = body.querySelector('#tap-line'); if (line) line.textContent = r.ok ? `${josa(`${FINDS[kind].label} ${n}${FINDS[kind].unit}`, '을', '를')} 캤습니다.` : r.reason; close.textContent = '닫기'; if (dialog.open) close.focus({ preventScroll: true }); } });
     dialog.showModal();
   }
   // 지도: 가 본 방과 그 방에서 이어진 길. 오늘 밝힌 방은 눌러서 바로 간다. 아래에는 가진 것
   function map() {
-    if (busy || view.sailing) return; const { body } = panel('craft', '동굴 지도'), c = cave(), seen = new Set([GATE, ...seenIn(state(), c.no)]), lit = new Set([...(where === 'shore' ? [] : [GATE]), ...litOn(state(), day)]), chart = el('div', null, 'isle-map'), known = new Set([...seen, ...[...seen].flatMap((r) => c.exits[r])]);
+    if (busy || view.sailing) return; goal = null; view.character.stop(); if (today() !== day) { dawn(); return; } const { body } = panel('craft', '동굴 지도'), c = cave(), seen = new Set([GATE, ...seenIn(state(), c.no)]), lit = new Set([...(where === 'shore' ? [] : [GATE]), ...litOn(state(), day)]), chart = el('div', null, 'isle-map'), known = new Set([...seen, ...[...seen].flatMap((r) => c.exits[r])]);
     const note = el('p', seen.size > 1 ? '가 본 방이 적힙니다. 다음 계절에 길이 바뀝니다.' : '동굴에 들어가면 길이 그려집니다.', 'market-board');
-    for (const room of seen) { const b = el('button'), kind = c.kinds[room]; b.type = 'button'; b.dataset.room = room; b.style.left = `${SPOT[room][0] * 100}%`; b.style.top = `${SPOT[room][1] * 100}%`; const can = where !== 'shore' && lit.has(room) && room !== where; b.disabled = !can; b.setAttribute('aria-label', `${room === GATE ? '동굴 입구' : KIND[kind].room}${room === where ? ', 지금 있는 곳' : can ? ', 바로 가기' : ''}`); b.paint = () => ({ own: true }); b.addEventListener('click', () => { dialog.close(); trail = pathTo(room); change(room, room === GATE ? 'back' : 'back'); }); chart.append(b); }
+    for (const room of seen) { const b = el('button'), kind = c.kinds[room]; b.type = 'button'; b.dataset.room = room; b.style.setProperty('--x', `${SPOT[room][0] * 100}%`); b.style.setProperty('--y', `${SPOT[room][1] * 100}%`); const can = where !== 'shore' && lit.has(room) && room !== where; b.disabled = !can; b.setAttribute('aria-label', `${room === GATE ? '동굴 입구' : KIND[kind].room}${room === where ? ', 지금 있는 곳' : can ? ', 바로 가기' : ''}`); b.paint = () => ({ own: true }); b.addEventListener('click', () => { dialog.close(); if (today() !== day) { dawn(); return; } trail = pathTo(room); change(room, 'back'); }); chart.append(b); }
     chart.paint = (ctx, r) => {
-      const at = (room) => [r.left + SPOT[room][0] * r.width, r.top + SPOT[room][1] * r.height]; ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.roundRect(r.left, r.top, r.width, r.height, 10); ctx.fillStyle = '#f3e3bd'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#b98a52'; ctx.stroke();
+      const at = (room) => [r.left + spotOf(room)[0] * r.width, r.top + spotOf(room)[1] * r.height]; ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.roundRect(r.left, r.top, r.width, r.height, 10); ctx.fillStyle = '#f3e3bd'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#b98a52'; ctx.stroke();
       for (const from of seen) for (const to of c.exits[from]) { const [x0, y0] = at(from), [x1, y1] = at(to), wind = windy(c, to); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineWidth = seen.has(to) ? 7 : 5; ctx.strokeStyle = '#a5794a'; ctx.setLineDash(seen.has(to) ? [] : [2, 10]); ctx.stroke(); ctx.setLineDash([]); if (wind) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; ctx.beginPath(); ctx.moveTo(mx - 9, my - 2); ctx.bezierCurveTo(mx - 4, my - 8, mx + 2, my + 4, mx + 9, my - 2); ctx.lineWidth = 5; ctx.strokeStyle = '#f3e3bd'; ctx.stroke(); ctx.lineWidth = 2.4; ctx.strokeStyle = '#4a2f1b'; ctx.stroke(); } }
-      for (const room of known) { const [x, y] = at(room), R = Math.min(22, r.height * 0.085); ctx.beginPath(); ctx.arc(x, y, seen.has(room) ? R : R * 0.62, 0, 7); ctx.fillStyle = !seen.has(room) ? '#d9bf8c' : room === where ? '#f4b740' : lit.has(room) ? '#fff6dc' : '#dcc79c'; ctx.fill(); ctx.lineWidth = room === where ? 3.4 : 2; ctx.strokeStyle = '#4a2f1b'; ctx.stroke(); if (seen.has(room) && c.kinds[room]) { ctx.globalAlpha = roomFind(state(), room, day) ? 1 : 0.35; findArt(ctx, c.kinds[room], x, y, R * 0.72); ctx.globalAlpha = 1; } else if (room === GATE) { ctx.fillStyle = '#4a2f1b'; ctx.beginPath(); ctx.arc(x, y + R * 0.1, R * 0.42, Math.PI, 0); ctx.lineTo(x + R * 0.42, y + R * 0.5); ctx.lineTo(x - R * 0.42, y + R * 0.5); ctx.fill(); } else { ctx.fillStyle = '#4a2f1b'; ctx.font = `${Math.round(R * 0.9)}px 'Village Round', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 1); } }
+      for (const room of known) { const [x, y] = at(room), R = Math.min(22, r.height * (lying() ? 0.15 : 0.085)); ctx.beginPath(); ctx.arc(x, y, seen.has(room) ? R : R * 0.62, 0, 7); ctx.fillStyle = !seen.has(room) ? '#d9bf8c' : room === where ? '#f4b740' : lit.has(room) ? '#fff6dc' : '#dcc79c'; ctx.fill(); ctx.lineWidth = room === where ? 3.4 : 2; ctx.strokeStyle = '#4a2f1b'; ctx.stroke(); if (seen.has(room) && c.kinds[room]) { ctx.globalAlpha = roomFind(state(), room, day) ? 1 : 0.35; findArt(ctx, c.kinds[room], x, y, R * 0.72); ctx.globalAlpha = 1; } else if (room === GATE) { ctx.fillStyle = '#4a2f1b'; ctx.beginPath(); ctx.arc(x, y + R * 0.1, R * 0.42, Math.PI, 0); ctx.lineTo(x + R * 0.42, y + R * 0.5); ctx.lineTo(x - R * 0.42, y + R * 0.5); ctx.fill(); } else { ctx.fillStyle = '#4a2f1b'; ctx.font = `${Math.round(R * 0.9)}px 'Village Round', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 1); } }
       ctx.restore(); return { own: true };
     };
     const bag = el('div', null, 'isle-bag'); bag.setAttribute('aria-label', '가진 것'); for (const id of FIND_ORDER) { const cell = el('span'), pic = el('i'), n = isleLeft(state(), id); cell.dataset.find = id; pic.setAttribute('aria-hidden', 'true'); pic.paint = (ctx, r) => { ctx.save(); ctx.globalAlpha = n ? 1 : 0.35; findArt(ctx, id, r.left + r.width / 2, r.top + r.height / 2, r.height * 0.46); ctx.restore(); return { own: true }; }; cell.append(pic, el('b', String(n))); cell.setAttribute('role', 'img'); cell.setAttribute('aria-label', `${FINDS[id].label} ${n}${FINDS[id].unit}`); bag.append(cell); }
@@ -128,7 +148,7 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
     const lit = litOn(state(), day), out = []; let at = room; if (room === GATE) return out;
     const find = (r) => { if (r === GATE) return [GATE]; for (const from of backOf(cave(), r)) if (from === GATE || lit.includes(from)) { const p = find(from); if (p) return [...p, r]; } return null; }; const p = find(at); return p ? p.slice(0, -1) : out;
   }
-  dialog.addEventListener('close', () => { dialog.replaceChildren(); });
+  dialog.addEventListener('close', () => { dialog.replaceChildren(); if (document.activeElement === document.body) $('actions').querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); });
   $('map-open').addEventListener('click', map);
   async function leave() { if (busy) return; busy = true; $('actions').hidden = true; say('마을로 돌아갑니다.'); sound('splash'); await view.sail(true); onHome(); }
   $('home').addEventListener('click', (e) => { if (where === 'shore') { e.preventDefault(); if (busy) onHome(); else go('boat'); } });
@@ -136,5 +156,5 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   async function begin() {
     view.setRoom(desc('shore'), 'boat'); title(); say(book.problem || '조개섬에 닿았습니다.'); surf(1); const n = noted; busy = true; await view.sail(false); busy = false; bar(); if (noted === n) say(book.problem || look());
   }
-  return { begin, view, book, go, map, change, get where() { return where; }, get day() { return day; }, get busy() { return busy; }, get trail() { return trail; }, dialog };
+  return { begin, view, book, go, map, change, sync, get where() { return where; }, get day() { return day; }, get busy() { return busy; }, get trail() { return trail; }, dialog };
 }

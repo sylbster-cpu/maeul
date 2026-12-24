@@ -244,7 +244,7 @@ export function createIsleSaver(storage, key = ISLE_KEY) {
 // 저장소가 있는데 쓰지 못했으면 명령 전으로 되돌린다
 export function createIsleBook(storage, locks = typeof navigator !== 'undefined' ? navigator.locks : null) {
   const saver = createIsleSaver(storage), first = saver.load(), store = createIsleStore(first?.ok ? first.state : createIsleState());
-  const problem = first?.newer ? '더 새로운 판에서 저장한 섬 기록이 있어, 이 화면에서는 섬 기록을 저장하지 않습니다. 새로 고쳐 주세요'
+  const problem = !saver.available ? '이 화면에서는 기록이 남지 않습니다. 찾은 것은 이번 접속 동안만 갖고 있습니다' : first?.newer ? '더 새로운 판에서 저장한 섬 기록이 있어, 이 화면에서는 섬 기록을 저장하지 않습니다. 새로 고쳐 주세요'
     : first && !first.ok ? `${first.reason}. 새 기록으로 시작합니다` : first?.dropped ? `섬 기록 가운데 ${first.dropped}개는 맞지 않아 빼고 불러왔습니다` : '';
   const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
   function record(cmd) {

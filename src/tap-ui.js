@@ -6,9 +6,9 @@ import { findArt } from './isle-art.js';
 
 const TONE = { crystal: ['#7e889c', '#6b7488', '#bdf3ff'], fossil: ['#9b8a73', '#86765f', '#fff0c4'], star: ['#85748c', '#6f6078', '#ffe28a'] };
 const HOW = '벽을 두드려 보세요. 금이 큰 쪽에 숨어 있습니다.';
-// body: 창의 본문 칸. kind: 숨은 것. onDone(state): 드러난 때(적는 일은 부른 쪽이 한다)
-export function openTap({ body, kind, calm = false, sound, haptics, onDone, random = Math.random }) {
-  cookStyle(); let state = startTap(random), hitAt = -1e9, doneAt = 0; const [light, dark, shine] = TONE[kind];
+// body: 창의 본문 칸. kind: 숨은 것. from: 두드리다 만 벽. onTap(state): 두드릴 때마다. onDone(state): 드러난 때(적는 일은 부른 쪽이 한다)
+export function openTap({ body, kind, calm = false, sound, haptics, from = null, onTap, onDone, random = Math.random }) {
+  cookStyle(); let state = from || startTap(random), hitAt = -1e9, doneAt = 0; const [light, dark, shine] = TONE[kind];
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
   const how = el('p', 'market-board', HOW), stage = el('div', 'cook-stage'); stage.id = 'tap-stage';
   const line = el('p', 'cook-line'); line.id = 'tap-line'; line.setAttribute('aria-live', 'polite');
@@ -16,7 +16,7 @@ export function openTap({ body, kind, calm = false, sound, haptics, onDone, rand
   body.className = 'market-body cook-body'; body.append(how, stage, line, assist);
   const draw = () => { const last = state.taps.at(-1), text = state.done ? '드러났습니다!' : !last ? '벽 어딘가가 비어 있습니다.' : last.heat > 0.72 ? '아주 맑은 소리가 납니다.' : last.heat > 0.45 ? '속이 빈 소리가 납니다.' : '둔한 소리가 납니다.'; line.textContent = text; stage.dataset.taps = state.taps.length; stage.dataset.heat = last ? last.heat.toFixed(2) : ''; };
   function strike(x, y) {
-    const next = tapWall(state, x, y); if (next === state) return; state = next; const heat = state.taps.at(-1).heat; hitAt = performance.now();
+    const next = tapWall(state, x, y); if (next === state) return; state = next; onTap?.(state); const heat = state.taps.at(-1).heat; hitAt = performance.now();
     sound?.('hook', { pitch: 1.1 + heat * 0.7, gain: 0.55 }); sound?.('step', { pitch: 0.6 + heat * 1.5, gain: 0.3 + heat }); haptics?.pulse(8 + Math.round(heat * 14)); draw();
     if (state.done) { doneAt = performance.now(); assist.disabled = true; sound?.('chime'); haptics?.pulse([14, 40, 22], { ticks: 2 }); onDone?.(state); }
   }

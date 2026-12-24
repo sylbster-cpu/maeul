@@ -144,7 +144,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     forest:['버섯과 솔방울','#ffe3a6','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
     shelter:['친구와 나눔','#ffe3a6','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
     pond:['민물낚시','#ffe3a6','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
-    dock:['조개섬 가는 배','#d3ecf4','M3 15h18l-3 5H6z M12 15V3 M12 4l6 8h-6 M10 6 5 12h5'],
+    dock:['조개섬 가는 배','#ffe3a6','M3 15h18l-3 5H6z M12 15V3 M12 4l6 8h-6 M10 6 5 12h5'],
     beach:['바다낚시','#ffe3a6','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']
   };
   function guide(){

@@ -29,8 +29,8 @@ export function createIsleView({ canvas, assets, calm = false }) {
   const dims = [CAVE, CAVE]; let walls = [];
   const listeners = new Set(), character = createCharacter({ view: { scene }, store: stubStore(listeners), assets, start: { x: 6, z: 6 }, place: 'main', roomDimensions: dims, solids: () => walls });
 
-  let place = new THREE.Group(), desc = null, movers = [], targets = [], loot = null, boat = null, foam = null; scene.add(place);
-  const clear = (g) => { g.traverse((o) => { o.geometry?.dispose(); if (o.material) o.material.dispose(); }); g.removeFromParent(); };
+  let place = new THREE.Group(), desc = null, movers = [], targets = [], loot = null, boat = null, foam = null; const old = []; scene.add(place);
+  const clear = (g) => { g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) o.material.dispose(); }); g.removeFromParent(); };
   const hitBox = (key, w, h, d, x = PLACES[key].hit[0], z = PLACES[key].hit[1], y = h / 2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.visible = false; m.position.set(x, y, z); m.userData.key = key; targets.push(m); place.add(m); };
 
   // ---- 동굴의 방 ----
@@ -127,7 +127,8 @@ export function createIsleView({ canvas, assets, calm = false }) {
 
   // d: { id, kind, seed, taken, exits: [{ kind, wind }], shells: [남아 있는가] }. from: 어느 자리에서 나타나는가(PLACES 의 이름)
   function setRoom(d, from = null) {
-    clear(place); place = new THREE.Group(); scene.add(place); movers = []; targets = []; boat = foam = loot = null; desc = d;
+    // 앞의 방은 새 방을 한 번 그린 뒤에 버린다. 먼저 버리면 같은 재질의 셰이더를 방마다 다시 만들어 멈칫한다
+    place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); movers = []; targets = []; boat = foam = loot = null; desc = d;
     if (d.id === 'shore') buildShore(d); else buildCave(d);
     if (from) { const [x, z] = PLACES[from].stand, inward = { left: Math.PI / 2, right: 0, back: Math.PI * 1.25, mouth: 0, boat: Math.PI * 0.9 }[from] ?? 0; character.setPlace('main', x, z, inward); focusOn(true); } else for (const fn of listeners) fn();
   }
@@ -141,12 +142,12 @@ export function createIsleView({ canvas, assets, calm = false }) {
   function focusOn(now = false) {
     const { x, z } = character.pos;
     if (desc.id === 'shore') { const wide = camera.right > 7; aim.set(wide ? 6 : THREE.MathUtils.clamp(x, 3.6, 8.6), 0.8, wide ? 4.2 : THREE.MathUtils.clamp(z, 2.8, 6.4)); }
-    else { const t = THREE.MathUtils.clamp((x + z) / 2, 3.1, 4.3); aim.set(t, 0.9, t); }
+    else { const low = viewW > viewH * 2, t = low ? 3.5 : THREE.MathUtils.clamp((x + z) / 2, 3.1, 4.3); aim.set(t, 0.9, t); }
     if (now || calm) focus.copy(aim);
   }
   function aimCamera() { camera.position.set(focus.x + 13, focus.y + 15, focus.z + 13); camera.lookAt(focus); camera.updateMatrixWorld(); }
   function resize() {
-    const r = canvas.getBoundingClientRect(); viewW = Math.max(1, r.width); viewH = Math.max(1, r.height); const aspect = viewW / viewH, half = Math.max(5, 3.5 * aspect);
+    const r = canvas.getBoundingClientRect(); viewW = Math.max(1, r.width); viewH = Math.max(1, r.height); const aspect = viewW / viewH, half = Math.max(5, (aspect > 2 ? 4.7 : 3.5) * aspect); // 낮고 넓은 가로 화면에서는 위아래로 더 보여야 안쪽의 캐는 자리와 앞쪽 소라가 잘리지 않는다
     renderer.setSize(viewW, viewH, false); Object.assign(camera, { left: -half, right: half, top: half / aspect, bottom: -half / aspect }); camera.updateProjectionMatrix(); if (desc) focusOn(true); aimCamera();
   }
   const observer = new ResizeObserver(resize); observer.observe(canvas);
@@ -186,7 +187,7 @@ export function createIsleView({ canvas, assets, calm = false }) {
       focus.lerp(aim, calm ? 1 : 1 - Math.exp(-5 * dt)); aimCamera(); for (const move of movers) move(time);
       if (foam && !calm) foam.scale.setScalar(1 + Math.sin(time * 1.4) * 0.012);
       const p = character.figure.position; lamp.position.set(p.x + 0.7, 2.7, p.z + 0.7); if (!calm && desc.id !== 'shore') lamp.intensity = 17 + Math.sin(time * 9) * 0.5 + Math.sin(time * 23) * 0.35;
-      for (const fn of onFrame) fn(dt); renderer.render(scene, camera);
+      for (const fn of onFrame) fn(dt); renderer.render(scene, camera); while (old.length) clear(old.pop());
     }
     raf = requestAnimationFrame(draw);
   }
