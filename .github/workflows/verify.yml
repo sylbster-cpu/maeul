@@ -74,6 +74,9 @@ jobs:
           run_tour share 390 844 test/share.mjs yes
           run_tour house-transfer 390 844 test/house-transfer.mjs yes
           run_tour house-transfer-tabs 390 844 test/house-transfer-tabs.mjs yes
+          # 마을 보관(2026-12-25)
+          run_tour keep 390 844 test/keep.mjs yes
+          run_tour keep-landscape 844 390 test/keep.mjs yes
           run_tour online 390 844 test/online.mjs yes
           run_tour account-home 360 640 test/account-home.mjs yes
           run_tour online-timeout 390 844 test/online-timeout.mjs yes

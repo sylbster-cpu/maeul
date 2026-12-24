@@ -28,6 +28,8 @@ import { onlineVisitUid, onlineErrorText, withOnlineTimeout } from './online-dat
 import { getOnlineService, ONLINE_TIMEOUT_MS } from './online.js';
 import { createOnlineUI } from './online-ui.js';
 import { createAccountHomeUI } from './account-home-ui.js';
+import { recoverKeep } from './keep.js';
+import { createKeepUI } from './keep-ui.js';
 import { createPondView } from './fishing-view.js';
 import { createFishing } from './fishing-play.js';
 import { createFishingUI, createCatchCard } from './fishing-ui.js';
@@ -117,6 +119,8 @@ async function start(saved = {}) {
   const canImport = guest && window.location.hash.startsWith('#home=');
   // 불러오는 순서: 공유 스냅샷 → 열어 둔 화면에서 넘겨받은 상태 → 브라우저에 저장된 집 → 처음 배치
   const storage = openStorage();
+  // 보관한 마을로 바꾸다 끊겼으면 바꾸기 전으로 돌린다. 집과 기록을 읽기 전에 한다(src/keep.js)
+  const keepUndone = await recoverKeep(storage).catch(() => false);
   // 집 교체 도중 브라우저가 종료됐어도 두 집을 보호한다.
   let transferError = '';
   try { recoverInterruptedHouseTransfer(storage); }
@@ -580,6 +584,11 @@ async function start(saved = {}) {
       window.location.reload();
     },
   });
+  // 마을 보관(22단계, src/keep-ui.js). 집과 기록을 파일이나 글로 꺼내고 되살린다
+  createKeepUI({ guest, storage, toast: (message, kind) => ui.toast(message, kind), saveNow,
+    blocked: () => (transferError || (newerHouse() ? lockText() : switchingHouse ? '새로 고친 뒤 다시 해 주세요' : '')),
+    // 바꾸는 동안과 바꾼 뒤에는 이 화면의 옛 집이 새 마을을 덮지 않는다. 바꾸지 못했고 집이 그대로면 다시 저장한다
+    hold: (on) => { switchingHouse = on || !saveGuard.isCurrent(); clearTimeout(saveTimer); saveTimer = 0; ui.setHouseTransition(switchingHouse); } });
   function saveSoon() {
     if (guest || switchingHouse || !saver.available) return;
     if (saver.locked) { newerLock(); return; }
@@ -600,6 +609,7 @@ async function start(saved = {}) {
   }
   ui.setSaveStatus(transferError ? 'conflict' : guest ? 'guest' : saver.locked ? (saver.lockReason === 'backup' ? 'held' : 'newer') : (saver.available ? 'saved' : 'off'));
   if (transferError) ui.toast(transferError, 'error');
+  if (keepUndone) ui.toast('마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요', 'error');
   if (shareError) ui.toast(`공유 링크 오류: ${shareError}. 내 집으로 열었습니다`, 'error');
   // 뺀 것의 원문을 남겼는지에 따라 알림이 다르다. 남기지 못했으면 남겼다고 말하지 않는다(PR #48 GPT 재검토)
   if (saver.locked && saver.lockReason === 'backup') ui.toast(`저장된 것 가운데 ${loaded.dropped}개는 지금 규칙에 맞지 않아 빼고 불러왔습니다. 원래 저장 내용을 따로 남기지 못해 이 화면에서는 저장하지 않습니다. 저장 공간을 비운 뒤 새로 고쳐 주세요`, 'error');
@@ -698,7 +708,7 @@ async function start(saved = {}) {
   // 단추와 창을 캔버스에 그린다. 이름표는 걷는 동안 늘 움직이므로 따로 두어 나머지를 다시 그리지 않게 한다
   const byId = (id) => document.getElementById(id);
   const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'tag-canvas']) byId(id).hidden = true; };
-  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('wreath-layer'), byId('village-life-panel')] });
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel')] });
   const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
   if (screenCanvas) document.body.classList.add('canvas-ui');
   function frame(now) {
