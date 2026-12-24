@@ -69,6 +69,17 @@ export const josa = (word, withFinal, without) => word + (final(word) ? withFina
 export const andWith = (word) => josa(word, '과', '와');
 const fill = (text, label) => text.replace('{을}', josa(label, '을', '를'));
 
+// 말을 한 번에 읽을 만큼씩 끊는다(2026-12-24 사용자 요청). 짧은 문장은 둘까지 한 화면에 두 줄로, 긴 문장은 하나씩
+export const SHORT_SENTENCE = 19;
+export function speechPages(text) {
+  const sentences = String(text || '').split(/(?<=[.!?…])\s+/).filter(Boolean), pages = [];
+  for (const s of sentences) {
+    const last = pages.at(-1);
+    if (last && last.length === 1 && last[0].length <= SHORT_SENTENCE && s.length <= SHORT_SENTENCE) last.push(s); else pages.push([s]);
+  }
+  return pages.map((p) => p.join('\n'));
+}
+
 const dayNo = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000) || 0;
 // 그날 들려줄 말들. now: { phase, weather, season }, seen: { crops, fish, found, insects, songs } 해 본 생활(참이면 그 이야기가 섞인다)
 // news: 가까운 이웃이 되면 들려주는 오늘의 소식(newsLine). 없으면 뺀다
