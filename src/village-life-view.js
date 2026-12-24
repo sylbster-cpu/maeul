@@ -2,6 +2,7 @@ import * as THREE from './three.js';
 import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules.js';
 import { BENCH_SEATS } from './commons.js';
 import { seasonMark } from './season.js';
+import { buildStall } from './market-model.js';
 import { createInsectModelFactory } from './insect-model.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
@@ -11,11 +12,12 @@ export function createLifeView(parent,calm=false){
   const wood=material(0xa8764b),dark=material(0x654b35),cream=material(0xf4dfb1),stone=material(0xc6bda6),green=material(0x65866a),cloth=material(0xbc7854);
   const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,12),sphere=new THREE.SphereGeometry(1,8,6);
   function part(g,geo,m,x,y,z,sx=1,sy=1,sz=1,shadow=true){const mesh=new THREE.Mesh(geo,m);mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);mesh.castShadow=shadow;mesh.receiveShadow=shadow;g.add(mesh);return mesh;}
-  const facilities={};
+  const facilities={};let stall=null;
   for(const [id,p] of Object.entries(FACILITIES)){
     const g=new THREE.Group();g.name=p.label;g.userData.special='life:'+id;g.position.set(p.x,0,p.z);root.add(g);facilities[id]=g;
     part(g,cyl,stone,0,.08,0,1.36,.16,1.36);
-    if(id==='stage'){
+    if(id==='market'){/* 좌판은 아래에서 표지와 함께 짓는다(market-model.js) */}
+    else if(id==='stage'){
       part(g,cyl,wood,0,.23,0,1.18,.24,1.18);
       part(g,box,dark,0,.6,-.77,1.35,.06,.48);
       for(const x of [-.62,.62])part(g,box,dark,x,.40,-.77,.10,.39,.1);
@@ -35,8 +37,9 @@ export function createLifeView(parent,calm=false){
     }
     // 판은 말 그대로 용도를 드러내고, 장식만으로 끝내지 않는다.
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=80;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#eee1bf';ctx.fillRect(0,0,256,80);ctx.strokeStyle='#795b3f';ctx.lineWidth=7;ctx.strokeRect(3,3,250,74);ctx.font='bold 44px sans-serif';ctx.fillStyle='#4d392a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id==='stage'?'작은 연주':'만들기',128,41);
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#eee1bf';ctx.fillRect(0,0,256,80);ctx.strokeStyle='#795b3f';ctx.lineWidth=7;ctx.strokeRect(3,3,250,74);ctx.font='bold 44px sans-serif';ctx.fillStyle='#4d392a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id==='stage'?'작은 연주':id==='market'?'느티 장터':'만들기',128,41);
     const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    if(id==='market'){stall=buildStall(tex);g.add(stall.group);continue;}
     part(g,new THREE.PlaneGeometry(1.5,.47),material(0xffffff,{map:tex,side:THREE.DoubleSide}),0,id==='stage'?1.32:1.68,-.10,1,1,1,false);
   }
   // 고른 곤충을 알리는 고리의 빛깔: 경계가 낮을 때, 눈치챘을 때, 달아나기 직전. 눈 덮인 땅에서는 밝은 빛깔이 묻혀 짙은 세 빛깔로 바꾼다(setSeason)
@@ -57,6 +60,8 @@ export function createLifeView(parent,calm=false){
     // 2026-12-24: 고리의 빛깔은 update 가 화면마다 경계에 따라 다시 칠하므로, 여기서 칠한 것만으로는 보이는 곤충에서 곧 덮였다.
     // 세 단계의 빛깔을 계절에 맞춰 들고 있다가 update 가 쓴다. 보이지 않는 곤충의 고리도 같은 빛깔로 맞춰 둔다
     setSeason(season){const mark=seasonMark('bug',BUG_RING,season);rings=mark===BUG_RING?RINGS:RINGS_SNOW;for(const b of insects)b.ring.material.color.setHex(mark);},
+    // 좌판 위에 그날 나온 물건을 올린다. 같은 물건이면 아무것도 하지 않는다
+    setStall(items){stall?.setStall(items);},
     facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g),...benches],
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){

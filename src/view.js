@@ -24,6 +24,7 @@ import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
 import { buildWreath } from './wreath-model.js';
 import { buildMade } from './farm-model.js';
+import { buildGood } from './market-model.js';
 import { PARTS, WALL_HEIGHT, YARD, TREES, HOUSE_CENTER_X, MAT_X, WINDOW_X, LEVELS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS } from './parts.js';
 import { footprint, layerOf, houseRect, cellKey } from './state.js';
 
@@ -505,9 +506,9 @@ export function createView({ canvas, assets, store }) {
       group.add(node);
       return group;
     }
-    if (part.made) {
+    if (part.made || part.good) {
       // 밭에서 거둔 것으로 만든 것: 코드로 그린 모양(farm-model.js). 다시 그릴 때 버리도록 표시한다
-      const node = buildMade(part.made);
+      const node = part.good ? buildGood(part.good) : buildMade(part.made); // 장터의 물건은 market-model.js
       node.scale.setScalar(part.scale || 1);
       node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
       group.add(node);

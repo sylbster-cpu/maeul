@@ -48,6 +48,8 @@ import { seasonInfoNow, SEASON_LABELS } from './season.js';
 import { createSeasonBook } from './season-book.js';
 import { createFarming } from './farming-play.js';
 import { createNeighbors } from './neighbors-play.js';
+import { createMarket } from './market-play.js';
+import { FACILITIES } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
 import { createFarmView } from './farming-view.js';
 
@@ -153,6 +155,7 @@ async function start(saved = {}) {
   let farm = null;
   // 마을 주민(15단계). 아래에서 만든다
   let neighbors = null;
+  let market = null; // 느티 장터(market-play.js)
   let fishingUI = null;
   // 걷기 안내를 처음 몇 번의 접속에만 보이기 위한 기억. 집 저장과 따로 둔다(src/hint-memory.js)
   const hintMemory = createHintMemory(openStorage());
@@ -597,7 +600,7 @@ async function start(saved = {}) {
   trailCritters = createTrailCritters({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,neighbor:()=>farm?.focused?null:neighbors?.near||null,market:()=>market,thumb:(id)=>thumbs[id]||''});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
   view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
@@ -607,6 +610,9 @@ async function start(saved = {}) {
   if(farm.loadProblem)ui.toast(farm.loadProblem,'error');
   fishingUI.setTab('farm',(body)=>farm.bookTab(body)); // 수첩의 농사 칸
   farm.subscribe(()=>fishingUI.refresh('farm'));
+  // 느티 장터(15단계, src/market-play.js). 판 것과 산 것은 농사·채집 기록에 적는다. 구경하는 동안에는 열지 않는다
+  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,ui,panel:life.panel,thumb:(id)=>thumbs[id]||'',haptics,sound:(name,options)=>audio.play(name,options),
+    canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>Math.hypot(character.pos.x-FACILITIES.market.stand.x,character.pos.z-FACILITIES.market.stand.z)<2.1});
   // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord()));
   store.subscribe(showMade);farm.subscribe(()=>{showMade();input.refreshCounts();});showMade();
@@ -620,7 +626,7 @@ async function start(saved = {}) {
     drawFootprints(body, records, { phase: phaseNow(search), weather: weatherNow(search), wet: wetNow(search), season: seasonInfoNow(search), seasons: seasons.book, seasonProblem: seasons.problem }, problems);
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
-  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, storage, guest, haptics, sound: (name, options) => audio.play(name, options),
+  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
     tags: document.getElementById('friend-tags'), canUse: () => !switchingHouse && !busy && !trail.fading,
     // 찾아가기를 시작할 때는 마을 안내와 같이 하던 것을 내려놓고, 닿았을 때 다른 것을 하고 있으면 이야기를 열지 않는다
     begin: () => { travel.cancel(); fishing.cancel(); input.setMode('walk'); },
@@ -732,7 +738,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
-  window.__game = { areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, neighbors };
+  window.__game = { get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, neighbors };
   window.__ready = true;
 }
 

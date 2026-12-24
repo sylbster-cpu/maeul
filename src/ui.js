@@ -118,6 +118,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     found: addGroup('숲에서 주운 것', 'both', 'props'),
     // 밭에서 거둔 것과 낚은 물고기로 만든 것 (11단계, 2026-12-16 사용자 결정. 12-22 부터 물고기만으로 만드는 것도 있어 칸 이름을 바꿨다). 만든 만큼만 놓는다(setMade)
     made: addGroup('작업대에서 만든 것', 'both', 'props'),
+    // 장터에서 산 것과 주민이 준 것(2026-12-24). 가졌거나 놓여 있는 것만 보인다: 무엇을 받게 되는지 미리 알리지 않는다
+    good: addGroup('장터와 이웃에게서', 'both', 'props'),
     wall: addGroup('벽에 거는 것', 'main', 'wall'),
   };
   for (const [id, part] of Object.entries(PARTS)) {
@@ -125,8 +127,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 고르면 목록을 접고 놓을 차례가 된다(이어서 여러 개 놓을 수 있다). 화환은 만들기 창이 먼저 뜬다
     b.addEventListener('click', () => { on.tool(id); setSheet(false); });
     // 주운 것은 이름 아래에 남은 수를 한 줄 더 적는다(setFound)
-    if (part.found || part.made) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
-    (part.found ? rows.found : part.made ? rows.made : rows[part.layer] || rows.furniture).appendChild(b);
+    if (part.found || part.made || part.good) { const count = document.createElement('span'); count.className = 'tool-count'; b.appendChild(count); }
+    (part.found ? rows.found : part.made ? rows.made : part.good ? rows.good : rows[part.layer] || rows.furniture).appendChild(b);
     toolButtons.set(id, b);
   }
 
@@ -151,11 +153,12 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   addChoices('문', 'yard', 'door', DOORS, (d) => d.color, (st) => st.house.door, (value) => ({ type: 'setExterior', slot: 'door', value }));
 
   const TABS = ['furniture', 'props', 'wall', 'style'];
+  let goodsEmpty = true; // 장터와 이웃에게서 얻은 것이 하나도 없으면 그 칸을 통째로 감춘다(setMade)
   function showGroups() {
     if (tab === 'wall' && lastPlace === 'yard') tab = 'furniture'; // 마당에는 벽이 없다
     for (const group of tools.children) {
       const inTab = group.dataset.tab === tab || (group.dataset.tab === 'common' && tab !== 'style');
-      group.hidden = !inTab || (group.dataset.where !== 'both' && group.dataset.where !== lastPlace);
+      group.hidden = !inTab || (group.dataset.where !== 'both' && group.dataset.where !== lastPlace) || (goodsEmpty && group === rows.good.parentElement);
     }
     for (const name of TABS) $(`tab-${name}`).setAttribute('aria-pressed', String(tab === name));
     $('tab-wall').hidden = lastPlace === 'yard';
@@ -336,15 +339,17 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
     // 만든 것 버튼: 주운 것과 같은 모양으로 남은 수를 적는다(farm-goods.js madeCounts)
     setMade(counts) {
       for (const [id, part] of Object.entries(PARTS)) {
-        if (!part.made) continue;
+        if (!part.made && !part.good) continue;
         const b = toolButtons.get(id);
-        const c = counts[part.made] || { owned: 0, placed: 0, available: 0 };
+        const c = counts[part.made || part.good] || { owned: 0, placed: 0, available: 0 };
         const short = madeShort(c);
         b.querySelector('.tool-count').textContent = short;
         b.classList.toggle('empty', c.available === 0);
-        b.title = `만든 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
-        b.setAttribute('aria-label', `${part.label}, ${short}, 만든 것 ${c.owned}개`);
+        if (part.good) b.hidden = c.owned + c.placed === 0;
+        b.title = `${part.good ? '가진' : '만든'} 것 ${c.owned}개 · 놓인 것 ${c.placed}개 · 더 놓을 수 있는 것 ${c.available}개`;
+        b.setAttribute('aria-label', `${part.label}, ${short}, ${part.good ? '가진' : '만든'} 것 ${c.owned}개`);
       }
+      goodsEmpty = [...rows.good.children].every((b) => b.hidden); showGroups();
     },
     setFound(counts) {
       for (const [id, part] of Object.entries(PARTS)) {

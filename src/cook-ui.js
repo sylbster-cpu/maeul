@@ -29,10 +29,11 @@ const CSS = `
 @keyframes cook-nudge{0%,100%{margin-top:-37px}50%{margin-top:-43px}}
 .cook-bar{height:12px;border-radius:6px;background:#e6d6bb;border:1px solid #c7a77d;overflow:hidden;margin:0 0 8px}
 .cook-bar i{display:block;height:100%;width:0;background:#72895b;border-radius:6px 0 0 6px;transition:width .12s linear}
-.life-panel p.cook-line{min-height:2.8em;margin:0 0 8px;font-weight:600}
-.life-panel button.cook-assist{text-align:center;font-weight:700}
-.life-panel button.cook-assist[data-ready=true]{outline:2px solid #e9ac23;background:#fff1c9}
-.life-panel button.cook-cancel{text-align:center}
+.life-panel p.cook-line{min-height:2.8em;margin:0 0 8px;font-weight:600;text-align:center}
+.cook-body>.cook-stage{flex:none}@media(min-height:701px){.cook-body>.cook-stage{width:178px;height:178px}}.life-panel .cook-body p.cook-line{min-height:1.4em}.cook-body .market-plank{flex:none;margin-bottom:6px}
+@media(max-height:480px) and (orientation:landscape){.cook-body{display:grid;grid-template-columns:230px 1fr;column-gap:16px;align-content:start}.cook-body>.cook-stage{grid-row:1/7;align-self:center}}
+.life-panel button.cook-assist{background:#f7d684;color:#4a2f1b}
+.life-panel button.cook-assist[data-ready=false]{background:#85562d;color:#fff4d8}
 .cook-stage[data-calm=true] .cook-steam i,.cook-stage[data-calm=true] .cook-fish{animation:none;transition:none}
 @media (max-height:700px){.cook-stage{transform:scale(.78);margin:-20px auto -14px}.life-panel p.cook-line{min-height:1.4em}}
 @media (prefers-reduced-motion:reduce){.cook-steam i,.cook-fish{animation:none!important;transition:none!important}}
@@ -56,8 +57,8 @@ export function openCook({ body, item, calm = false, sound, haptics, onDone, onC
   const stage = el('div', 'cook-stage'); stage.id = 'cook-stage'; stage.dataset.kind = spec.kind; stage.dataset.item = item; stage.dataset.calm = String(!!calm);
   const bar = el('div', 'cook-bar'), fill = el('i'); bar.append(fill); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-label', '손질한 정도');
   const line = el('p', 'cook-line'); line.id = 'cook-line'; line.setAttribute('aria-live', 'polite');
-  const assist = el('button', 'cook-assist', spec.verb); assist.type = 'button'; assist.id = 'cook-assist';
-  const cancel = el('button', 'cook-cancel', '그만두기 · 재료는 그대로입니다'); cancel.type = 'button'; cancel.id = 'cook-cancel';
+  const assist = el('button', 'cook-assist market-plank', spec.verb); assist.type = 'button'; assist.id = 'cook-assist';
+  const cancel = el('button', 'cook-cancel market-plank', '그만두기 · 재료는 그대로입니다'); cancel.type = 'button'; cancel.id = 'cook-cancel';
   let stopped = false, frame = 0, lastTime = 0, note = '', notch = 0, ended = false, timer = 0;
   let soup, bits, ladle, fish, ladleAngle = -0.6; // 캔버스를 쓸 수 없을 때는 아래의 요소가 그대로 보인다
 

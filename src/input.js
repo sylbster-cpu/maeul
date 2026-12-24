@@ -68,7 +68,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     const kind = PARTS[s.tool]?.found;
     if (kind && gathering) return foundHint(kind, { ...foundCounts(store.state, gathering.store.state)[kind], count: gathering.store.state.log[kind]?.count || 0 });
     // 만든 것을 골랐으면 만든 수·놓인 수·더 놓을 수 있는 수를 알린다. farmState: 농사 기록을 돌려주는 함수(main.js)
-    const made = PARTS[s.tool]?.made;
+    const made = PARTS[s.tool]?.made || PARTS[s.tool]?.good;
     if (made) return madeHint(made, madeCounts(store.state, farmState())[made]);
     return hints[toolKind()] || '';
   }
@@ -434,7 +434,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   const areaOf = (part) => { const p = PARTS[part]; return p?.size ? p.size[0] * p.size[1] : p?.span || 1; };
   const pitchFor = (area) => Math.min(1.2, Math.max(0.78, 1.24 - 0.075 * area));
   // 주운 것을 고른 채 놓거나 치우거나 되돌리면, 또는 다른 탭에서 더 주우면 안내 줄의 수를 고친다
-  const refreshFoundHint = () => { if (s.mode === 'build' && !s.carry && (PARTS[s.tool]?.found || PARTS[s.tool]?.made)) ui.setHint(hintFor()); };
+  const refreshFoundHint = () => { if (s.mode === 'build' && !s.carry && (PARTS[s.tool]?.found || PARTS[s.tool]?.made || PARTS[s.tool]?.good)) ui.setHint(hintFor()); };
   gathering?.subscribe?.(refreshFoundHint);
   store.subscribe((cmd, meta) => {
     if (cmd.type === 'replace') { syncUI(); return; }
