@@ -1,7 +1,7 @@
 // 마을 주민(15단계, 2026-12-23): 때에 따라 나와 있는 자리, 눌러서 다가가 이야기하기, 가진 것 건네기와 보유량, 수첩의 이웃 칸.
 //   TOUCH=1 node tools/shot.mjs / shots/neighbors 390 844 test/neighbors.mjs
 // 시험은 흉내 낸 손가락 입력이고 실제 휴대폰 확인이 아니다
-import { FARM_KEY, PLOTS } from '../src/farming.js';
+import { FARM_KEY, FARM_VERSION, PLOTS } from '../src/farming.js';
 import { GATHER_KEY } from '../src/gathering.js';
 import { FISHING_KEY } from '../src/fishing.js';
 import { NEIGHBORS, NEIGHBOR_KEY } from '../src/neighbors.js';
@@ -76,7 +76,7 @@ export default async function neighbors(page, { out, logs }) {
   await g(() => { const b = document.querySelector('[data-gift=strawberry]'), c = document.querySelector('[data-gift=turnip]'); b.click(); b.click(); c.click(); });
   await until(() => /이웃이 되었습니다/.test(document.getElementById('neighbor-status').textContent));
   const farm1 = await saved(FARM_KEY);
-  say('잇달아 눌러도 하나만 건네고, 농사 기록 하나에 함께 적힌다', JSON.stringify(farm1.gifts) === JSON.stringify({ dani: { items: { strawberry: 1 }, last: day } }) && farm1.crops.strawberry.count === 1 && farm1.crops.turnip.count === 5 && farm1.version === 10, farm1.gifts);
+  say('잇달아 눌러도 하나만 건네고, 농사 기록 하나에 함께 적힌다', JSON.stringify(farm1.gifts) === JSON.stringify({ dani: { items: { strawberry: 1 }, last: day } }) && farm1.crops.strawberry.count === 1 && farm1.crops.turnip.count === 5 && farm1.version === FARM_VERSION, farm1.gifts);
   const thanks = await hear(); say('건네면 고맙다는 말도 끊어서 한다', thanks.length >= 2 && thanks.every((t) => t.length <= 46), thanks);
   say('가까운 이웃이 되면 이야기를 하나 꺼낸다', /이야기 듣기/.test(await text('#neighbor-choices')), await text('#neighbor-status'));
   say('오늘은 더 건넬 수 없다', await g(() => document.querySelector('[data-act=gift]').disabled));
