@@ -238,7 +238,9 @@ test('수첩의 글: 계절과 다음 계절까지 남은 날, 맞은 계절. �
   assert.ok(villageNowText('day', 'clear', 0.6, 'spring').endsWith('비가 갠 지 얼마 되지 않아 길에 물웅덩이가 남아 있습니다.'));
   assert.equal(villageNowText('day', 'clear', 0.6, 'summer'), villageNowText('day', 'clear', 0.6));
   assert.ok(bugNowNote('night', { entries: {} }, 'rain', 'winter').startsWith('지금은 눈 오는 밤입니다.'));
-  assert.equal(bugNowNote('night', { entries: {} }, 'rain', 'summer'), bugNowNote('night', { entries: {} }, 'rain'));
+  // 겨울에는 찾아오는 곤충이 없어 계절을 주지 않은 글과 머리말만 다르다. 여름에는 찾아온 곤충(제비나비)이 한 종 더해진다(test/season-life.test.mjs)
+  assert.equal(bugNowNote('night', { entries: {} }, 'rain', 'winter').replace('눈 오는', '비 오는'), bugNowNote('night', { entries: {} }, 'rain'));
+  assert.equal(bugNowNote('night', { entries: {} }, 'rain', 'summer'), '지금은 비 오는 밤입니다. 아직 만나지 못한 곤충 4종이 더 자주 보입니다.');
 });
 
 test('계절의 규칙 파일은 three.js 와 DOM, 저장소 이름을 직접 부르지 않는다', () => {

@@ -1,7 +1,10 @@
 // 계절 (2026-12-23, 14단계 "계절, 날씨, 동물과 생태"). three.js 와 DOM 을 부르지 않는다.
 // 한국 날짜로 한 주(월요일~일요일)가 한 계절이다. 네 주가 한 해다. 날짜만으로 정하므로 모두에게 같고 저장하지 않는다
 // (시간대 daylight.js, 날씨 weather.js 와 같은 방식. 실제 달력의 계절을 따르면 한 계절을 놓쳤을 때 아홉 달을 기다려야 한다).
-// 계절 때문에 못 하는 일은 없다. 풍경의 빛깔과 떨어지는 것(꽃잎, 낙엽, 눈)이 달라진다.
+// 계절 때문에 못 하는 활동은 없다. 풍경의 빛깔과 떨어지는 것(꽃잎, 낙엽, 눈)이 달라지고, 2026-12-24부터 생물도 계절을 탄다.
+// 수첩의 곤충 카드 셋만은 그 계절(네 주 가운데 한 주)에 와야 채울 수 있다:
+// 봄·여름·가을에 한 종씩 찾아오는 곤충(village-life-rules.js GUEST_SHARE. 그 계절에만 보인다. 놓치면 세 주 뒤에 다시 온다),
+// 조금 더 자주 낚이는 물고기(fishing.js FISH_SEASONS)와 더 많이 놓이는 주울 거리(gathering.js GATHER_SEASONS. 이 둘은 어느 계절에도 모두 나온다).
 // 확인용으로 주소에 ?season=spring|summer|autumn|winter 를 붙이면 그 계절로 본다(메뉴에는 없다).
 // 여름의 빛깔은 계절이 생기기 전의 빛깔 그대로다(seasonColor 가 바탕색을 그대로 돌려준다). 자동 시험은 여름으로 정해 두고 돈다(tools/shot.mjs).
 export const SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
@@ -47,6 +50,14 @@ export function seasonOverride(search = '') {
 // 지금의 계절. 잘못된 날짜를 받아도 던지지 않고 여름(바탕 빛깔)으로 본다
 export function seasonNow(search = '', date = new Date()) {
   try { return seasonOverride(search) ?? seasonAt(date); } catch { return 'summer'; }
+}
+// 생물이 따르는 지금의 계절(찾아오는 곤충 village-life-rules.js, 계절을 타는 물고기 fishing.js). 주소의 ?season= 이 먼저이고, 없으면 날짜의 계절이다.
+// 자동 시험이 정해 둔 계절(globalThis.__when.season)만 있을 때에는 null(계절을 타지 않는 몫)이다: 정해 둔 계절은 풍경을 여름 빛깔에 묶어 두려는 것이고,
+// 생물까지 따르면 계절이 생기기 전에 쓴 시험의 몫이 모두 달라진다. 생물의 계절을 보는 시험은 주소에 ?season= 을 붙인다(test/season-life.mjs)
+export function lifeSeasonNow(search = '', date = new Date()) {
+  try { const v = new URLSearchParams(search).get('season'); if (SEASONS.includes(v)) return v; } catch { /* 아래로 */ }
+  try { if (SEASONS.includes(globalThis.__when?.season)) return null; } catch { /* 아래로 */ }
+  try { return seasonAt(date); } catch { return null; }
 }
 // 지금 계절의 자세한 것(며칠째, 남은 날). 확인용으로 계절을 정해 두었으면 며칠째인지는 알 수 없다(null)
 export function seasonInfoNow(search = '', date = new Date()) {

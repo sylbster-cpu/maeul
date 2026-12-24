@@ -173,8 +173,8 @@ test('물고기의 시간대: 드문 정도의 등급은 그대로다', () => {
 });
 test('물고기의 시간대: 수첩에 적는 글과 지금 자주 낚이는 물고기', () => {
   assert.deepEqual(Object.fromEntries(FISH_ORDER.map((id) => [id, fishWhen(id)])), {
-    medaka: '낮에 더 자주 낚입니다', crucian: '', carp: '새벽과 저녁, 그리고 비가 올 때 더 자주 낚입니다', catfish: '저녁과 밤, 그리고 비가 올 때 더 자주 낚입니다',
-    goby: '', mackerel: '낮에 더 자주 낚입니다', porgy: '새벽과 저녁, 그리고 비가 올 때 더 자주 낚입니다' });
+    medaka: '낮에 더 자주 낚입니다', crucian: '', carp: '새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 낚입니다', catfish: '저녁과 밤, 그리고 비나 눈이 올 때 더 자주 낚입니다',
+    goby: '', mackerel: '낮에 더 자주 낚입니다', porgy: '새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 낚입니다' });
   assert.deepEqual(fishNow('pond', 'night', 'clear'), ['catfish']); assert.deepEqual(fishNow('pond', 'night', 'rain'), ['carp', 'catfish']);
   assert.deepEqual(fishNow('sea', 'night', 'clear'), []); assert.deepEqual(fishNow('sea', 'night', 'rain'), ['porgy']);
   assert.deepEqual(fishNow('pond', 'day'), ['medaka']); assert.deepEqual(fishNow('sea', 'dawn'), ['porgy']);
