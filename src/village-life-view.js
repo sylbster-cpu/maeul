@@ -39,7 +39,8 @@ export function createLifeView(parent,calm=false){
     const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
     part(g,new THREE.PlaneGeometry(1.5,.47),material(0xffffff,{map:tex,side:THREE.DoubleSide}),0,id==='stage'?1.32:1.68,-.10,1,1,1,false);
   }
-  const insects=[],BUG_RING=0xf5da89;
+  // 고른 곤충을 알리는 고리의 빛깔: 경계가 낮을 때, 눈치챘을 때, 달아나기 직전. 눈 덮인 땅에서는 밝은 빛깔이 묻혀 짙은 세 빛깔로 바꾼다(setSeason)
+  const insects=[],BUG_RING=0xf5da89,RINGS=[0xf5e6a2,0xf1bf56,0xd87052],RINGS_SNOW=[0xd08a1e,0xbf5f1a,0xa8362a];let rings=RINGS;
   const makeInsect=createInsectModelFactory(),hitMat=new THREE.MeshBasicMaterial({visible:false});
   const ringGeo=new THREE.RingGeometry(.37,.44,20);ringGeo.rotateX(-Math.PI/2);
   function buildBug(slot){
@@ -52,8 +53,10 @@ export function createLifeView(parent,calm=false){
   // 광장 벤치를 누르는 자리(보이지 않는 상자). 벤치 그림은 commons-view.js 가 그린다
   const benches=BENCH_SEATS.map((seat,i)=>{const g=new THREE.Group();g.name='BenchSeat';g.userData.special='life:bench:'+i;g.position.set(seat.x,0,seat.z);g.rotation.y=seat.face;root.add(g);part(g,box,hitMat,0,.5,-.02,1.6,.95,.62,false);return g;});
   return {
-    // 계절(src/season.js): 곤충을 알리는 밝은 고리는 눈 덮인 땅에서 묻혀 짙은 빛깔로 바꾼다
-    setSeason(season){for(const b of insects)b.ring.material.color.setHex(seasonMark('bug',BUG_RING,season));},
+    // 계절(src/season.js): 곤충을 알리는 밝은 고리는 눈 덮인 땅에서 묻혀 짙은 빛깔로 바꾼다.
+    // 2026-12-24: 고리의 빛깔은 update 가 화면마다 경계에 따라 다시 칠하므로, 여기서 칠한 것만으로는 보이는 곤충에서 곧 덮였다.
+    // 세 단계의 빛깔을 계절에 맞춰 들고 있다가 update 가 쓴다. 보이지 않는 곤충의 고리도 같은 빛깔로 맞춰 둔다
+    setSeason(season){const mark=seasonMark('bug',BUG_RING,season);rings=mark===BUG_RING?RINGS:RINGS_SNOW;for(const b of insects)b.ring.material.color.setHex(mark);},
     facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g),...benches],
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
@@ -74,7 +77,7 @@ export function createLifeView(parent,calm=false){
         g.rotation.y=pose&&!calm?Math.atan2(leave.dx,leave.dz):b.face;
         slot.model.animate(t+i*.1,calm,leave?.why==='release');
         g.scale.setScalar((fly?1.30:1.45)*Math.max(.001,pose?pose.scale:appearScale(b.appear,calm)));
-        ring.visible=!leave&&(b===selected||b.alert>.35);ring.position.y=-g.position.y/g.scale.y+.015;ring.material.color.setHex(b.alert>.65?0xd87052:b.alert>.35?0xf1bf56:0xf5e6a2);
+        ring.visible=!leave&&(b===selected||b.alert>.35);ring.position.y=-g.position.y/g.scale.y+.015;ring.material.color.setHex(rings[b.alert>.65?2:b.alert>.35?1:0]);
       }
     }
   };
