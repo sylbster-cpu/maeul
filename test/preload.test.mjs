@@ -18,7 +18,7 @@ test('불러오는 글을 모두 읽는다: 여러 줄, 되내보내기, 이름 
   for (const file of listed) {
     if (file.startsWith('vendor/')) continue;
     const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\/[^\n]*/g, '');
-    for (const m of text.matchAll(/\bfrom\s*['"](\.[^'"]+)['"]|^\s*import\s*['"](\.[^'"]+)['"]/gm)) assert.ok(listed.includes(path.posix.join(path.posix.dirname(file), m[1] || m[2])), `${file} → ${m[1] || m[2]}`);
+    for (const m of text.matchAll(/\bfrom\s*['"](\.[^'"]+)['"]|(?:^|;)\s*import\s*['"](\.[^'"]+)['"]/gm)) assert.ok(listed.includes(path.posix.join(path.posix.dirname(file), m[1] || m[2])), `${file} → ${m[1] || m[2]}`);
   }
   assert.ok(listed.length > 100 && listed.length < fs.readdirSync(dir).length + 2);
 });

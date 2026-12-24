@@ -28,15 +28,18 @@
 <link rel="modulepreload" href="src/canvas-skins.js">
 <link rel="modulepreload" href="src/market-art.js">
 <script>{
-  const again = (text) => {
-    if (document.getElementById('load-again')) return;
-    let p = document.getElementById('loading'); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
+  const first = "", page = () => document.getElementById('loading'), stuck = () => { const p = page(); return !document.getElementById('load-again') && (p ? !p.hidden && p.textContent === first : !window.__ready); };
+  const again = (text, mixed) => {
+    if (!stuck()) return;
+    let p = page(); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
     const b = document.createElement('button'); b.id = 'load-again'; b.type = 'button'; b.textContent = '다시 열기';
-    b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;'; b.onclick = () => location.reload();
-    p.hidden = false; p.textContent = text; p.append(b);
+    b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;';
+    b.onclick = async () => { b.disabled = true; if (mixed) await Promise.race([Promise.allSettled([...document.querySelectorAll('link[rel=modulepreload]')].map((l) => fetch(l.href, { cache: 'reload' }))), new Promise((r) => setTimeout(r, 8000))]); location.reload(); };
+    p.textContent = text; p.append(b);
   };
-  addEventListener('error', (e) => { if (e.target?.type === 'module' && e.target.src) again('다 받지 못했습니다.'); }, true);
-  setTimeout(() => { const p = document.getElementById('loading'); if (p && !p.hidden && !p.querySelector('button')) again('여는 데 오래 걸립니다.'); }, 20000);
+  // 새 판이 올라온 직후 옛 파일과 섞이면 받기는 다 했는데 이름이 맞지 않는다(SyntaxError). 그때는 파일을 새로 받고 연다
+  addEventListener('error', (e) => { if (e.target?.type === 'module' ? !/loading-canvas/.test(e.target.src) : e.error?.name === 'SyntaxError') again('다 받지 못했습니다.', e.target === window); }, true);
+  setTimeout(() => again('여는 데 오래 걸립니다.'), 20000);
 }</script>
 <!-- 미리 받을 것 끝 -->
 <style>
