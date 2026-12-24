@@ -42,16 +42,16 @@ export const YEAR_STYLE = `
   @media(max-height:480px) and (orientation:landscape){.life-panel[data-panel=year] .talk-box{min-height:112px;padding:20px 36px 10px 20px}.life-panel .year-row :is(.market-art,.year-art){height:36px}.year-line{font-size:15px!important}}
 `;
 
-export function createYear({ character, view, life, neighbors = () => null, ui, art, shelf, records, seasonBook = () => null, storage, guest = false, calm = false, canUse = () => true, muted = () => false, sound = null, haptics = null, fade = () => {}, now = () => new Date() }) {
-  const none = { bookTab() {}, update() {}, choice: () => null, get playing() { return false; } };
+export function createYear({ character, view, life, neighbors = () => null, ui, art, shelf, records, seasonBook = () => null, storage, guest = false, calm = false, canUse = () => true, walk = () => {}, keep = () => null, muted = () => false, sound = null, haptics = null, fade = () => {}, now = () => new Date() }) {
+  const none = { bookTab() {}, update() {}, choice: () => null, get playing() { return false; }, home: null };
   const book = guest ? null : createYearBook(storage), music = createKalimbaAudio();
   const style = el('style'); style.textContent = YEAR_STYLE; document.head.append(style);
   if (!book) { art.set({ state: 'dark', years: 0 }); return none; }
-  let show = null, date = now, clock = 9, first = null, done = 0, told = false, leaving = false;
+  let show = null, date = now, clock = 9, first = null, done = 0, told = false, leaving = null; // leaving: 끝난 뒤 어두워지는 동안 돌아갈 자리
   const today = () => kstSlot(date()).day;
   // 지난 해의 수와 돌등의 불. 기록을 읽어야 하므로 이따금만 다시 셈한다
   function look() {
-    try { first = firstDay(records(), seasonBook()); } catch { first = null; }
+    try { first = book.state.first || firstDay(records(), seasonBook()); } catch { first = null; }
     done = first ? yearsDone(first, today()) : 0; const seen = seenYears(book.state).length;
     art.set({ state: done && !seenOn(book.state, done) ? 'ready' : done || seen ? 'lit' : 'dark', years: seen });
   }
@@ -101,7 +101,7 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
   async function forward() {
     if (!show || show.busy) return; const mine = show, { list, words } = mine; mine.busy = true; mine.page++;
     if (mine.page === list.length + words.length) {
-      let r; const before = seenOn(book.state, mine.no); try { r = await book.see(mine.no, mine.day); } catch { r = { ok: false, reason: '돌아본 해를 저장하지 못했습니다' }; }
+      let r; const before = seenOn(book.state, mine.no); try { r = await book.see(mine.no, mine.day, mine.first); } catch { r = { ok: false, reason: '돌아본 해를 저장하지 못했습니다' }; }
       mine.note = !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : before ? '' : '돌등 곁에 돌을 하나 놓았습니다.'; look(); if (show !== mine) return;
     }
     const place = mine.page <= list.length, go = () => { if (show !== mine) return; turn(); mine.busy = false; }; if (place) later(go); else go();
@@ -111,15 +111,16 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
     if (character.place !== 'yard') { ui.toast('집 밖에서 볼 수 있습니다.'); return false; }
     look(); if (!first || no > done || no < 1) return false;
     const panel = life.panel(yearLabel(no), '', 'year', '그만 보기'); if (!panel) return false;
-    const dialog = panel.closest('dialog'), wrap = el('div', null, 'talk-box'), box = el('div'), next = el('button', null, 'talk-next'), title = dialog.querySelector('h2'), all = records(), list = chapters(all, first, no); box.id = 'year-body'; box.setAttribute('aria-live', 'polite'); next.type = 'button'; next.addEventListener('click', forward); wrap.append(title, box, next); panel.append(wrap);
-    show = { no, day: today(), list, words: farewell(list), tunes: tunesFor(list, VILLAGE_TUNES), page: 0, tune: -1, season: view.season, from: { x: character.pos.x, z: character.pos.z }, box, title, next, panel: dialog, close: dialog.querySelector('.life-close'), note: '', busy: true };
+    const dialog = panel.closest('dialog'), wrap = el('div', null, 'talk-box'), said = el('div'), box = el('div'), next = el('button', null, 'talk-next'), title = dialog.querySelector('h2'), all = records(), list = chapters(all, first, no); box.id = 'year-body'; said.setAttribute('aria-live', 'polite'); said.setAttribute('aria-atomic', 'true'); said.append(title, box); // 계절과 말하는 주민의 이름도 함께 읽는다
+    next.type = 'button'; next.addEventListener('click', forward); wrap.append(said, next); panel.append(wrap);
+    walk(); show = { no, first, day: today(), restore: keep(), list, words: farewell(list), tunes: tunesFor(list, VILLAGE_TUNES), page: 0, tune: -1, season: view.season, from: { x: character.pos.x, z: character.pos.z }, box, title, next, panel: dialog, close: dialog.querySelector('.life-close'), note: '', busy: true };
     music.setMuted(muted()); music.note(show.tunes[0].notes[0][1]); // 손가락으로 누른 이때 소리를 켜야 뒤의 곡이 들린다
     const mine = show; box.append(el('p', `${yearLabel(no)}를 돌아봅니다.`, 'year-line')); later(() => { if (show !== mine) return; turn(); mine.busy = false; }); return true;
   }
   function end() {
-    if (!show) return; const { from, rest, gathered } = show; show = null; clearTimeout(rest); music.stop();
-    const back = () => { art.rise(0); if (gathered) neighbors()?.gather(null); view.setMood(null); character.teleport(from.x, from.z); view.snapFocus(from.x, from.z); };
-    if (calm) back(); else { leaving = true; fade(true); setTimeout(() => { leaving = false; back(); fade(false); }, FADE); } look();
+    if (!show) return; const { from, rest, gathered, restore } = show; show = null; clearTimeout(rest); music.stop();
+    const back = () => { art.rise(0); if (gathered) neighbors()?.gather(null); view.setMood(null); character.teleport(from.x, from.z); view.snapFocus(from.x, from.z); restore?.(); };
+    if (calm) back(); else { leaving = from; fade(true); setTimeout(() => { leaving = null; back(); fade(false); }, FADE); } look();
   }
   // 화면을 떠나면 곡만 멈춘다. 돌아오면 그 장면의 곡을 처음부터 튼다
   document.addEventListener('visibilitychange', () => { if (!show) return; if (document.hidden) { music.stop(); clearTimeout(show.rest); } else { const i = show.tune; show.tune = -1; if (i >= 0) playTune(i); } });
@@ -149,7 +150,9 @@ export function createYear({ character, view, life, neighbors = () => null, ui, 
     if (show) { music.setMuted(muted()); if (life.panelType !== 'year') end(); } // 그만 보기를 눌렀다
   }
   return {
-    bookTab, update, start, choice: () => (show || !near() ? null : { label: done ? '한 해 돌아보기' : '돌등 보기', run: ask }), get playing() { return !!show; }, store: { get state() { return book.state; } },
+    bookTab, update, start, choice: () => (show || !near() ? null : { label: done ? '한 해 돌아보기' : '돌등 보기', run: ask }), get playing() { return !!(show || leaving); },
+    // 돌아보는 동안에도 저장하고 친구에게 보이는 자리는 시작한 자리다(장면의 자리가 아니다). 돌아보지 않으면 null
+    get home() { return show?.from || leaving; }, store: { get state() { return book.state; } },
     // 자동 시험이 읽는다
     get show() { return show && { no: show.no, page: show.page, pages: show.list.length + show.words.length + 1, busy: show.busy, areas: show.list.map((c) => c.area), tune: show.tune, tunes: show.tunes.map((t) => t.title) }; },
     get music() { return music; }, get done() { return done; }, get first() { return first; }, setClock(fn) { date = fn || now; told = false; look(); },

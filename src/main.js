@@ -267,7 +267,9 @@ async function start(saved = {}) {
   // 카메라는 캐릭터가 나아가는 쪽을 본다(dir 1: 쉼터 집 쪽, -1: 마을 쪽). 눌러서 반대로 1.2칸 넘게 걸어가면 돌아선다.
   // 순간 이동(드나들기, 저장된 자리)과 방향 키로 걷는 것은 세지 않는다: 방향 키는 화면 기준이라 돌아서면 다시 반대가 된다(GPT 검토 PR #58).
   // 카메라 돌리기 버튼(↶ ↷)은 숲길에서는 앞뒤를 바꾼다
-  const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false };
+  // 주민이 있는 자리. 한 해를 돌아보는 동안에는 장면의 자리가 아니라 시작한 자리다(year-play.js)
+  const standing = () => year?.home || character.pos;
+  const trail = { on: false, dir: 1, lastS: null, against: 0, fading: false, started: false, back: null };
   // 숲길에서는 천천히 걷는다(2026-12-01 사용자 요청: 음악을 "느껴질 길이이고 속도"). 숲길 약 41칸을 13초쯤에 걷는다(네 마디 곡 한 바퀴와 거의 같다, 2026-12-02 47칸)
   const TRAIL_PACE = 0.6;
   function fadeSwap(change, instant = false) {
@@ -309,7 +311,7 @@ async function start(saved = {}) {
       trail.against = 0;
       trail.lastS = n.s;
       // 처음 열었을 때 숲길 안쪽이면(쉼터에서 돌아옴) 마을 쪽을 본다. 마을에서 들어서면 쉼터 집 쪽을 본다
-      if (want) trail.dir = !trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1;
+      if (want) { trail.dir = trail.back || (!trail.started && n.s > TRAIL_LENGTH / 2 ? -1 : 1); trail.back = null; }
       character.setPace(want ? TRAIL_PACE : 1);
       if (want) trailMusic.start(); else trailMusic.stop();
       fadeSwap(() => { view.setChase(want); if (want) chaseRig(trailNearest(character.pos.x, character.pos.z), true); }, !trail.started);
@@ -545,7 +547,7 @@ async function start(saved = {}) {
     if (!saveGuard.isCurrent()) { stopStaleTab(); return false; }
     clearTimeout(saveTimer);
     saveTimer = 0;
-    const ok = saver.save(store.state, { place: character.place, pos: { x: character.pos.x, z: character.pos.z } });
+    const ok = saver.save(store.state, { place: character.place, pos: { x: standing().x, z: standing().z } });
     if (ok) saveGuard.refresh();
     if (!ok && saver.locked) return newerLock();
     ui.setSaveStatus(ok ? 'saved' : 'off');
@@ -605,7 +607,7 @@ async function start(saved = {}) {
   // 집 저장과 낚시·채집·음악 기록은 넘기지 않는다(저장소는 기억하는 쉼터를 읽는 데만 쓴다)
   const villageFriends = guest || switchingHouse ? null : mountVillageFriends({
     view, store, assets, character, storage, calm, tags: document.getElementById('friend-tags'),
-    canShow: () => !switchingHouse, notify: (message) => ui.toast(message),
+    canShow: () => !switchingHouse, notify: (message) => ui.toast(message), standing,
   });
 
   frogs = createPondFrogs({ view, character, fishing, calm, sound: (name, options) => audio.play(name, options) });
@@ -674,7 +676,8 @@ async function start(saved = {}) {
     muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading && character.place === 'yard' });
   // 한 해 돌아보기(21단계, src/year-play.js). 광장의 돌등이나 수첩의 발자취 칸에서 연다. 적는 것은 돌아본 해뿐이다(maeul:year)
   year = createYear({ character, view, life, neighbors: () => neighbors, ui, art: createYearView(view.outside, calm), shelf: createShelf((id) => thumbs[id] || ''), records: () => footprintRecords().records, seasonBook: () => readSeasonRecord(storage, seasonBook.state).book, storage, guest, calm, haptics, sound: (name, options) => audio.play(name, options),
-    muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading, fade: (on) => canvas.classList.toggle('fading', on) });
+    muted: () => audio.muted, canUse: () => !switchingHouse && !busy && !trail.fading, fade: (on) => canvas.classList.toggle('fading', on),
+    walk: () => input.setMode('walk'), keep: () => { const dir = trail.on ? trail.dir : null; return () => { trail.back = trail.on ? null : dir; }; } }); // 숲길에서 열었으면 보던 쪽으로 돌아온다
   let commonsClock = 0, commonsArea = null;
   const commonsTold = {};
   let last = performance.now();
@@ -778,7 +781,7 @@ async function start(saved = {}) {
   requestAnimationFrame(frame);
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
-  window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...character.pos }, mode: input.state.mode }));
+  window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...standing() }, mode: input.state.mode }));
   window.__game = { get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
   window.__ready = true;
 }

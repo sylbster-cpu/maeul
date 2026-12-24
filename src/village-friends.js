@@ -34,7 +34,8 @@ const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // connect: 쉼터 연결을 주는 함수(시험에서 바꾼다)
 export function mountVillageFriends({ view, store, assets, character, storage, tags = null, canShow = () => true, notify = () => {},
   connect = () => import('./shelter-online.js').then((m) => m.getShelterConnection()),
-  now = () => performance.now(), calm = false }) {
+  now = () => performance.now(), calm = false,
+  standing = () => character.pos /* standing: 친구에게 알리는 내 자리(한 해를 돌아보는 동안에는 시작한 자리) */ }) {
   const friends = new Map(); // 표식 → { character, tag, shown, target, pop }
   let together = null, phase = 'off', reason = '', mark = null, members = {}, roomId = null;
   let service = null, lookup = null, startedAt = 0, started = false;
@@ -109,7 +110,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
     visible = next; lastDest = null; idle = 0;
     together.setVisible(next);
   }
-  const position = () => point(character.pos.x, character.pos.z, 'village');
+  const position = () => point(standing().x, standing().z, 'village');
 
   // 모르는 회원의 글이 보이면(내가 마을을 연 뒤에 쉼터에 들어온 친구) 회원을 다시 읽는다.
   // 언제 얼마나 읽는지는 village-members.js 가 정한다(1분에 한 번까지, 실패하면 다음에 다시, 나간 회원의 문서로는 몇 번만)

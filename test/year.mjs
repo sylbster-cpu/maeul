@@ -37,12 +37,17 @@ export default async function yearTour(page, { out, logs }) {
 
   // 3. 도중에 그만두면 적지 않고 돌아온다
   const ready = (n) => until((k) => { const s = window.__game.year.show; return s && !s.busy && s.page === k; }, n), next = async (n) => { await page.locator('.talk-next').tap(); return ready(n); };
-  await page.locator(act).tap(); await ready(0); await next(1); await page.locator('.life-panel[data-panel=year] .life-close').tap();
+  await page.locator(act).tap(); await ready(0); await next(1);
+  const kept = await g(async () => { const S = await import('/src/save.js'), before = window.__game.year.home; window.dispatchEvent(new Event('pagehide')); const raw = Object.entries(window.localStorage).find(([k, v]) => /save$/.test(k) && /"pos"/.test(v)); void S; return { home: before, pos: raw && JSON.parse(raw[1]).pos || raw && JSON.parse(raw[1]).player?.pos, now: { ...window.__game.character.pos } }; });
+  say('보는 중에 화면을 떠나도 시작한 자리가 저장된다', !!kept.pos && Math.hypot(kept.pos.x - from.x, kept.pos.z - from.z) < 0.1 && Math.hypot(kept.now.x - from.x, kept.now.z - from.z) > 3, kept);
+  await g(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true }); });
+  await page.locator('.life-panel[data-panel=year] .life-close').tap();
   say('그만두면 있던 자리와 풍경으로 돌아오고 적지 않는다', await until((p) => { const G = window.__game; return !G.year.playing && G.view.mood === null && Math.hypot(G.character.pos.x - p.x, G.character.pos.z - p.z) < 0.1; }, from) && await saved() === null);
   await page.waitForTimeout(400);
 
-  // 4. 끝까지 본다
-  await page.locator(act).tap(); await ready(0);
+  // 4. 끝까지 본다. 꾸미기 중에 열어도 걷기로 바뀐다
+  await g(() => window.__game.input.setMode('build'));
+  await g(() => window.__game.year.start(1)); await ready(0); say('꾸미기의 격자를 치우고 시작한다', await g(() => window.__game.input.state.mode === 'walk'));
   const plan = await g(() => window.__game.year.show); say('장면은 넷이고 흔적이 있던 곳을 간다', plan.areas.length === 4 && plan.areas[0] === 'pond' && plan.areas[1] === 'stage' && plan.areas[2] === 'sea' && plan.areas[3] === 'forest', plan);
   const bodies = []; for (let i = 0; i < 4; i++) {
     if (i) await next(i); await page.waitForTimeout(700); await shot(`season${i}`);
@@ -53,7 +58,9 @@ export default async function yearTour(page, { out, logs }) {
   say('풍경이 그 계절로 바뀐다', bodies.every((b) => b.season === b.mood) && new Set(bodies.map((b) => b.season)).size === 4, bodies.map((b) => b.season));
   say('그 계절에 처음 만난 것과 지은 곡이 나온다', bodies[0].pics === 2 && /붕어/.test(bodies[0].text) && /첫 노래/.test(bodies[1].text) && bodies[2].pics === 2 && bodies[3].pics === 3, bodies);
   say('내가 지은 곡이 흐른다', await g(() => window.__game.year.show.tunes.includes('첫 노래') && window.__game.year.music.played > 0));
-  say('돌아보는 동안에는 줍지 않는다', await g(() => ['pinecone', 'feather', 'mushroom'].every((id) => (window.__game.gathering.store.state.log[id]?.count || 2) === 2)));
+  const lying = await g(() => { const G = window.__game, spot = G.gathering.left.find((f) => !f.special), all = () => Object.values(G.gathering.store.state.log).reduce((n, e) => n + e.count, 0); window.__picked = all; G.character.teleport(spot.x, spot.z); return { n: all(), left: G.gathering.left.length }; });
+  await page.waitForTimeout(1200); say('주울 것 곁에 서도 돌아보는 동안에는 줍지 않는다', await g((w) => window.__picked() === w.n && window.__game.gathering.left.length === w.left, lying), lying);
+  say('계절과 말하는 주민의 이름도 함께 읽어 준다', await g(() => { const live = document.getElementById('year-body').closest('[aria-live=polite]'); return !!live && live.contains(document.querySelector('.life-panel h2')) && !live.contains(document.querySelector('.talk-next')); }));
   await next(4); await until(() => window.__game.view.outside.getObjectByName('YearLanterns').count >= 5); await until(() => window.__game.neighbors.people.every((p) => p.shown && !p.walking), null, 9000); await page.waitForTimeout(1500); await shot('gather');
   say('밤이 되고 등불이 떠오르고 주민 셋이 모인다', await g((l) => { const G = window.__game; return G.view.living.light.name === 'night' && G.neighbors.people.every((p) => p.shown && Math.hypot(p.pos.x - l.x, p.pos.z - l.z) < 4); }, STONE_LAMP), await g(() => [window.__game.view.living.light.name, window.__game.neighbors.people.map((p) => p.pos)]));
   const said = []; for (let i = 5; i <= 7; i++) { said.push(await g(() => document.querySelector('.life-panel h2').textContent)); await next(i); }
@@ -61,7 +68,7 @@ export default async function yearTour(page, { out, logs }) {
   say('끝까지 보면 적는다', (await saved())?.seen?.[1] === '2026-12-24', await saved());
   say('마지막 글과 「마을로」', await g(() => /내일도 이 마을에서/.test(document.getElementById('year-body').innerText) && /돌을 하나/.test(document.getElementById('year-body').innerText) && document.querySelector('.life-panel .life-close').textContent === '마을로'));
   await page.locator('.life-panel[data-panel=year] .life-close').tap();
-  say('있던 자리와 지금의 풍경으로 돌아온다', await until((p) => { const G = window.__game; return !G.year.playing && G.view.mood === null && G.view.outside.getObjectByName('YearLanterns').count >= 0 && !G.view.outside.getObjectByName('YearLanterns').visible && Math.hypot(G.character.pos.x - p.x, G.character.pos.z - p.z) < 0.1; }, from));
+  say('있던 자리와 지금의 풍경으로 돌아온다', await until((p) => { const G = window.__game; return !G.year.playing && G.view.mood === null && !G.view.outside.getObjectByName('YearLanterns').visible && Math.hypot(G.character.pos.x - p.x, G.character.pos.z - p.z) < 0.1; }, from));
   await page.waitForTimeout(500); await shot('after');
 
   // 5. 수첩에서 다시 본다
@@ -69,5 +76,12 @@ export default async function yearTour(page, { out, logs }) {
   say('수첩의 발자취 칸에 지나온 해가 있다', inBook && await g(() => /첫해/.test(document.getElementById('year-log').innerText) && /2026\.12\.24에 돌아봄/.test(document.getElementById('year-log').innerText)));
   await g(() => document.querySelector('#year-log').scrollIntoView({ block: 'center' })); await page.waitForTimeout(400); await shot('book');
   await page.locator('.year-play').tap(); say('수첩에서 다시 볼 수 있다', await ready(0)); await page.locator('.life-panel[data-panel=year] .life-close').tap();
+  await until(() => !window.__game.year.playing); say('첫 흔적의 기록이 없어져도 해의 번호가 밀리지 않는다', await g(async (k) => { const f = window.__game.year, F = await import('/src/fishing.js'); window.localStorage.removeItem(k); window.localStorage.setItem(F.FISHING_KEY, F.serializeFishing({ ...F.createFishingState(), log: { mackerel: { count: 1, best: 30, first: '2026-12-08' } } })); f.setClock(() => new Date('2026-12-24T03:00:00Z')); return f.first === '2026-11-24' && f.done === 1; }, MUSIC_KEY) && (await saved()).first === '2026-11-24', await saved());
+
+  // 6. 숲길에서 수첩으로 열면 보던 쪽으로 돌아온다
+  await g(async () => { const G = window.__game, { trailPoint } = await import('/src/forest.js'); G.character.setPlace('yard', trailPoint(20).x, trailPoint(20).z, 0); }); await until(() => window.__game.trail.on && !window.__game.trail.fading); await g(() => { window.__game.trail.dir = -1; }); await page.waitForTimeout(300);
+  await g(() => { window.__toasts.length = 0; window.__game.year.start(1); }); await ready(0); await next(1); await page.locator('.life-panel[data-panel=year] .life-close').tap(); // 광장 장면에서 그만둔다
+  say('숲길에서 열었으면 보던 쪽으로 돌아온다', await until(() => window.__game.trail.on && !window.__game.trail.fading && !window.__game.year.playing, null, 9000) && await g(() => window.__game.trail.dir === -1), await g(() => [window.__game.trail.on, window.__game.trail.dir]));
+  say('가지 않은 곳의 이름을 알리지 않는다', !(await g(() => window.__toasts)).some((t) => /에 왔습니다/.test(t)), await g(() => window.__toasts));
   say('오류가 없다', errors.length === 0, errors);
 }

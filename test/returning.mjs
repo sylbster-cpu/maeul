@@ -55,7 +55,7 @@ const FARM_OLD = {
 const BOOK = { version: 1, entries: { cabbage: { count: 3, best: 3.8, first: '2026-12-13' }, stag: { count: 2, best: 5.6, first: '2026-12-11' } } };
 const MUSIC = { version: 1, songs: { '0123456789abcdef': { title: '첫 곡', notes: [[0, 1], [400, 3]], createdAt: Date.parse('2026-12-10T03:00:00Z') } } };
 const FEST_OLD = JSON.stringify({ format: 'festival-log', version: 1, held: { 2972: { day: '2026-12-15', season: 'autumn', songs: [{ title: '첫 곡', notes: [[0, 1], [400, 3]] }], lamps: 5 } } });
-const YEAR_OLD = JSON.stringify({ format: 'year-log', version: 1, seen: { 1: '2026-12-20' } });
+const YEAR_OLD = JSON.stringify({ format: 'year-log', version: 1, first: '2026-11-18', seen: { 1: '2026-12-20' } });
 const OLD = {
   [SAVE_KEY]: houseV2(),
   [FISHING_KEY]: JSON.stringify({ format: 'fishing-log', version: 1, log: FISH_LOG }),

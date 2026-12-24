@@ -1,7 +1,7 @@
 // 한 해 돌아보기의 규칙과 기록 (2026-12-24, 21단계 "마을의 역사와 첫해 엔딩"). three.js 와 DOM 을 부르지 않는다.
 // 마을의 한 해는 네 계절(네 주)이다. 첫 흔적을 남긴 날이 든 주의 월요일부터 센다. 날마다 오지 않아도 해는 지나간다.
 // 한 해가 지나면 광장의 돌등에서 그해를 돌아본다: 계절마다 처음 만난 것, 지은 곡, 연 잔치를 그때의 풍경에서 다시 본다.
-// 보이는 것은 모두 다른 생활의 기록에 이미 적힌 날에서 셈한다. 여기 따로 적는 것은 돌아본 해와 그날뿐이다(maeul:year).
+// 보이는 것은 모두 다른 생활의 기록에 이미 적힌 날에서 셈한다. 여기 따로 적는 것은 돌아본 해와 그날, 그리고 해를 세기 시작한 첫날뿐이다(maeul:year).
 // 이 기록은 이 브라우저에만 둔다. 집 저장, 공유 링크, Firebase 와 섞지 않는다(AGENTS.md 규칙 6). 바꾸는 것은 validate → apply 를 지나고 되돌리는 명령이 있다
 import { FISH } from './fishing.js';
 import { GATHER, validDay } from './gathering.js';
@@ -111,26 +111,29 @@ export function farewell(list) {
 export const YEAR_KEY = 'maeul:year';
 export const YEAR_VERSION = 1;
 export const YEAR_MAX = 999;
-// state = { version, seen: { 해의 번호: 처음 돌아본 날 } }
-export const createYearState = () => ({ version: YEAR_VERSION, seen: {} });
+// state = { version, first: 해를 세기 시작한 날 | null, seen: { 해의 번호: 처음 돌아본 날 } }
+// 첫날은 처음 돌아볼 때 적어 두고 다시 바꾸지 않는다. 가장 이른 흔적이 곡이면 그 곡을 지울 때 첫날이 늦춰져 해의 번호가 밀리기 때문이다
+export const createYearState = () => ({ version: YEAR_VERSION, first: null, seen: {} });
 const noFits = (n) => Number.isSafeInteger(n) && n >= 1 && n <= YEAR_MAX;
 export const seenYears = (state) => Object.keys(state?.seen || {}).map(Number).sort((a, b) => a - b);
 export const seenOn = (state, n) => (own(state.seen, String(n)) ? state.seen[n] : null);
-// 명령: see { no, day } 그해를 돌아보았다. 다시 보아도 처음 본 날은 그대로다 · setSeen { no, day } 그 해의 기록을 그대로 바꾼다(null 이면 지운다)
+// 명령: see { no, day, first } 그해를 돌아보았다. 다시 보아도 처음 본 날은 그대로다. first 는 해를 세는 첫날이고 적힌 것이 있으면 그대로 둔다
+//       setSeen { no, day, first } 그 해의 기록과 첫날을 그대로 바꾼다(null 이면 지운다)
 export function validate(state, cmd) {
   if (!plain(cmd) || (cmd.type !== 'see' && cmd.type !== 'setSeen')) return no('모르는 명령입니다');
   if (!noFits(cmd.no)) return no('해의 번호가 맞지 않습니다');
+  if (!(cmd.type === 'setSeen' && cmd.first === null) && !validDay(cmd.first)) return no('첫날이 맞지 않습니다');
   if (cmd.type === 'setSeen' && cmd.day === null) return { ok: true };
   if (!validDay(cmd.day)) return no('날짜가 맞지 않습니다');
   return cmd.type === 'see' && seenOn(state, cmd.no) ? no('이미 돌아본 해입니다') : { ok: true };
 }
 export function apply(state, cmd) {
   const seen = { ...state.seen }; if (cmd.day === null) delete seen[cmd.no]; else seen[cmd.no] = cmd.day;
-  return { version: YEAR_VERSION, seen };
+  return { version: YEAR_VERSION, first: cmd.type === 'see' ? state.first || cmd.first : cmd.first, seen };
 }
-export const inverseOf = (state, cmd) => ({ type: 'setSeen', no: cmd.no, day: seenOn(state, cmd.no) });
+export const inverseOf = (state, cmd) => ({ type: 'setSeen', no: cmd.no, day: seenOn(state, cmd.no), first: state.first });
 
-export const serializeYear = (s) => JSON.stringify({ format: 'year-log', version: YEAR_VERSION, seen: s.seen });
+export const serializeYear = (s) => JSON.stringify({ format: 'year-log', version: YEAR_VERSION, first: s.first, seen: s.seen });
 // 글자를 기록으로 되읽는다. 맞지 않는 해는 그것만 걸러 낸다. 던지지 않는다
 export function parseYear(text) {
   try {
@@ -140,7 +143,7 @@ export function parseYear(text) {
     if (d.version !== YEAR_VERSION || !plain(d.seen)) return no('돌아본 해의 기록의 판을 알 수 없습니다');
     const seen = {}; let dropped = 0;
     for (const [key, day] of Object.entries(d.seen)) if (String(Number(key)) === key && noFits(Number(key)) && validDay(day)) seen[key] = day; else dropped++;
-    return { ok: true, state: { version: YEAR_VERSION, seen }, dropped };
+    return { ok: true, state: { version: YEAR_VERSION, first: validDay(d.first) ? d.first : null, seen }, dropped };
   } catch { return no('돌아본 해의 기록을 읽을 수 없습니다'); }
 }
 const WHY = Object.freeze({ newer: '더 새로운 판의 기록이 있어 저장하지 못했습니다. 새로 고쳐 주세요', full: '돌아본 해를 저장하지 못했습니다. 저장 공간을 확인해 주세요', read: '돌아본 해의 기록을 읽지 못했습니다' });
@@ -149,6 +152,6 @@ export function createYearBook(storage, locks) {
   const store = createRecordStore(first?.ok ? first.state : createYearState(), { validate, apply, inverseOf });
   const reload = () => { const latest = saver.load(); if (latest?.ok) store.replace(latest.state); };
   // 처음 돌아본 해만 적는다. 이미 적혀 있으면 그대로 둔다
-  const see = (n, day) => recordCommand({ key: YEAR_KEY, saver, store, locks }, () => (seenOn(store.state, n) ? null : { type: 'see', no: n, day })).then((r) => (r.ok || r.why === 'rule' ? r : no(WHY[r.why])));
+  const see = (n, day, first) => recordCommand({ key: YEAR_KEY, saver, store, locks }, () => (seenOn(store.state, n) ? null : { type: 'see', no: n, day, first })).then((r) => (r.ok || r.why === 'rule' ? r : no(WHY[r.why])));
   return { get state() { return store.state; }, get newer() { return saver.newerStored(); }, reload, see };
 }
