@@ -38,7 +38,7 @@ export function createKeepUI({ guest, storage, toast, saveNow, liveHouse, blocke
     const why = blocked(); if (why) { toast(why, 'error'); return; }
     const saved = saveNow(), late = blocked(); if (late) { toast(late, 'error'); return; } // 저장하다 다른 탭이 집을 바꾼 것을 알았을 때
     unsaved = saved ? null : liveHouse(); // 저장 공간이 찼으면 화면의 집을 담는다. 옛 집을 담고 담았다고 하지 않는다
-    layer.hidden = false; home(); say();
+    giving = false; run++; layer.hidden = false; home(); say(); // 끝나지 않은 공유나 파일이 있어도 다시 열면 처음부터다
     const r = await prepare(), n = openTrades(storage);
     if (!r.ok) say(r.reason + '.'); else say([r.skipped.length ? `읽지 못한 「${r.skipped.join(', ')}」 기록은 빼고 담아요.` : '', n ? '나눔 좌판에 내놓은 것은 담기지 않아요. 거둔 뒤에 담으세요.' : '', unsaved ? '저장 공간이 차서 집이 저장되지 않아요. 지금 담아 두세요.' : ''].filter(Boolean).join(' '));
     $('keep-send').hidden = !(r.ok && navigator.canShare?.({ files: [fileOf(r)] }));
@@ -69,14 +69,14 @@ export function createKeepUI({ guest, storage, toast, saveNow, liveHouse, blocke
 
   // ---- 되살리기 ----
   $('keep-open').addEventListener('click', () => { if (busy) return; show('keep-read'); say(); });
-  for (const id of ['keep-cancel', 'keep-done']) $(id).addEventListener('click', () => { if (busy) return; home(); say(); if (!fresh()) prepare(); });
+  for (const id of ['keep-cancel', 'keep-done']) $(id).addEventListener('click', () => { if (busy) return; run++; home(); say(); if (!fresh()) prepare(); });
   $('keep-pick').addEventListener('click', () => { if (!busy) $('keep-input').click(); });
   $('keep-input').addEventListener('change', async () => {
     const file = $('keep-input').files[0]; $('keep-input').value = ''; if (!file || busy) return;
     if (file.size > 8_000_000) { say('마을을 보관한 파일이 아니에요.'); return; }
-    const mine = ++run; work(true); say('여는 중이에요.'); // 구름 저장소의 파일은 받는 데 시간이 걸린다
-    let text = null; try { text = await file.text(); } catch { /* 아래에서 알린다 */ } work(false);
-    if (mine !== run || layer.hidden) return; if (text === null) { say('파일을 읽지 못했어요.'); return; }
+    const mine = ++run; say('여는 중이에요.'); // 구름 저장소의 파일은 받는 데 오래 걸리거나 오지 않을 수 있어, 그동안 닫거나 그만둘 수 있게 둔다
+    let text = null; try { text = await file.text(); } catch { /* 아래에서 알린다 */ }
+    if (mine !== run || layer.hidden || busy) return; if (text === null) { say('파일을 읽지 못했어요.'); return; }
     await look(text);
   });
   $('keep-next').addEventListener('click', () => { if (!busy) look($('keep-text').value); });

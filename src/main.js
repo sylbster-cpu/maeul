@@ -792,10 +792,11 @@ async function start(saved = {}) {
     thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
       const news = keepUndone ? '마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요' : keepUI?.told;
-      if (news) ui.toast(news); else firstHint(); // 첫 안내는 다음에 열 때 한다
+      // 기록을 읽지 못했다는 말 등이 떠 있으면 그것이 지나간 뒤에 알린다. 첫 안내는 다음에 열 때 한다
+      if (news) { if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(news), 3200); else ui.toast(news); } else firstHint();
       firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
-      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), 3200); else ui.toast(text); }
+      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), news ? 6400 : 3200); else ui.toast(text); }
     }
     requestAnimationFrame(frame);
   }

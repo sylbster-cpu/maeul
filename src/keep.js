@@ -45,8 +45,9 @@ const KEYS = KEEP_PARTS.map((p) => p.key);
 const NEWER = '더 새로운 판의 기록이 있어요. 새로 고친 뒤 다시 해 주세요';
 const rawAll = (storage) => Object.fromEntries(KEYS.map((key) => [key, storage.getItem(key)]));
 
-// 같은 마을인가. 집은 자리와 저장한 때가 열 때마다 달라지므로 배치만 견준다
-const placed = (text) => { const d = text == null ? null : json(text); return d?.state ? JSON.stringify(d.state) : text ?? null; };
+// 같은 마을인가. 집은 자리와 저장한 때가 열 때마다 달라지므로 배치만 견준다. 집을 열면 물건의 차례가 바뀌고 옛 판은 새 판으로 바뀌므로, 읽은 뒤 이름 차례로 늘어놓고 견준다
+const even = (v) => (Array.isArray(v) ? v.map(even) : plain(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, even(v[k])])) : v);
+const placed = (text) => { const r = text == null ? null : parse(text); return r?.ok ? JSON.stringify(even(r.state)) : text ?? null; };
 export const sameVillage = (a, b) => KEYS.every((key) => (key === SAVE_KEY ? placed(a[key]) === placed(b[key]) : (a[key] ?? null) === (b[key] ?? null)));
 
 // 지금 마을을 담는다. { ok, pack, raw, skipped: [읽지 못해 뺀 것의 이름] }

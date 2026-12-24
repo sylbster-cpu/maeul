@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { packVillage, packText, readPack, checkPack, restoreVillage, swapBack, recoverKeep, beforeDay, beforeParts, villageLine, openTrades, KEEP_PARTS, BEFORE_KEY } from '../src/keep.js';
+import { packVillage, packText, readPack, checkPack, restoreVillage, swapBack, recoverKeep, beforeDay, beforeParts, villageLine, sameVillage, openTrades, KEEP_PARTS, BEFORE_KEY } from '../src/keep.js';
 import { createState, createStore } from '../src/state.js';
-import { SAVE_KEY, serialize } from '../src/save.js';
+import { SAVE_KEY, parse, serialize } from '../src/save.js';
+import { sampleCommands } from '../src/sample.js';
 import { TRANSFER_JOURNAL_KEY } from '../src/house-transfer.js';
 import { FISH, FISH_ORDER, FISHING_KEY, FISHING_VERSION } from '../src/fishing.js';
 import { FARM_KEY, createFarmState, serializeFarm } from '../src/farming.js';
@@ -97,6 +98,10 @@ test('같은 글을 두 번 열어도 바꾸기 전 마을을 잃지 않는다. 
   const { pack } = packVillage(mine(), now), s = box({ [SAVE_KEY]: houseText() }); assert.ok((await restoreVillage(s, pack, { now })).ok); const first = beforeParts(s);
   s.map.set(SAVE_KEY, JSON.stringify({ ...JSON.parse(s.getItem(SAVE_KEY)), savedAt: '2026-12-30T00:00:00.000Z', pos: { x: 1, z: 2 } }));
   assert.match((await restoreVillage(s, pack, { now })).reason, /같아요/); assert.deepEqual(beforeParts(s), first);
+  // 집을 다시 열어 저장하면 물건의 차례가 바뀐다. 처음 배치가 그렇다
+  const st = createStore(createState(), 't'); for (const c of sampleCommands(st)) st.dispatch(c); const text = serialize(st.state), opened = serialize(parse(text).state);
+  assert.notEqual(JSON.stringify(JSON.parse(opened).state), JSON.stringify(JSON.parse(text).state)); assert.ok(sameVillage({ [SAVE_KEY]: text }, { [SAVE_KEY]: opened }));
+  st.dispatch({ type: 'setExterior', slot: 'roof', value: 'moss' }); assert.ok(!sameVillage({ [SAVE_KEY]: text }, { [SAVE_KEY]: serialize(st.state) }));
 });
 
 test('저장하지 못한 화면의 집은 저장소의 옛 집 대신 담는다', () => {
@@ -104,7 +109,7 @@ test('저장하지 못한 화면의 집은 저장소의 옛 집 대신 담는다
 });
 
 test('바꾸다 끊긴 것을 다른 쪽도 안다', () => {
-  assert.equal(keepBusy(box({ [BEFORE_KEY]: '{"busy":1}' })), true); for (const s of [box(), box({ [BEFORE_KEY]: '{"busy":0}' }), box({ [BEFORE_KEY]: '{' }), null]) assert.equal(keepBusy(s), false);
+  assert.equal(keepBusy(box({ [BEFORE_KEY]: '{"version":1,"busy":1,"parts":{}}' })), true); for (const s of [box(), box({ [BEFORE_KEY]: '{"version":2,"busy":1,"parts":{}}' }), box({ [BEFORE_KEY]: '{"busy":1}' }), box({ [BEFORE_KEY]: '{"busy":0}' }), box({ [BEFORE_KEY]: '{' }), null]) assert.equal(keepBusy(s), false);
 });
 
 test('주고받은 기록이 길고 셈이 맞지 않아도 오래 멈추지 않는다', () => {

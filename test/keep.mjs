@@ -40,7 +40,10 @@ export default async function keepTour(page, { out, logs }) {
   await page.click('#keep-copy'); await page.waitForFunction(() => !document.getElementById('keep-out').hidden, null, { timeout: 5000 }).catch(() => {});
   say('복사가 막히면 글을 보여 주고 어떻게 할지 알린다', await seen('#keep-out p') && await seen('#keep-code') && await seen('#keep-close') && (await page.locator('#keep-code').inputValue()).includes(':end')); await page.waitForTimeout(400); await page.screenshot({ path: `${out}-out.png` });
   await page.evaluate(() => { document.execCommand = window.__exec; }); await page.click('#keep-done'); await page.keyboard.press('Escape'); say('Esc 로 닫힌다', !(await shown(page, '#keep-layer')));
-  await menuClick(page, '#keep-action'); await page.click('#keep-close'); say('닫으면 창이 사라진다', !(await shown(page, '#keep-layer')));
+  // 공유가 끝나지 않거나 고른 파일이 오지 않아도 닫고 다시 쓸 수 있다
+  await menuClick(page, '#keep-action'); await page.evaluate(() => { navigator.share = () => new Promise(() => {}); document.getElementById('keep-send').hidden = false; }); await page.click('#keep-send'); await page.click('#keep-close'); await menuClick(page, '#keep-action');
+  const [again] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), page.click('#keep-file')]); say('끝나지 않은 공유가 있어도 다시 열면 담을 수 있다', !!again);
+  await page.evaluate(() => { File.prototype.text = () => new Promise(() => {}); }); await page.click('#keep-open'); await page.setInputFiles('#keep-input', { name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }); await until(page, '여는 중'); await page.click('#keep-close'); say('파일이 오지 않아도 닫을 수 있다', !(await shown(page, '#keep-layer'))); say('닫으면 창이 사라진다', !(await shown(page, '#keep-layer')));
 
   // 다른 브라우저(저장소가 따로다)
   const other = await page.context().browser().newContext({ viewport: page.viewportSize(), hasTouch: true, isMobile: true, colorScheme: process.env.SCHEME || 'light' });
