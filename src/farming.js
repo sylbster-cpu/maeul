@@ -8,6 +8,7 @@ import { seededRandom } from './forest.js';
 import { validDay, SLOT_HOURS } from './gathering.js';
 import { FISH, WATERS } from './fishing.js'; // 물고기의 이름과 사는 물만 읽는다. 낚시 기록은 바꾸지 않는다
 import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js'; // 주민에게 건넨 것의 셈
+import { copyTraded, isTradeStep, tradeApply, tradeCheck, tradedFits, tradedNet, trimTraded } from './trade-log.js';
 import { SHOP, amount, buyCheck, countsHold, goodsHold, priceOf, sellCount, thanksHold, thanksReady, trimGoods, trimSold } from './market.js'; // 장터의 셈
 
 // minutes: 심어서 거둘 수 있을 때까지의 실제 시간(분). weight: 씨앗이 놓일 때 그 종류가 나오는 비중
@@ -116,8 +117,8 @@ export function findSeed(day, id) {
 // 7판(2026-12-22): 만드는 것이 둘 늘었다(감성돔 구이, 송사리 어항). 기록의 모양은 같다. 6판 화면이 모르는 만든 것을 빼고 덮어쓰지 않도록 판을 올렸다
 // 8판(2026-12-23): 주민에게 건넨 것(gifts, gifts.js)이 생겼다. 거둔 작물과 낚은 물고기를 적는다. 7판 기록은 gifts 를 비운 8판이다.
 // 가진 작물과 물고기는 건넨 수도 뺀 것이다
-export const FARM_VERSION = 9;
-export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {}, gifts: {}, sold: {}, earned: 0, spent: 0, goods: {}, thanks: {} }; }
+export const FARM_VERSION = 10;
+export function createFarmState() { return { version: FARM_VERSION, seeds: {}, plots: PLOTS.map(() => null), crops: {}, day: null, picked: [], made: {}, shareDay: null, shares: [], seeded: {}, gifts: {}, sold: {}, earned: 0, spent: 0, goods: {}, thanks: {}, traded: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 export const sharedOn = (state, day) => (state.shareDay === day ? state.shares || [] : []);
 export const seedCount = (state, crop) => state.seeds?.[crop] || 0;
@@ -134,8 +135,10 @@ export function makeSpend(made) {
   return out;
 }
 export const soldCount = (state, id) => state.sold?.[id] || 0;
-// 가진 작물 수 (거둔 수 − 만드는 데 쓴 수 − 씨앗으로 돌린 수 − 주민에게 건넨 수 − 판 수)
-export const cropLeft = (state, crop) => Math.max(0, cropCount(state, crop) - (makeSpend(state.made)[crop] || 0) - seededCount(state, crop) - giftCount(state.gifts, crop) - soldCount(state, crop));
+// 거두거나 친구에게 받아 온 작물(친구에게 보낸 것은 뺀다). { 작물: { count } } 로 주어 crops 자리에 그대로 넣는다. 수첩의 거둔 수(crops)는 바꾸지 않는다
+const cropsHad = (crops, traded) => Object.fromEntries(CROP_ORDER.map((id) => [id, { count: (crops?.[id]?.count || 0) + tradedNet(traded, id) }]));
+// 가진 작물 수 (거둔 수 + 친구와 주고받은 합 − 만드는 데 쓴 수 − 씨앗으로 돌린 수 − 주민에게 건넨 수 − 판 수)
+export const cropLeft = (state, crop) => Math.max(0, cropCount(state, crop) + tradedNet(state.traded, crop) - (makeSpend(state.made)[crop] || 0) - seededCount(state, crop) - giftCount(state.gifts, crop) - soldCount(state, crop));
 // 만든 수({ 만든 것: 수 })에 든 물고기의 수
 export function fishSpend(made) {
   const out = {};
@@ -153,8 +156,8 @@ export function caughtFrom(log) {
   }
   return out;
 }
-// 가진 물고기 수 (낚은 수 − 만드는 데 쓴 수 − 주민에게 건넨 수 − 판 수). caught: { 물고기: 낚은 수 }. 낚은 수는 만들어도 줄지 않는다(낚시 기록은 그대로다)
-export const fishLeft = (state, caught, fish) => Math.max(0, (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) - (fishSpend(state.made)[fish] || 0) - giftCount(state.gifts, fish) - soldCount(state, fish));
+// 가진 물고기 수 (낚은 수 + 친구와 주고받은 합 − 만드는 데 쓴 수 − 주민에게 건넨 수 − 판 수). caught: { 물고기: 낚은 수 }. 낚은 수는 만들어도 줄지 않는다(낚시 기록은 그대로다)
+export const fishLeft = (state, caught, fish) => Math.max(0, (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) + tradedNet(state.traded, fish) - (fishSpend(state.made)[fish] || 0) - giftCount(state.gifts, fish) - soldCount(state, fish));
 // 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다(lack: 'crop' 작물, 'fish' 물고기). caught 는 물고기가 드는 것을 만들 때만 본다
 export function makeCheck(state, item, caught = null) {
   if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return { ok: false, reason: '만들 수 없는 것입니다' };
@@ -175,8 +178,8 @@ export function makeNeeds(state, item, caught = null) {
   if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return null;
   const everCaught = (fish) => (Number.isSafeInteger(caught?.[fish]) ? caught[fish] : 0) > 0;
   const parts = [
-    ...Object.entries(MAKES[item].cost).map(([id, need]) => ({ kind: 'crop', id, need, have: cropLeft(state, id), seen: cropCount(state, id) > 0 })),
-    ...Object.entries(MAKES[item].fish || {}).map(([id, need]) => ({ kind: 'fish', id, need, have: fishLeft(state, caught, id), seen: everCaught(id) })),
+    ...Object.entries(MAKES[item].cost).map(([id, need]) => ({ kind: 'crop', id, need, have: cropLeft(state, id), seen: cropCount(state, id) > 0 || cropLeft(state, id) > 0 })),
+    ...Object.entries(MAKES[item].fish || {}).map(([id, need]) => ({ kind: 'fish', id, need, have: fishLeft(state, caught, id), seen: everCaught(id) || fishLeft(state, caught, id) > 0 })),
   ].map((part) => ({ ...part, short: Math.max(0, part.need - part.have) }));
   return { item, ok: parts.every((part) => part.short === 0), seen: parts.some((part) => part.seen), parts };
 }
@@ -367,20 +370,29 @@ export function validate(state, cmd) {
       const check = shareCheck(state, cmd.day, cmd.key, cmd.item);
       return check.ok ? { ok: true } : { ok: false, reason: check.reason };
     }
-    case 'setFarm':
+    case 'tradeOut': case 'tradeBack': case 'tradeIn':
+      // 친구와 주고받기(trade-log.js). 물고기를 내보낼 때는 낚은 수(caught)를 함께 싣는다
+      if (cmd.caught != null && !caughtFits(cmd.caught)) return { ok: false, reason: '낚은 수가 맞지 않습니다' };
+      return tradeCheck(state.traded, cmd, knownGift, (id) => (knownCrop(id) ? cropLeft(state, id) : fishLeft(state, cmd.caught ?? null, id)));
+    case 'setFarm': {
       if (!seedsFit(cmd.seeds) || !plotsFit(cmd.plots) || !cropsFit(cmd.crops)) return { ok: false, reason: '농사 기록이 맞지 않습니다' };
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '씨앗 주운 자리 기록이 맞지 않습니다' };
-      if (!madeFits(cmd.made, cmd.crops)) return { ok: false, reason: '만든 것의 기록이 맞지 않습니다' };
+      // 친구와 주고받은 것이 없는 명령은 비운 것으로 본다
+      if (!tradedFits(cmd.traded ?? {}, knownGift)) return { ok: false, reason: '친구와 주고받은 기록이 맞지 않습니다' };
+      const had = cropsHad(cmd.crops, cmd.traded);
+      if (Object.values(had).some((e) => e.count < 0)) return { ok: false, reason: '친구와 주고받은 기록이 맞지 않습니다' };
+      if (!madeFits(cmd.made, had)) return { ok: false, reason: '만든 것의 기록이 맞지 않습니다' };
       // 나눠 받은 표시가 없는 명령은 비운 것으로 본다
       if (!sharesFit(cmd.shareDay ?? null, cmd.shares ?? [])) return { ok: false, reason: '나눠 받은 기록이 맞지 않습니다' };
       // 씨앗으로 돌린 수가 없는 명령은 비운 것으로 본다
-      if (!seededFits(cmd.seeded ?? {}, cmd.crops, cmd.made)) return { ok: false, reason: '씨앗으로 돌린 기록이 맞지 않습니다' };
+      if (!seededFits(cmd.seeded ?? {}, had, cmd.made)) return { ok: false, reason: '씨앗으로 돌린 기록이 맞지 않습니다' };
       // 건넨 것이 없는 명령은 비운 것으로 본다
-      if (!giftsHold(cmd.gifts ?? {}, cmd.crops, cmd.made, cmd.seeded)) return { ok: false, reason: '주민에게 건넨 기록이 맞지 않습니다' };
+      if (!giftsHold(cmd.gifts ?? {}, had, cmd.made, cmd.seeded)) return { ok: false, reason: '주민에게 건넨 기록이 맞지 않습니다' };
       // 장터의 기록이 없는 명령은 비운 것으로 본다
-      if (!soldFits(cmd.sold ?? {}, cmd.crops, cmd.made, cmd.seeded, cmd.gifts) || !amount(cmd.earned ?? 0) || !amount(cmd.spent ?? 0)
+      if (!soldFits(cmd.sold ?? {}, had, cmd.made, cmd.seeded, cmd.gifts) || !amount(cmd.earned ?? 0) || !amount(cmd.spent ?? 0)
         || !thanksHold(cmd.thanks ?? {}) || !goodsHold(cmd.goods ?? {}, cmd.thanks ?? {})) return { ok: false, reason: '장터 기록이 맞지 않습니다' };
       return { ok: true };
+    }
     default:
       return { ok: false, reason: '모르는 명령입니다' };
   }
@@ -396,7 +408,10 @@ export function apply(state, cmd) {
   let gifts = state.gifts || {};
   const sold = { ...(state.sold || {}) }, goods = { ...(state.goods || {}) }, thanks = { ...(state.thanks || {}) };
   let earned = state.earned || 0, spent = state.spent || 0;
-  if (cmd.type === 'sell') {
+  let traded = state.traded || {};
+  if (isTradeStep(cmd.type)) {
+    traded = tradeApply(traded, cmd);
+  } else if (cmd.type === 'sell') {
     sold[cmd.id] = (sold[cmd.id] || 0) + cmd.n; earned += priceOf(cmd.id, cmd.day) * cmd.n;
   } else if (cmd.type === 'buy') {
     goods[cmd.item] = (goods[cmd.item] || 0) + 1; spent += SHOP[cmd.item];
@@ -432,9 +447,9 @@ export function apply(state, cmd) {
     return { ...state, seeds: { ...cmd.seeds }, plots: cmd.plots.map((p) => (p ? { ...p } : null)),
       crops: Object.fromEntries(Object.entries(cmd.crops).map(([k, e]) => [k, { ...e }])), day: cmd.day, picked: [...cmd.picked], made: { ...cmd.made },
       shareDay: cmd.shareDay ?? null, shares: [...(cmd.shares ?? [])], seeded: { ...(cmd.seeded ?? {}) }, gifts: copyGifts(cmd.gifts),
-      sold: { ...(cmd.sold ?? {}) }, earned: cmd.earned ?? 0, spent: cmd.spent ?? 0, goods: { ...(cmd.goods ?? {}) }, thanks: { ...(cmd.thanks ?? {}) } };
+      sold: { ...(cmd.sold ?? {}) }, earned: cmd.earned ?? 0, spent: cmd.spent ?? 0, goods: { ...(cmd.goods ?? {}) }, thanks: { ...(cmd.thanks ?? {}) }, traded: copyTraded(cmd.traded) };
   }
-  return { ...state, seeds, plots, crops, day, picked, made, shareDay, shares, seeded, gifts, sold, earned, spent, goods, thanks };
+  return { ...state, seeds, plots, crops, day, picked, made, shareDay, shares, seeded, gifts, sold, earned, spent, goods, thanks, traded };
 }
 
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다. 어느 명령이든 그 전의 기록 전체로 돌아간다
@@ -442,7 +457,7 @@ export function inverseOf(state) {
   return { type: 'setFarm', seeds: { ...state.seeds }, plots: state.plots.map((p) => (p ? { ...p } : null)),
     crops: Object.fromEntries(Object.entries(state.crops).map(([k, e]) => [k, { ...e }])), day: state.day, picked: [...state.picked], made: { ...(state.made || {}) },
     shareDay: state.shareDay ?? null, shares: [...(state.shares || [])], seeded: { ...(state.seeded || {}) }, gifts: copyGifts(state.gifts),
-    sold: { ...(state.sold || {}) }, earned: state.earned || 0, spent: state.spent || 0, goods: { ...(state.goods || {}) }, thanks: { ...(state.thanks || {}) } };
+    sold: { ...(state.sold || {}) }, earned: state.earned || 0, spent: state.spent || 0, goods: { ...(state.goods || {}) }, thanks: { ...(state.thanks || {}) }, traded: copyTraded(state.traded) };
 }
 
 export function createFarmStore(initial = createFarmState()) {
@@ -478,12 +493,13 @@ const MIGRATIONS = {
   6: (data) => ({ ...data, version: 7 }), // 위와 같다
   7: (data) => ({ ...data, version: 8, gifts: {} }),
   8: (data) => ({ ...data, version: 9, sold: {}, earned: 0, spent: 0, goods: {}, thanks: {} }), // 장터와 답례(2026-12-24)
+  9: (data) => ({ ...data, version: 10, traded: {} }), // 친구와 주고받은 것(2026-12-24)
 };
 
 export function serializeFarm(state) {
   return JSON.stringify({ format: 'farm-log', version: FARM_VERSION, seeds: state.seeds, plots: state.plots, crops: state.crops, day: state.day, picked: state.picked, made: state.made || {},
     shareDay: state.shareDay ?? null, shares: state.shares || [], seeded: state.seeded || {}, gifts: state.gifts || {},
-    sold: state.sold || {}, earned: state.earned || 0, spent: state.spent || 0, goods: state.goods || {}, thanks: state.thanks || {} });
+    sold: state.sold || {}, earned: state.earned || 0, spent: state.spent || 0, goods: state.goods || {}, thanks: state.thanks || {}, traded: state.traded || {} });
 }
 
 // 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 그것만 걸러 내고 나머지는 남긴다
@@ -517,11 +533,14 @@ function readFarm(text) {
     dropped += Math.max(1, picked.length - known.length);
     if (validDay(day)) picked = known; else { day = null; picked = []; }
   }
+  // 친구와 주고받은 것: 거둔 것보다 많이 내보낸 기록은 뒤의 것부터 뺀다. 물고기는 낚은 수를 알 수 없어 그대로 둔다. 아래의 셈은 주고받은 합까지 더한 수(had)로 한다
+  const deals = trimTraded(data.traded, knownGift, (id) => (knownCrop(id) ? crops[id]?.count || 0 : Infinity)), had = cropsHad(crops, deals.traded);
+  dropped += deals.dropped;
   // 만든 수: 모르는 것과 맞지 않는 수는 빼고, 거둔 수로 감당되는 만큼만 남긴다(거둔 수 항목이 걸러졌을 수 있다)
   const made = {}, used = {};
   for (const item of MAKE_ORDER) {
     let n = plainMap(data.made) && Number.isSafeInteger(data.made[item]) && data.made[item] >= 1 ? data.made[item] : 0;
-    for (const [crop, need] of Object.entries(MAKES[item].cost)) n = Math.min(n, Math.floor(((crops[crop]?.count || 0) - (used[crop] || 0)) / need));
+    for (const [crop, need] of Object.entries(MAKES[item].cost)) n = Math.min(n, Math.floor((had[crop].count - (used[crop] || 0)) / need));
     if (n > 0) { made[item] = n; for (const [crop, need] of Object.entries(MAKES[item].cost)) used[crop] = (used[crop] || 0) + need * n; }
     if (n !== (plainMap(data.made) ? data.made[item] ?? 0 : 0)) dropped++;
   }
@@ -530,16 +549,16 @@ function readFarm(text) {
   const seeded = {};
   for (const crop of CROP_ORDER) {
     const given = plainMap(data.seeded) && Number.isSafeInteger(data.seeded[crop]) && data.seeded[crop] >= 1 ? data.seeded[crop] : 0;
-    const n = Math.min(given, Math.max(0, (crops[crop]?.count || 0) - (used[crop] || 0)));
+    const n = Math.min(given, Math.max(0, had[crop].count - (used[crop] || 0)));
     if (n > 0) seeded[crop] = n;
     if (n !== (plainMap(data.seeded) ? data.seeded[crop] ?? 0 : 0)) dropped++;
   }
   if (plainMap(data.seeded)) dropped += Object.keys(data.seeded).filter((k) => !knownCrop(k)).length; else if (data.seeded != null) dropped++;
   // 주민에게 건넨 것: 만들고 씨앗으로 돌리고 남은 거둔 수로 감당되는 만큼만 남긴다. 물고기는 낚은 수를 알 수 없어 그대로 둔다
-  const trimmed = trimGifts(data.gifts, knownGift, (id) => (knownCrop(id) ? (crops[id]?.count || 0) - (used[id] || 0) - (seeded[id] || 0) : Infinity));
+  const trimmed = trimGifts(data.gifts, knownGift, (id) => (knownCrop(id) ? had[id].count - (used[id] || 0) - (seeded[id] || 0) : Infinity));
   const gifts = trimmed.gifts; dropped += trimmed.dropped;
   // 장터에서 판 것: 다른 데 쓰고 남은 거둔 수로 감당되는 만큼만 남긴다. 받은 잎전은 그대로 둔다(판 값은 날마다 달라 되짚을 수 없다)
-  const sales = trimSold(data.sold, knownGift, (id) => (knownCrop(id) ? (crops[id]?.count || 0) - (used[id] || 0) - (seeded[id] || 0) - giftCount(gifts, id) : Infinity));
+  const sales = trimSold(data.sold, knownGift, (id) => (knownCrop(id) ? had[id].count - (used[id] || 0) - (seeded[id] || 0) - giftCount(gifts, id) : Infinity));
   const got = trimGoods(data.goods, data.thanks); dropped += sales.dropped + got.dropped;
   const coins = (n) => { if (amount(n)) return n; if (n != null) dropped++; return 0; }, earned = coins(data.earned), spent = coins(data.spent);
   // 나눠 받은 표시: 맞는 것만 남긴다. 날짜가 맞지 않으면 비운다(그날 다시 받을 수 있게 될 뿐이다)
@@ -550,7 +569,7 @@ function readFarm(text) {
     if (validDay(shareDay)) shares = known; else { shareDay = null; shares = []; }
   }
   const store = createFarmStore();
-  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked, made, shareDay, shares, seeded, gifts, sold: sales.sold, earned, spent, goods: got.goods, thanks: got.thanks });
+  const result = store.dispatch({ type: 'setFarm', seeds, plots, crops, day, picked, made, shareDay, shares, seeded, gifts, sold: sales.sold, earned, spent, goods: got.goods, thanks: got.thanks, traded: deals.traded });
   if (!result.ok) return { ok: false, reason: result.reason };
   return { ok: true, state: store.state, dropped };
 }

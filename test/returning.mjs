@@ -21,7 +21,8 @@ const SEASONS_OLD = JSON.stringify({ version: 1, met: { summer: '2026-12-05', wi
 // 이야기한 기록(2026-12-24에 생김, 1판). 말을 걸지 않으면 원문이 그대로 남는다
 const NEIGHBORS_OLD = JSON.stringify({ version: 1, met: { dani: { first: '2026-12-10', last: '2026-12-15', days: 3 } } });
 // 농원 기록(2026-12-24에 생김, 1판). 돌보지 않으면 원문이 그대로 남는다
-const CARE_OLD = serializeCare({ ...createCareState(), got: { apple: { count: 6, first: '2026-12-24' } } });
+// 1판의 원문(2026-12-24 농원이 처음 나왔을 때의 형식. 주고받은 것이 없다)
+const CARE_OLD = (({ traded, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeCare({ ...createCareState(), got: { apple: { count: 6, first: '2026-12-24' } } })));
 const mid = (o) => +((o.min + o.max) / 2).toFixed(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)));

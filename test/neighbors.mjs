@@ -76,7 +76,7 @@ export default async function neighbors(page, { out, logs }) {
   await g(() => { const b = document.querySelector('[data-gift=strawberry]'), c = document.querySelector('[data-gift=turnip]'); b.click(); b.click(); c.click(); });
   await until(() => /이웃이 되었습니다/.test(document.getElementById('neighbor-status').textContent));
   const farm1 = await saved(FARM_KEY);
-  say('잇달아 눌러도 하나만 건네고, 농사 기록 하나에 함께 적힌다', JSON.stringify(farm1.gifts) === JSON.stringify({ dani: { items: { strawberry: 1 }, last: day } }) && farm1.crops.strawberry.count === 1 && farm1.crops.turnip.count === 5 && farm1.version === 9, farm1.gifts);
+  say('잇달아 눌러도 하나만 건네고, 농사 기록 하나에 함께 적힌다', JSON.stringify(farm1.gifts) === JSON.stringify({ dani: { items: { strawberry: 1 }, last: day } }) && farm1.crops.strawberry.count === 1 && farm1.crops.turnip.count === 5 && farm1.version === 10, farm1.gifts);
   const thanks = await hear(); say('건네면 고맙다는 말도 끊어서 한다', thanks.length >= 2 && thanks.every((t) => t.length <= 46), thanks);
   say('가까운 이웃이 되면 이야기를 하나 꺼낸다', /이야기 듣기/.test(await text('#neighbor-choices')), await text('#neighbor-status'));
   say('오늘은 더 건넬 수 없다', await g(() => document.querySelector('[data-act=gift]').disabled));

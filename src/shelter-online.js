@@ -3,6 +3,7 @@ import { getOnlineConnection } from './online.js';
 import { googleAccount } from './google-account.js';
 import { createShelterService } from './shelter-service.js';
 import { createAccountShelter } from './account-shelter.js';
+import { createTradeService } from './trade-service.js';
 import { createPresenceService } from './shelter-presence-service.js';
 
 export async function getShelterConnection() {
@@ -18,5 +19,6 @@ export async function getShelterConnection() {
     service: () => createShelterService(current()),
     accountShelter: () => createAccountShelter(current()),
     presence: () => createPresenceService(current()),
+    trades: () => createTradeService({ ...current(), signedUid: () => auth.currentUser?.uid }),
   };
 }

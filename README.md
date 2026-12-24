@@ -89,6 +89,8 @@ npm test
 
 농원(사과 따기, 벌통 옮기기와 꿀 뜨기, 손으로 빗기와 털 깎기, 만들기, 팔기, 수첩. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/care 390 844 test/care.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다.
 
+쉼터의 나눔 좌판(친구와 바꾸기, 내놓기, 거두기. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" shots/trade 390 844 test/trade.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 접속이 끊기는 경우는 `test/trade.test.mjs`(단위)와 `test/shelter-online.mjs`가, 보안 규칙은 Firestore 에뮬레이터에서 `test/firestore-trades.mjs`가 봅니다.
+
 캔버스에 그린 화면(간판과 단추, 메뉴, 수첩, 이야기 창, 이름표, 목록 넘기기, 화면 돌리기, 그리지 못할 때. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/canvas-ui 390 844 test/canvas-ui.mjs` 로, 작은 화면은 `320 568`, 어두운 테마는 앞에 `SCHEME=dark` 를 붙여 돌립니다. 공유·온라인·계정·화환·요리 창과 쉼터, 작은 연주의 화면은 `test/canvas-pages.mjs` 로 같은 방식으로 확인합니다.
 
 화면 기준 다섯 가지(글꼴, 안쪽 여백, 색, 눌림, 0.2초 움직임. 2026-12-24)는 `TOUCH=1 node tools/shot.mjs / shots/ui-basics 390 844 test/ui-basics.mjs` 로, 어두운 테마는 앞에 `SCHEME=dark`, 움직임 줄이기는 `CALM=1` 을 붙여 돌립니다.

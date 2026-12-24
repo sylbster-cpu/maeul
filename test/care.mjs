@@ -91,7 +91,7 @@ export default async function care(page, { out, logs }) {
   say('농원에서 번 잎전으로 장터의 물건을 산다', bought.before === 180 && bought.ok && bought.after < 180, bought);
   const gave = await g(async () => { const N = window.__game.neighbors; await N.book.talk?.('dani'); const a = await N.handOver('dani', 'honey'), b = await N.handOver('dani', 'apple'); return { a: a.ok, b: b.ok, why: b.reason, left: N.giftables().filter((x) => ['apple', 'honey'].includes(x.id)).map((x) => [x.id, x.have]), at: window.__game.care.store.state.gifts.dani?.last }; });
   say('주민에게 꿀을 건네고, 같은 날 사과는 더 건네지 못한다', gave.a && !gave.b && JSON.stringify(gave.left) === '[["apple",10],["honey",4]]' && !!gave.at, gave);
-  const twin = await page.context().newPage(); await twin.goto(page.url()); await twin.waitForFunction(() => window.__ready === true, null, { timeout: 40000 });
+  const twin = await page.context().newPage(); await twin.goto(page.url()); await twin.waitForFunction(() => window.__ready === true, null, { timeout: 90000 }); // CI 기계가 느린 날에는 두 화면을 함께 그리느라 40초를 넘겼다(2026-12-24)
   const cut = { type: 'shear', sheep: 0, at: Date.now(), day: '2026-12-24' }, both = await Promise.all([page, twin].map((p) => p.evaluate((c) => window.__game.care.give(c).then((r) => r.ok), cut)));
   say('두 탭에서 같은 양을 깎아도 한 번만 된다', both.filter(Boolean).length === 1 && (await saved()).got.wool.count === 1, both); await twin.close();
   // 6. 저장하지 못하면 따기 전으로 돌아간다. 앞선 시계로 적힌 때는 지금으로 당긴다

@@ -1,6 +1,7 @@
 // 모의 서버로 온라인 화면 흐름을 검증한다. 운영 Firebase를 호출하지 않는다.
 import assert from 'node:assert/strict';
 import { GATHER_VERSION } from '../src/gathering.js';
+import { createFarmState, serializeFarm } from '../src/farming.js';
 export default async function onlineShelter(page,{out,logs}){
   const ID='AbCdEf0123456789GhIj';
   const authMock=`
@@ -108,7 +109,26 @@ export default async function onlineShelter(page,{out,logs}){
       }
     };}};}
   `;
+  // 거래(나눔 좌판)의 모의 서버. 응답이 끊기는 것(lost)과 규칙이 게시되지 않은 것(deny)을 흉내 낸다
+  const tradeMock=`
+    import {readTrade} from './trade.js';
+    const key='test:shelter:trades',read=()=>JSON.parse(localStorage.getItem(key)||'{}');let tell=null,said=null,denied=null;
+    const save=(id,doc)=>{const all=read();all[id]=doc;localStorage.setItem(key,JSON.stringify(all));tell?.();return readTrade(id,doc);};
+    export const TRADE_OPEN=3;
+    const id=()=>'Mock'+String(Date.now()).padStart(15,'0')+'A',base={version:1,to:'',state:'open',by:'',byMark:'',claim:''};
+    const answer=v=>{if(window.__mockTrades.lost){throw Object.assign(new Error('응답 없음'),{code:'unavailable'});}return v;};
+    window.__mockTrades={lost:false,docs:read,friendPosts(give,want){const i=id();save(i,{...base,uid:'guestBb987654321',mark:'wind',give,want});return i;},friendTakes(i){save(i,{...read()[i],state:'taken',by:'guestBb987654321',byMark:'wind',claim:'C'.repeat(20)});},refuse(){denied=Object.assign(new Error('거절'),{code:'permission-denied'});tell=null;said?.(false,denied);}};
+    export function createTradeService({uid}){
+      const get=async(_,i)=>answer(read()[i]?readTrade(i,read()[i]):null),offer=(o,state)=>({...base,uid,mark:o.mark,give:o.give,want:o.want,to:o.to||'',state});
+      return {uid,newId:id,newClaim:id,get,look:get,
+        async post(_,i,o){return answer(save(i,offer(o,'open')));},
+        async cancel(_,i,o){const d=read()[i];return answer(!d?save(i,offer(o,'cancelled')):d.state==='open'?save(i,{...d,state:'cancelled'}):readTrade(i,d));},
+        async take(_,i,mark,claim){const d=read()[i];return answer(d.state==='open'?save(i,{...d,state:'taken',by:uid,byMark:mark,claim}):readTrade(i,d));},
+        watch(_,onTrades,onStatus){said=onStatus;if(denied){queueMicrotask(()=>onStatus(false,denied));return()=>{said=null;};}tell=()=>onTrades(Object.entries(read()).map(([i,d])=>readTrade(i,d)).filter(t=>t.state==='open'));tell();onStatus(true);return()=>{tell=null;said=null;};}};
+    }
+  `;
   async function mockServices(context){
+    await context.route('**/src/trade-service.js',route=>route.fulfill({body:tradeMock,contentType:'text/javascript'}));
     await context.route('**/src/shelter-presence-service.js',route=>route.fulfill({body:presenceMock,contentType:'text/javascript'}));
     await context.route('**/src/online.js',async route=>{
       if(new URL(route.request().frame().url()).pathname.endsWith('/shelter.html')){
@@ -233,6 +253,27 @@ export default async function onlineShelter(page,{out,logs}){
   await page.tap('#catalog');
   await page.tap('#sheet-close');await page.tap('#done');
   await page.evaluate(text=>{if(text===null)localStorage.removeItem('maeul:gathering');else localStorage.setItem('maeul:gathering',text);},gatherBefore);
+  // 나눔 좌판(15단계의 셋째 묶음): 내 농사 기록에서 빼고, 응답을 잃으면 결과를 모른 채 두었다가 다시 이어지거나 다시 들어왔을 때 한 번만 넣는다
+  {
+    const FARM='maeul:farming',before=await page.evaluate(k=>localStorage.getItem(k),FARM),left=()=>page.evaluate(()=>{const h=window.__shelter.trades.bag.have();return [h.turnip||0,h.strawberry||0];}),book=()=>page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('maeul:trades')||'{"lines":{}}').lines).length);
+    const tapOn=async sel=>{await page.waitForTimeout(400);await page.tap(sel);},noted=text=>page.waitForFunction(t=>document.querySelector('#trade-note')?.textContent.includes(t),text);
+    await page.evaluate(([k,text])=>localStorage.setItem(k,text),[FARM,serializeFarm({...createFarmState(),crops:{turnip:{count:6,first:'2026-12-24'}}})]);
+    await page.evaluate(()=>window.__mockTrades.friendPosts({id:'strawberry',n:2},{id:'turnip',n:2}));
+    await tapOn('#trade');await tapOn('[data-trade]');await page.evaluate(()=>{window.__mockTrades.lost=true;});await tapOn('[data-act=buy]');await noted('아직 확인하지 못했습니다');
+    say('거래의 응답을 잃으면 준 것만 빠진 채 결과를 기다린다',JSON.stringify([await left(),await book()])==='[[4,0],1]',JSON.stringify([await left(),await book()]));
+    await page.reload();await page.waitForFunction(()=>window.__ready===true);await waitGame();await page.waitForFunction(()=>window.__shelter.trades?.bag.have().strawberry===2);
+    say('다시 들어오면 받은 것을 한 번만 넣고 장부를 비운다',JSON.stringify([await left(),await book()])==='[[4,2],0]',JSON.stringify([await left(),await book()]));
+    // 올리다 응답을 잃음: 서버에는 올라갔다. 거두지 못했으므로 돌려놓지 않고 기다렸다가, 그사이 친구가 받았으면 바꾼 것을 넣는다
+    await page.evaluate(()=>{window.__mockTrades.lost=true;});await page.evaluate(id=>window.__shelter.trades.flow.post(id,'tree',{id:'turnip',n:1},{id:'strawberry',n:1}),ID);
+    say('내놓다 응답을 잃으면 돌려놓지 않고 기다린다',JSON.stringify([await left(),await book()])==='[[3,2],1]',JSON.stringify([await left(),await book()]));
+    const lost=await page.evaluate(()=>{const [id,d]=Object.entries(window.__mockTrades.docs()).at(-1);if(d.state==='open')window.__mockTrades.friendTakes(id);return d.state;});
+    await page.reload();await page.waitForFunction(()=>window.__ready===true);await waitGame();await page.waitForFunction(()=>!Object.keys(window.__shelter.trades.flow.lines()).length);
+    say('그사이의 결과대로 한 번만 정리한다',JSON.stringify(await left())===(lost==='open'?'[3,3]':'[4,2]'),JSON.stringify([lost,await left()]));
+    await page.evaluate(()=>window.__mockTrades.refuse());await tapOn('#trade');await page.waitForTimeout(300);
+    say('서버가 거절하면 까닭을 적고 쉼터는 그대로 쓴다',await page.evaluate(()=>document.querySelector('#trade-board').textContent==='좌판을 열지 못했습니다.'&&!document.querySelector('[data-trade]')));
+    await tapOn('#trade-panel .life-close');say('쉼터 서버 문서에 거래가 섞이지 않는다',!(await page.evaluate(()=>localStorage.getItem('test:shelter:server'))).includes('strawberry'));
+    await page.evaluate(([k,text])=>{if(text===null)localStorage.removeItem(k);else localStorage.setItem(k,text);localStorage.removeItem('maeul:trades');localStorage.removeItem('test:shelter:trades');},[FARM,before]);
+  }
   await go('/shelter.html?friend=1#room='+ID);
   await page.locator('#google-sign-in').waitFor({state:'visible'});
   say('초대 주소에서 로그인 전에 새 자리 버튼 감춤',!(await page.locator('#join-room').isVisible()));
@@ -369,10 +410,10 @@ export default async function onlineShelter(page,{out,logs}){
   say('멀리 걸어 도착한 친구는 생존 신호가 와도 출발 자리로 되돌아가지 않는다',await page.evaluate(()=>{
     window.__mockPresence.friend({seq:102});
     const f=window.__shelter.view.friends[0];return !f.walking&&Math.abs(f.x-10.5)<0.15&&Math.abs(f.z-8.5)<0.15;}));
-  say('걷기 화면의 아래 줄 버튼 셋과 무대의 몸짓 줄이 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
+  say('걷기 화면의 아래 줄 버튼 넷과 무대의 몸짓 줄이 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
     const list=[...document.querySelectorAll('#actions button')],social=[...document.querySelectorAll('#social button')].filter(b=>!b.hidden);
     const stage=document.getElementById('stage').getBoundingClientRect(),row=document.getElementById('social').getBoundingClientRect();
-    return list.map(b=>b.id).join()==='build,refresh-room,invite'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
+    return list.map(b=>b.id).join()==='build,refresh-room,invite,trade'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
       row.right<=stage.right&&row.bottom<=stage.bottom&&
       [...list,...social].every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44);}));
   // 친구가 내 곁으로 와서 인사한다. 화면 밖의 친구로는 손인사가 보이는지 알 수 없다(2026-12-04 GPT 의견: 전에는 그림에 친구가 없었다)

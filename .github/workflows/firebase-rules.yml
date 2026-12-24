@@ -7,6 +7,9 @@ on:
       - 'firestore.rules'
       - 'firebase.json'
       - 'test/firestore-rules.mjs'
+      - 'test/firestore-trades.mjs'
+      - 'src/trade.js'
+      - 'src/trade-service.js'
       - '.github/workflows/firebase-rules.yml'
   push:
     branches: [main]
@@ -14,6 +17,9 @@ on:
       - 'firestore.rules'
       - 'firebase.json'
       - 'test/firestore-rules.mjs'
+      - 'test/firestore-trades.mjs'
+      - 'src/trade.js'
+      - 'src/trade-service.js'
       - '.github/workflows/firebase-rules.yml'
   workflow_dispatch:
 
@@ -40,4 +46,4 @@ jobs:
 
       - name: 실서버 없이 Firestore 권한 시험
         run: |
-          npx firebase emulators:exec --only firestore --project demo-maeul-online "node test/firestore-rules.mjs"
+          npx firebase emulators:exec --only firestore --project demo-maeul-online "node test/firestore-rules.mjs && node test/firestore-trades.mjs"
