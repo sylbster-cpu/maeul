@@ -10,6 +10,7 @@ import { FOREST_DISCOVERIES, GATHER_SPOTS, TRAIL_GATHER_SPOTS, discoveryForDay, 
 import { PARTS } from './parts.js';
 import { weatherOfBlock, WEATHER_BLOCK_HOURS, BLOCKS_PER_DAY } from './weather.js';
 import { validate as houseValidate, apply as houseApply, derive as houseDerive } from './state.js'; // 집 규칙
+import { addGift, copyGifts, giftCount, giftSpend, giftedOn, giftsFit, knownNeighbor, trimGifts } from './gifts.js'; // 주민에게 건넨 것의 셈
 
 // 크기(cm). 같은 것이라도 크기가 달라, 더 큰 것을 찾으러 다닐 이유가 된다(2026-11-24 사용자 결정)
 export const GATHER = Object.freeze({
@@ -151,14 +152,16 @@ export function findById(day, id) {
 
 // ---- 채집 기록 ----
 // state = { version, log: { 종류: { best, first, count } }, day: 주운 자리를 적은 날 | null, picked: [그날 주운 것의 id],
-//           spent: { 종류: 만드는 데 쓴 수 }, made: { 만든 것: 만든 수 } }  (0 인 항목은 적지 않는다)
+//           spent: { 종류: 만드는 데 쓴 수 }, made: { 만든 것: 만든 수 },
+//           gifts: { 주민: { items: { 종류: 건넨 수 }, last: 마지막으로 건넨 날 } } }  (0 인 항목은 적지 않는다)
 // picked 는 날이 바뀌면 비운 것으로 본다(pickedOn). 시간대가 바뀌면 id 가 달라 새로 놓인 것은 주운 적이 없는 셈이다
 // 2판(2026-11-25): 시간대마다 다시 놓이면서 보통 것의 id 가 "s자리"에서 "시간대:s자리"로 바뀌었다
 // 3판(2026-12-01): 쉼터로 가는 숲길의 "시간대:t자리"가 생겼다. 2판 기록은 그대로 3판이다. 2판 게임이 3판 기록을 열면
 // 모르는 id 를 손상으로 보지 않고 "더 새로운 판"으로 알아 저장을 멈추게 판 번호를 올렸다(AGENTS.md 규칙 6)
 // 4판(2026-12-06): 만들기에 쓴 수(spent)와 만든 수(made)가 생겼다. 3판 기록은 둘을 비운 4판이다
-export const GATHER_VERSION = 4;
-export function createGatherState() { return { version: GATHER_VERSION, log: {}, day: null, picked: [], spent: {}, made: {} }; }
+// 5판(2026-12-23): 주민에게 건넨 것(gifts, gifts.js)이 생겼다. 4판 기록은 gifts 를 비운 5판이다. 가진 수는 건넨 수도 뺀 것이다
+export const GATHER_VERSION = 5;
+export function createGatherState() { return { version: GATHER_VERSION, log: {}, day: null, picked: [], spent: {}, made: {}, gifts: {} }; }
 export const pickedOn = (state, day) => (state.day === day ? state.picked : []);
 
 const knownKind = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(GATHER, kind);
@@ -183,7 +186,8 @@ export function craftSpend(made) {
   return out;
 }
 const countOf = (state, kind) => state.log?.[kind]?.count || 0;
-const spentOf = (state, kind) => state.spent?.[kind] || 0;
+// 만드는 데 쓴 수와 주민에게 건넨 수
+const spentOf = (state, kind) => (state.spent?.[kind] || 0) + giftCount(state.gifts, kind);
 function pickedFits(day, picked) {
   if (day === null) return Array.isArray(picked) && picked.length === 0;
   if (!validDay(day) || !Array.isArray(picked)) return false;
@@ -204,7 +208,7 @@ export function validate(state, cmd) {
       if (cmd.entry !== null && !entryFits(cmd.kind, cmd.entry)) return { ok: false, reason: '기록이 맞지 않습니다' };
       if ('day' in cmd && !pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '주운 자리 기록이 맞지 않습니다' };
       // 이미 만드는 데 쓴 것보다 적게 고칠 수 없다(쓴 뒤의 줍기를 되돌리는 경우)
-      if ((cmd.entry?.count || 0) < spentOf(state, cmd.kind)) return { ok: false, reason: '만드는 데 쓴 수보다 적게 고칠 수 없습니다' };
+      if ((cmd.entry?.count || 0) < spentOf(state, cmd.kind)) return { ok: false, reason: '만드는 데 쓰거나 건넨 수보다 적게 고칠 수 없습니다' };
       return { ok: true };
     case 'craft': {
       // 명령에는 만들 것만 있다. 드는 수는 규칙(CRAFT)이 정한다
@@ -217,9 +221,18 @@ export function validate(state, cmd) {
     }
     case 'setCrafted':
       if (!countsFit(cmd.spent, knownKind) || !countsFit(cmd.made, knownCraft)) return { ok: false, reason: '만들기 기록이 맞지 않습니다' };
-      if (Object.entries(cmd.spent).some(([kind, n]) => n > countOf(state, kind))) return { ok: false, reason: '주운 수보다 많이 쓴 기록입니다' };
+      if (Object.entries(cmd.spent).some(([kind, n]) => n + giftCount(state.gifts, kind) > countOf(state, kind))) return { ok: false, reason: '주운 수보다 많이 쓴 기록입니다' };
       // 쓴 수는 만든 것에 든 수와 같아야 한다(2026-12-07 GPT 검토: 쓰지 않고 만든 기록이 받아들여졌다)
       if (!sameCounts(cmd.spent, craftSpend(cmd.made))) return { ok: false, reason: '쓴 수와 만든 수가 맞지 않습니다' };
+      return { ok: true };
+    case 'give': {
+      // 명령에는 받는 주민, 건넬 것, 날짜, 집에 놓인 수(placed)가 있다. 건네는 수는 늘 하나다
+      const check = giveCheck(state, cmd.who, cmd.id, cmd.day, cmd.placed ?? null);
+      return check.ok ? { ok: true } : { ok: false, reason: check.reason };
+    }
+    case 'setGifts':
+      if (!giftsFit(cmd.gifts, knownKind)) return { ok: false, reason: '주민에게 건넨 기록이 맞지 않습니다' };
+      if (Object.entries(giftSpend(cmd.gifts)).some(([kind, n]) => n + (state.spent?.[kind] || 0) > countOf(state, kind))) return { ok: false, reason: '가진 수보다 많이 건넨 기록입니다' };
       return { ok: true };
     case 'setPicked':
       if (!pickedFits(cmd.day, cmd.picked)) return { ok: false, reason: '주운 자리 기록이 맞지 않습니다' };
@@ -233,7 +246,7 @@ export function validate(state, cmd) {
 export function apply(state, cmd) {
   const log = { ...state.log };
   let { day, picked } = state;
-  let spent = { ...(state.spent || {}) }, made = { ...(state.made || {}) };
+  let spent = { ...(state.spent || {}) }, made = { ...(state.made || {}) }, gifts = state.gifts || {};
   if (cmd.type === 'pick') {
     const find = findById(cmd.day, cmd.id);
     const was = log[find.kind];
@@ -252,8 +265,12 @@ export function apply(state, cmd) {
     made[cmd.item] = (made[cmd.item] || 0) + 1;
   } else if (cmd.type === 'setCrafted') {
     spent = { ...cmd.spent }; made = { ...cmd.made };
+  } else if (cmd.type === 'give') {
+    gifts = addGift(gifts, cmd.who, cmd.id, cmd.day);
+  } else if (cmd.type === 'setGifts') {
+    gifts = copyGifts(cmd.gifts);
   }
-  return { ...state, log, day, picked, spent, made };
+  return { ...state, log, day, picked, spent, made, gifts };
 }
 
 // 명령을 되돌리는 명령. 적용하기 전의 상태로 구한다
@@ -270,6 +287,7 @@ export function inverseOf(state, cmd) {
   }
   // 만들기를 되돌리면 쓴 수와 만든 수가 만들기 전으로 돌아간다
   if (cmd.type === 'craft' || cmd.type === 'setCrafted') return { type: 'setCrafted', spent: { ...(state.spent || {}) }, made: { ...(state.made || {}) } };
+  if (cmd.type === 'give' || cmd.type === 'setGifts') return { type: 'setGifts', gifts: copyGifts(state.gifts) };
   return { type: 'setPicked', day: state.day, picked: [...state.picked] };
 }
 
@@ -304,10 +322,11 @@ const MIGRATIONS = {
   2: (data) => ({ ...data, version: 3 }),
   // 3판에는 만들기가 없었다. 쓴 것도 만든 것도 없는 4판이다
   3: (data) => ({ ...data, version: 4, spent: {}, made: {} }),
+  4: (data) => ({ ...data, version: 5, gifts: {} }),
 };
 
 export function serializeGather(state) {
-  return JSON.stringify({ format: 'gather-log', version: GATHER_VERSION, log: state.log, day: state.day, picked: state.picked, spent: state.spent || {}, made: state.made || {} });
+  return JSON.stringify({ format: 'gather-log', version: GATHER_VERSION, log: state.log, day: state.day, picked: state.picked, spent: state.spent || {}, made: state.made || {}, gifts: state.gifts || {} });
 }
 
 // 글자를 기록으로 되읽는다. 지금 규칙에 맞지 않는 항목은 명령으로 다시 넣어 보며 걸러 낸다
@@ -358,6 +377,10 @@ function readGather(text) {
     store.dispatch({ type: 'setCrafted', spent: craftSpend(kept), made: kept });
     dropped++; repaired = true;
   }
+  // 주민에게 건넨 것: 만들고 남은 수로 감당되는 만큼만 남긴다
+  const trimmed = trimGifts(data.gifts, knownKind, (kind) => countOf(store.state, kind) - (store.state.spent[kind] || 0));
+  if (!store.dispatch({ type: 'setGifts', gifts: trimmed.gifts }).ok) dropped++;
+  dropped += trimmed.dropped;
   return repaired ? { ok: true, state: store.state, dropped, repaired } : { ok: true, state: store.state, dropped };
 }
 
@@ -417,10 +440,10 @@ export function placedFound(house) {
   }
   return out;
 }
-// 가진 수 (지금까지 주운 수 − 만드는 데 쓴 수)
+// 가진 수 (지금까지 주운 수 − 만드는 데 쓴 수 − 주민에게 건넨 수)
 export function ownedFound(gather) {
   const out = zeroCounts();
-  for (const k of GATHER_ORDER) out[k] = Math.max(0, (gather?.log?.[k]?.count || 0) - (gather?.spent?.[k] || 0));
+  for (const k of GATHER_ORDER) out[k] = Math.max(0, (gather?.log?.[k]?.count || 0) - (gather?.spent?.[k] || 0) - giftCount(gather?.gifts, k));
   return out;
 }
 // 만드는 데 쓴 수
@@ -428,6 +451,15 @@ export function spentFound(gather) {
   const out = zeroCounts();
   for (const k of GATHER_ORDER) out[k] = gather?.spent?.[k] || 0;
   return out;
+}
+// 주민에게 그것 하나를 건넬 수 있는가(15단계). 주민마다 하루에 하나다. 집에 놓아 둔 것(placed)은 건네지 못한다
+export function giveCheck(gather, who, kind, day, placed = null) {
+  if (!knownNeighbor(who)) return { ok: false, reason: '모르는 주민입니다' };
+  if (!knownKind(kind)) return { ok: false, reason: '건넬 수 없는 것입니다' };
+  if (!validDay(day)) return { ok: false, reason: '날짜가 맞지 않습니다' };
+  if (giftedOn(gather?.gifts, who, day)) return { ok: false, again: true, reason: '오늘은 이미 건넸습니다' };
+  if (ownedFound(gather)[kind] - (placed?.[kind] || 0) < 1) return { ok: false, reason: `건넬 수 있는 ${GATHER[kind].label} 없음` };
+  return { ok: true };
 }
 // 만든 수
 export const madeCount = (gather, item) => gather?.made?.[item] || 0;
@@ -462,14 +494,15 @@ export function foundCounts(house, gather) {
 }
 // 꾸미기 목록의 버튼 아래 줄. 휴대폰에서는 마우스를 올려 보는 설명(title)이 뜨지 않으므로 버튼에 바로 적는다.
 // 0 은 "아직 주운 적 없음"과 "모두 놓음"을 가른다(PR #42 GPT 사용성 제안 1, 2026-11-26 사용자 결정 "가진 수 고쳐요")
-export function foundShort({ owned, available }) {
-  if (owned === 0) return '아직 없음';
+export function foundShort({ owned, available, count = 0 }) {
+  if (owned === 0) return count > 0 ? '남은 것 없음' : '아직 없음';
   return available === 0 ? '다 놓음' : `남은 ${available}개`;
 }
 // 그 버튼을 골랐을 때 안내 줄. 가진 수·놓인 수·더 놓을 수 있는 수를 모두 적는다
-export function foundHint(kind, { owned, placed, available }) {
+export function foundHint(kind, { owned, placed, available, count = 0 }) {
   const label = GATHER[kind].label;
   if (owned === 0) {
+    if (count > 0 && placed === 0) return `주운 ${label}을 모두 썼습니다. 숲에서 더 주워 오면 놓을 수 있습니다.`;
     return placed === 0 ? `아직 주운 ${label}이 없습니다. 숲에서 주워 오면 놓을 수 있습니다.`
       : `이 집에 ${label} ${placed}개가 놓여 있지만 주운 것은 없습니다. 숲에서 주워 오면 더 놓을 수 있습니다.`;
   }
@@ -482,7 +515,8 @@ export function foundHint(kind, { owned, placed, available }) {
 // 적용해 보고, 그 결과를 센다(PR #42 GPT 검토·재검토). 집 규칙에 막히는 명령은 건너뛴다. history.run 이 하는 것과 같으므로
 // 같은 것을 두 번 치우거나, 실패한 놓기와 같은 id 로 다시 놓는 묶음도 실제로 놓일 수만큼 센다.
 // 처음부터 가진 것보다 많이 놓인 집(가져온 친구 집 등)은 그보다 늘리지만 않으면 된다
-export function checkFoundCommands(house, gather, cmds) {
+// only(kind): 볼 종류를 가린다(아래 createFoundBackGuard)
+export function checkFoundCommands(house, gather, cmds, only = null) {
   const list = Array.isArray(cmds) ? cmds : [];
   if (!house?.spaces) return { ok: true };
   // 주운 것을 놓거나 무엇을 치우는 명령이 없으면 셀 것이 없다(가구만 놓고 옮기는 조작은 그대로 보낸다)
@@ -498,13 +532,24 @@ export function checkFoundCommands(house, gather, cmds) {
   }
   const count = placedFound(trial);
   for (const k of GATHER_ORDER) {
-    if (count[k] <= owned[k] || count[k] <= start[k]) continue;
+    if (count[k] <= owned[k] || count[k] <= start[k] || (only && !only(k))) continue;
     const label = GATHER[k].label;
     return {
       ok: false,
-      reason: owned[k] === 0 ? `${label}을 아직 주운 적이 없습니다. 숲에서 주워 오세요`
+      reason: owned[k] === 0 ? (gather?.log?.[k] ? `남은 ${label}이 없습니다. 숲에서 더 주워 오세요` : `${label}을 아직 주운 적이 없습니다. 숲에서 주워 오세요`)
         : `${label}을 더 놓으려면 숲에서 더 주워 와야 합니다 (가진 것 ${owned[k]}개, 놓인 것 ${start[k]}개)`,
     };
   }
   return { ok: true };
+}
+
+// 꾸미기의 되돌리기와 다시 하기에 거는 제한(history.js guardBack). 이번 접속에서 쓰거나 건네어 가진 수가 줄어든 종류만 본다:
+// 치운 솔방울을 주민에게 건넨 뒤 되돌리면 건넨 것이 집에 다시 놓여 늘어난다. 줄어든 적이 없는 종류는 예전처럼 막지 않는다
+export function createFoundBackGuard(gatherStore) {
+  const most = ownedFound(gatherStore.state);
+  gatherStore.subscribe(() => { const now = ownedFound(gatherStore.state); for (const k of GATHER_ORDER) most[k] = Math.max(most[k], now[k]); });
+  return (house, cmds) => {
+    const now = ownedFound(gatherStore.state);
+    return checkFoundCommands(house, gatherStore.state, cmds, (k) => now[k] < most[k]);
+  };
 }

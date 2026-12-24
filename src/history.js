@@ -5,9 +5,10 @@
 // guard(cmds) 를 주면 새 조작(run)을 보내기 전에 한 번 더 본다. 집 규칙 밖의 제한(가진 만큼만 놓는 주운 것, gathering.js)이다.
 // 되돌리기·다시 하기에는 걸지 않는다. 이번 접속에서 이미 있었던 상태로만 돌아가므로 새로 늘어나는 것이 없고,
 // 가져온 친구 집처럼 처음부터 가진 것보다 많이 놓인 집도 치운 뒤 원래대로 되돌릴 수 있어야 하기 때문이다(PR #42 GPT 검토 2).
+// 그 전제가 깨지는 때가 하나 있다: 치운 것을 그사이 써 버렸을 때(주민에게 건넴, 만들기). guardBack(cmds) 가 그것만 막는다(2026-12-24).
 // three.js 를 불러오지 않는다.
 
-export function createHistory(store, { limit = 100, guard = null } = {}) {
+export function createHistory(store, { limit = 100, guard = null, guardBack = null } = {}) {
   const undoStack = [];
   const redoStack = [];
   let open = null; // 끌기처럼 여러 번에 걸친 조작을 한 묶음으로 모으는 중
@@ -59,6 +60,8 @@ export function createHistory(store, { limit = 100, guard = null } = {}) {
       api.end();
       const entry = undoStack.pop();
       if (!entry) return { ok: false, reason: '되돌릴 것이 없습니다' };
+      const g = guardBack?.(entry.backward);
+      if (g && !g.ok) { notify(); return { ok: false, reason: g.reason }; }
       const r = store.transact(entry.backward, { history: 'undo' });
       if (!r.ok) { notify(); return { ok: false, reason: '그사이 바뀐 것이 있어 되돌리지 못했습니다' }; }
       redoStack.push(entry);
@@ -69,6 +72,8 @@ export function createHistory(store, { limit = 100, guard = null } = {}) {
       api.end();
       const entry = redoStack.pop();
       if (!entry) return { ok: false, reason: '다시 할 것이 없습니다' };
+      const g = guardBack?.(entry.forward);
+      if (g && !g.ok) { notify(); return { ok: false, reason: g.reason }; }
       const r = store.transact(entry.forward, { history: 'redo' });
       if (!r.ok) { notify(); return { ok: false, reason: '그사이 바뀐 것이 있어 다시 하지 못했습니다' }; }
       undoStack.push(entry);
