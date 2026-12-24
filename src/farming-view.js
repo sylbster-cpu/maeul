@@ -4,6 +4,7 @@
 import * as THREE from './three.js';
 import { FARM, PLOTS, PLOT_SIZE, SLOT_SEEDS } from './farming.js';
 import { seasonMark } from './season.js';
+import { fuse } from './model-kit.js';
 
 const TIE = { turnip: 0xb99ad6, strawberry: 0xd8504c, sunflower: 0xf1c232 }; // 씨앗 주머니의 끈 색
 
@@ -77,7 +78,7 @@ export function createFarmView(parent, calm = false) {
 
   // 누른 칸과 다 자란 칸을 알리는 고리
   const ringGeo = new THREE.RingGeometry(0.5, 0.58, 24); ringGeo.rotateX(-Math.PI / 2);
-  const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
 
   const plots = PLOTS.map((p, i) => {
     const g = new THREE.Group(); g.name = 'FarmPlot'; g.userData.special = `life:plot:${i}`; g.position.set(p.x, 0, p.z); root.add(g);
@@ -148,7 +149,7 @@ export function createFarmView(parent, calm = false) {
   for (let i = 0; i < SLOT_SEEDS; i++) {
     const g = new THREE.Group(); g.name = 'FarmSeed'; g.visible = false; g.scale.setScalar(1.7); root.add(g); // 풀밭에서 눈에 띄게 크게 그린다
     part(g, ball, sack, 0, 0.13, 0, 0.15, 0.13, 0.15);
-    part(g, rod, sack, 0, 0.27, 0, 0.05, 0.08, 0.05);
+    part(g, rod, sack, 0, 0.27, 0, 0.05, 0.08, 0.05); fuse(g);
     const tie = part(g, rod, mat(0xffffff), 0, 0.235, 0, 0.066, 0.03, 0.066);
     const glint = part(g, ringGeo, ringMat(SEED_RING), 0, 0.02, 0, 0.62, 1, 0.62, false);
     seeds.push({ g, tie, glint, on: false, phase: i * 1.7 });

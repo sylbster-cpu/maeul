@@ -4,6 +4,7 @@ import { FACILITIES,BUG_LEAVE,leavePose,appearScale } from './village-life-rules
 import { BENCH_SEATS } from './commons.js';
 import { seasonMark } from './season.js';
 import { buildStall } from './market-model.js';
+import { bake } from './model-kit.js';
 import { createInsectModelFactory } from './insect-model.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
@@ -36,6 +37,8 @@ export function createLifeView(parent,calm=false){
       for(const x of [-.8,.8])part(g,cyl,dark,x,1.13,-.55,.06,1.85,.06);
       part(g,box,cloth,0,2.04,-.45,2.05,.12,.66);
     }
+    // 움직이지 않는 조각을 한 덩이로 합친다(표지는 글이 있어 따로 둔다)
+    if(id!=='market')for(const m of bake(g).children){m.material.roughness=.88;m.receiveShadow=true;}
     // 판은 말 그대로 용도를 드러내고, 장식만으로 끝내지 않는다.
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=80;
     const ctx=canvas.getContext('2d'),paint=()=>{ctx.fillStyle='#eee1bf';ctx.fillRect(0,0,256,80);ctx.strokeStyle='#795b3f';ctx.lineWidth=7;ctx.strokeRect(3,3,250,74);ctx.font=`44px ${SIGN_FONT}`;ctx.fillStyle='#4d392a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(id==='stage'?'작은 연주':id==='market'?'느티 장터':'만들기',128,41);};

@@ -1,7 +1,7 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
-import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
+import { surfaceMap, roofFaces, roofSlab, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
 import { createThumbs } from './thumbs.js';
 import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
@@ -23,6 +23,7 @@ import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround, seasonMar
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
+import { fuse } from './model-kit.js';
 import { buildWreath } from './wreath-model.js';
 import { buildMade } from './farm-model.js';
 import { buildGood } from './market-model.js';
@@ -353,7 +354,7 @@ export function createView({ canvas, assets, store }) {
     const slope = (d / 2 + over) / Math.cos(angle);
     for (const side of [-1, 1]) {
       const slab = box(roofMat, w + over * 2, thick, slope, 0, base + h + rise - (slope / 2) * Math.sin(angle) + thick * 0.6, side * (slope / 2) * Math.cos(angle));
-      slab.material = roofFaces(roofMat,w+over*2,slope);
+      slab.material = roofFaces(roofMat,w+over*2,slope); slab.geometry = temp(roofSlab(boxGeo));
       slab.rotation.x = side * angle;
       houseGroup.add(slab);
     }
@@ -383,7 +384,7 @@ export function createView({ canvas, assets, store }) {
     for(const y of [.23,1.92])doorHinge.add(box(doorMat,1.19,.11,.035,.64,y,.075));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
     knob.position.set(1.08, 1.02, 0.1);
-    doorHinge.add(knob);
+    doorHinge.add(knob); fuse(doorHinge, temp); // 문짝, 홈, 손잡이의 재질 셋
     doorGroup.add(doorHinge);
     doorGroup.add(box(stoneMat, 2, 0.16, 0.7, 0, 0.08, front + 0.45));
     houseGroup.add(doorGroup);
