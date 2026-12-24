@@ -139,7 +139,7 @@ export const PARTS = {
   stone_lantern: { label: '석등', size: [1, 1], good: 'stone_lantern', scale: 1.25, bounds: { min: [-0.38, -0.03, -0.38], max: [0.38, 1.37, 0.38] } },
   folding_screen: { label: '병풍', size: [2, 1], good: 'folding_screen', bounds: { min: [-0.93, 0, -0.1], max: [0.93, 1.34, 0.1] } },
   flower_cart: { label: '꽃수레', size: [2, 1], good: 'flower_cart', bounds: { min: [-0.74, 0, -0.42], max: [0.96, 0.96, 0.42] } },
-  swing: { label: '그네', size: [2, 1], good: 'swing', bounds: { min: [-0.95, -0.02, -0.44], max: [0.95, 1.95, 0.44] }, seat: { h: 0.51, z: 0.06, x: [-0.3, 0.3] } },
+  swing: { label: '그네', size: [2, 1], good: 'swing', bounds: { min: [-0.95, -0.02, -0.44], max: [0.95, 2.46, 0.44] }, seat: { h: 0.51, z: 0.06, x: [-0.3, 0.3] } },
   garden_pond: { label: '뜰 연못', size: [2, 2], good: 'garden_pond', bounds: { min: [-0.95, -0.03, -0.95], max: [0.95, 0.62, 0.95] } },
   vine_pavilion: { label: '덩굴 정자', size: [3, 3], good: 'vine_pavilion', bounds: { min: [-1.44, 0, -1.44], max: [1.44, 2.58, 1.44] }, seat: { h: 0.58, z: 0.78, x: [-0.7, 0, 0.7] } },
   // 농원에서 거둔 것으로 만든 것(2026-12-24, 16단계). care 는 농원 기록의 만든 것(care.js CARE_MAKES, 부품 이름과 같다). 만든 수만큼만 놓는다(farm-goods.js).

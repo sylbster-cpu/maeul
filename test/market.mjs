@@ -172,10 +172,10 @@ export default async function market(page, { out, logs }) {
   await tap('[data-tab=big]'); await tap('[data-buy=stone_lantern]'); await settle(); await page.screenshot({ path: `${out}-10-big.png` }); await tap('[data-act=buy]'); await until(() => /샀습니다/.test(document.getElementById('market-note').textContent)); f = await saved(FARM_KEY);
   say('섬과 숲에서 번 잎전을 합쳐 큰 물건을 산다', f.goods.stone_lantern === 1 && f.spent === BIG.stone_lantern && (await text('#market-coins')) === '0', { goods: f.goods, spent: f.spent });
   await tap('[data-tab=big]'); await settle(); say('큰 물건 화면에서도 창의 크기가 같다', new Set(Object.values(sizes)).size === 1, sizes);
-  for (const [width, height] of [[320, 568], [844, 390], [own.width, own.height]]) {
+  for (const [width, height] of [[320, 568], [360, 640], [568, 320], [667, 375], [844, 390], [own.width, own.height]]) {
     await page.setViewportSize({ width, height }); await frames(4);
-    const s = await g(() => { const w = document.getElementById('market-coins'); w.textContent = '9999'; const a = w.getBoundingClientRect(), b = [...document.querySelectorAll('.market-tabs button')].map((e) => ({ r: e.getBoundingClientRect(), over: e.scrollWidth - e.clientWidth })); return { gap: Math.round(b[0].r.left - a.right), small: Math.min(...b.map((x) => Math.min(x.r.width, x.r.height))), over: Math.max(...b.map((x) => x.over)) }; });
-    say(`${width}×${height}: 가진 잎전이 네 자리여도 단추에 가리지 않는다`, s.gap >= 0 && s.small >= 44 && s.over <= 0, s);
+    const s = await g(() => { const w = document.getElementById('market-coins'); w.textContent = '9999'; const a = w.getBoundingClientRect(), b = [...document.querySelectorAll('.market-tabs button')].map((e) => ({ r: e.getBoundingClientRect(), over: e.scrollWidth - e.clientWidth })); const h = document.querySelector('#village-life-panel h2').getBoundingClientRect(), clear = b.every(({ r }) => h.right <= r.left || h.left >= r.right || h.bottom <= r.top || h.top >= r.bottom); return { clear, gap: Math.round(b[0].r.left - a.right), small: Math.min(...b.map((x) => Math.min(x.r.width, x.r.height))), over: Math.max(...b.map((x) => x.over)) }; });
+    say(`${width}×${height}: 가진 잎전이 네 자리여도, 간판과도 단추가 겹치지 않는다`, s.clear && s.gap >= 0 && s.small >= 44 && s.over <= 0, s);
   }
   await tap('.life-close'); await page.locator('#fish-log').tap(); await frames(3); await page.locator('#log-tab-gather').tap(); await frames(3); const isleText = await text('#isle-list li[data-kind=star]'), woodText = await text('#wood-list li[data-kind=shard]');
   say('수첩에 섬과 숲에서 판 것이 적힌다', /가진 것 0개/.test(isleText) && /판 것 1개/.test(isleText) && /가진 것 2개/.test(woodText) && /판 것 1개/.test(woodText), [isleText, woodText]);

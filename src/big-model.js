@@ -49,21 +49,21 @@ function flowerCart() {
   const tones = [0xe0604f, 0xf4f0e4, 0xe79ab0, 0x8f7cc8, 0xf2c14b];
   for (let i = 0; i < 18; i++) {
     const x = -0.6 + (i % 6) * 0.21, z = -0.19 + Math.floor(i / 6) * 0.19, y = 0.72 + ((i * 7) % 5) * 0.035;
-    const leaf = ball(0.1, pick([0x5f9150, 0x74a45c], i), { flatShading: true }, 6, 5); g.add(at(leaf, x, y - 0.07, z)); const b = bloom(pick(tones, i * 3 + Math.floor(i / 6)), 0.085); b.rotation.set(0.35, i, 0); g.add(at(b, x, y + 0.04, z));
+    const leaf = ball(0.1, pick([0x5f9150, 0x74a45c], i), { flatShading: true }, 5, 4); g.add(at(leaf, x, y - 0.07, z)); const b = bloom(pick(tones, i * 3 + Math.floor(i / 6)), 0.085); b.rotation.set(0.35, i, 0); g.add(at(b, x, y + 0.04, z));
   }
   return g;
 }
-// 그네(두 칸): 통나무 틀에 매단 널
+// 그네(두 칸): 통나무 틀에 매단 널. 가로대는 앉은 사람의 머리(2.1)보다 높다
 function swing() {
-  const g = new THREE.Group(), wood = 0x9a7449, rope = 0xd9c08e;
+  const g = new THREE.Group(), wood = 0x9a7449, rope = 0xd9c08e, H = 2.34;
   for (const x of [-0.86, 0.86]) {
-    for (const s of [-1, 1]) { const leg = cyl(0.045, 0.055, 1.86, 7, wood); leg.rotation.x = s * -0.2; g.add(at(leg, x, 0.91, s * 0.19)); }
-    g.add(at(box(0.06, 0.06, 0.42, 0x7d5733), x, 0.62, 0), at(ball(0.075, 0x7d5733, {}, 8, 6), x, 1.84, 0));
+    for (const s of [-1, 1]) { const leg = cyl(0.045, 0.055, H + 0.04, 7, wood); leg.rotation.x = s * -0.155; g.add(at(leg, x, H / 2, s * 0.18)); }
+    g.add(at(box(0.06, 0.06, 0.46, 0x7d5733), x, 0.62, 0), at(ball(0.075, 0x7d5733, {}, 8, 6), x, H, 0));
   }
-  const beam = cyl(0.05, 0.05, 1.84, 8, 0x8e6338); beam.rotation.z = Math.PI / 2; g.add(at(beam, 0, 1.82, 0));
-  for (const x of [-0.6, 0.6]) { g.add(at(cyl(0.014, 0.014, 1.36, 5, rope), x, 1.14, 0), at(cyl(0.05, 0.05, 0.05, 8, 0xb8574b), x, 1.79, 0)); }
-  g.add(at(box(1.34, 0.05, 0.36, 0xc99f6b), 0, 0.46, 0), at(box(1.0, 0.035, 0.3, 0xe7c98a, { roughness: 0.95 }), 0, 0.5, 0));
-  for (let i = 0; i < 9; i++) { const x = -0.72 + i * 0.18; g.add(at(ball(0.07, pick([0x5f9150, 0x74a45c], i), { flatShading: true }, 6, 5), x, 1.87, (i % 2 ? 1 : -1) * 0.02)); if (i % 2) { const b = bloom(pick([0xf4f0e4, 0xe79ab0], i >> 1), 0.05); b.rotation.x = 1.2; g.add(at(b, x, 1.86, 0.08)); } }
+  const beam = cyl(0.05, 0.05, 1.84, 8, 0x8e6338); beam.rotation.z = Math.PI / 2; g.add(at(beam, 0, H - 0.02, 0));
+  for (const x of [-0.71, 0.71]) g.add(at(cyl(0.014, 0.014, H - 0.46, 5, rope), x, (H + 0.46) / 2, 0), at(cyl(0.05, 0.05, 0.05, 8, 0xb8574b), x, H - 0.05, 0));
+  g.add(at(box(1.5, 0.05, 0.36, 0xc99f6b), 0, 0.46, 0), at(box(1.16, 0.035, 0.3, 0xe7c98a, { roughness: 0.95 }), 0, 0.5, 0));
+  for (let i = 0; i < 9; i++) { const x = -0.72 + i * 0.18; g.add(at(ball(0.07, pick([0x5f9150, 0x74a45c], i), { flatShading: true }, 6, 5), x, H + 0.03, (i % 2 ? 1 : -1) * 0.02)); if (i % 2) { const b = bloom(pick([0xf4f0e4, 0xe79ab0], i >> 1), 0.05); b.rotation.x = 1.2; g.add(at(b, x, H + 0.02, 0.08)); } }
   return g;
 }
 // 뜰 연못(네 칸): 돌로 두른 물에 연꽃과 잉어
@@ -92,7 +92,7 @@ function vinePavilion() {
   const leaf = (x, y, z, r, i) => g.add(at(ball(r, pick([0x5f9150, 0x74a45c, 0x4f8148], i), { flatShading: true }, 6, 5), x, y, z));
   for (let i = 0; i < 28; i++) { const t = i / 28 * 4, side = Math.floor(t), k = (t - side) * 2.5 - 1.25, [x, z] = [[k, -1.25], [1.25, k], [-k, 1.25], [-1.25, -k]][side]; leaf(x, H + 0.22 + (i * 3 % 4) * 0.02, z, 0.14 + (i % 3) * 0.02, i); }
   for (let i = 0; i < 8; i++) { leaf(-1.2 + Math.sin(i * 1.9) * 0.09, H - i * 0.2, 1.2 + Math.cos(i * 1.9) * 0.09, 0.085, i); leaf(1.2 + Math.sin(i * 2.1) * 0.09, H - i * 0.2, -1.2 + Math.cos(i * 2.1) * 0.09, 0.085, i + 1); }
-  for (let i = 0; i < 10; i++) { const side = i % 2 ? 1 : -1, x = i < 6 ? -1 + (i >> 1) * 1 : side * 1.27, z = i < 6 ? side * 1.27 : -0.5 + ((i - 6) >> 1) * 1; for (let k = 0; k < 4; k++) g.add(at(ball(0.075 - k * 0.014, k % 2 ? 0xa994dc : 0x8f7cc8, {}, 6, 5), x, H + 0.06 - k * 0.09, z)); }
+  for (let i = 0; i < 10; i++) { const side = i % 2 ? 1 : -1, x = i < 6 ? -1 + (i >> 1) * 1 : side * 1.27, z = i < 6 ? side * 1.27 : -0.5 + ((i - 6) >> 1) * 1; for (let k = 0; k < 4; k++) g.add(at(ball(0.075 - k * 0.014, k % 2 ? 0xa994dc : 0x8f7cc8, {}, 5, 4), x, H + 0.06 - k * 0.09, z)); }
   return g;
 }
 export const BIG_BUILD = Object.freeze({ stone_lantern: stoneLantern, folding_screen: foldingScreen, flower_cart: flowerCart, swing, garden_pond: gardenPond, vine_pavilion: vinePavilion });

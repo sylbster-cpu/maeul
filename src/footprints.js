@@ -88,7 +88,8 @@ export function readFootprintRecords(storage, held = {}) {
 // 기록들(없거나 깨진 것은 빈 것으로 본다)에서 생활마다의 발자취를 낸다.
 // records = { fish: 낚시 기록, gather: 채집 기록, insects: 곤충 기록, farm: 농사 기록, care: 농원 기록, isle: 섬 기록, wood: 그늘숲 기록, music: 음악 기록, fest: 잔치 기록 }
 // 돌려주는 것: { rows: [{ id, label, kinds, count, text }], first: 가장 이른 날('YYYY-MM-DD') 또는 null, any: 하나라도 있는가 }
-export function footprints(records = {}) {
+// problems: 읽지 못한 생활의 이름들. 쓴 잎전은 농사 기록에만 있어, 하나라도 읽지 못하면 가진 잎전이 틀리므로 적지 않는다
+export function footprints(records = {}, problems = []) {
   const r = plain(records) ? records : {};
   const gather = tally(r.gather?.log, GATHER), fish = tally(r.fish?.log, FISH), insect = tally(r.insects?.entries, BUGS), farm = tally(r.farm?.crops, CROPS), care = tally(r.care?.got, YIELDS), isle = tally(r.isle?.found, FINDS);
   // 그늘숲: 만난 그늘(비춰 흩은 것과 달랜 것을 더한다)
@@ -100,7 +101,8 @@ export function footprints(records = {}) {
   // 장터(2026-12-24): 판 수는 농사, 채집, 농원, 섬, 그늘숲 기록에, 들인 물건(산 것과 주민이 준 것)은 농사 기록에 있다
   const sold = [r.farm?.sold, r.gather?.sold, r.care?.sold, r.isle?.sold, r.wood?.sold].map((m) => tallyCounts(m, PRICES)), goods = tallyCounts(r.farm?.goods, Object.fromEntries(GOODS.map((id) => [id, 1])));
   const market = { kinds: sold.reduce((n, t) => n + t.kinds, goods.kinds), count: sold.reduce((n, t) => n + t.count, 0) };
-  const coins = balance(r.farm, r.gather, r.care, r.isle, r.wood); // 가진 잎전
+  const blind = ['farm', 'gather', 'care', 'isle', 'wood'].some((id) => problems.includes(FOOTPRINT_LABELS[id]));
+  const coins = blind ? 0 : balance(r.farm, r.gather, r.care, r.isle, r.wood); // 가진 잎전
   const line = (id, t, unit, verb) => ({ id, label: FOOTPRINT_LABELS[id], kinds: t.kinds, count: t.count, text: t.kinds ? `${t.kinds}종 · 모두 ${t.count}${unit} ${verb}` : '' });
   const rows = [
     line('gather', gather, '개', '주움'),

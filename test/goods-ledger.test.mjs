@@ -75,4 +75,7 @@ test('발자취: 판 수에 섬과 숲의 것이 들고, 가진 잎전이 보인
   const s = I.apply(isle(), { type: 'sell', id: 'shell', n: 2, day: DAY }), w = W.apply(wood(), { type: 'sell', id: 'thread', n: 1, day: DAY });
   assert.equal(row({ isle: s, wood: w }).text, `3개 팖 · 잎전 ${PRICES.shell * 2 + PRICES.thread}개 있음`);
   assert.deepEqual([row({ farm: { ...F.createFarmState(), earned: 15 } }).text, row({ farm: { ...F.createFarmState(), earned: 15 } }).kinds], ['잎전 15개 있음', 1]); assert.equal(row({ farm: F.createFarmState() }).kinds, 0);
+  // 쓴 잎전은 농사 기록에만 있다. 읽지 못한 기록이 있으면 틀린 수를 보이지 않는다
+  for (const name of ['농사', '채집', '농원', '섬', '그늘숲']) assert.equal(footprints({ isle: s }, [name]).rows.find((x) => x.id === 'market').text, '2개 팖', name);
+  assert.match(footprints({ isle: s }, ['음악']).rows.find((x) => x.id === 'market').text, /잎전/);
 });
