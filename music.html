@@ -29,11 +29,12 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 #fallback strong{font-size:38px;color:#8b694c}
 #controls{flex:none;padding:9px;background:#f7f6e8;border-top:1px solid var(--edge);display:grid;gap:7px}
 #status{font-size:12px;line-height:1.4;min-height:17px;color:var(--muted);overflow-wrap:anywhere;margin:0}
-#keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;user-select:none;touch-action:none}
-.key{height:62px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:5px;background:#f4ead5;border-color:#d1c3a3;touch-action:none}
+/* 건반 여덟이 한 줄로 선다. 그림은 src/kalimba-keys.js */
+#keys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;user-select:none;touch-action:none}
+.key{height:132px;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:5px;background:#f4ead5;border-color:#d1c3a3;touch-action:none}
 .key.high{background:#fff6dd;border-color:#d1c3a3}
 .key .tine{width:7px;height:23px;border-radius:3px;background:linear-gradient(#a6a08c,#e8e2ce,#aaa28e);box-shadow:0 1px 2px #9b8c7155}
-.key .label{font-size:13px;white-space:nowrap}
+.key .label{font-size:12px;text-align:center;line-height:1.2;word-break:keep-all}
 .key.active{background:#e4c88e;box-shadow:inset 0 0 0 2px #c19a56}
 .bar{display:flex;gap:6px;align-items:stretch}.bar>button{flex:1;min-width:44px;padding:4px;font-size:13px;white-space:nowrap}
 #record[aria-pressed=true]{background:#5a3820;border-color:#5a3820;color:#fff4d9}
@@ -46,26 +47,26 @@ main{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
 .layer{position:fixed;inset:0;z-index:5;background:#2b1a0c9e;display:flex;align-items:safe center;justify-content:center;padding:12px;overflow:auto}
 .panel{width:min(460px,100%);max-height:100%;overflow:auto;background:var(--paper);border:1px solid var(--edge);border-radius:17px;padding:var(--pad)}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.panel-head h2{font-size:17px;margin:0}
-.panel-head button{padding:0 12px}.panel p{font-size:13px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
+.panel-head button{padding:0 12px;flex:none;white-space:nowrap}.panel-head h2{min-width:0;overflow-wrap:anywhere}.panel p{font-size:13px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
 .song{border-top:1px solid var(--edge);padding:10px 0;display:grid;gap:6px}
 .song .bar button{font-size:12px}
 #share-url{font-size:12px}
 .tune{display:flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:12px;padding:8px 8px 8px 12px;margin-top:8px}.tune button{flex:none;min-width:56px;padding:4px 10px;font-size:13px}
 .tune-name{flex:1;min-width:0;display:grid;gap:2px}.tune-name strong{font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tune-name span{font-size:12px;color:var(--muted)}
-#result-text{display:block;font-size:22px;text-align:center;margin:10px 0 4px}#result-best{text-align:center;min-height:20px}
+#result-grade{width:92px;height:92px;margin:0 auto 6px;text-align:center}#result-text{display:block;font-size:24px;text-align:center;margin:4px 0}#result-count{text-align:center;white-space:pre-line;line-height:1.6}#result-best{text-align:center;min-height:20px}
+@media(max-height:420px){#result-grade{width:64px;height:64px;margin-bottom:0}}
 /* 따라 치는 동안: 건반 여덟이 한 줄로 서고, 그 위로 음이 내려온다 */
 #lanes{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0;background:none;touch-action:none}
-.following #keys{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}.following #controls{padding:0 2px 8px;border-top:0}.following #controls{grid-template-columns:minmax(0,1fr) auto;align-items:center}.following #keys{grid-column:1/-1}.following #status{order:1;padding:0 8px;font-size:13px}.following .bar{order:2;padding:0 6px}.following #follow-stop{padding:4px 14px}
-.following .key{height:64px;padding:4px 0}.following .key .tine{display:none}.following #note-bubble{display:none}.following .key.high .label{width:min-content;word-break:keep-all}.following .key .label{font-size:13px;white-space:normal;text-align:center;line-height:1.2;margin:auto}
+.following #controls{padding:0 2px 8px;border-top:0;grid-template-columns:minmax(0,1fr) auto;align-items:center}.following #keys{grid-column:1/-1}.following #status{order:1;padding:0 8px;font-size:13px}.following .bar{order:2;padding:0 6px}.following #follow-stop{padding:4px 14px}.following :is(#note-bubble,#stage-tag){display:none}
 @media(max-height:420px) and (min-width:550px){
   header{min-height:48px;padding:2px 8px}
   main{flex-direction:row}
-  #controls{width: min(49vw,390px);max-height:100%;overflow:auto;border-top:0;border-left:1px solid var(--edge);padding:6px}
-  .key{height:46px;gap:1px;padding:2px}.key .tine{height:14px}.key .label{font-size:11px}
+  #controls{width:min(57vw,480px);max-height:100%;overflow:auto;border-top:0;border-left:1px solid var(--edge);padding:6px}
+  .key{height:auto;min-height:98px;gap:1px;padding:2px}.key .tine{height:14px}.key .label{font-size:11px}
   #stage-tag{top:4px;left:4px}
-  .following main{flex-direction:column}.following #controls{width:auto;border-left:0;padding:0 2px 4px}.following .key{height:52px}
+  .following main{flex-direction:column}.following #controls{width:auto;border-left:0;padding:0 2px 4px}.following .key{height:84px;min-height:0}
 }
-@media(max-height:560px) and (max-width:549px){.key{height:50px}.key .tine{height:16px}#controls{gap:5px;padding:6px}#draft{padding:4px;gap:3px}}
+@media(max-height:560px) and (max-width:549px){.key{height:104px}.key .tine{height:16px}#controls{gap:5px;padding:6px}#draft{padding:4px;gap:3px}}
 @media(prefers-reduced-motion:no-preference){.key{transition:background .06s}#note-bubble{transition:opacity .14s}}
 /* 보이는 단추와 창은 캔버스에 그린다(src/page-canvas.js). HTML 은 누르는 자리와 화면 읽기만 맡고, 글을 적는 칸만 그대로 보인다 */
 .ui-canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
@@ -106,9 +107,9 @@ body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input
   </section>
 </div>
 <div id="result-layer" class="layer" hidden>
-  <section class="panel" role="dialog" aria-modal="true" aria-label="따라 친 곡">
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-grade result-text result-count result-best">
     <div class="panel-head"><h2 id="result-title"></h2><button id="close-result">닫기</button></div>
-    <strong id="result-text"></strong><p id="result-best" role="status"></p>
+    <div id="result-grade" role="img"></div><strong id="result-text"></strong><p id="result-count"></p><p id="result-best" role="status"></p>
     <div class="bar"><button id="follow-again" class="primary">다시 치기</button><button id="follow-other">다른 곡</button></div>
   </section>
 </div>

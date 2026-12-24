@@ -16,7 +16,7 @@ const focusBack=button=>{try{button?.focus({preventScroll:true});}catch{button?.
 function showNote(n){
   const b=buttons[n];if(!b)return;
   b.classList.add('active');clearTimeout(keyTimers[n]);keyTimers[n]=setTimeout(()=>b.classList.remove('active'),150);
-  $('note-bubble').textContent='♪ '+NOTES[n].label;$('note-bubble').classList.add('show');
+  $('note-bubble').classList.add('show');
   clearTimeout(bubbleTimer);bubbleTimer=setTimeout(()=>$('note-bubble').classList.remove('show'),330);view?.pulse(n);
 }
 function title(){return $('title').value.trim();}
