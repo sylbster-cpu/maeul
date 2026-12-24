@@ -259,14 +259,15 @@ export default async function trailTour(page, { out, logs }) {
   // 곡이 막 시작된 때에는 크기가 이미 0에 가까워 위의 기다림이 바로 끝난다. 소리를 끊는 일(0.15초마다)이 한 번 돌 때까지 더 기다린다(2026-12-24 PR #147)
   await g(() => new Promise((done) => setTimeout(() => setTimeout(done, 200), 200)));
   const mutedMusic = await g(() => ({ muted: window.__game.audio.muted, level: window.__game.trailMusic.state.level }));
-  await page.tap('#sound');
+  // 누를 때마다 무엇이 바뀌었는지 적는다(2026-12-24 PR #147: CI 에서만 새 session 이 생기지 않아 까닭을 가리려 둔다)
+  const taps = [], note = async (name) => taps.push(await g((n) => ({ n, at: Math.round(performance.now()), off: window.__game.audio.muted, ses: window.__game.trailMusic.state.sessions, hid: document.hidden, ctx: window.__game.audio.context?.state, t: window.__game.audio.context?.currentTime }), name));
+  await note('끔'); await page.tap('#sound'); await note('켬');
   // 빠르게 껐다 켜도 앞에 예약된 소리와 겹치지 않게, 새로 틀 때는 새 크기 조절(session)로 처음부터 튼다
-  await page.tap('#sound');
-  await page.tap('#sound');
-  await page.waitForTimeout(600);
+  await page.tap('#sound'); await note('끔'); await page.tap('#sound'); await note('켬');
+  await page.waitForTimeout(600); await note('0.6초 뒤');
   const resumed = await g(() => window.__game.trailMusic.state);
   say('빠르게 껐다 켜면 앞 소리를 끊고 새로 처음부터 튼다(겹치지 않게)', resumed.playing && resumed.sessions >= sessions0 + 1 && !(await g(() => window.__game.audio.muted)),
-    JSON.stringify({ sessions0, ...resumed }));
+    JSON.stringify({ sessions0, ...resumed, taps }));
   await page.tap('#menu-toggle');
   say('소리를 끄면 숲길 음악도 꺼진다', sessions0 >= 1 && mutedMusic.muted && mutedMusic.level < 0.05, JSON.stringify({ sessions0, ...mutedMusic }));
   // 숲길 전체를 걸어 들어가는 것은 1에서 보았다. 시험 시간을 줄이려 숲길 어귀 가까이로 옮겨 놓고 걸어 나온다
