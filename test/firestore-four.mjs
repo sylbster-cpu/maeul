@@ -37,8 +37,8 @@ const people = ['aliceAa12345678', 'bobbyBb12345678', 'carolCc12345678', 'daisyD
 const [owner, ...guests] = people;
 
 function open(person, initial) {
-  person.session = createShelterSession({ service: person.service, id: ROOM, initial });
-  person.session.start();
+  person.session = createShelterSession({ service: person.service, id: ROOM, initial, onStatus: (s) => { person.heard = s.connected; } });
+  person.heard = false; person.session.start();
 }
 const state = (person) => person.session.state;
 // 내가 놓은 것. 다른 사람은 내 가구를 바꾸지 못하므로, 저장됐다고 들은 명령만 이어 붙인 것과 같아야 한다
@@ -79,6 +79,7 @@ async function sameForAll(name) {
 const together = [];
 try {
   // 셋이 한꺼번에 들어온다
+  await env.clearFirestore(); // 앞서 돌린 시험의 쉼터가 에뮬레이터에 남아 있을 수 있다
   await owner.service.create(ROOM);
   await Promise.all(guests.map((p) => p.service.join(ROOM)));
   const first = await owner.service.get(ROOM);
@@ -91,13 +92,17 @@ try {
 
   // 넷이 동시에 꾸민다
   for (const p of people) open(p, first);
-  await until(() => people.every((p) => p.session.connected), '넷의 연결');
+  await until(() => people.every((p) => p.heard), '넷의 연결'); // 세션의 connected 는 처음부터 참이라 서버의 소식을 기다린다
+  // 막 띄운 에뮬레이터는 느려서 저장이 더 오래 겹친다. 몸을 푼 뒤부터 센다
+  await Promise.all(people.map((p) => decorate(p, 3)));
+  const warm = await sameForAll('몸 풀기');
+  for (const p of people) { p.saved = 0; p.refused = {}; }
   const began = Date.now();
   await Promise.all(people.map((p) => decorate(p, 25)));
   const spent = Date.now() - began;
   const storm = await sameForAll('넷이 동시에 꾸민 뒤');
   const saved = () => people.reduce((n, p) => n + p.saved, 0);
-  assert.equal(storm.revision, first.revision + saved(), '저장됐다고 들은 수와 판 번호가 다름');
+  assert.equal(storm.revision, warm.revision + saved(), '저장됐다고 들은 수와 판 번호가 다름');
   ok(`넷이 100번을 동시에 꾸며도 넷의 화면과 서버가 같고, 저장됐다고 들은 것(${saved()}번)만 남는다 (${(spent / 1000).toFixed(1)}초)`);
   const reasons = {};
   for (const p of people) for (const [why, n] of Object.entries(p.refused)) reasons[why] = (reasons[why] ?? 0) + n;

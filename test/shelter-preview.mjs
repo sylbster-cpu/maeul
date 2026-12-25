@@ -406,7 +406,10 @@ export default async function shelterPreview(page,{out,logs}){
   say('조림은 씨앗을 나눠 주는 것이 아니라 다른 가구처럼 이름만 알린다',await g(()=>document.getElementById('message').textContent.endsWith('의 고등어 조림')&&
     !document.getElementById('message').textContent.includes('씨앗')&&!window.__shelterPreview.crafting.shares('mackerel_stew')),await g(()=>document.getElementById('message').textContent));
   // 송사리 어항(2026-12-22 사용자 결정): 작물 없이 체험용 송사리 3마리로 만들어 쉼터에 놓는다. 가구 하나를 치우고 놓는다
+  // 여섯 개를 다 놓았으므로 꾸미기는 목록을 펼치지 않고 내 가구를 고르라고 알린다(2026-12-25). 목록은 아래 단추로 연다
   await page.tap('#build');
+  say('여섯 개를 다 놓았으면 꾸미기가 목록을 펼치지 않는다',await g(()=>document.getElementById('sheet').hidden&&document.getElementById('message').textContent.includes('다 놓았')));
+  await page.tap('#catalog');
   const listLast=await g(()=>{const sheet=document.getElementById('sheet'),last=document.getElementById('kind-medaka_bowl');
     last.scrollIntoView({block:'nearest'});const r=last.getBoundingClientRect(),s=sheet.getBoundingClientRect();
     return {scrolls:sheet.scrollHeight>sheet.clientHeight+1,inside:r.top>=s.top-1&&r.bottom<=s.bottom+1,h:r.height};});
@@ -520,7 +523,7 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#build');
   const stoodUp=await pose();
   say('앉은 채 꾸미기를 열면 일어나고 친구에게도 일어난 것으로 알린다',!stoodUp.own&&!stoodUp.sitting,JSON.stringify(stoodUp));
-  await page.tap('#sheet-close');await page.tap('#done');
+  await page.tap('#done'); // 여섯 개를 다 놓아 목록은 펼쳐지지 않았다
   const doneNow=await pose();
   say('꾸미기를 마치면 앉기 버튼이 앉기로 보인다',!doneNow.own&&!doneNow.sitting&&doneNow.label==='앉기'&&!doneNow.social,JSON.stringify(doneNow));
   await page.waitForFunction(()=>!window.__shelterPreview.view.friends.find(f=>f.mark==='wind').sit,null,{timeout:20000});

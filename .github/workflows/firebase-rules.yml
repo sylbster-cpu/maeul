@@ -17,6 +17,7 @@ on:
       - 'src/shelter-presence.js'
       - 'src/shelter-presence-service.js'
       - 'src/shelter-together.js'
+      - 'src/online-data.js'
       - '.github/workflows/firebase-rules.yml'
   push:
     branches: [main]
@@ -34,6 +35,7 @@ on:
       - 'src/shelter-presence.js'
       - 'src/shelter-presence-service.js'
       - 'src/shelter-together.js'
+      - 'src/online-data.js'
       - '.github/workflows/firebase-rules.yml'
   workflow_dispatch:
 

@@ -1,5 +1,5 @@
 // 네 사람이 다 찬 쉼터의 화면(가구 24개, 친구 셋). 서버는 흉내 낸 것이다(Firebase 를 쓰지 않는다). 규칙과 저장은 test/firestore-four.mjs 가 본다.
-// 실행: TOUCH=1 node tools/shot.mjs /shelter.html <출력> 390 844 test/shelter-four.mjs
+// 실행: TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" <출력> 390 844 test/shelter-four.mjs
 // 확인하는 것: 친구 셋이 이름표와 함께 화면 안에 보인다, 셋이 한꺼번에 말해도 말풍선이 겹치지 않는다, 셋이 함께 걸어 제자리에 선다,
 // 그리는 양이 한도 안이다, 꽉 찬 쉼터에서도 내 가구를 옮기고 다섯째 손님에게는 자리가 없다고 알린다.
 const UIDS = { tree: 'tester0001', wind: 'friend0001', star: 'friend0002', moon: 'friend0003' }, ROOM = 'abcdefghij0123456789';
@@ -66,16 +66,18 @@ export default async function (page, { out, logs }) {
   await page.evaluate(() => { window.__gl.length = 0; }); await page.waitForFunction(() => window.__gl.length >= 5);
   const [calls, triangles] = await page.evaluate(() => window.__gl.sort((a, b) => a[0] - b[0])[window.__gl.length >> 1]);
   ok(`그리는 양이 한도 안이다(명령 ${calls}, 삼각형 ${triangles})`, calls <= BUDGET.calls && triangles <= BUDGET.triangles);
-  await page.screenshot({ path: out });
+  await page.screenshot({ path: out + '-full.png' });
 
   // 셋이 한꺼번에 말한다
   const words = { wind: '안녕! 오늘은 비가 왔어', star: '모닥불 앞에 앉자', moon: '별이 놓은 등불이 예쁘다' };
   await Promise.all(FRIENDS.map((m) => say(m, spots[m], spots[m], { say: words[m], said: 1 })));
   await page.waitForFunction(() => window.__shelter.view.friends.filter((f) => f.say).length === 3);
+  // 말을 받은 순간에는 제자리에 놓이고 다음 화면에서 서로 비킨다. 비킨 뒤에 잰다(느린 기기에서는 화면 사이가 길다)
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
   const bubbles = await page.evaluate(() => [...document.querySelectorAll('#friend-tags > :not(.friend-tag):not(.share-tag)')].filter((el) => !el.hidden).map((el) => { const b = el.getBoundingClientRect(); return { text: el.textContent, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));
   const cross = bubbles.some((a, i) => bubbles.some((b, j) => j > i && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1));
   ok('셋이 한꺼번에 말해도 말풍선이 화면 안에 있고 겹치지 않는다', bubbles.length === 3 && inside(bubbles) && !cross, JSON.stringify(bubbles));
-  await page.screenshot({ path: out.replace(/\.png$/, '-say.png') });
+  await page.screenshot({ path: out + '-say.png' });
 
   // 셋이 함께 걷는다. 가구를 돌아가야 하는 자리다
   const goals = { wind: { x: 5.5, z: 10.5 }, star: { x: 7.5, z: 4.5 }, moon: { x: 4.5, z: 2.5 } };
