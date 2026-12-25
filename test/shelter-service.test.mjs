@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createShelter, apply, memberMark } from '../src/shelter-state.js';
-import { createShelterService } from '../src/shelter-service.js';
+import { createShelterService, retryDelay, SHELTER_BUSY } from '../src/shelter-service.js';
 
 const A='ownerAa123456789', B='guestBb987654321', C='thirdCc123456789';
 const ID='AbCdEf0123456789GhIj';
@@ -10,8 +10,8 @@ const denied=()=>Object.assign(new Error('permission denied'),{code:'permission-
 
 // 이전 판에 대한 첫 쓰기가 규칙에서 거절된 상황을 재현한다.
 // 실제 Firestore 동시 쓰기는 별도 에뮬레이터 시험이 검사한다.
-function mock(initial,{beforeWrite=()=>{},alwaysDeny=false}={}){
-  let state=structuredClone(initial),calls=0,reads=0;
+function mock(initial,{beforeWrite=()=>{},alwaysDeny=false,denyFirst=0}={}){
+  let state=structuredClone(initial),calls=0,reads=0;const waits=[];
   const snap=(s)=>({exists:()=>true,data:()=>structuredClone(s)});
   const api={
     doc:(_db,_collection,id)=>id,serverTimestamp:()=>null,
@@ -24,14 +24,14 @@ function mock(initial,{beforeWrite=()=>{},alwaysDeny=false}={}){
       if(pending){
         const changed=beforeWrite(structuredClone(state),calls);
         if(changed) state=changed;
-        if(alwaysDeny || state.revision!==prior.revision) throw denied();
+        if(alwaysDeny || calls<=denyFirst || state.revision!==prior.revision) throw denied();
         const {updatedAt,...next}=pending;
         state=next;
       }
       return result;
     }
   };
-  return {service:uid=>createShelterService({uid,db:{},api}),get state(){return state;},get calls(){return calls;},get reads(){return reads;}};
+  return {service:uid=>createShelterService({uid,db:{},api,wait:async ms=>{waits.push(ms);},random:()=>1}),waits,get state(){return state;},get calls(){return calls;},get reads(){return reads;}};
 }
 const initial=()=>apply(createShelter(A),B,{type:'join',mark:'wind'});
 test('판이 바뀐 권한 거절은 최신 상태로 검증하여 다른 칸에 성공',async()=>{
@@ -45,10 +45,15 @@ test('같은 칸 충돌은 다시 쓰지 않고 규칙의 이유를 알려 준�
   await assert.rejects(m.service(B).command(ID,put('wind','0','0_0')),/이미 가구가 있는 칸/);
   assert.equal(m.calls,1); assert.equal(m.reads,1);
 });
-test('판 번호가 그대로인 실제 권한 오류는 재시도하지 않는다',async()=>{
+test('판 번호가 그대로인 거절은 두 번만 더 해 보고, 또 거절되면 권한 오류를 그대로 알린다',async()=>{
   const m=mock(initial(),{alwaysDeny:true});
   await assert.rejects(m.service(B).command(ID,put('wind','0','1_0')),e=>e.code==='permission-denied');
-  assert.equal(m.calls,1); assert.equal(m.reads,1);
+  assert.equal(m.calls,3); assert.equal(m.reads,3);
+});
+test('친구의 저장이 끝나기 직전의 거절은 판이 그대로여도 다시 해서 저장된다',async()=>{
+  const m=mock(initial(),{denyFirst:2});
+  const result=await m.service(B).command(ID,put('wind','0','1_0'));
+  assert.equal(m.calls,3); assert.deepEqual(result.items.wind['0'],{kind:'stool',cell:'1_0',rot:0});
 });
 test('다른 친구가 먼저 참여하면 빈 표식을 다시 고른다',async()=>{
   const m=mock(createShelter(A),{beforeWrite:(s,n)=>n===1?apply(s,B,{type:'join',mark:'wind'}):null});
@@ -61,10 +66,17 @@ test('같은 UID의 다른 탭이 먼저 참여했다면 중복 쓰지 않는다
   const result=await m.service(B).join(ID);
   assert.equal(memberMark(result,B),'wind'); assert.equal(m.calls,1); assert.equal(m.reads,1);
 });
-test('연속 판 변경은 세 번에서 멈추고 재시도 안내',async()=>{
-  const m=mock(initial(),{beforeWrite:(s,n)=>apply(s,A,put('tree',String(n-1),String(n-1)+'_2'))});
-  await assert.rejects(m.service(B).command(ID,put('wind','0','7_7')),/잠시 뒤 다시/);
-  assert.equal(m.calls,3); assert.equal(m.reads,3);
+test('판이 계속 바뀌면 쉬는 시간을 늘리며 여섯 번까지 하고 안내한다',async()=>{
+  let friend=null;
+  const m=mock(initial(),{beforeWrite:(s)=>{friend=s.items.tree['0']; // 친구가 내가 쓸 때마다 먼저 바꾼다
+    return apply(s,A,friend?{type:'rotate',mark:'tree',slot:'0',expect:friend,piece:{...friend,rot:(friend.rot+1)%4}}:put('tree','0','0_2'));}});
+  await assert.rejects(m.service(B).command(ID,put('wind','0','7_7')),(error)=>error.message===SHELTER_BUSY);
+  assert.equal(m.calls,6); assert.equal(m.reads,6);
+  assert.deepEqual(m.waits,[80,160,240,320,400]);
+});
+test('쉬는 시간은 사람마다 다르고 0.5초를 넘지 않는다',()=>{
+  assert.equal(retryDelay(0,()=>0),24); assert.equal(retryDelay(0,()=>1),80);
+  assert.equal(retryDelay(20,()=>1),500);
 });
 test('다른 탭이 기존 가구를 바꾼 경우 오래된 이동을 다시 적용하지 않는다',async()=>{
   const s=apply(initial(),B,put('wind','0','0_0'));
