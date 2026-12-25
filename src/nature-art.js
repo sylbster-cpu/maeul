@@ -37,6 +37,21 @@ export function pondBankGeometry(T,pond){
  }});
  return geometry(T,pos,idx,col,uv);
 }
+// 마당의 잔디: 모서리가 둥글고 가장자리가 들쭉날쭉하게 옅어져 둘레의 풀밭과 이어진다(2026-12-26. 전에는 칼로 자른 네모였다).
+// w, d: 옅어지기 시작하는 네모의 크기. 바닥에 놓을 때 x축으로 눕힌다(PlaneGeometry 와 같은 방향과 무늬 좌표)
+export function lawnGeometry(T,w,d,{round=3,fade=1.1}={}){
+ const pos=[0,0,0],uv=[.5,.5],col=[1,1,1,1],idx=[],per=12,n=per*4;
+ const edge=(j,grow)=>{
+   const q=Math.floor(j/per),a=TAU/4*(q+(j%per)/(per-1)),sx=q===0||q===3?1:-1,sy=q<2?1:-1,r=round+grow;
+   return [sx*(w/2-round)+Math.cos(a)*r,sy*(d/2-round)+Math.sin(a)*r];
+ };
+ for(const [ring,alpha] of [[0,1],[1,0]])for(let j=0;j<n;j++){
+   const rough=.22*Math.sin(j*2.4)+.16*Math.cos(j*5.1),[x,y]=edge(j,ring?fade+rough:rough*.7);
+   pos.push(x,y,0);uv.push(x/w+.5,y/d+.5);col.push(1,1,1,alpha);
+   const i=1+ring*n+j,k=1+ring*n+(j+1)%n;if(ring)idx.push(i-n,i,k-n,k-n,i,k);else idx.push(0,i,k);
+ }
+ return geometry(T,pos,idx,col,uv);
+}
 // 강돌과 바위는 같은 낮은 기하를 쓰되 표면의 둥근 윤곽과 아래쪽 음영을 만든다.
 export function roundedRockGeometry(T,radius=1){
  const g=new T.IcosahedronGeometry(radius,1),p=g.attributes.position,colors=[];

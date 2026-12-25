@@ -59,7 +59,7 @@ export function createCareView(parent, calm = false) {
   // ---- 사과나무: 잎은 그루마다 따로 칠한다(주인공을 가리면 비친다) ----
   const crownGeo = canopyGeometry(1.4);
   const trees = TREE_SPOTS.map((t, i) => {
-    const crown = new THREE.Mesh(crownGeo, mat(LEAF, { vertexColors: true, transparent: true })); crown.position.set(t.x, 2.45, t.z); crown.rotation.y = i * 2.1; crown.castShadow = crown.receiveShadow = true; near.add(crown);
+    const crown = new THREE.Mesh(crownGeo, mat(LEAF, { vertexColors: true, transparent: true, map: surfaceMap('leaf') })); crown.position.set(t.x, 2.45, t.z); crown.rotation.y = i * 2.1; crown.castShadow = crown.receiveShadow = true; near.add(crown);
     target(`tree:${i}`, new THREE.CylinderGeometry(1.3, 0.8, 3.7, 8), 1.85, t.x, t.z);
     const fruit = new THREE.Group(); fruit.position.copy(crown.position); fruit.rotation.copy(crown.rotation); near.add(fruit); return { ...t, crown, fruit, key: -1, see: 1 };
   });

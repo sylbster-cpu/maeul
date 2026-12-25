@@ -2,8 +2,10 @@
 // 작은 반복 무늬와 묶어 그리는 장식으로 휴대폰의 그리기 부담을 줄인다.
 import * as THREE from './three.js';
 import { natureBatches, compactVisibleDecoration } from './nature-art.js';
-const SIZE=256;
-const UNIT={grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
+// 화면은 한 칸을 100화소쯤으로 그린다. 잔디는 한 장이 8칸이라 256이면 두 배로 늘어나 흐렸다(2026-12-26)
+const SIZE=256,FINE={grass:2};
+const UNIT={leaf:1.7,grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
+const SEED=['grass','roof','stone','sand','water','wood','fabric','leaf']; // 무늬마다 정해 둔 난수의 차례. 새 무늬는 뒤에 더한다
 const bases=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
 function rng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 function rounded(g,x,y,w,h,r){
@@ -11,33 +13,53 @@ function rounded(g,x,y,w,h,r){
   g.quadraticCurveTo(x+w,y,x+w,y+r);g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);g.lineTo(x+r,y+h);
   g.quadraticCurveTo(x,y+h,x,y+h-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);g.closePath();
 }
-function softNoise(g,r,kind){
+function softNoise(g,r,kind,size=SIZE){
   const grid=n=>({n,v:Array.from({length:n*n},r)}),a=grid(5),b=grid(13),ease=t=>t*t*(3-2*t);
   const sample=({n,v},u,w)=>{
     const x=u*n,y=w*n,i=Math.floor(x),j=Math.floor(y),s=ease(x-i),t=ease(y-j),at=(p,q)=>v[((q+n)%n)*n+(p+n)%n];
     return (at(i,j)*(1-s)+at(i+1,j)*s)*(1-t)+(at(i,j+1)*(1-s)+at(i+1,j+1)*s)*t;
   };
-  const img=g.createImageData(SIZE,SIZE);
-  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
-    const n=.72*sample(a,x/SIZE,y/SIZE)+.28*sample(b,x/SIZE,y/SIZE);
-    const k=Math.round((kind==='grass'?205:226)+n*(kind==='grass'?48:26)+r()*3),i=(y*SIZE+x)*4;
+  const img=g.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const n=.72*sample(a,x/size,y/size)+.28*sample(b,x/size,y/size);
+    const k=Math.round((kind==='grass'?205:226)+n*(kind==='grass'?48:26)+r()*3),i=(y*size+x)*4;
     img.data[i]=img.data[i+1]=img.data[i+2]=k;img.data[i+3]=255;
   }
   g.putImageData(img,0,0);
 }
 function baseCanvas(kind){
-  const c=document.createElement('canvas');c.width=c.height=SIZE;
-  const g=c.getContext('2d'),r=rng(20261209+Object.keys(UNIT).indexOf(kind)*91);
+  const c=document.createElement('canvas'),fine=FINE[kind]||1;c.width=c.height=SIZE*fine;
+  const g=c.getContext('2d'),r=rng(20261209+SEED.indexOf(kind)*91);g.scale(fine,fine); // 그리는 좌표는 늘 SIZE 다
   g.fillStyle='#f4f4f4';g.fillRect(0,0,SIZE,SIZE);
   if(kind==='grass'||kind==='sand'){
-    softNoise(g,r,kind);
-    for(let i=0;i<(kind==='grass'?1250:850);i++){
+    softNoise(g,r,kind,c.width);
+    for(let i=0;i<(kind==='grass'?700:850);i++){
       const x=r()*SIZE,y=r()*SIZE;g.strokeStyle=r()<.48?'rgba(255,255,255,.22)':'rgba(64,64,64,.11)';g.lineWidth=.8;
       g.beginPath();g.moveTo(x,y);g.lineTo(x+(r()-.5)*3,y-(kind==='grass'?1+r()*4:1+r()*1.1));g.stroke();
     }
-    if(kind==='grass')for(let i=0;i<65;i++){
-      const x=r()*SIZE,y=r()*SIZE;g.fillStyle='rgba(255,255,255,.18)';
-      for(let j=0;j<3;j++){const a=j*Math.PI*2/3;g.beginPath();g.ellipse(x+Math.cos(a)*2.4,y+Math.sin(a)*2.4,2.5,1.7,a,0,Math.PI*2);g.fill();}
+    if(kind==='grass'){
+      // 세 갈래 풀잎. 서너 포기씩 모여 나고 사이는 비운다(고르게 흩으면 물방울무늬로 보인다). 가장자리를 넘는 것은 맞은편에도 그려 이어 붙인 자리가 보이지 않는다
+      g.lineCap='round';
+      for(let j=0;j<58;j++)for(let i=0,cx=r()*SIZE,cy=r()*SIZE,n=2+Math.floor(r()*4),lit=r()<.62;i<n;i++){
+        const x=cx+(r()-.5)*19,y=cy+(r()-.5)*13,s=.75+r()*.6,lean=(r()-.5)*1.6;
+        for(const ox of [-SIZE,0,SIZE])for(const oy of [-SIZE,0,SIZE]){
+          const px=x+ox,py=y+oy;if(px<-8||px>SIZE+8||py<-8||py>SIZE+8)continue;
+          for(const [dx,h] of [[-1.7,2.7],[0,3.9],[1.7,2.7]]){
+            g.strokeStyle=lit?'rgba(255,255,255,.36)':'rgba(46,62,46,.12)';g.lineWidth=.95*s;
+            g.beginPath();g.moveTo(px+dx*.35*s,py);g.quadraticCurveTo(px+dx*.6*s,py-h*.6*s,px+(dx+lean)*s,py-h*s);g.stroke();
+          }
+        }
+      }
+    }
+  }else if(kind==='leaf'){
+    // 잎 뭉치: 밝은 잎과 그늘진 잎을 포갠다. 평균 밝기를 1에 가깝게 두어 계절의 빛깔을 바꾸지 않는다
+    g.fillStyle='#efefef';g.fillRect(0,0,SIZE,SIZE);
+    for(let i=0;i<190;i++){
+      const x=r()*SIZE,y=r()*SIZE,a=r()*Math.PI*2,l=13+r()*8,w=l*.5,tone=i%3===0?'rgba(70,84,70,.13)':'rgba(255,255,255,.42)';
+      for(const ox of [-SIZE,0,SIZE])for(const oy of [-SIZE,0,SIZE]){
+        const px=x+ox,py=y+oy;if(px<-20||px>SIZE+20||py<-20||py>SIZE+20)continue;
+        g.save();g.translate(px,py);g.rotate(a);g.fillStyle=tone;g.beginPath();g.moveTo(-l,0);g.quadraticCurveTo(0,-w*1.5,l,0);g.quadraticCurveTo(0,w*1.5,-l,0);g.fill();g.restore();
+      }
     }
   }else if(kind==='roof'||kind==='stone'){
     g.fillStyle=kind==='roof'?'#a2a2a2':'#c2c2c2';g.fillRect(0,0,SIZE,SIZE);
@@ -88,34 +110,49 @@ export function roofSlab(geo){
 }
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
 // 위치·법선·색이 Float32에서 정확히 같은 꼭짓점만 공유한다. 면과 색을 바꾸지 않는다.
-function indexedArt(pos,nor,col){
- const p=new Float32Array(pos),n=new Float32Array(nor),c=new Float32Array(col);
- const map=new Map(),vp=[],vn=[],vc=[],indices=[];
+function indexedArt(pos,nor,col,uv=null){
+ const p=new Float32Array(pos),n=new Float32Array(nor),c=new Float32Array(col),t=uv&&new Float32Array(uv);
+ const map=new Map(),vp=[],vn=[],vc=[],vt=[],indices=[];
  for(let i=0;i<p.length;i+=3){
-  const key=[p[i],p[i+1],p[i+2],n[i],n[i+1],n[i+2],c[i],c[i+1],c[i+2]].join(',');
+  const key=[p[i],p[i+1],p[i+2],n[i],n[i+1],n[i+2],c[i],c[i+1],c[i+2],...(t?[t[i/3*2],t[i/3*2+1]]:[])].join(',');
   let j=map.get(key);
-  if(j===undefined){j=vp.length/3;map.set(key,j);vp.push(p[i],p[i+1],p[i+2]);vn.push(n[i],n[i+1],n[i+2]);vc.push(c[i],c[i+1],c[i+2]);}
+  if(j===undefined){j=vp.length/3;map.set(key,j);vp.push(p[i],p[i+1],p[i+2]);vn.push(n[i],n[i+1],n[i+2]);vc.push(c[i],c[i+1],c[i+2]);if(t)vt.push(t[i/3*2],t[i/3*2+1]);}
   indices.push(j);
  }
  const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.Float32BufferAttribute(vp,3));
  g.setAttribute('normal',new THREE.Float32BufferAttribute(vn,3));
  g.setAttribute('color',new THREE.Float32BufferAttribute(vc,3));
+ if(t)g.setAttribute('uv',new THREE.Float32BufferAttribute(vt,2));
  if(indices.length!==vp.length/3)g.setIndex(indices);
  g.computeBoundingSphere();return g;
 }
-// dense: 기존 40삼각형. 마당 잎: high 240 / medium 96 / low 60삼각형.
+// 다른 덩이 속에 통째로 묻힌 면은 보이지 않으므로 뺀다. 덩이는 볼록하므로 세 꼭짓점이 모두 안이면 면 전체가 안이다
+function buried(tris){
+ const planes=tris.map(list=>list.map(t=>new THREE.Plane().setFromCoplanarPoints(t[0],t[1],t[2])));
+ return (t,own)=>planes.some((ps,k)=>k!==own&&t.every(v=>ps.every(pl=>pl.distanceToPoint(v)<=1e-6)));
+}
+// 잎 무늬의 좌표는 면마다 가장 마주 보는 쪽에서 곧게 비춘다(길이의 단위는 칸이라 큰 나무도 잎의 크기는 같다)
+function leafUV(tri){
+ const n=new THREE.Vector3().subVectors(tri[1],tri[0]).cross(new THREE.Vector3().subVectors(tri[2],tri[0])),x=Math.abs(n.x),y=Math.abs(n.y),z=Math.abs(n.z);
+ return tri.flatMap(v=>(y>=x&&y>=z?[v.x,v.z]:x>=z?[v.z,v.y]:[v.x,v.y]).map(k=>k/UNIT.leaf));
+}
+// 마당 잎(2026-12-26): 가까운 것과 크게 보이는 것은 170, 먼 것(low)은 78삼각형. 전에는 240, 96, 60이었고 먼 나무가 육각형으로 보였다.
+// dense: 숲길과 덤불의 두 덩이 40삼각형 그대로.
 export function canopyGeometry(radius,{dense=false,low=false,medium=false}={}){
+  if(!dense&&!low)medium=false; // 크게 보이는 먼 나무도 가까운 것과 같은 모양을 쓴다
   const key=radius+':'+dense+':'+low+':'+medium;if(canopies.has(key))return canopies.get(key);
-  const unit=medium&&!dense&&!low?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,dense||low?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[];
+  const unit=low&&!dense?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,dense?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[],uvs=[];
   const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
     :[[-.27,-.05,.14,.73,.71,.70],[.29,-.04,.04,.71,.68,.72],[0,.25,-.18,.74,.73,.69]];
-  for(const [x,y,z,sx,sy,sz] of lobes)for(let i=0;i<p.count;i++){
+  const tris=lobes.map(([x,y,z,sx,sy,sz])=>Array.from({length:p.count/3},(_,t)=>[0,1,2].map(k=>{const i=t*3+k;return new THREE.Vector3(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));})));
+  const hidden=dense?()=>false:buried(tris);
+  lobes.forEach(([x,y,z,sx,sy,sz],own)=>tris[own].forEach((tri,t)=>{ if(hidden(tri,own))return; uvs.push(...leafUV(tri)); for(let i=t*3;i<t*3+3;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
-    const k=dense?1:.82+.17*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8));colors.push(k,k,k*.975);
-  }
-  unit.dispose();const geo=indexedArt(verts,normals,colors);geo.name='canopy';canopies.set(key,geo);return geo;
+    const k=dense?1:.78+.24*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8));colors.push(k,k,k*.975);
+  }}));
+  unit.dispose();const geo=indexedArt(verts,normals,colors,uvs);geo.name='canopy';canopies.set(key,geo);return geo;
 }
 export function blossomGeometry(radius){
   if(blossoms.has(radius))return blossoms.get(radius);

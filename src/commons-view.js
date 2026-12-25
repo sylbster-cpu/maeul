@@ -237,7 +237,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   const grove = GROVE_TREES.map(([x, z], i) => {
     const s = 0.9 + ((i * 37) % 10) / 30;
     add(trunkGeo, trunkMat, x, 0.5 * s, z).scale.setScalar(s);
-    const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true }), x, 1.55 * s, z);
+    const crown = add(crownGeo, mat(LEAF[i % 3], { transparent:true,vertexColors:true,map:surfaceMap('leaf') }), x, 1.55 * s, z);
     crown.scale.setScalar(s); crown.rotation.set(Math.sin(i)*.12,i*2.1,Math.cos(i)*.09);
     return { x, z, crown, base: LEAF[i % 3], see: 1, size: s, low:false };
   });

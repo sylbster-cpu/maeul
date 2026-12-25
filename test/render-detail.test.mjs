@@ -10,11 +10,11 @@ test('상세도는 가까운 나무와 경계에서의 깜빡임을 보호한다
  assert.equal(lowDetail(8,true,'light'),false);
  assert.equal(shadowSize('standard'),2048);assert.equal(shadowSize('light'),1024);
 });
-test('먼 나무는 같은 세 잎 덩이와 색 자료로 삼각형을 75% 줄인다',()=>{
+test('먼 나무는 같은 세 잎 덩이와 색 자료로 삼각형을 절반 넘게 줄인다',()=>{
  for(const radius of [.85,1.5]){
   const near=canopyGeometry(radius),far=canopyGeometry(radius,{low:true});
-  assert.equal(triangles(near),240);assert.equal(triangles(far),60);
-  for(const g of [near,far])for(const attr of ['position','normal','color'])assert.ok(g.attributes[attr].array.every(Number.isFinite));
+  assert.equal(triangles(near),170);assert.equal(triangles(far),78);
+  for(const g of [near,far])for(const attr of ['position','normal','color','uv'])assert.ok(g.attributes[attr].array.every(Number.isFinite));
   assert.ok(Math.abs(near.boundingSphere.radius-far.boundingSphere.radius)<radius*.2);
   assert.equal(canopyGeometry(radius,{low:true}),far);
  }
