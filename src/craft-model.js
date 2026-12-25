@@ -3,6 +3,7 @@
 // 돌려주는 묶음의 userData.tick(초) 를 화면마다 부르면 불꽃이 흔들리고 버섯 갓이 숨 쉬듯 밝아진다(움직임 줄이기에서는 부르지 않는다)
 import * as THREE from './three.js';
 import { glowPool } from './lighting-art.js';
+import { tint } from './model-kit.js';
 
 const solid = (geo, color, opts = {}) => {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts }));
@@ -49,7 +50,7 @@ function campfire() {
     glow.material.opacity = 0.17 + 0.05 * Math.sin(t * 9.1);
   };
   g.userData.pulse = () => flame.scale.y; // 지금 흔들리는 정도(자동 시험이 읽는다)
-  return g;
+  return tint(g, [flame]);
 }
 
 function mushroomLamp() {
@@ -78,7 +79,7 @@ function mushroomLamp() {
     glow.material.opacity = 0.1 + 0.08 * k;
   };
   g.userData.pulse = () => cap.material.emissiveIntensity;
-  return g;
+  return tint(g, [cap, small]); // 갓은 밝기가 바뀌므로 따로 둔다
 }
 
 const BUILDERS = { campfire, mushroom_lamp: mushroomLamp };

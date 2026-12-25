@@ -545,6 +545,9 @@ jobs:
           # 나눔 좌판(친구 거래. 15단계의 셋째 묶음, 2026-12-24)
           run_tour trade 360 640 test/trade.mjs /shelter.html?preview=1
           run_tour trade-landscape 844 390 test/trade.mjs /shelter.html?preview=1
+          # 네 사람이 다 찬 쉼터(20단계, 2026-12-25). 규칙과 저장은 firebase-rules.yml 의 firestore-four 가 본다
+          run_tour shelter-four 390 844 test/shelter-four.mjs /shelter.html
+          run_tour shelter-four-landscape 844 390 test/shelter-four.mjs /shelter.html
           # 마을 안내의 목록(2026-12-23). 쉼터와 상관없지만 여기에 둔다. 이 작업은 20분쯤 걸리므로 더 넣지 않는다
           run_tour village-guide 390 844 test/village-guide.mjs / 240
           run_tour guide-walk 390 844 test/guide-walk.mjs / 420

@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three.js';
-import { fuse } from '../src/model-kit.js';
+import { fuse, tint } from '../src/model-kit.js';
+import { buildMade, MADE_MODELS } from '../src/farm-model.js';
+import { buildCrafted } from '../src/craft-model.js';
 import { roofSlab } from '../src/art-style.js';
 import { buildFound } from '../src/found-model.js';
 import { buildWreath } from '../src/wreath-model.js';
@@ -52,4 +54,21 @@ test('꼭짓점 색을 쓰는 조각은 잇지 않는다(색을 옮기지 않으
 test('화환은 고리, 잎 두 빛깔, 리본, 누름 원판에 꽂은 것을 더한 만큼만 그린다', () => {
   const g = buildWreath({ slots: ['pinecone', 'mushroom', 'feather', null, null, null], ribbon: 'red' }), list = meshes(g);
   assert.equal(list.length, 5 + 3); assert.equal(list.filter((o) => o.userData.pickOnly).length, 1); // 원판은 이어지면 안 된다(미리 보기에서 감춘다)
+});
+test('빛깔만 다른 조각은 꼭짓점 색으로 잇고, 윤기나 비침이 다르거나 움직이는 조각은 그대로 둔다', () => {
+  const g = new THREE.Group(); g.position.set(1, 2, 3); g.rotation.y = 0.5;
+  const put = (color, x, more = {}, sx = 1) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...more })); o.position.x = x; o.scale.x = sx; o.castShadow = true; g.add(o); return o; };
+  put(0xff0000, 0); put(0x00ff00, 2, {}, -1); put(0x0000ff, 4, { roughness: 0.4 }); put(0xffffff, 6, { transparent: true, opacity: 0.3 }); const moving = put(0x123456, 8);
+  // 면마다 자리와 앞뒤, 빛깔. 재질의 빛깔과 꼭짓점 색을 곱한 것이 화면의 빛깔이다
+  const look = () => { const out = []; g.updateMatrixWorld(true); const inverse = g.matrixWorld.clone().invert(), v = new THREE.Vector3();
+    for (const o of meshes(g)) { const m = inverse.clone().multiply(o.matrixWorld), P = o.geometry.attributes.position, C = o.material.vertexColors ? o.geometry.attributes.color : null, I = o.geometry.index, flip = m.determinant() < 0, base = o.material.color.toArray();
+      for (let i = 0; i < I.count; i += 3) { const p = [0, 1, 2].map((k) => { const j = I.getX(i + k); v.fromBufferAttribute(P, j).applyMatrix4(m); const tone = base.map((c, n) => c * (C ? C.getComponent(j, n) : 1)); return [...v.toArray(), ...tone].map((x) => (x + 0).toFixed(2).replace('-0.00', '0.00')).join(' '); });
+        if (flip) p.reverse(); const at = p.indexOf([...p].sort()[0]); out.push(`${o.material.roughness}${o.material.opacity}${o.castShadow}|${[0, 1, 2].map((k) => p[(at + k) % 3]).join('|')}`); } }
+    return out.sort(); };
+  const before = look(); assert.equal(tint(g, [moving]), g);
+  assert.deepEqual(look(), before); assert.equal(meshes(g).length, 4); assert.equal(moving.parent, g);
+});
+test('만든 가구는 그리기 명령 몇 번에 그리고, 흔들리고 숨 쉬는 조각은 이은 뒤에도 움직인다', () => {
+  for (const item of MADE_MODELS) assert.ok(meshes(buildMade(item)).length <= (item === 'medaka_bowl' ? 9 : 7), `${item} ${meshes(buildMade(item)).length}`);
+  for (const [kind, most] of [['campfire', 5], ['mushroom_lamp', 5]]) { const g = buildCrafted(kind); assert.ok(meshes(g).length <= most, `${kind} ${meshes(g).length}`); g.userData.tick(0); const was = g.userData.pulse(); g.userData.tick(0.2); assert.notEqual(g.userData.pulse(), was); }
 });
