@@ -40,9 +40,13 @@ export function pondBankGeometry(T,pond){
 // 마당의 잔디: 모서리가 둥글고 가장자리가 들쭉날쭉하게 옅어져 둘레의 풀밭과 이어진다(2026-12-26. 전에는 칼로 자른 네모였다).
 // w, d: 옅어지기 시작하는 네모의 크기. 바닥에 놓을 때 x축으로 눕힌다(PlaneGeometry 와 같은 방향과 무늬 좌표)
 export function lawnGeometry(T,w,d,{round=3,fade=1.1}={}){
- const pos=[0,0,0],uv=[.5,.5],col=[1,1,1,1],idx=[],per=12,n=per*4;
+ const pos=[0,0,0],uv=[.5,.5],col=[1,1,1,1],idx=[],arc=8,per=arc+7,n=per*4; // 한 모서리에 여덟 점, 그다음 곧은 변에 일곱 점
  const edge=(j,grow)=>{
-   const q=Math.floor(j/per),a=TAU/4*(q+(j%per)/(per-1)),sx=q===0||q===3?1:-1,sy=q<2?1:-1,r=round+grow;
+   const q=Math.floor(j/per),i=j%per,a=TAU/4*(q+Math.min(1,i/(arc-1))),sx=q===0||q===3?1:-1,sy=q<2?1:-1,r=round+grow;
+   if(i>=arc){ // 곧은 변: 이 모서리의 끝에서 다음 모서리의 처음까지
+     const t=1-2*(i-arc+1)/(per-arc+1);
+     return q%2?[sx*(w/2+grow),sy*(d/2-round)*t]:[sx*(w/2-round)*t,sy*(d/2+grow)];
+   }
    return [sx*(w/2-round)+Math.cos(a)*r,sy*(d/2-round)+Math.sin(a)*r];
  };
  for(const [ring,alpha] of [[0,1],[1,0]])for(let j=0;j<n;j++){

@@ -1235,7 +1235,7 @@ export function createView({ canvas, assets, store }) {
           const px=quality==='light'?0:visibleTreeRadius(renderFrustum,renderCamera,tr.bound,canvas.clientHeight,previous);
           const detail=treeDetail(d,previous,quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
           tr.detailQuality=quality;
-          if(detail!==tr.detail){tr.detail=detail;tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
+          tr.detail=detail;if(tr.crown.geometry!==leafLevels[detail]){tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
           const near = Math.hypot(who.x - tr.x, who.z - tr.z) < 4.4;
           // 캐릭터가 나무 뒤(카메라 반대쪽)에 서서 잎에 가리면 그 나무의 잎을 비쳐 보이게 한다.

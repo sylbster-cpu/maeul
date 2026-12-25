@@ -6,7 +6,7 @@ import { natureBatches, compactVisibleDecoration } from './nature-art.js';
 const SIZE=256,FINE={grass:2};
 const UNIT={leaf:1.7,grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
 const SEED=['grass','roof','stone','sand','water','wood','fabric','leaf']; // 무늬마다 정해 둔 난수의 차례. 새 무늬는 뒤에 더한다
-const bases=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
+const bases=new Map(),firsts=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
 function rng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 function rounded(g,x,y,w,h,r){
   r=Math.min(r,w/2,h/2);g.beginPath();g.moveTo(x+r,y);g.lineTo(x+w-r,y);
@@ -52,7 +52,7 @@ function baseCanvas(kind){
       }
     }
   }else if(kind==='leaf'){
-    // 잎 뭉치: 밝은 잎과 그늘진 잎을 포갠다. 평균 밝기를 1에 가깝게 두어 계절의 빛깔을 바꾸지 않는다
+    // 잎 뭉치: 밝은 잎과 그늘진 잎을 포갠다. 무늬가 어둡게 하는 만큼은 잎의 꼭짓점 색(LEAF_LIFT)이 밝혀 계절의 빛깔을 지킨다
     g.fillStyle='#efefef';g.fillRect(0,0,SIZE,SIZE);
     for(let i=0;i<190;i++){
       const x=r()*SIZE,y=r()*SIZE,a=r()*Math.PI*2,l=13+r()*8,w=l*.5,tone=i%3===0?'rgba(70,84,70,.13)':'rgba(255,255,255,.42)';
@@ -89,7 +89,9 @@ export function surfaceMap(kind,w=UNIT[kind],d=UNIT[kind]){
   if(!UNIT[kind])throw new Error('알 수 없는 미술 무늬: '+kind);
   const key=kind+':'+w+':'+d;if(maps.has(key))return maps.get(key);
   if(!bases.has(kind))bases.set(kind,baseCanvas(kind));
-  const tex=new THREE.CanvasTexture(bases.get(kind));tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
+  // 크기마다 되풀이하는 수만 다르다. 사본은 그림(Source)을 함께 써서 그래픽 메모리에 한 번만 올라간다
+  const first=firsts.get(kind),tex=first?first.clone():new THREE.CanvasTexture(bases.get(kind));if(first)tex.needsUpdate=true;else firsts.set(kind,tex);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
   maps.set(key,tex);return tex;
 }
 export function worldUV(geo,unit=6){
@@ -137,6 +139,7 @@ function leafUV(tri){
  const n=new THREE.Vector3().subVectors(tri[1],tri[0]).cross(new THREE.Vector3().subVectors(tri[2],tri[0])),x=Math.abs(n.x),y=Math.abs(n.y),z=Math.abs(n.z);
  return tri.flatMap(v=>(y>=x&&y>=z?[v.x,v.z]:x>=z?[v.z,v.y]:[v.x,v.y]).map(k=>k/UNIT.leaf));
 }
+const LEAF_LIFT=1.17; // 잎 무늬의 평균 밝기(선형 0.85)를 되돌린다
 // 마당 잎(2026-12-26): 가까운 것과 크게 보이는 것은 170, 먼 것(low)은 78삼각형. 전에는 240, 96, 60이었고 먼 나무가 육각형으로 보였다.
 // dense: 숲길과 덤불의 두 덩이 40삼각형 그대로.
 export function canopyGeometry(radius,{dense=false,low=false,medium=false}={}){
@@ -150,7 +153,7 @@ export function canopyGeometry(radius,{dense=false,low=false,medium=false}={}){
   lobes.forEach(([x,y,z,sx,sy,sz],own)=>tris[own].forEach((tri,t)=>{ if(hidden(tri,own))return; uvs.push(...leafUV(tri)); for(let i=t*3;i<t*3+3;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
-    const k=dense?1:.78+.24*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8));colors.push(k,k,k*.975);
+    const k=dense?1:LEAF_LIFT*(.80+.20*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8)));colors.push(k,k,k*.975);
   }}));
   unit.dispose();const geo=indexedArt(verts,normals,colors,uvs);geo.name='canopy';canopies.set(key,geo);return geo;
 }
