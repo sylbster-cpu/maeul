@@ -23,5 +23,5 @@ export function buildFound(kind) {
     part(new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7), 0xf3e6cc, 0.08);
     part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd98c5f, 0.14);
   } else part(new THREE.ConeGeometry(0.06, 0.44, 5), FOUND_COLORS.feather, 0.07).rotation.z = Math.PI / 2;
-  return kind === 'feather' ? g : bake(g); // 솔방울은 공 열한 개다. 따로 그리면 숲에 놓인 넷만으로 그리기 명령이 44개였다. 깃털은 한 조각이고 겨울에 빛깔을 바꾼다
+  return kind === 'feather' ? g : bake(g); // 솔방울은 공 열한 개라, 숲에 넷 놓인 날에는 그리기 명령이 44개였다(그림자 빼고). 깃털은 한 조각이고 겨울에 빛깔을 바꾼다
 }

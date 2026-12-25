@@ -37,11 +37,12 @@ export function bake(group) {
 }
 
 // 같은 재질을 쓰는 조각끼리 하나로 잇는다(2026-12-25). 재질은 그대로 두어 무늬와 빛깔이 바뀌지 않는다. 움직이지 않는 조각에만 쓴다.
+// 옮기지 않는 것: 이름과 userData, 꼭짓점 색(그런 조각은 그대로 둔다). 감춘 묶음 안의 조각도 이으면 보인다
 // 조각 하나가 그리기 명령 하나이고, 그림자를 드리우면 그림자를 그릴 때 하나가 더 든다. keep(기하): 만든 기하를 부르는 쪽이 버릴 수 있게 받는다
 export function fuse(group, keep = (geo) => geo) {
   group.updateMatrixWorld(true); const inverse = group.matrixWorld.clone().invert(), sets = new Map();
   group.traverse((o) => {
-    if (!o.isMesh || o === group || o.isInstancedMesh || o.children.length || Array.isArray(o.material) || !o.visible) return;
+    if (!o.isMesh || o === group || o.isInstancedMesh || o.children.length || Array.isArray(o.material) || o.material.vertexColors || !o.visible) return;
     const key = `${o.material.uuid}:${o.castShadow}:${o.receiveShadow}`; if (!sets.has(key)) sets.set(key, []); sets.get(key).push(o);
   });
   for (const list of sets.values()) {

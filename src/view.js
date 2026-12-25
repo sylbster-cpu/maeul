@@ -375,7 +375,7 @@ export function createView({ canvas, assets, store }) {
     const doorGroup = new THREE.Group();
     doorGroup.add(box(trimMat, 1.62, 2.36, 0.16, 0, base + 1.18, front + 0.02));
     if (doorHinge) untrackShadow(doorHinge); // 앞서 지은 집의 문
-    doorHinge = new THREE.Group();
+    doorHinge = new THREE.Group(); doorHinge.name = 'DoorHinge';
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
@@ -494,7 +494,7 @@ export function createView({ canvas, assets, store }) {
 
   // ---- 가구 ----
   // 코드로 그리는 물건은 만드는 값이 크다(꽃수레는 조각 147개를 합친다). 한 번 만든 모양을 두고 기하와 재질을 나눠 쓴다.
-  // 전에는 끌어서 놓는 동안 손가락이 움직일 때마다, 집을 고칠 때마다 다시 만들었다. 화환은 물건마다 모양이 달라 나눠 쓰지 않는다
+  // 전에는 끌어서 놓는 동안 손가락이 움직일 때마다, 집을 고칠 때마다 다시 만들었다. 화환은 생김새(look)마다 하나씩 두고, 많아지면 오래된 것부터 버린다
   const shapes = new Map();
   // once: 목록 그림처럼 한 번만 쓰고 버릴 것. 모양을 남겨 두지 않는다
   function makeObject(partId, look, once = false) {
@@ -502,9 +502,17 @@ export function createView({ canvas, assets, store }) {
     const group = new THREE.Group();
     if (part.wreath) {
       // 화환: 물건마다 다른 모양(look)으로 코드로 그린다(wreath-model.js). 목록 그림에는 처음 모양을 쓴다
-      const node = buildWreath(look || undefined);
-      node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
-      group.add(node);
+      const key = `wreath:${JSON.stringify(look || null)}`; let node = shapes.get(key);
+      if (!node) {
+        node = buildWreath(look || undefined);
+        if (once) node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
+        else {
+          const old = [...shapes.keys()].filter((k) => k.startsWith('wreath:')); // 버린 것을 아직 쓰고 있으면 three.js 가 다시 올린다
+          if (old.length >= 24) { shapes.get(old[0]).traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); shapes.delete(old[0]); }
+          shapes.set(key, node);
+        }
+      }
+      group.add(node.clone(true));
       return group;
     }
     if (part.found || part.made || part.good || part.care || part.isle || part.wood) {

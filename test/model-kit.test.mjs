@@ -5,16 +5,17 @@ import * as THREE from '../src/three.js';
 import { fuse } from '../src/model-kit.js';
 import { roofSlab } from '../src/art-style.js';
 import { buildFound } from '../src/found-model.js';
+import { buildWreath } from '../src/wreath-model.js';
 
 const meshes = (g) => { const list = []; g.traverse((o) => { if (o.isMesh) list.push(o); }); return list; };
-// 삼각형마다 세 점의 자리(그룹 안의 좌표). 이은 앞뒤를 견준다. 감는 차례가 뒤집히면 다른 글이 되게 가장 작은 점부터 돌려 적는다
+// 삼각형마다 세 점의 자리(그룹 안의 좌표), 음영의 방향, 무늬의 자리, 그림자를 드리우고 받는지. 이은 앞뒤를 견준다. 감는 차례가 뒤집히면 다른 글이 되게 가장 작은 점부터 돌려 적는다
 function faces(group) {
   group.updateMatrixWorld(true); const inverse = group.matrixWorld.clone().invert(), out = [], v = new THREE.Vector3();
   for (const o of meshes(group)) {
-    const m = inverse.clone().multiply(o.matrixWorld), P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, flip = m.determinant() < 0;
+    const m = inverse.clone().multiply(o.matrixWorld), { position: P, normal: N, uv: U } = o.geometry.attributes, turn = new THREE.Matrix3().getNormalMatrix(m), I = o.geometry.index, n = I ? I.count : P.count, flip = m.determinant() < 0;
     for (let i = 0; i < n; i += 3) {
-      const p = [0, 1, 2].map((k) => { v.fromBufferAttribute(P, I ? I.getX(i + k) : i + k).applyMatrix4(m); return [v.x, v.y, v.z].map((x) => (Math.round(x * 1000) / 1000 + 0).toFixed(3)).join(' '); });
-      if (flip) p.reverse(); const at = p.indexOf([...p].sort()[0]); out.push(`${o.material.name}|${[p[at], p[(at + 1) % 3], p[(at + 2) % 3]].join('|')}`);
+      const p = [0, 1, 2].map((k) => { const j = I ? I.getX(i + k) : i + k, near = (...list) => list.map((x) => (Math.round(x * 100) / 100 + 0).toFixed(2)).join(' '); v.fromBufferAttribute(P, j).applyMatrix4(m); const at = near(v.x, v.y, v.z); v.fromBufferAttribute(N, j).applyMatrix3(turn).normalize(); return `${at} / ${near(v.x, v.y, v.z)} / ${near(U.getX(j), U.getY(j))}`; });
+      if (flip) p.reverse(); const at = p.indexOf([...p].sort()[0]); out.push(`${o.material.name}${o.castShadow}${o.receiveShadow}|${[p[at], p[(at + 1) % 3], p[(at + 2) % 3]].join('|')}`);
     }
   }
   return out.sort();
@@ -23,7 +24,7 @@ function sample() {
   const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeometry(0.4, 6, 5), a = new THREE.MeshStandardMaterial(), b = new THREE.MeshStandardMaterial(); a.name = 'a'; b.name = 'b';
   const root = new THREE.Group(), inner = new THREE.Group(); root.position.set(3, 1, -2); root.rotation.y = 0.7; inner.position.x = 2; inner.rotation.z = 0.4; root.add(inner);
   const put = (to, geo, m, x, sx, shadow = true) => { const o = new THREE.Mesh(geo, m); o.position.x = x; o.scale.set(sx, 0.5, 1.2); o.castShadow = shadow; o.receiveShadow = true; to.add(o); };
-  put(root, box, a, 0, 1); put(root, ball, a, 1, -1); put(inner, box, a, 0.5, 2); put(root, box, b, -1, 1); put(root, box, a, 4, 1, false);
+  put(root, box, a, 0, 1); put(root, ball, a, 1, -1); put(inner, box, a, 0.5, 2); put(root, box, b, -1, 1); put(root, box, a, 4, 1, false); root.children.at(-1).receiveShadow = false;
   return root;
 }
 
@@ -32,7 +33,6 @@ test('이은 뒤에도 면의 자리와 앞뒤, 재질이 같다(뒤집힌 조�
   assert.deepEqual(faces(g), before);
   // 재질 a 의 그림자 있는 셋이 하나로. 재질 b 와 그림자 없는 a 는 그대로
   assert.equal(list.length, 3); assert.equal(list.filter((o) => o.material.name === 'a').length, 2); assert.equal(list.filter((o) => !o.castShadow).length, 1);
-  for (const o of list) assert.ok(o.geometry.attributes.normal.array.every(Number.isFinite) && o.geometry.attributes.uv);
 });
 test('이으면서 만든 기하를 부르는 쪽이 받고, 여러 재질을 쓰는 조각은 건드리지 않는다', () => {
   const g = sample(), many = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [1, 2, 3, 4, 5, 6].map(() => new THREE.MeshStandardMaterial())); g.add(many);
@@ -45,3 +45,11 @@ test('지붕 한 쪽은 세 번에 그리고, 면마다 재질이 전과 같다'
   slab.userData.temp = true; assert.equal(box.userData.temp, undefined); // 단 표시가 본래 기하로 새면 집의 상자를 하나도 묶지 못한다
 });
 test('줍는 것은 하나에 그리기 명령 하나다', () => { for (const kind of ['pinecone', 'mushroom', 'feather']) assert.equal(meshes(buildFound(kind)).length, 1, kind); });
+test('꼭짓점 색을 쓰는 조각은 잇지 않는다(색을 옮기지 않으므로)', () => {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true }), g = new THREE.Group(); for (const x of [0, 2]) { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = x; g.add(o); }
+  fuse(g); assert.equal(meshes(g).length, 2);
+});
+test('화환은 고리, 잎 두 빛깔, 리본, 누름 원판에 꽂은 것을 더한 만큼만 그린다', () => {
+  const g = buildWreath({ slots: ['pinecone', 'mushroom', 'feather', null, null, null], ribbon: 'red' }), list = meshes(g);
+  assert.equal(list.length, 5 + 3); assert.equal(list.filter((o) => o.userData.pickOnly).length, 1); // 원판은 이어지면 안 된다(미리 보기에서 감춘다)
+});

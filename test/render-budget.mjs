@@ -68,5 +68,14 @@ export default async function renderBudget(page, { logs }) {
   }
   logs.push(`측정  가장 빠듯한 장면이 예산의 그리기 명령 ${Math.round(worst.calls * 100)}%, 삼각형 ${Math.round(worst.triangles * 100)}%를 썼다`);
   await g(() => history.replaceState(null, '', location.pathname));
+  // 합친 조각이 도로 나뉘지 않았다. 위의 한도는 20% 넉넉해서 하나씩 나뉘는 것은 알리지 못한다(독립 검토 2026-12-25)
+  const parts = await g(() => {
+    const count = (o) => { let n = 0; o.traverse((m) => { if (m.isMesh) n++; }); return n; }, out = { 연주대: 0, 작업대: 0, 씨앗: 0, 문: 0, 지붕: [] };
+    window.__game.view.outside.traverse((o) => {
+      if (o.name === '광장 연주대') out.연주대 = count(o); else if (o.name === '광장 작업대') out.작업대 = count(o); else if (o.name === 'FarmSeed') out.씨앗 = Math.max(out.씨앗, count(o)); else if (o.name === 'DoorHinge') out.문 = count(o);
+      else if (o.isMesh && Array.isArray(o.material) && o.material.length === 6) out.지붕.push(o.geometry.groups.length);
+    }); return out;
+  });
+  say('합친 조각이 그대로다(연주대와 작업대는 표지까지 둘, 씨앗 셋, 문 셋, 지붕 한 쪽 셋)', parts.연주대 === 2 && parts.작업대 === 2 && parts.씨앗 === 3 && parts.문 === 3 && parts.지붕.length === 4 && parts.지붕.every((n) => n === 3), parts);
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }
