@@ -60,3 +60,28 @@ export function fuse(group, keep = (geo) => geo) {
   }
   return group;
 }
+
+// 빛깔만 다르고 나머지가 같은 조각을 꼭짓점 색으로 잇는다(2026-12-25). bake 와 달리 윤기, 빛남, 양면, 그림자가 다르면 따로 두어 모양이 바뀌지 않는다.
+// 부를 때마다 새 기하와 재질을 만드는 모델에만 쓴다(이은 조각의 것은 버린다). 그대로 두는 것: 비치는 조각, 무늬가 있는 조각, still 에 적은 움직이는 조각과 그 안
+export function tint(group, still = []) {
+  group.updateMatrixWorld(true); const inverse = group.matrixWorld.clone().invert(), sets = new Map(), apart = new Set();
+  for (const root of still) root.traverse((o) => apart.add(o));
+  group.traverse((o) => {
+    const m = o.material; if (!o.isMesh || o === group || o.isInstancedMesh || o.children.length || !o.visible || apart.has(o) || !m.isMeshStandardMaterial || m.transparent || m.vertexColors || m.map) return;
+    const key = [m.roughness, m.metalness, m.emissive.getHex(), m.emissiveIntensity, m.side, m.flatShading, o.castShadow, o.receiveShadow, o.renderOrder].join(); if (!sets.has(key)) sets.set(key, []); sets.get(key).push(o);
+  });
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const position = [], normal = [], tones = [], index = [];
+    for (const o of list) {
+      const matrix = inverse.clone().multiply(o.matrixWorld), { position: P, normal: N } = o.geometry.attributes, from = position.length / 3, flip = matrix.determinant() < 0, I = o.geometry.index, { r, g, b } = o.material.color; normalMatrix.getNormalMatrix(matrix);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(matrix); position.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(normalMatrix).normalize(); normal.push(v.x, v.y, v.z); tones.push(r, g, b); }
+      const n = I ? I.count : P.count; for (let i = 0; i < n; i += 3) for (const k of flip ? [0, 2, 1] : [0, 1, 2]) index.push(from + (I ? I.getX(i + k) : i + k));
+    }
+    const geo = new THREE.BufferGeometry(); for (const [name, values] of [['position', position], ['normal', normal], ['color', tones]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(values, 3)); geo.setIndex(index);
+    const material = list[0].material.clone(); material.color.set(0xffffff); material.vertexColors = true;
+    const mesh = new THREE.Mesh(geo, material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.renderOrder = list[0].renderOrder;
+    for (const o of list) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } group.add(mesh);
+  }
+  return group;
+}

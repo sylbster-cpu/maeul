@@ -6,6 +6,7 @@ import { partOf } from './parts.js';
 import { buildCrafted } from './craft-model.js';
 import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
+import { fuse } from './model-kit.js';
 import { pixelRatio, browserQuality } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
@@ -87,6 +88,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
   const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat);
   const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=canopyGeometry(1,{dense:true});
+  const trees=new THREE.Group();scene.add(trees);
   function tree(x,z,scale) {
     const group=new THREE.Group();
     const stem=new THREE.Mesh(trunkGeo,trunk); stem.position.y=0.8;
@@ -96,15 +98,17 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       crown.scale.set(0.92-i*0.16,0.88-i*0.09,0.86-i*0.14); group.add(crown);
     }
     group.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
-    group.position.set(x,0,z); group.scale.setScalar(scale);scene.add(group);
+    group.position.set(x,0,z); group.scale.setScalar(scale);trees.add(group);
   }
   // 숲 풍경은 배치 칸 밖에만 놓는다. 입구와 화면 앞쪽을 가리지 않는다.
   for(const [x,z,s] of [[-1.05,6.8,1.05],[-0.5,SHELTER_SIZE+1.15,1.25],[2.1,SHELTER_SIZE+1.5,0.8],
     [6.5,SHELTER_SIZE+1.5,1],[10.1,SHELTER_SIZE+1.7,0.85],[SHELTER_SIZE+1.1,SHELTER_SIZE+0.5,1.1]])tree(x,z,s);
+  fuse(trees); // 나무 여섯을 재질마다 하나로(줄기 하나, 잎 셋)
   const rock=mat(0xb6b5a0,{vertexColors:true}),stoneGeo=roundedRockGeometry(THREE,.26);
-  for(const [x,z,s] of [[-0.6,3.1,1],[SHELTER_SIZE+0.65,2.5,0.8],[SHELTER_SIZE+0.8,3.2,1.2],[0.4,-0.45,0.7],[SHELTER_SIZE-0.5,-0.55,0.75]]) {
-    const n=new THREE.Mesh(stoneGeo,rock);n.position.set(x,0.09,z);n.scale.set(s,s*0.65,s);n.castShadow=true;scene.add(n);
-  }
+  const stones=[[-0.6,3.1,1],[SHELTER_SIZE+0.65,2.5,0.8],[SHELTER_SIZE+0.8,3.2,1.2],[0.4,-0.45,0.7],[SHELTER_SIZE-0.5,-0.55,0.75]];
+  const stoneSet=new THREE.InstancedMesh(stoneGeo,rock,stones.length),stoneAt=new THREE.Object3D();stoneSet.castShadow=true;
+  stones.forEach(([x,z,s],i)=>{stoneAt.position.set(x,0.09,z);stoneAt.scale.set(s,s*0.65,s);stoneAt.updateMatrix();stoneSet.setMatrixAt(i,stoneAt.matrix);});
+  scene.add(stoneSet);
   addGroundBlooms(scene,[[-1,2,.6,11],[-1,9,.65,13],[SHELTER_SIZE+1,5,.6,11],[3,SHELTER_SIZE+1,.8,12],[9,SHELTER_SIZE+1,.8,12]],{y:-.322});
   const gridPoints=[];
   for(let i=0;i<=SHELTER_SIZE;i++)gridPoints.push(i,0.012,0,i,0.012,SHELTER_SIZE,0,0.012,i,SHELTER_SIZE,0.012,i);

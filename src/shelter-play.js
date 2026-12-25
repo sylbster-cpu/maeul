@@ -215,7 +215,10 @@ function openCatalog(){
   if(!canEdit())return;
   // 걷다가 꾸미기를 열면 멈춘다. 앉아 있었으면 일어나므로 친구에게도 일어난 것으로 알린다
   // (2026-12-07 GPT 검토: 알리지 않아 친구 화면에는 계속 앉아 있었다)
-  if(mode==='walk'){view.character.stop();setMode('place');syncPose();}
+  const entering=mode==='walk';
+  if(entering){view.character.stop();setMode('place');syncPose();}
+  // 여섯 개를 다 놓았으면 골라도 놓지 못한다. 목록 대신 내 가구를 고르게 한다(목록은 아래 '가구 ▴'로 연다)
+  if(entering&&used()>=SLOTS.length){message('여섯 개를 다 놓았습니다. 내 가구를 누르면 옮기거나 치웁니다');return;}
   showSheet(true);
 }
 function remember(){

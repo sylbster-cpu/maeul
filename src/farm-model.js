@@ -1,6 +1,7 @@
 // 거둔 것으로 만든 것(순무 바구니, 딸기 바구니, 해바라기 화병, 고등어 조림, 붕어찜, 감성돔 구이, 송사리 어항)의 모양(2026-12-16, 조림은 12-17, 찜·구이·어항은 12-22). 모델 파일 없이 코드로 그린다. 앞면은 +Z 를 본다.
 // 부를 때마다 새 기하와 재질을 만든다. 버리는 쪽이 dispose 한다. 크기 1 일 때 한 칸(1×1) 안에 든다
 import * as THREE from './three.js';
+import { tint } from './model-kit.js';
 
 const solid = (geo, color, opts = {}) => {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts }));
@@ -247,7 +248,7 @@ function medakaBowl() {
 const BUILD = { turnip_basket: turnipBasket, berry_basket: berryBasket, sunflower_vase: sunflowerVase, mackerel_stew: mackerelStew, crucian_stew: crucianStew, porgy_grill: porgyGrill, medaka_bowl: medakaBowl };
 // item: farming.js MAKES 의 이름. 모르는 것이면 빈 묶음을 돌려준다
 export function buildMade(item) {
-  const g = BUILD[item] ? BUILD[item]() : new THREE.Group();
+  const g = BUILD[item] ? tint(BUILD[item]()) : new THREE.Group(); // 조각이 스무 개 안팎이라 이어 그린다
   g.name = `Made:${item}`;
   return g;
 }

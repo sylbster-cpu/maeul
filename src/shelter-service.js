@@ -1,12 +1,19 @@
 // 공동 쉼터만 읽고 쓴다. 개인 집과 방명록의 문서·저장소를 참조하지 않는다.
 import { createShelter, readShelter, validShelterId, memberMark, MARKS, apply, cloneShelterData } from './shelter-state.js';
 
-// 동시에 쓰는 친구 때문에 판 번호가 바뀌었을 때만 바깥에서 최대 세 번 시도한다.
+// 동시에 쓰는 친구 때문에 판 번호가 바뀌었을 때 바깥에서 다시 시도한다(모두 여섯 번까지, 2026-12-25).
 // Firestore SDK가 일반적으로 재시도하는 ABORTED와 달리, 규칙에서 거절된 permission-denied는
 // 자동 재시도되지 않을 수 있다. 권한이 실제로 없거나 규칙이 틀렸다면 무한 재시도하지 않는다.
-const MAX_CONTENTION_ATTEMPTS = 3;
+const MAX_CONTENTION_ATTEMPTS = 6;
+// 친구의 저장이 끝나기 직전에 거절되면, 다시 읽어도 판 번호가 아직 그대로일 수 있다(넷이 동시에 꾸미는 시험에서 나왔다).
+// 그래서 판이 그대로여도 두 번은 더 해 본다. 이어서 또 거절되면 정말 권한이 없는 것이다
+const MAX_SAME_REVISION = 2;
+// 거절된 사람들이 한꺼번에 다시 쓰면 또 겹친다. 사람마다 다른 시간을 쉰다(거듭될수록 길게. 한 번에 길어야 0.5초)
+export const retryDelay = (attempt, random = Math.random) => Math.round((0.3 + 0.7 * random()) * Math.min(500, 80 * (attempt + 1)));
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+export const SHELTER_BUSY = '친구가 계속 꾸미고 있습니다. 잠시 뒤 다시 해 주세요';
 
-export function createShelterService({ uid, db, api }) {
+export function createShelterService({ uid, db, api, wait = pause, random = Math.random }) {
   createShelter(uid);
   const ref = (id) => {
     if (!validShelterId(id)) throw new Error('쉼터 초대 주소가 잘못되었습니다');
@@ -19,6 +26,7 @@ export function createShelterService({ uid, db, api }) {
   const data = (state) => ({ ...state, updatedAt: api.serverTimestamp() });
 
   async function transact(target, plan) {
+    let same = 0;
     for (let attempt = 0; attempt < MAX_CONTENTION_ATTEMPTS; attempt++) {
       let attemptedRevision = null;
       try {
@@ -33,12 +41,14 @@ export function createShelterService({ uid, db, api }) {
       } catch (error) {
         if (error?.code !== 'permission-denied' || attemptedRevision === null) throw error;
         const fresh = read(await api.getDocFromServer(target));
-        // 실제 권한 오류는 숨기지 않는다. 내가 쓰려던 판 이후 새 변경이 있을 때만 다시 검증한다.
-        if (fresh.revision <= attemptedRevision) throw error;
+        // 실제 권한 오류는 숨기지 않는다. 판이 그대로인 거절이 거듭되면 그대로 알린다.
+        if (fresh.revision > attemptedRevision) same = 0;
+        else if (++same > MAX_SAME_REVISION) throw error;
         const next = plan(fresh); // 칸 충돌, 낡은 가구, 가득 찬 쉼터라면 명확한 규칙 오류
         if (next === fresh) return fresh; // 같은 UID의 다른 탭이 먼저 참여한 경우
         if (attempt + 1 === MAX_CONTENTION_ATTEMPTS)
-          throw new Error('친구가 계속 꾸미고 있습니다. 잠시 뒤 다시 해 주세요');
+          throw new Error(SHELTER_BUSY);
+        await wait(retryDelay(attempt, random));
       }
     }
     throw new Error('쉼터 변경을 확인할 수 없습니다');

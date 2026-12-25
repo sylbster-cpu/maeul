@@ -8,8 +8,16 @@ on:
       - 'firebase.json'
       - 'test/firestore-rules.mjs'
       - 'test/firestore-trades.mjs'
+      - 'test/firestore-four.mjs'
       - 'src/trade.js'
       - 'src/trade-service.js'
+      - 'src/shelter-service.js'
+      - 'src/shelter-session.js'
+      - 'src/shelter-state.js'
+      - 'src/shelter-presence.js'
+      - 'src/shelter-presence-service.js'
+      - 'src/shelter-together.js'
+      - 'src/online-data.js'
       - '.github/workflows/firebase-rules.yml'
   push:
     branches: [main]
@@ -18,8 +26,16 @@ on:
       - 'firebase.json'
       - 'test/firestore-rules.mjs'
       - 'test/firestore-trades.mjs'
+      - 'test/firestore-four.mjs'
       - 'src/trade.js'
       - 'src/trade-service.js'
+      - 'src/shelter-service.js'
+      - 'src/shelter-session.js'
+      - 'src/shelter-state.js'
+      - 'src/shelter-presence.js'
+      - 'src/shelter-presence-service.js'
+      - 'src/shelter-together.js'
+      - 'src/online-data.js'
       - '.github/workflows/firebase-rules.yml'
   workflow_dispatch:
 
@@ -46,4 +62,4 @@ jobs:
 
       - name: 실서버 없이 Firestore 권한 시험
         run: |
-          npx firebase emulators:exec --only firestore --project demo-maeul-online "node test/firestore-rules.mjs && node test/firestore-trades.mjs"
+          npx firebase emulators:exec --only firestore --project demo-maeul-online "node test/firestore-rules.mjs && node test/firestore-trades.mjs && node test/firestore-four.mjs"
