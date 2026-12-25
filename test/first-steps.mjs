@@ -42,9 +42,11 @@ export default async function firstSteps(page, { out, logs }) {
   await put(31.5, -26.5); let caught = false; const seen = [];
   const bugButton = () => g(() => [...document.querySelectorAll('.life-actions:not(.farm-actions):not([hidden]) button')].at(-1)?.textContent || '');
   for (let n = 0; n < 12 && !caught; n++) {
-    // 서는 자리는 초원 안에서 고른다: 가장자리의 곤충은 등 뒤 4.2칸이 초원 밖이라 고르지 못했다(24번에 3번. 2026-12-25 main 의 screens 실패)
+    // 서는 자리는 초원 안에서 고른다: 가장자리의 곤충은 등 뒤 4.2칸이 초원 밖이라 고르지 못했다(24번에 3번)
     const no = await g(async (k) => { const { areaAt } = await import('/src/commons.js'), G = window.__game, list = G.life.insects, i = list.findIndex((b, j) => j >= k % list.length && !b.cooldown && b.species.kind !== 'hop'); if (i < 0) return -1; const b = list[i], a = [2.2, -2.2, 2.7, -2.7, 1.7, -1.7, 3.14].map((t) => b.face + t).find((t) => areaAt(b.x + Math.sin(t) * 4.2, b.z + Math.cos(t) * 4.2) === 'meadow'); if (a === undefined) return -1; G.character.setPlace('yard', b.x + Math.sin(a) * 4.2, b.z + Math.cos(a) * 4.2, 0); G.view.snapFocus(b.x, b.z); return i; }, n); if (no < 0) { await page.waitForTimeout(500); continue; }
     await page.waitForTimeout(300); await g((i) => window.__game.life.action(`life:bug:${i}`), no);
+    // 단추의 글은 다음 화면에서 바뀐다. 화면 사이가 긴 기계(CI)에서 바로 읽으면 고르기 전의 글이라 물러나게 된다: 350ms 간격에서 8번에 6번이었다
+    await until(() => { const t = [...document.querySelectorAll('.life-actions:not(.farm-actions):not([hidden]) button')].at(-1)?.textContent; return t && t !== '가까운 곤충 찾기'; }, null, 10000);
     const end = Date.now() + 25000; let asked = null;
     while (Date.now() < end) {
       const label = await bugButton(); if (seen.at(-1) !== label) seen.push(label);
@@ -54,7 +56,7 @@ export default async function firstSteps(page, { out, logs }) {
       await page.waitForTimeout(120);
     }
   }
-  say('다가가기로 곤충 곁까지 걸어가 잡는다', caught && seen.includes('다가가기') && seen.includes('멈추기'), seen);
+  say('다가가기로 곤충 곁까지 걸어가 잡는다', caught && seen.includes('다가가기') && seen.includes('멈추기'), { seen, now: await g(() => { const G = window.__game, p = G.character.pos; return { area: G.areaAt(p.x, p.z), bugs: G.life.insects.map((b) => `${b.species.kind} ${b.cooldown ? Math.round(b.cooldown) + '초 뒤' : Math.hypot(b.x - p.x, b.z - p.z).toFixed(1)}`) }; }) });
   say('잡고 나면 살금살금이 꺼진다', await until(() => !window.__game.life.sneak, null, 5000)); await shot('1-bug');
 
   // 5) 작업대: 공동 쉼터에만 놓는 것은 맨 뒤에 있고 그렇게 적혀 있다
