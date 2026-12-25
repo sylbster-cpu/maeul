@@ -503,6 +503,7 @@ export function createView({ canvas, assets, store }) {
     if (part.wreath) {
       // 화환: 물건마다 다른 모양(look)으로 코드로 그린다(wreath-model.js). 목록 그림에는 처음 모양을 쓴다
       const key = `wreath:${JSON.stringify(look || null)}`; let node = shapes.get(key);
+      if (node) { shapes.delete(key); shapes.set(key, node); } // 쓴 것을 맨 뒤로 옮겨 오래 안 쓴 것부터 버린다
       if (!node) {
         node = buildWreath(look || undefined);
         if (once) node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
@@ -732,7 +733,7 @@ export function createView({ canvas, assets, store }) {
         const node = makeObject(item.part, item.look);
         node.traverse((o) => {
           if (!o.isMesh) return;
-          if (o.material?.userData.temp) o.material.dispose(); // 주운 것·화환의 재질은 버린다
+          if (o.material?.userData.temp) o.material.dispose(); // 한 번만 쓰려고 만든 재질만 버린다(나눠 쓰는 것에는 표시가 없다)
           if (o.userData.pickOnly) { o.visible = false; return; } // 화환의 누름 판정 원판은 미리 보기에 그리지 않는다
           o.material = mat; o.castShadow = false; o.receiveShadow = false;
         });

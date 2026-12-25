@@ -41,7 +41,8 @@ export default async function firstSteps(page, { out, logs }) {
   // 4) 초원: 다가가기를 누르면 살금살금 걸어가 잡을 수 있다. 잡고 나면 걸음이 돌아온다
   await put(31.5, -26.5); let caught = false; const seen = [];
   const bugButton = () => g(() => [...document.querySelectorAll('.life-actions:not(.farm-actions):not([hidden]) button')].at(-1)?.textContent || '');
-  for (let n = 0; n < 12 && !caught; n++) {
+  const until150 = Date.now() + 150000; // CI 한도(300초) 안에 까닭을 적고 끝나게
+  for (let n = 0; n < 12 && !caught && Date.now() < until150; n++) {
     // 서는 자리는 초원 안에서 고른다: 가장자리의 곤충은 등 뒤 4.2칸이 초원 밖이라 고르지 못했다(24번에 3번)
     const no = await g(async (k) => { const { areaAt } = await import('/src/commons.js'), G = window.__game, list = G.life.insects, i = list.findIndex((b, j) => j >= k % list.length && !b.cooldown && b.species.kind !== 'hop'); if (i < 0) return -1; const b = list[i], a = [2.2, -2.2, 2.7, -2.7, 1.7, -1.7, 3.14].map((t) => b.face + t).find((t) => areaAt(b.x + Math.sin(t) * 4.2, b.z + Math.cos(t) * 4.2) === 'meadow'); if (a === undefined) return -1; G.character.setPlace('yard', b.x + Math.sin(a) * 4.2, b.z + Math.cos(a) * 4.2, 0); G.view.snapFocus(b.x, b.z); return i; }, n); if (no < 0) { await page.waitForTimeout(500); continue; }
     await page.waitForTimeout(300); await g((i) => window.__game.life.action(`life:bug:${i}`), no);
