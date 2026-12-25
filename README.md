@@ -108,6 +108,8 @@ npm test
 
 배포된 게임이 저장소와 같은지는 `main`에 올라간 뒤 CI의 「배포 확인」(`tools/check-site.mjs`)이 봅니다. 손으로는 `node tools/check-site.mjs https://sylbster-cpu.github.io/maeul/` 로 돌립니다.
 
+네 사람이 다 찬 쉼터(친구 셋의 이름표와 말풍선, 함께 걷기, 그리는 양, 다섯째 손님. 2026-12-25)는 `TOUCH=1 node tools/shot.mjs /shelter.html shots/shelter-four 390 844 test/shelter-four.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 넷이 동시에 꾸미고 끊겼다 이어지는 것은 실제 규칙으로 `firebase emulators:exec --only firestore --project demo-maeul-online "node test/firestore-four.mjs"`로 봅니다(CI 의 `firestore-rules` 작업).
+
 쉼터의 나눔 좌판(친구와 바꾸기, 내놓기, 거두기. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs "/shelter.html?preview=1" shots/trade 390 844 test/trade.mjs`로 봅니다(작은 화면 360 640, 가로 844 390). 접속이 끊기는 경우는 `test/trade.test.mjs`(단위)와 `test/shelter-online.mjs`가, 보안 규칙은 Firestore 에뮬레이터에서 `test/firestore-trades.mjs`가 봅니다.
 
 캔버스에 그린 화면(간판과 단추, 메뉴, 수첩, 이야기 창, 이름표, 목록 넘기기, 화면 돌리기, 그리지 못할 때. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/canvas-ui 390 844 test/canvas-ui.mjs` 로, 작은 화면은 `320 568`, 어두운 테마는 앞에 `SCHEME=dark` 를 붙여 돌립니다. 공유·온라인·계정·화환·요리 창과 쉼터, 작은 연주의 화면은 `test/canvas-pages.mjs` 로 같은 방식으로 확인합니다.
