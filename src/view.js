@@ -1,7 +1,7 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
-import { surfaceMap, roofFaces, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
+import { surfaceMap, roofFaces, roofSlab, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
 import { createThumbs } from './thumbs.js';
 import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
@@ -23,6 +23,7 @@ import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround, seasonMar
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
+import { fuse } from './model-kit.js';
 import { buildWreath } from './wreath-model.js';
 import { buildMade } from './farm-model.js';
 import { buildGood } from './market-model.js';
@@ -353,7 +354,7 @@ export function createView({ canvas, assets, store }) {
     const slope = (d / 2 + over) / Math.cos(angle);
     for (const side of [-1, 1]) {
       const slab = box(roofMat, w + over * 2, thick, slope, 0, base + h + rise - (slope / 2) * Math.sin(angle) + thick * 0.6, side * (slope / 2) * Math.cos(angle));
-      slab.material = roofFaces(roofMat,w+over*2,slope);
+      slab.material = roofFaces(roofMat,w+over*2,slope); slab.geometry = temp(roofSlab(boxGeo));
       slab.rotation.x = side * angle;
       houseGroup.add(slab);
     }
@@ -374,7 +375,7 @@ export function createView({ canvas, assets, store }) {
     const doorGroup = new THREE.Group();
     doorGroup.add(box(trimMat, 1.62, 2.36, 0.16, 0, base + 1.18, front + 0.02));
     if (doorHinge) untrackShadow(doorHinge); // 앞서 지은 집의 문
-    doorHinge = new THREE.Group();
+    doorHinge = new THREE.Group(); doorHinge.name = 'DoorHinge';
     trackShadow(doorHinge);
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
@@ -383,7 +384,7 @@ export function createView({ canvas, assets, store }) {
     for(const y of [.23,1.92])doorHinge.add(box(doorMat,1.19,.11,.035,.64,y,.075));
     const knob = new THREE.Mesh(temp(new THREE.SphereGeometry(0.09, 10, 8)), knobMat);
     knob.position.set(1.08, 1.02, 0.1);
-    doorHinge.add(knob);
+    doorHinge.add(knob); fuse(doorHinge, temp); // 문짝, 홈, 손잡이의 재질 셋
     doorGroup.add(doorHinge);
     doorGroup.add(box(stoneMat, 2, 0.16, 0.7, 0, 0.08, front + 0.45));
     houseGroup.add(doorGroup);
@@ -493,7 +494,7 @@ export function createView({ canvas, assets, store }) {
 
   // ---- 가구 ----
   // 코드로 그리는 물건은 만드는 값이 크다(꽃수레는 조각 147개를 합친다). 한 번 만든 모양을 두고 기하와 재질을 나눠 쓴다.
-  // 전에는 끌어서 놓는 동안 손가락이 움직일 때마다, 집을 고칠 때마다 다시 만들었다. 화환은 물건마다 모양이 달라 나눠 쓰지 않는다
+  // 전에는 끌어서 놓는 동안 손가락이 움직일 때마다, 집을 고칠 때마다 다시 만들었다. 화환은 생김새(look)마다 하나씩 두고, 많아지면 오래된 것부터 버린다
   const shapes = new Map();
   // once: 목록 그림처럼 한 번만 쓰고 버릴 것. 모양을 남겨 두지 않는다
   function makeObject(partId, look, once = false) {
@@ -501,9 +502,18 @@ export function createView({ canvas, assets, store }) {
     const group = new THREE.Group();
     if (part.wreath) {
       // 화환: 물건마다 다른 모양(look)으로 코드로 그린다(wreath-model.js). 목록 그림에는 처음 모양을 쓴다
-      const node = buildWreath(look || undefined);
-      node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
-      group.add(node);
+      const key = `wreath:${JSON.stringify(look || null)}`; let node = shapes.get(key);
+      if (node) { shapes.delete(key); shapes.set(key, node); } // 쓴 것을 맨 뒤로 옮겨 오래 안 쓴 것부터 버린다
+      if (!node) {
+        node = buildWreath(look || undefined);
+        if (once) node.traverse((o) => { if (o.geometry) temp(o.geometry); if (o.material) temp(o.material); });
+        else {
+          const old = [...shapes.keys()].filter((k) => k.startsWith('wreath:')); // 버린 것을 아직 쓰고 있으면 three.js 가 다시 올린다
+          if (old.length >= 24) { shapes.get(old[0]).traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); shapes.delete(old[0]); }
+          shapes.set(key, node);
+        }
+      }
+      group.add(node.clone(true));
       return group;
     }
     if (part.found || part.made || part.good || part.care || part.isle || part.wood) {
@@ -723,7 +733,7 @@ export function createView({ canvas, assets, store }) {
         const node = makeObject(item.part, item.look);
         node.traverse((o) => {
           if (!o.isMesh) return;
-          if (o.material?.userData.temp) o.material.dispose(); // 주운 것·화환의 재질은 버린다
+          if (o.material?.userData.temp) o.material.dispose(); // 한 번만 쓰려고 만든 재질만 버린다(나눠 쓰는 것에는 표시가 없다)
           if (o.userData.pickOnly) { o.visible = false; return; } // 화환의 누름 판정 원판은 미리 보기에 그리지 않는다
           o.material = mat; o.castShadow = false; o.receiveShadow = false;
         });

@@ -10,20 +10,22 @@
 // 14단계(비, 개구리, 다람쥐, 토끼·달팽이, 물웅덩이)를 넣기 전(`ee4df8c`)과 견주면 그리기 명령은 장면마다 많아야 11개, 삼각형은 많아야 3,400개쯤 늘었다.
 // 2026-12-24 마을 주민(15단계)을 넣고 바닷가, 광장, 초원의 밭의 삼각형을 다시 쟀다. 주민 하나가 7,500개쯤이고 화면에 보일 때만 그린다(그림자는 간단한 모양이 대신한다).
 // 가장 많은 때는 셋이 모이는 밤의 광장이고, 합이 그전부터 가장 무겁던 집 앞과 비슷하다.
+// 2026-12-25 움직이지 않는 조각을 합친 뒤(솔방울, 광장 연주대와 작업대, 쉼터 집, 집의 지붕과 문) 그리기 명령 수를 다시 재어 낮췄다. 같은 때 main 은 집 앞 111, 숲 160, 연못가 122, 숲길 87, 광장 89였다.
+// 광장의 삼각형만 37,358에서 40,000으로 올렸다: 그 뒤에 생긴 농원과 장터의 물건이 화면에 들어와 비 오는 밤이 한도의 99%였고, 장터 물건은 날마다 바뀐다.
 // 예산을 넘으면: 넘은 장면과 수를 보고 줄일 수 있는지 먼저 살핀다(같은 모양은 InstancedMesh 한 번으로, 그림자를 드리우지 않게).
 // 꼭 필요한 증가라면 다시 재어 MEASURED 를 고치고 작업 기록에 까닭을 적는다
 const SCENES = [
   // 이름, 서는 자리(x, z), 잰 그리기 명령 수, 잰 삼각형 수
-  ['집 앞', 12, 14, 105, 31791],
-  ['숲', -6.5, -4.6, 131, 23337],
-  ['연못가', 24.6, 18, 123, 29794],
+  ['집 앞', 12, 14, 91, 31791],
+  ['숲', -6.5, -4.6, 110, 23337],
+  ['연못가', 24.6, 18, 104, 29794],
   ['바닷가', 12, 28.5, 32, 22646],
-  ['숲길', -26.5, -3.2, 101, 31514],
-  ['광장', 12, -26, 91, 37358],
+  ['숲길', -26.5, -3.2, 66, 31514],
+  ['광장', 12, -26, 73, 40000],
   ['초원의 밭', 46, -32.5, 72, 29900],
 ];
 // 장터의 큰 물건 여섯을 집 앞에 다 놓았을 때(2026-12-25에 잼). 빈 마당보다 그리기 명령은 다섯, 삼각형은 4,300개쯤 는다
-const BIG = [['stone_lantern', 9, 16], ['folding_screen', 13, 16], ['flower_cart', 8, 18], ['swing', 15, 18], ['garden_pond', 9, 13], ['vine_pavilion', 16, 13]], BIG_COST = ['큰 물건 여섯을 놓은 집 앞', 12, 14, 115, 37400];
+const BIG = [['stone_lantern', 9, 16], ['folding_screen', 13, 16], ['flower_cart', 8, 18], ['swing', 15, 18], ['garden_pond', 9, 13], ['vine_pavilion', 16, 13]], BIG_COST = ['큰 물건 여섯을 놓은 집 앞', 12, 14, 97, 37400];
 const WHENS = [['맑은 낮', '?hour=12&weather=clear'], ['비 오는 밤', '?hour=21&weather=rain']];
 export const callBudget = (calls) => Math.ceil(calls * 1.2) + 4;
 // 삼각형은 20%에 2,000개를 더 둔다: 해변을 줄인 뒤로 잰 값이 작아져, 20%만으로는 새·동물 같은 흔들림(1,500개쯤)에 걸릴 수 있다
@@ -66,5 +68,14 @@ export default async function renderBudget(page, { logs }) {
   }
   logs.push(`측정  가장 빠듯한 장면이 예산의 그리기 명령 ${Math.round(worst.calls * 100)}%, 삼각형 ${Math.round(worst.triangles * 100)}%를 썼다`);
   await g(() => history.replaceState(null, '', location.pathname));
+  // 합친 조각이 도로 나뉘지 않았다. 위의 한도는 20% 넉넉해서 하나씩 나뉘는 것은 알리지 못한다(독립 검토 2026-12-25)
+  const parts = await g(() => {
+    const count = (o) => { let n = 0; o.traverse((m) => { if (m.isMesh) n++; }); return n; }, out = { 연주대: 0, 작업대: 0, 씨앗: 0, 문: 0, 지붕: [] };
+    window.__game.view.outside.traverse((o) => {
+      if (o.name === '광장 연주대') out.연주대 = count(o); else if (o.name === '광장 작업대') out.작업대 = count(o); else if (o.name === 'FarmSeed') out.씨앗 = Math.max(out.씨앗, count(o)); else if (o.name === 'DoorHinge') out.문 = count(o);
+      else if (o.isMesh && Array.isArray(o.material) && o.material.length === 6) out.지붕.push(o.geometry.groups.length);
+    }); return out;
+  });
+  say('합친 조각이 그대로다(연주대와 작업대는 표지까지 둘, 씨앗 셋, 문 셋, 지붕 한 쪽 셋)', parts.연주대 === 2 && parts.작업대 === 2 && parts.씨앗 === 3 && parts.문 === 3 && parts.지붕.length === 4 && parts.지붕.every((n) => n === 3), parts);
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

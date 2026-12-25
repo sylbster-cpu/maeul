@@ -1,6 +1,6 @@
 import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT, kstSlot } from './gathering.js';
@@ -264,7 +264,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
   const FLEE_HINT={fast:'다음에는 살금살금 다가가 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
-  function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||d<2.2;b.cooldown=20+random()*25;b.alert=0;leave(b,'flee');if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
+  let coming=null; // 멀리서 누른 곤충에게 가는 길. 가는 길에 놀란 다른 곤충은 알리지 않는다(누른 곤충이 달아난 것으로 읽힌다)
+  function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||(d<2.2&&!(coming&&coming()>0));b.cooldown=20+random()*25;b.alert=0;leave(b,'flee');if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
   async function catchBug(){
     if(bookBusy||!canUse()||character.place!=='yard'||areaAt(character.pos.x,character.pos.z)!=='meadow'||!selected||!canCatch(selected,character.pos)||character.walking)return;
     const b=selected;bookBusy=true;
@@ -302,7 +303,12 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       return;
     }
     if(key.startsWith('life:bug:')){
-      const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown||areaAt(character.pos.x,character.pos.z)!=='meadow')return;
+      const i=Number(key.split(':')[2]),b=bugs[i];if(!b||b.cooldown)return;
+      // 초원 밖에서 누르면 곤충이 놀라지 않을 자리까지 걸어간다(전에는 아무 일도 없었다. 2026-12-25)
+      if(areaAt(character.pos.x,character.pos.z)!=='meadow'){
+        const to=watchSpot(b,character.pos,(x,z)=>areaAt(x,z)==='meadow'&&!nearCommonSolid(x,z,.34));if(guideWalk.visible)guideWalk.clear();
+        if(to&&walk(to)){coming=character.trackWalk();ui.toast('곤충 가까이 걸어갑니다');}return;
+      }
       // 안내를 따라 걷던 중이면 안내를 끝내고 선다: 곤충을 고른 것은 잡겠다는 뜻이고, 그대로 걸으면 곤충 단추가 숨은 채 곤충이 달아난다(독립 검토 2026-12-23)
       if(guideWalk.visible){guideWalk.clear();character.stop();}
       selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');

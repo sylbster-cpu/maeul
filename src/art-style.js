@@ -80,6 +80,12 @@ export function roofFaces(base,w,d){
   const key=w+':'+d;if(!cache.has(key)){const m=base.clone();m.map=surfaceMap('roof',w,d);m.roughness=.82;m.needsUpdate=true;cache.set(key,m);}
   return [base,base,cache.get(key),base,base,base];
 }
+// 지붕 한 쪽의 기하: 재질이 같은 이웃한 면을 한 번에 그리게 묶는다. 상자 그대로면 여섯 면이 그리기 명령 여섯이다
+export function roofSlab(geo){
+  const g=geo.clone(),[a,,top,c]=geo.groups;g.clearGroups();g.userData={}; // clone 은 userData 를 함께 쓴다. 그대로 두면 여기에 단 표시가 본래 기하에도 붙는다
+  g.addGroup(0,top.start,a.materialIndex);g.addGroup(top.start,top.count,top.materialIndex);g.addGroup(c.start,g.index.count-c.start,c.materialIndex);
+  return g;
+}
 // 잎 덩어리 여러 개를 한 기하로 합쳐 투명도와 바람 처리를 그대로 쓴다.
 // 위치·법선·색이 Float32에서 정확히 같은 꼭짓점만 공유한다. 면과 색을 바꾸지 않는다.
 function indexedArt(pos,nor,col){

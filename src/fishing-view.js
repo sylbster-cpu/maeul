@@ -277,7 +277,7 @@ export function createPondView({ view, figure }) {
     const body = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.3], [0.014, -0.28], [0.02, -0.2], [0.014, -0.1], [0.02, -0.03], [0.044, 0.02], [0.046, 0.07], [0.022, 0.115], [0.044, 0.14], [0.046, 0.17], [0, 0.205]].map(([r, y]) => new THREE.Vector2(r, y)), 7), bodyMat);
     body.rotation.x = Math.PI / 2;
     const wingGeo = new THREE.CircleGeometry(0.5, 8); wingGeo.scale(0.27, 0.075, 1); wingGeo.translate(0.135, 0, 0);
-    const wingMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    const wingMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }); // 얇은 막이라 앞뒤를 나눠 두 번 그리지 않는다
     const wings = [];
     for (const [side, z] of [[1, 0.07], [-1, 0.07], [1, 0.0], [-1, 0.0]]) {
       const w = new THREE.Mesh(wingGeo, wingMat);

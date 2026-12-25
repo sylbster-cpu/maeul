@@ -1,8 +1,9 @@
 // 숲 공터에서 서쪽으로 길게 이어지는 숲길과 그 끝의 공동 쉼터 집 (2026-12-01 사용자 결정: "표지판 없애고 나무가 우거진
 // 숲을 길게 내어서 길 끝에 공동 쉼터 집이 있으면 좋겠어요"). 자리와 모양은 parts.js TRAIL·SHELTER_HOUSE 와
 // forest.js 의 숲길 규칙을 따른다. 걷기와 카메라는 이 파일이 아니라 character.js 와 main.js 가 맡는다.
+import { fuse } from './model-kit.js';
 import * as THREE from './three.js';
-import { surfaceMap, roofFaces, canopyGeometry, worldUV } from './art-style.js';
+import { surfaceMap, roofFaces, roofSlab, canopyGeometry, worldUV } from './art-style.js';
 import { TRAIL, SHELTER_HOUSE } from './parts.js';
 import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
 import { flatBlossom } from './forest-view.js';
@@ -52,7 +53,7 @@ function buildShelterHouse() {
   const span = h.d / 2 + EAVE, slope = Math.hypot(span, RISE * (span / (h.d / 2))), tilt = Math.atan2(RISE, h.d / 2);
   for (const side of [-1, 1]) {
     const slab = add(new THREE.BoxGeometry(h.w + 0.9, 0.2, slope), roofMat, 0, WALL + RISE - (span / 2) * Math.tan(tilt) + 0.1, side * span / 2);
-    slab.material=roofFaces(roofMat,h.w+.9,slope);
+    slab.material=roofFaces(roofMat,h.w+.9,slope);slab.geometry=roofSlab(slab.geometry);
     slab.rotation.x = side * tilt;
   }
   add(new THREE.BoxGeometry(0.55, 1.3, 0.55), stoneMat, -0.9, WALL + RISE * 0.75, -1.1); // 굴뚝
@@ -74,7 +75,7 @@ function buildShelterHouse() {
   add(new THREE.BoxGeometry(0.75, 0.12, 1.5), stoneMat, front + 0.42, 0.05, 0);
   add(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), trimMat, front + 0.75, 0.75, 1.05);
   add(new THREE.SphereGeometry(0.15, 10, 8), glow, front + 0.75, 1.58, 1.05);
-  g.traverse((o) => { o.userData.special = 'shelter'; });
+  fuse(g); g.traverse((o) => { o.userData.special = 'shelter'; });
   return g;
 }
 

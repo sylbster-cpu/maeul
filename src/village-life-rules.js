@@ -52,6 +52,13 @@ export const BUG_SPOTS=Object.freeze(Object.fromEntries(Object.entries({
 // 서식처 넷과 그 첫 자리. 곤충은 서식처마다 한 마리다
 export const BUG_SITES=Object.freeze(Object.entries(BUG_SPOTS).map(([habitat,list])=>Object.freeze({habitat,...list[0]})));
 export const CATCH_RADIUS=1.3;
+// 멀리서 곤충을 눌렀을 때 걸어가 설 자리: 놀라지 않을 만큼 떨어진 곳을 온 쪽부터 찾는다(2026-12-25). open(x,z): 설 수 있는 초원인지. 없으면 null
+export const WATCH_RADIUS=4.2;
+export function watchSpot(bug,from,open){
+  const a=Math.atan2(from.x-bug.x,from.z-bug.z);
+  for(const turn of [0,.4,-.4,.8,-.8,1.2,-1.2,1.7,-1.7,2.3,-2.3,Math.PI]){const x=bug.x+Math.sin(a+turn)*WATCH_RADIUS,z=bug.z+Math.cos(a+turn)*WATCH_RADIUS;if(open(x,z))return {x,z};}
+  return null;
+}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 // 곤충이 돌아다니는 범위(자리에서 동서, 남북으로 이만큼). 나는 곤충이 가장 넓다
 export const BUG_WANDER=Object.freeze({x:.62,z:.38});

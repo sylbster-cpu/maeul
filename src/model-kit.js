@@ -35,3 +35,28 @@ export function bake(group) {
   }
   return group;
 }
+
+// 같은 재질을 쓰는 조각끼리 하나로 잇는다(2026-12-25). 재질은 그대로 두어 무늬와 빛깔이 바뀌지 않는다. 움직이지 않는 조각에만 쓴다.
+// 옮기지 않는 것: 이름과 userData, 꼭짓점 색(그런 조각은 그대로 둔다). 감춘 묶음 안의 조각도 이으면 보인다
+// 조각 하나가 그리기 명령 하나이고, 그림자를 드리우면 그림자를 그릴 때 하나가 더 든다. keep(기하): 만든 기하를 부르는 쪽이 버릴 수 있게 받는다
+export function fuse(group, keep = (geo) => geo) {
+  group.updateMatrixWorld(true); const inverse = group.matrixWorld.clone().invert(), sets = new Map();
+  group.traverse((o) => {
+    if (!o.isMesh || o === group || o.isInstancedMesh || o.children.length || Array.isArray(o.material) || o.material.vertexColors || !o.visible) return;
+    const key = `${o.material.uuid}:${o.castShadow}:${o.receiveShadow}`; if (!sets.has(key)) sets.set(key, []); sets.get(key).push(o);
+  });
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const position = [], normal = [], uv = [], index = [];
+    for (const o of list) {
+      const matrix = inverse.clone().multiply(o.matrixWorld), { position: P, normal: N, uv: U } = o.geometry.attributes, from = position.length / 3, flip = matrix.determinant() < 0, I = o.geometry.index; normalMatrix.getNormalMatrix(matrix);
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(matrix); position.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(normalMatrix).normalize(); normal.push(v.x, v.y, v.z); uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
+      }
+      const n = I ? I.count : P.count; for (let i = 0; i < n; i += 3) for (const k of flip ? [0, 2, 1] : [0, 1, 2]) index.push(from + (I ? I.getX(i + k) : i + k));
+    }
+    const geo = keep(new THREE.BufferGeometry()); for (const [name, values, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(values, size)); geo.setIndex(index);
+    const mesh = new THREE.Mesh(geo, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; for (const o of list) o.removeFromParent(); group.add(mesh);
+  }
+  return group;
+}

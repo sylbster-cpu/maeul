@@ -2,6 +2,7 @@
 // 숲에 놓인 주울 거리(forest-view.js)와 집에 놓은 것(view.js makeObject)이 같은 모양을 쓴다.
 // 부를 때마다 새 기하와 재질을 만든다. 버리는 쪽이 dispose 한다
 import * as THREE from './three.js';
+import { bake } from './model-kit.js';
 
 export const FOUND_COLORS = Object.freeze({ pinecone: 0x9b653b, mushroom: 0xe5b98a, feather: 0xe6e2cf });
 
@@ -22,5 +23,5 @@ export function buildFound(kind) {
     part(new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7), 0xf3e6cc, 0.08);
     part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd98c5f, 0.14);
   } else part(new THREE.ConeGeometry(0.06, 0.44, 5), FOUND_COLORS.feather, 0.07).rotation.z = Math.PI / 2;
-  return g;
+  return kind === 'feather' ? g : bake(g); // 솔방울은 공 열한 개라, 숲에 넷 놓인 날에는 그리기 명령이 44개였다(그림자 빼고). 깃털은 한 조각이고 겨울에 빛깔을 바꾼다
 }

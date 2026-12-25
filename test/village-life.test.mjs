@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,emptyBook,readBook,bookPages,KIND_HINT,HABITAT_LABELS,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
+import {FACILITIES,DESTINATIONS,BUG_SITES,BUG_SPOTS,BUG_WANDER,SPOT_CLEAR,pickBugSpot,BUG_LEAVE,BUG_APPEAR,leavePose,appearScale,catchNote,INSECTS,BUG_BEHAVIOR,CATCH_RADIUS,bugSpecies,nextAlert,fleeReason,canCatch,WATCH_RADIUS,watchSpot,emptyBook,readBook,bookPages,KIND_HINT,HABITAT_LABELS,applyInsect,inverseInsect,readLook,changeLook,pixelRatio} from '../src/village-life-rules.js';
 import {inCommons,nearCommonSolid,areaAt,HABITATS,COMMON_PATHS,LINKS,MEADOW,BENCHES,BENCH_SEATS,BENCH_SEAT_Y} from '../src/commons.js';
 import {inWater} from '../src/fishing.js';
 import {OUTDOOR,TREES,TREE_RADIUS} from '../src/parts.js';
@@ -439,4 +439,12 @@ test('다람쥐와 개구리는 같은 걸음 규칙을 쓴다: 달아나고, �
  }
  assert.equal(SQUIRREL_WAYS.jump,SQUIRREL_RUN);assert.equal(SQUIRREL_WAYS.rest,SQUIRREL_REST);
  assert.equal(newSquirrel(false).state,'away');
+});
+test('초원 밖에서 곤충을 누르면 놀라지 않을 만큼 떨어진 초원 안의 자리로 간다',()=>{
+ const open=(x,z)=>areaAt(x,z)==='meadow'&&!nearCommonSolid(x,z,.34);
+ for(const b of Object.values(BUG_SPOTS).flat())for(const from of [{x:26,z:-26},{x:46,z:-8},{x:12,z:-26},{x:34,z:-46}]){
+  const to=watchSpot(b,from,open);assert.ok(to&&open(to.x,to.z),JSON.stringify(b));
+  const d=Math.hypot(to.x-b.x,to.z-b.z);assert.ok(Math.abs(d-WATCH_RADIUS)<1e-9);assert.ok(d>BUG_BEHAVIOR.fly.radius&&d<6); // 「가까운 곤충 찾기」는 6칸까지 본다
+ }
+ assert.equal(watchSpot({x:0,z:0},{x:9,z:9},()=>false),null);
 });
