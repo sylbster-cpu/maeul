@@ -2,10 +2,13 @@
 // 작은 반복 무늬와 묶어 그리는 장식으로 휴대폰의 그리기 부담을 줄인다.
 import * as THREE from './three.js';
 import { natureBatches, compactVisibleDecoration } from './nature-art.js';
+import { browserQuality } from './village-life-rules.js';
 // 화면은 한 칸을 100화소쯤으로 그린다. 잔디는 한 장이 8칸이라 256이면 두 배로 늘어나 흐렸다(2026-12-26)
 const SIZE=256,FINE={grass:2};
 const UNIT={leaf:1.7,grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
 const SEED=['grass','roof','stone','sand','water','wood','fabric','leaf']; // 무늬마다 정해 둔 난수의 차례. 새 무늬는 뒤에 더한다
+// 바닥처럼 비스듬히 보는 무늬가 덜 흐려진다. 「가볍게」로 연 기기에서는 쓰지 않는다
+const slant=browserQuality()==='light'?1:4;
 const bases=new Map(),firsts=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
 function rng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 function rounded(g,x,y,w,h,r){
@@ -91,7 +94,7 @@ export function surfaceMap(kind,w=UNIT[kind],d=UNIT[kind]){
   if(!bases.has(kind))bases.set(kind,baseCanvas(kind));
   // 크기마다 되풀이하는 수만 다르다. 사본은 그림(Source)을 함께 써서 그래픽 메모리에 한 번만 올라간다
   const first=firsts.get(kind),tex=first?first.clone():new THREE.CanvasTexture(bases.get(kind));if(first)tex.needsUpdate=true;else firsts.set(kind,tex);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=slant;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
   maps.set(key,tex);return tex;
 }
 export function worldUV(geo,unit=6){
@@ -141,19 +144,20 @@ function leafUV(tri){
 }
 const LEAF_LIFT=1.17; // 잎 무늬의 평균 밝기(선형 0.85)를 되돌린다
 // 마당 잎(2026-12-26): 가까운 것과 크게 보이는 것은 170, 먼 것(low)은 78삼각형. 전에는 240, 96, 60이었고 먼 나무가 육각형으로 보였다.
-// dense: 숲길과 덤불의 두 덩이 40삼각형 그대로.
-export function canopyGeometry(radius,{dense=false,low=false,medium=false}={}){
-  if(!dense&&!low)medium=false; // 크게 보이는 먼 나무도 가까운 것과 같은 모양을 쓴다
-  const key=radius+':'+dense+':'+low+':'+medium;if(canopies.has(key))return canopies.get(key);
-  const unit=low&&!dense?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,dense?0:1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[],uvs=[];
-  const lobes=dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
+// dense: 많이 놓이는 숲길의 나무와 덤불, 쉼터의 나무. 팔면체를 한 번 나눈 두 덩이다(전에는 각진 이십면체 둘, 40삼각형). 재질에 잎 무늬와 vertexColors 를 함께 쓴다.
+// single: 한 덩이 32삼각형. 숲길 나무의 위쪽 잎과 길가의 작은 덤불.
+export function canopyGeometry(radius,{dense=false,low=false,medium=false,single=false}={}){
+  if(single)dense=true;if(!dense&&!low)medium=false; // 크게 보이는 먼 나무도 가까운 것과 같은 모양을 쓴다
+  const key=radius+':'+dense+':'+low+':'+medium+':'+single;if(canopies.has(key))return canopies.get(key);
+  const unit=low||dense?new THREE.OctahedronGeometry(1,1):new THREE.IcosahedronGeometry(1,1),p=unit.attributes.position,n=unit.attributes.normal,verts=[],normals=[],colors=[],uvs=[];
+  const lobes=single?[[0,0,0,.94,.90,.94]]:dense?[[-.17,-.07,.07,.80,.76,.78],[.24,.19,-.10,.64,.63,.63]]
     :[[-.27,-.05,.14,.73,.71,.70],[.29,-.04,.04,.71,.68,.72],[0,.25,-.18,.74,.73,.69]];
   const tris=lobes.map(([x,y,z,sx,sy,sz])=>Array.from({length:p.count/3},(_,t)=>[0,1,2].map(k=>{const i=t*3+k;return new THREE.Vector3(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));})));
-  const hidden=dense?()=>false:buried(tris);
+  const hidden=buried(tris);
   lobes.forEach(([x,y,z,sx,sy,sz],own)=>tris[own].forEach((tri,t)=>{ if(hidden(tri,own))return; uvs.push(...leafUV(tri)); for(let i=t*3;i<t*3+3;i++){
     verts.push(radius*(x+p.getX(i)*sx),radius*(y+p.getY(i)*sy),radius*(z+p.getZ(i)*sz));
     const a=n.getX(i)/sx,b=n.getY(i)/sy,c=n.getZ(i)/sz,len=Math.hypot(a,b,c)||1;normals.push(a/len,b/len,c/len);
-    const k=dense?1:LEAF_LIFT*(.80+.20*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8)));colors.push(k,k,k*.975);
+    const k=LEAF_LIFT*(.80+.20*Math.max(0,Math.min(1,(y+p.getY(i)*sy+.9)/1.8)));colors.push(k,k,k*.975);
   }}));
   unit.dispose();const geo=indexedArt(verts,normals,colors,uvs);geo.name='canopy';canopies.set(key,geo);return geo;
 }

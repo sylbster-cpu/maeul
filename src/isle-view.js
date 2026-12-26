@@ -3,7 +3,7 @@
 // 카메라는 남동쪽에서 본다. 그래서 서쪽 벽의 길이 화면 왼쪽, 북쪽 벽의 길이 오른쪽이다
 import * as THREE from './three.js';
 import { createCharacter } from './character.js';
-import { pixelRatio, browserQuality } from './village-life-rules.js';
+import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { surfaceMap } from './art-style.js';
 import { seeded } from './nature-art.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
@@ -20,6 +20,7 @@ const stubStore = (listeners) => ({ state: { house: { level: 0 }, spaces: { main
 
 export function createIsleView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14100d);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90), focus = new THREE.Vector3(4, 0.8, 4), aim = focus.clone();

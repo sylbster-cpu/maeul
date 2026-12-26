@@ -245,7 +245,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   const stemMat = windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' });
   const blossomMat = windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' });
   const bladeMat = windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.14, key: 'meadow-grass' });
-  const bushMat = windy(mat(0xffffff), { from: 0, amount: 0.06, key: 'meadow-bush' });
+  const bushMat = windy(mat(0xffffff, { vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.06, key: 'meadow-bush' });
   const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), stemMat, stems);
   const blossomMesh = scatter(blossomGeometry(.12), blossomMat, blossoms);
   const bladeMesh = scatter(new THREE.ConeGeometry(0.075, 0.9, 4), bladeMat, blades);

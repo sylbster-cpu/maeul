@@ -3,9 +3,10 @@ import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, addGroundBlooms } from './art-style.js';
 import { buildFigure, villagerPreview } from './character.js';
 import { applyVillagerMotion } from './villager-motion.js';
-import { readLook,LOOK_KEY,COATS,HAIRS,pixelRatio,browserQuality } from './village-life-rules.js';
+import { readLook,LOOK_KEY,COATS,HAIRS,pixelRatio,browserQuality, guardSharp } from './village-life-rules.js';
 export function createMusicView(canvas){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+  guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xdce8c9);

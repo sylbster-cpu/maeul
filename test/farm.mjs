@@ -48,7 +48,7 @@ export default async function farmTour(page, { out, logs }) {
   }, t);
   const advance = async (ms) => { await g((d) => { window.__farmNow += d; window.__game.farm.setClock(() => new Date(window.__farmNow)); }, ms); await frames(4); };
   const toasts = () => g(() => window.__toasts.join(' / '));
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const stopped = () => page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 90000 });
   const farm = () => g(() => {
     const { farm, farmArt } = window.__game, s = farm.store.state;

@@ -15,7 +15,7 @@ export default async function commons(page, { out, logs }) {
     await page.waitForTimeout(70);
   };
   const pos = () => g(() => ({ x: window.__game.character.pos.x, z: window.__game.character.pos.z }));
-  const put = (x, z) => g(([a, b]) => { const w = window.__game; w.character.setPlace('yard', a, b, 0); w.view.snapFocus(a, b); }, [x, z]);
+  const put = (x, z) => g(([a, b]) => { const w = window.__game; w.character.setPlace('yard', a, b, 0); w.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const toast = () => g(() => document.getElementById('toast').textContent);
   const records = () => g(() => JSON.stringify(['house-lab-web:fishing', 'maeul:gathering', 'maeul:music'].map((k) => localStorage.getItem(k))));
   // 집 상태는 열쇠 차례와 상관없이 견준다(다시 열면 저장에서 읽어 와 열쇠 차례가 달라질 수 있다)

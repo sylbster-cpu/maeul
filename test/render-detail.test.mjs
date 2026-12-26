@@ -18,7 +18,8 @@ test('먼 나무는 같은 세 잎 덩이와 색 자료로 삼각형을 절반 �
   assert.ok(Math.abs(near.boundingSphere.radius-far.boundingSphere.radius)<radius*.2);
   assert.equal(canopyGeometry(radius,{low:true}),far);
  }
- assert.equal(triangles(canopyGeometry(1.5,{dense:true})),40);
+ // 숲길 나무 한 그루의 잎(두 덩이와 한 덩이)은 전(40씩 둘)보다 크게 늘지 않는다
+ assert.ok(triangles(canopyGeometry(1.5,{dense:true}))+triangles(canopyGeometry(1.5,{single:true}))<=92);
 });
 test('꽃을 공간별로 묶되 수와 위치를 유지하고 터치 판정에 참여하지 않는다',()=>{
  const parent=new T.Group(),group=addGroundBlooms(parent,[[2,2,.2,5],[42,42,.2,7]],{seed:11});

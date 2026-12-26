@@ -20,7 +20,7 @@ export default async function puddleTour(page, { out, logs }) {
   };
   const weather = (w) => g((v) => history.replaceState(null, '', `?hour=13&weather=${v}`), w);
   const look = () => g(() => { const s = window.__game.puddles.state; return { level: s.level, target: s.target, raining: s.raining, visible: s.visible, opacity: s.opacity, rings: s.rings, splashes: s.splashes }; });
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const settledPoint = async (x, z) => {
     let p = await g(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]);
     for (let i = 0; i < 60; i++) { await frames(4); const q = await g(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]); const still = Math.hypot(q.x - p.x, q.y - p.y) < 0.5; p = q; if (still) break; }

@@ -8,7 +8,7 @@ export default async function bench(page, { out, logs }) {
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   const calm = process.env.CALM === '1';
   const SEATS = [{ id: 'bench:0', x: 6.5, z: -26, face: Math.PI / 2 }, { id: 'bench:1', x: 17.5, z: -26, face: -Math.PI / 2 }, { id: 'bench:2', x: 12, z: -31.5, face: 0 }];
-  const place = (x, z) => g(([a, b]) => { window.__game.character.teleport(a, b); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.teleport(a, b); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const point = (x, y, z) => g(([a, b, c]) => { const { view } = window.__game; const v = new view.scene.position.constructor(a, b, c).project(view.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }, [x, y, z]);
   // 카메라가 멈춘 뒤의 화면 자리를 누른다
   const tapWorld = async (x, y, z) => {

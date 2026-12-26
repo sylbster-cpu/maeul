@@ -7,7 +7,7 @@ import { buildCrafted } from './craft-model.js';
 import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
 import { fuse } from './model-kit.js';
-import { pixelRatio, browserQuality } from './village-life-rules.js';
+import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
@@ -19,6 +19,7 @@ const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
 export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -86,7 +87,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   });
   const [entryX, entryZ] = ENTRANCE[0].split('_').map(Number);
   box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
-  const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat);
+  const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat); for(const m of leaves){m.vertexColors=true;m.map=surfaceMap('leaf');}
   const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=canopyGeometry(1,{dense:true});
   const trees=new THREE.Group();scene.add(trees);
   function tree(x,z,scale) {
