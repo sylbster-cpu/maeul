@@ -41,7 +41,7 @@ async function open(at) {
 }
 // 요청 하나가 잠깐 끊길 수 있으므로 세 번까지 연다. 그사이 다음 배포가 들어왔으면 그 커밋의 검사가 본다
 let failed = 0;
-for (const at of ['', 'island.html', 'wood.html', 'music.html']) {
+for (const at of ['', 'island.html', 'wood.html', 'hunt.html', 'music.html']) {
   let good = false; for (let i = 0; i < 3 && !good; i++) { if (i) await wait(10000); good = await open(at); }
   if (!good) { if (passed()) { console.log('main 이 더 나아가 이 커밋은 보지 않는다'); break; } failed++; console.log(`실패  ${at || '마을'} 이 열리지 않는다`); }
 }

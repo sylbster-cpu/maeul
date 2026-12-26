@@ -16,6 +16,7 @@ import { FEST_KEY } from '../src/festival.js';
 import { YEAR_KEY } from '../src/year.js';
 import { ISLE_KEY, createIsleState, serializeIsle } from '../src/isle.js';
 import { WOOD_KEY, createWoodState, serializeWood } from '../src/wood.js';
+import { HUNT_KEY } from '../src/hunt.js';
 import { GATHER_SPOTS } from '../src/forest.js';
 import { footprints } from '../src/footprints.js';
 
@@ -31,6 +32,8 @@ const CARE_OLD = (({ traded, ...old }) => JSON.stringify({ ...old, version: 1 })
 const ISLE_OLD = (({ gifts, sold, earned, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeIsle({ ...createIsleState(), found: { shell: { count: 3, first: '2026-12-24' } } })));
 // 그늘숲 기록(2026-12-24에 생김, 1판). 숲에 들어가지 않으면 원문이 그대로 남는다
 const WOOD_OLD = (({ gifts, sold, earned, ...old }) => JSON.stringify({ ...old, version: 1 }))(JSON.parse(serializeWood({ ...createWoodState(), day: '2026-12-24', taken: ['0:0'], met: { hare: { gone: 2, friend: 1, first: '2026-12-24' } }, found: { shard: 2, thread: 1 } })));
+// 사냥 기록(2026-12-26에 생김, 1판). 깊은 숲에 들어가지 않으면 원문이 그대로 남는다
+const HUNT_OLD = JSON.stringify({ format: 'hunt-log', version: 1, day: '2026-12-26', taken: [0], caught: { hare: { n: 2, first: '2026-12-26' } }, seen: { deer: { drink: '2026-12-26' } }, found: { game: 2, fur: 2 }, gifts: {}, sold: {}, earned: 0 });
 const mid = (o) => +((o.min + o.max) / 2).toFixed(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -67,7 +70,7 @@ const OLD = {
   [NEIGHBOR_KEY]: NEIGHBORS_OLD,
   [CARE_KEY]: CARE_OLD,
   [ISLE_KEY]: ISLE_OLD,
-  [WOOD_KEY]: WOOD_OLD,
+  [WOOD_KEY]: WOOD_OLD, [HUNT_KEY]: HUNT_OLD,
   [FEST_KEY]: FEST_OLD,
   [YEAR_KEY]: YEAR_OLD,
 };
@@ -142,15 +145,16 @@ export default async function returning(page, { out, logs }) {
   say('농원 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[CARE_KEY] === CARE_OLD && await g(() => window.__game.care.store.state.got.apple.count === 6), raw1[CARE_KEY]);
   say('섬 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[ISLE_KEY] === ISLE_OLD && await g(() => window.__game.dock.store.state.found.shell.count === 3), raw1[ISLE_KEY]);
   say('그늘숲 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[WOOD_KEY] === WOOD_OLD && await g(() => window.__game.thicket.state.met.hare.gone === 2), raw1[WOOD_KEY]);
+  say('사냥 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[HUNT_KEY] === HUNT_OLD && await g(() => window.__game.deepwood.state.caught.hare.n === 2), raw1[HUNT_KEY]);
   say('잔치 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[FEST_KEY] === FEST_OLD && await g(() => window.__game.festival.store.state.held[2972]?.lamps === 5), raw1[FEST_KEY]);
   say('돌아본 해의 기록(1판)을 그대로 읽고 원문이 그대로다', raw1[YEAR_KEY] === YEAR_OLD && await g(() => window.__game.year.store.state.seen[1] === '2026-12-20'), raw1[YEAR_KEY]);
   say('이웃 기록(1판)을 그대로 읽고 원문이 그대로이며, 옛 판의 농사·채집 기록에는 건넨 것도 장터의 기록도 없다', raw1[NEIGHBOR_KEY] === NEIGHBORS_OLD && readNeighbors(raw1[NEIGHBOR_KEY]).ok && await g(() => { const G = window.__game; return G.neighbors.bond('dani') === 1 && !Object.keys(G.farm.store.state.gifts).length && !Object.keys(G.gathering.store.state.gifts).length && G.market.coins() === 0 && [G.farm.store.state.sold, G.farm.store.state.goods, G.farm.store.state.thanks, G.gathering.store.state.sold].every((o) => o && !Object.keys(o).length); }), raw1[NEIGHBOR_KEY]);
 
   // 2. 수첩의 발자취 칸이 옛 기록을 센다
-  const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, care: JSON.parse(CARE_OLD), isle: JSON.parse(ISLE_OLD), wood: JSON.parse(WOOD_OLD), music: MUSIC, fest: JSON.parse(FEST_OLD) });
+  const want = footprints({ fish: { log: FISH_LOG }, gather: { log: GATHER_LOG, made: {} }, insects: BOOK, farm: { ...FARM_OLD, made: {} }, care: JSON.parse(CARE_OLD), isle: JSON.parse(ISLE_OLD), wood: JSON.parse(WOOD_OLD), hunt: JSON.parse(HUNT_OLD), music: MUSIC, fest: JSON.parse(FEST_OLD) });
   const shown = await prints();
   const lines = want.rows.filter((r) => r.text); // 기록이 없는 생활(여기서는 만들기)은 줄을 그리지 않는다
-  say('발자취 칸이 옛 기록을 센다(아홉 줄의 글이 규칙과 같다)', lines.length === 9 && lines.every((r) => shown.rows[r.id] === r.text) && Object.keys(shown.rows).length === lines.length && !shown.problem, shown);
+  say('발자취 칸이 옛 기록을 센다(열 줄의 글이 규칙과 같다)', lines.length === 10 && lines.every((r) => shown.rows[r.id] === r.text) && Object.keys(shown.rows).length === lines.length && !shown.problem, shown);
   say('발자취 칸이 맞은 계절을 처음 맞은 날과 함께 적는다', shown.met === '이 마을에서 맞은 계절: 여름(2026.12.05), 겨울(2026.12.21)', shown.met);
   await page.screenshot({ path: `${out}-1-prints.png` });
 
@@ -170,7 +174,7 @@ export default async function returning(page, { out, logs }) {
   say('숲에서 하나를 주웠다(채집의 수가 늘었다)', count(second.gather) > before, { 전: before, 뒤: count(second.gather) });
   say('채집 기록이 새 판으로 적히고 옛 것이 남는다', read2.versions.gather === GATHER_VERSION && read2.ok && read2.dropped === 0 && keptOld(read2.gather, GATHER_LOG) && count(read2.gather) === count(second.gather), { 판: read2.versions.gather, 기록: read2.gather });
   say('집이 새 판으로 적히고 그대로다', saved !== false && read2.versions.house === SAVE_VERSION && same(read2.house, WANT.house), { saved, 판: read2.versions.house });
-  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악, 계절, 이웃, 농원, 섬, 그늘숲)', raw2[WOOD_KEY] === WOOD_OLD && raw2[ISLE_KEY] === ISLE_OLD && raw2[CARE_KEY] === CARE_OLD && same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY] && raw2[SEASON_KEY] === SEASONS_OLD && raw2[NEIGHBOR_KEY] === NEIGHBORS_OLD, read2.versions);
+  say('다른 기록은 건드리지 않는다(낚시, 농사, 곤충, 음악, 계절, 이웃, 농원, 섬, 그늘숲, 사냥)', raw2[WOOD_KEY] === WOOD_OLD && raw2[HUNT_KEY] === HUNT_OLD && raw2[ISLE_KEY] === ISLE_OLD && raw2[CARE_KEY] === CARE_OLD && same(read2.fish, WANT.fish) && same(read2.farm, WANT.farm) && raw2[BOOK_KEY] === OLD[BOOK_KEY] && raw2[MUSIC_KEY] === OLD[MUSIC_KEY] && raw2[SEASON_KEY] === SEASONS_OLD && raw2[NEIGHBOR_KEY] === NEIGHBORS_OLD, read2.versions);
   say('고쳐 쓴 뒤에도 사본을 남기지 않는다', spare(raw2).length === 0, spare(raw2));
 
   // 4. 다시 열어도 같다
