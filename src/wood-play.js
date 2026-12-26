@@ -10,6 +10,9 @@ import { drawBench } from './bench-play.js';
 import { STALL_STYLE } from './stall-style.js';
 import { createLead } from './lead.js';
 
+// 함께 온 주민이 저마다 돕는 법(2026-12-26 사용자 "그늘숲 동료 마다 능력이 다른가요?"). 하는 일은 shade.js 의 PAL 에 있다
+export const PALS = Object.freeze({ dani: Object.freeze({ help: 'ember', word: '불씨를 돌봐 줍니다.' }), haesol: Object.freeze({ help: 'lamp', word: '함께 비춰 줍니다.' }), boreum: Object.freeze({ help: 'bell', word: '방울 박자를 맞춰 줍니다.' }) });
+
 const NEIGHBOR_IDS = Object.keys(NEIGHBORS);
 const NAMES = Object.freeze(['얕은 숲', '이끼 숲', '고요한 숲', '안개 숲', '큰뿔의 빈터']);
 const TIPS = Object.freeze({
@@ -46,7 +49,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
   // 그 빈터에서 오늘 아직 만나지 않은 그늘. again 이면 이미 만난 것도 다시 나온다(얻는 것은 없다)
   function open(i) {
     where = i; wish = null; told = new Set(); const list = i < 0 ? [] : woodOfDay(day)[i].map((id, no) => ({ id, no })).filter(({ no }) => again || !takenOn(state(), day).includes(spotKey(i, no))); spots = list.map((f) => f.no);
-    meet = startMeet({ foes: list.map((f) => f.id), gear: gear(), flame, friend: !!friend }); if (i < 0) meet.self.z = 3.2; view.setPlace(i, new Date(day).getUTCDate() || 1); view.setFriend(friend); view.setLantern(gearOf(state(), 'lamp')); view.setMeet(meet); title(); bar();
+    meet = startMeet({ foes: list.map((f) => f.id), gear: gear(), flame, friend: PALS[friend]?.help || null }); if (i < 0) meet.self.z = 3.2; view.setPlace(i, new Date(day).getUTCDate() || 1); view.setFriend(friend); view.setLantern(gearOf(state(), 'lamp')); view.setMeet(meet); title(); bar();
     const tip = i > 0 && list.every((f) => state().met?.[f.id]) && bellTip() ? '방울로 달래면 달빛 실을 얻습니다.' : ''; // 처음 보는 그늘이 있으면 그 그늘을 피하는 법이 먼저다
     say(i < 0 ? book.problem || (flame === FLAME ? '길을 따라 숲 안으로 갑니다.' : '숲 어귀입니다.') : list.length ? `${[...new Set(list.map((f) => KINDS[f.id].label))].join(', ')}이 있습니다. ${tip || (list.length > 1 ? '하나씩 덤빕니다.' : TIPS[list[0].id])}` : tip || '오늘은 조용합니다. 더 깊이 갈 수 있습니다.');
   }
@@ -140,6 +143,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
       else if (e.type === 'shine') { sound('lantern', { pitch: e.hit ? 1.2 : 0.9 }); view.shineAt(meet.gear.lamp); if (!e.hit && fresh()) once('dull', '숨을 고를 때 비춰야 옅어집니다.'); }
       else if (e.type === 'lit') { view.flash(f.no); view.burst(f.x, y, f.z, 0xffe9a0, 9); view.bump(0.35); haptics?.pulse(14); sound('find', { pitch: 1 + 0.08 * (KINDS[f.id].need - e.left) }); }
       else if (e.type === 'help') { view.flash(f.no); view.burst(f.x, y, f.z, 0xffd0a0, 7); once('help', `${josa(NEIGHBORS[friend]?.label || '친구', '이', '가')} 도와줍니다.`); }
+      else if (e.type === 'ember') { flame = e.flame; title(); view.burst(s.x, 1, s.z, 0xffb45a, 12, 1.2); sound('chime', { pitch: 0.9 }); haptics?.pulse(12); say(`${josa(NEIGHBORS[friend]?.label || '친구', '이', '가')} 불씨를 살렸습니다.`); }
       else if (e.type === 'ring') { sound('bell', { pitch: e.hit ? 1.12 : 1, gain: e.hit ? 1.2 : 0.7 }); view.ringAt(); if (!e.hit && e.early) once('early', '조금 일렀습니다. 고리가 몸에 닿을 때 울리세요.'); }
       else if (e.type === 'calm') { view.burst(f.x, y + 0.4, f.z, 0xffe07a, 8, 1.3); haptics?.pulse(10); if (e.calm < e.need) once('calm', '귀를 기울입니다. 조금만 더.'); }
       else if (e.type === 'gone') { view.burst(f.x, y, f.z, 0xb9aeff, 18, 1.5); sound('fade'); haptics?.pulse([12, 40, 18], { ticks: 2 }); gain(f, 'gone'); }
@@ -172,7 +176,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
   function friends() { try { const r = readNeighbors(storage?.getItem(NEIGHBOR_KEY)), met = (r?.state || r)?.met || {}; return NEIGHBOR_IDS.filter((who) => Object.hasOwn(met, who)); } catch { return []; } }
   function company() {
     wish = null; const list = friends(); if (!list.length) { say('마을에서 인사한 주민과 함께 올 수 있습니다.'); return; } const at = list.indexOf(friend); friend = list[at + 1] || null; // 혼자 → 주민들 → 혼자
-    const p = meet.self, z = p.z, x = p.x; meet = startMeet({ foes: [], gear: gear(), flame, friend: !!friend }); meet.self.x = x; meet.self.z = z; view.setFriend(friend); view.setMeet(meet); say(friend ? `${josa(NEIGHBORS[friend].label, '이', '가')} 등 뒤를 살펴 줍니다.` : '혼자 갑니다.'); bar();
+    const p = meet.self, z = p.z, x = p.x; meet = startMeet({ foes: [], gear: gear(), flame, friend: PALS[friend]?.help || null }); meet.self.x = x; meet.self.z = z; view.setFriend(friend); view.setMeet(meet); say(friend ? `${josa(NEIGHBORS[friend].label, '이', '가')} ${PALS[friend].word}` : '혼자 갑니다.'); bar();
   }
   function notes() {
     if (busy) return; const body = panel('그늘 수첩'), s = state(), bag = el('div', null, 'wood-bag'), list = el('div', null, 'wood-book'); const pic = (id, dim) => { const i = el('i'); i.setAttribute('aria-hidden', 'true'); i.paint = (ctx, r) => { ctx.save(); if (dim) ctx.globalAlpha = 0.25; woodArt(ctx, id, r.left + r.width / 2, r.top + r.height / 2, r.height * 0.46); ctx.restore(); return { own: true }; }; return i; };

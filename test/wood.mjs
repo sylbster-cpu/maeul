@@ -31,7 +31,7 @@ export default async function woodTour(page, { out, logs }) {
 
   // 날을 정해 두고 본다(그늘이 날마다 다르다)
   const day = '2026-12-24', wood = woodOfDay(day); await page.goto(new URL(`/wood.html?day=${day}`, page.url()).href); await ready('__wood'); await still();
-  await go('friend'); say('인사한 주민과 함께 간다', await g(() => window.__wood.friend === 'dani') && /단이/.test(await text()), await text()); await go('friend'); say('한 번 더 누르면 혼자 간다', await g(() => window.__wood.friend === null));
+  await go('friend'); say('인사한 주민과 함께 간다', await g(() => window.__wood.friend === 'dani' && window.__wood.meet.friend.help === 'ember') && /단이.*불씨/.test(await text()), await text()); await go('friend'); say('한 번 더 누르면 혼자 간다', await g(() => window.__wood.friend === null));
 
   // 2. 첫 빈터. 단추 셋만으로 그늘을 흩는다: 웅크리면 비키고, 숨을 고르면 비춘다
   await go('deep'); await until(() => window.__wood.where === 0); await still();
