@@ -30,8 +30,8 @@ const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(
 export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, dock = null, thicket = null, deepwood = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
   let now = clock;
   const book = createNeighborBook({ storage });
-  const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts, dock?.store?.state?.gifts, thicket?.state?.gifts];
-  const reread = () => { for (const r of [farm, gathering, care, dock, thicket]) r?.refreshFromStorage?.(); };
+  const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts, dock?.store?.state?.gifts, thicket?.state?.gifts, deepwood?.state?.gifts];
+  const reread = () => { for (const r of [farm, gathering, care, dock, thicket, deepwood]) r?.refreshFromStorage?.(); };
   const search = () => globalThis.location?.search || '';
   const when = () => { const at = now(); return { phase: phaseNow(search(), at), weather: weatherNow(search(), at), season: seasonNow(search(), at) }; };
   const today = () => kstSlot(now()).day;

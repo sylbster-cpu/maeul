@@ -57,6 +57,15 @@ test('여러 번 놀라면 숲을 떠난다. 무리는 함께 달아난다', () 
   const { h, p } = scene('hare'); const got = []; for (let i = 0; i < P.PREY.hare.flee; i++) { p.state = 'calm'; P.scare(h, p); got.push(...run(h, 7)); } assert.equal(p.state, 'left'); assert.ok(got.some((e) => e.type === 'left')); assert.equal(P.nearestPrey(h), null);
   const two = scene('stag'); two.h.prey.push({ ...two.p, no: 1, who: 'doe', x: two.p.x + 1, home: { ...two.p.home } }); P.scare(two.h, two.p); assert.ok(two.h.prey.every((q) => q.state === 'flee'));
 });
+test('숲을 떠날 때도 나를 지나쳐 뛰지 않고 숲 끝까지 간다', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const who of ['hare', 'stag']) { const h = P.startHunt({ day: DAY, random: seededRandom(seed) }), p = h.prey.find((q) => q.who === who); h.prey = [p]; Object.assign(h.self, { x: p.x + Math.sin(seed) * 5, z: p.z + Math.cos(seed) * 5 }); p.spooks = 9; P.scare(h, p); let near = 9; run(h, 10, () => { if (p.state !== 'left') near = Math.min(near, far(h.self, p)); }); assert.equal(p.state, 'left'); assert.ok(near > 3.5, `${who} ${seed} ${near}`); assert.ok(Math.hypot(p.x, p.z) > P.FIELD); }
+});
+test('못 안이나 숲 끝에서 맞은 짐승의 꾸러미도 걸어가 주울 수 있다', () => {
+  for (const at of [{ x: P.POND.x, z: P.POND.z }, { x: 0, z: -(P.FIELD + 0.8) }]) { const { h, p } = scene('hare', { d: 4 }); Object.assign(p, at); const k = P.PREY.hare; h.arrow = { no: 0, from: { x: 0, z: 0, y: 1 }, to: { ...at, y: k.high }, t: 0, time: 0.05, wood: false }; run(h, 0.2); assert.equal(h.bags.length, 1); const b = h.bags[0]; Object.assign(h.self, { x: b.x + (at.x ? 3 : 0), z: b.z + 3 }); run(h, 20, () => { if (h.bags.length && !h.self.goal) P.walkTo(h, b.x, b.z); }); assert.equal(h.bags.length, 0, JSON.stringify(at)); }
+});
+test('적지 못한 꾸러미는 되돌아오고, 물러났다 다시 와야 줍는다', () => {
+  const { h } = scene('hare'); h.prey = []; h.left = 2; const b = { no: 0, who: 'hare', x: h.self.x, z: h.self.z }; P.putBack(h, b); assert.equal(h.left, 3); assert.equal(run(h, 1).length, 0); h.self.z += 2; run(h, 0.1); h.self.z -= 2; assert.ok(run(h, 0.1).some((e) => e.type === 'bag')); assert.equal(h.left, 2);
+});
 test('겨눌 수 없는 것: 새끼 곁의 사슴, 먼 짐승, 오늘 셋을 다 잡은 뒤, 없는 짐승', () => {
   const ok = scene('hare', { d: 5 }); assert.equal(P.aimCheck(ok.h, ok.p), ''); assert.ok(P.aimCheck(...Object.values(scene('doe', { d: 5, safe: true })))); assert.ok(P.aimCheck(...Object.values(scene('hare', { d: P.RANGE + 1 })))); ok.h.left = 0; assert.ok(P.aimCheck(ok.h, ok.p)); assert.ok(P.pull(ok.h, 0)); assert.equal(ok.h.bow, null); assert.ok(P.aimCheck(ok.h, null)); assert.ok(P.pull(ok.h, 99));
   // 줍지 않은 꾸러미도 오늘 잡은 수에 든다
@@ -84,7 +93,7 @@ test('지켜보기: 한 모습을 이어서 보면 알리고, 새끼 곁의 사�
   const doe = scene('doe', { d: 6, safe: true }); doe.h.prey.push({ ...doe.p, no: 1, who: 'fawn', x: doe.p.x + 1, home: { ...doe.p.home } }); P.look(doe.h, 0); assert.ok(run(doe.h, P.WATCH + 0.4).some((e) => e.type === 'seen' && e.pose === 'fawn'));
   const away = scene('hare', { d: P.WATCH_RANGE + 1 }); assert.ok(P.look(away.h, 0));
 });
-test('활도 지켜보기도 짐승을 놀라게 하지 않고 오래 있어도 멈추지 않는다', () => {
+test('가만히 있으면 짐승이 놀라지 않고, 오래 있어도 숲을 벗어나거나 멈추지 않는다', () => {
   for (const day of days.slice(0, 12)) { const h = P.startHunt({ day, random: seededRandom(5) }); run(h, 60); for (const p of h.prey) { assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z)); assert.ok(p.state === 'calm' || p.state === 'look', p.state); assert.ok(Math.hypot(p.x, p.z) < P.FIELD + 0.5); } assert.ok(h.prints.length <= 320); }
 });
 test('오늘 이미 잡은 짐승은 나와 있지 않다', () => { const h = P.startHunt({ day: DAY, gone: [0, 2], left: 1 }); assert.ok(h.prey.every((p) => ![0, 2].includes(p.no))); assert.equal(h.left, 1); });

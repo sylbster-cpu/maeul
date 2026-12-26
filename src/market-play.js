@@ -21,7 +21,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, doc
   const outside = () => [gatherState(), careState(), isleState(), woodState(), huntState()]; // 농사 기록 밖에서 잎전을 받는 기록들
   const caught = () => caughtFrom(fishing?.store?.state?.log);
   const coins = () => balance(farmState(), ...outside()), purse = () => outside().reduce((sum, r) => sum + (r?.earned || 0), 0); // purse: 농사 기록 밖에서 받은 잎전
-  const refresh = () => { for (const r of [farm, gathering, care, dock, thicket]) r?.refreshFromStorage?.(); };
+  const refresh = () => { for (const r of [farm, gathering, care, dock, thicket, deepwood]) r?.refreshFromStorage?.(); };
   // 팔 수 있는 것: [{ id, have, price }]. 집에 놓아 둔 것은 세지 않는다
   function sellables() {
     const found = availableFound(store.state, gatherState()), fish = caught(), day = today();

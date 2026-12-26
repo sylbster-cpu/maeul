@@ -2,7 +2,7 @@
 // 가까운 곳을 누르면 살금살금, 먼 곳을 누르면 뛴다. 누르고 있으면 손가락을 따라가고 떼면 멈춘다. 활 단추는 누르고 있는 동안 당기고 떼면 쏜다.
 // 요령은 말해 주지 않는다(2026-12-26 사용자 결정 "너무 다 가르쳐주면 재미 없어요"). 화면의 글은 일어난 일만 적는다
 import { createHuntView } from './hunt-view.js';
-import { DAILY, NEAR_TAP, POSES, PREY, PREY_ORDER, WATCH, aimable, halt, letGo, look, lookAway, loose, nearestPrey, pull, startHunt, stepHunt, visible, walkTo } from './prey.js';
+import { DAILY, NEAR_TAP, POSES, PREY, PREY_ORDER, WATCH, aimable, halt, letGo, look, lookAway, loose, nearestPrey, pull, putBack, startHunt, stepHunt, visible, walkTo } from './prey.js';
 import { FINDS, FIND_ORDER, caughtCount, createHuntBook, huntLeft, isFull, lootOf, metPrey, seenPoses, takenOn } from './hunt.js';
 import { huntArt } from './hunt-art.js';
 import { josa } from './neighbor-talk.js';
@@ -87,7 +87,7 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
 
   // ---- 일어난 일 ----
   const list = (loot) => Object.entries(loot).map(([id, n]) => `${FINDS[id].label} ${n}${FINDS[id].unit}`).join(', ');
-  function keep(cmd, done) { queue = queue.then(() => book.record(cmd)).then((r) => { if (r.ok) done?.(); else if (!r.again) say(r.reason); }, () => say('사냥 기록을 저장하지 못했습니다.')); }
+  function keep(cmd, done, undo) { queue = queue.then(() => book.record(cmd)).then((r) => { if (r.ok) done?.(); else { undo?.(r); if (!r.again) say(r.reason); } }, () => { undo?.({}); say('사냥 기록을 저장하지 못했습니다.'); }); }
   function hear() {
     const s = hunt.self; for (const e of hunt.events.splice(0)) {
       const p = e.no === undefined ? null : preyOf(e.no);
@@ -100,7 +100,8 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
       else if (e.type === 'miss') { sound(e.wood ? 'bump' : 'land', { gain: 0.7 }); view.burst(e.x, e.wood ? 1 : 0.1, e.z, e.wood ? [0xd9b483, 0xa87848] : DUST, 6, 0.7); say(e.wood ? '나무에 맞았습니다.' : '빗나갔습니다.'); }
       else if (e.type === 'graze') { sound('land', { pitch: 1.3 }); haptics?.pulse(20); if (p) view.burst(p.x, 0.9, p.z, FALLEN, 10, 1); say('스쳤습니다. 붉은 잎이 떨어져 있습니다.'); }
       else if (e.type === 'hit') { sound('chime'); haptics?.pulse([14, 40, 22], { ticks: 2 }); view.burst(e.x, 0.6, e.z, FALLEN, 26, 1.5); chosen = null; view.choose(null); say('맞혔습니다. 꾸러미가 남았습니다.'); }
-      else if (e.type === 'bag') { const loot = lootOf(e.who); sound('find'); haptics?.pulse(12); view.burst(s.x, 0.8, s.z, 0xffe07a, 9, 1.2); quota(); say(`${josa(list(loot), '을', '를')} 얻었습니다.`); keep({ type: 'catch', day: hunt.day, no: e.no }); }
+      else if (e.type === 'bag') { const loot = lootOf(e.who), h = hunt; // 적은 뒤에 얻었다고 알린다. 적지 못했으면 꾸러미를 되돌려 놓는다(기록의 규칙에 맞지 않으면 다시 주워도 같으므로 두지 않는다)
+        keep({ type: 'catch', day: h.day, no: e.no }, () => { sound('find'); haptics?.pulse(12); view.burst(e.x, 0.8, e.z, 0xffe07a, 9, 1.2); if (hunt === h) quota(); say(`${josa(list(loot), '을', '를')} 얻었습니다.`); }, (r) => { if (hunt !== h) return; if (r.why !== 'rule') putBack(h, { no: e.no, who: e.who, x: e.x, z: e.z }); quota(); }); }
       else if (e.type === 'seen') { const word = POSES[e.id][e.pose], at = { x: p.x, z: p.z }; keep({ type: 'see', day: hunt.day, id: e.id, pose: e.pose }, () => { sound('chime', { pitch: 1.2 }); haptics?.pulse(10); view.burst(at.x, 1.2, at.z, 0xffe07a, 8, 1.2); say(`${PREY[e.id].label}의 ‘${word}’를 수첩에 적었습니다.`.replace(`’를`, `’${josa(word, '을', '를').slice(word.length)}`)); }); }
     }
   }

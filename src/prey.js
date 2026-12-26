@@ -117,7 +117,7 @@ function nextAct(h, p) {
 }
 export function scare(h, p) {
   if (p.state === 'flee' || p.state === 'left') return; const s = h.self, r = h.random, k = PREY[p.id]; p.spooks++; p.alarm = 1; let best = null, score = -1e9;
-  const quit = p.spooks >= k.flee; for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = quit ? FIELD + 1 : p.hurt ? 5 + r() * 3 : 8 + r() * 9, x = quit ? Math.sin(a) * d : p.x + Math.sin(a) * d, z = quit ? Math.cos(a) * d : p.z + Math.cos(a) * d; if (!quit && !open(x, z, 1)) continue; const v = Math.hypot(x - s.x, z - s.z) - swing(angle(p, { x, z }), angle(s, p)) * 5 + r() * 3; if (v > score) { score = v; best = { x, z }; } }
+  const quit = p.spooks >= k.flee; for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = quit ? FIELD + 1 : p.hurt ? 5 + r() * 3 : 8 + r() * 9, x = quit ? Math.sin(a) * d : p.x + Math.sin(a) * d, z = quit ? Math.cos(a) * d : p.z + Math.cos(a) * d; if (!quit && !open(x, z, 1)) continue; if (quit && best && swing(angle(p, { x, z }), angle(p, s)) < 1.3) continue; /* 숲을 떠날 때도 나를 지나쳐 뛰지 않는다 */ const v = Math.hypot(x - s.x, z - s.z) - swing(angle(p, { x, z }), angle(s, p)) * (quit ? 40 : 5) + r() * 3; if (v > score) { score = v; best = { x, z }; } }
   Object.assign(p, { state: 'flee', act: 'flee', t: 0, to: best || { x: p.x, z: p.z }, quit, step: 0 }); h.events.push({ type: 'flee', no: p.no, quit });
   for (const q of h.prey) if (q !== p && q.herd === p.herd && far(q, p) < 7) scare(h, q); // 무리는 함께 달아난다
 }
@@ -128,7 +128,7 @@ function moveFoe(h, p, v, dt) {
 }
 function stepPrey(h, p, dt) {
   const k = PREY[p.id]; p.t += dt; if (p.state === 'left') return;
-  if (p.state === 'flee') { if (moveFoe(h, p, k.run * (p.hurt ? 0.72 : 1), dt) || p.t > 6) { if (p.quit) { p.state = 'left'; h.events.push({ type: 'left', no: p.no }); return; } Object.assign(p, { state: 'calm', act: p.id === 'hare' ? 'stand' : 'listen', to: null, t: 0, long: p.hurt ? 5 : 3.2, alarm: 0.3 }); } return; }
+  if (p.state === 'flee') { if (moveFoe(h, p, k.run * (p.hurt ? 0.72 : 1), dt) || p.t > (p.quit ? 12 : 6)) { if (p.quit) { p.state = 'left'; h.events.push({ type: 'left', no: p.no }); return; } Object.assign(p, { state: 'calm', act: p.id === 'hare' ? 'stand' : 'listen', to: null, t: 0, long: p.hurt ? 5 : 3.2, alarm: 0.3 }); } return; }
   const got = sense(h, p), rate = got.eye + got.ear + got.nose; p.why = rate ? Object.keys(got).reduce((a, b) => (got[b] > got[a] ? b : a)) : null; p.alarm = rate ? Math.min(1.2, p.alarm + rate * dt) : Math.max(0, p.alarm - 0.2 * dt);
   if (p.alarm >= 1) { scare(h, p); return; }
   if (p.state === 'calm' && p.alarm > 0.45) { Object.assign(p, { state: 'look', act: 'look', to: null, t: 0 }); h.events.push({ type: 'look', no: p.no }); }
@@ -155,10 +155,17 @@ export function loose(h) {
   h.arrow = { no: b.no, from: { x: s.x, z: s.z, y: 1.1 }, to: wood ? { x: wood.x, z: wood.z, y: 1 } : at, t: 0, time: wood ? reach * Math.hypot(wood.x - s.x, wood.z - s.z) / (d || 1) : reach, wood: !!wood }; h.events.push({ type: 'loose', draw: off.draw }); return true;
 }
 export function letGo(h) { if (h.bow) { h.bow = null; h.events.push({ type: 'rest' }); } }
+// 꾸러미는 걸어가 주울 수 있는 곳에 남는다. 못에 들었거나 숲 끝을 넘었으면 가까운 가장자리로 옮긴다
+function ashore(p) {
+  let { x, z } = p; const d = Math.hypot(x - POND.x, z - POND.z), need = POND.r + BODY; if (d < need) { const a = Math.atan2(x - POND.x, z - POND.z); x = POND.x + Math.sin(a) * need; z = POND.z + Math.cos(a) * need; }
+  const e = Math.hypot(x, z), most = FIELD - 0.8; return e > most ? { x: x * most / e, z: z * most / e } : { x, z };
+}
+// 주운 꾸러미를 적지 못했으면 그 자리에 되돌려 놓는다. 한 걸음 물러났다 다시 와야 줍는다
+export function putBack(h, bag) { h.bags.push({ ...bag, held: true }); h.left++; }
 function land(h) {
   const w = h.arrow, p = h.prey.find((q) => q.no === w.no); h.arrow = null; if (!p) { h.events.push({ type: 'miss', x: w.to.x, z: w.to.z, wood: w.wood }); return; } const k = PREY[p.id], off = Math.hypot(p.x - w.to.x, p.z - w.to.z, (w.to.y - k.high) * 0.9) / k.size;
   if (!w.wood && p.state !== 'left' && off < 1) {
-    if (p.id === 'hare' || off < 0.5 || p.hurt) { h.prey.splice(h.prey.indexOf(p), 1); h.bags.push({ no: p.no, who: p.who, x: p.x, z: p.z }); h.events.push({ type: 'hit', no: p.no, who: p.who, x: p.x, z: p.z, clean: off < 0.5 }); for (const q of [...h.prey]) if (far(q, p) < 9) scare(h, q); return; }
+    if (p.id === 'hare' || off < 0.5 || p.hurt) { h.prey.splice(h.prey.indexOf(p), 1); h.bags.push({ no: p.no, who: p.who, ...ashore(p) }); h.events.push({ type: 'hit', no: p.no, who: p.who, x: p.x, z: p.z, clean: off < 0.5 }); for (const q of [...h.prey]) if (far(q, p) < 9) scare(h, q); return; }
     p.hurt = true; h.events.push({ type: 'graze', no: p.no }); scare(h, p); return;
   }
   h.events.push({ type: 'miss', x: w.to.x, z: w.to.z, wood: w.wood }); noise(h, w.to.x, w.to.z, 6, 1.1);
@@ -178,6 +185,6 @@ export function stepHunt(h, dt) {
   if (h.bow) { const p = h.prey.find((q) => q.no === h.bow.no); h.bow.t += dt; if (!p || p.state === 'left' || far(h.self, p) > RANGE + 2.5) letGo(h); else h.self.face = angle(h.self, p); }
   if (h.arrow && (h.arrow.t += dt) >= h.arrow.time) land(h);
   if (h.watch) stepWatch(h, dt);
-  for (const b of [...h.bags]) if (far(h.self, b) < 0.9) { h.bags.splice(h.bags.indexOf(b), 1); h.left--; h.events.push({ type: 'bag', no: b.no, who: b.who }); }
+  for (const b of [...h.bags]) { const d = far(h.self, b); if (b.held && d > 1.5) b.held = false; if (!b.held && d < 0.9) { h.bags.splice(h.bags.indexOf(b), 1); h.left--; h.events.push({ type: 'bag', no: b.no, who: b.who, x: b.x, z: b.z }); } }
   return h;
 }
