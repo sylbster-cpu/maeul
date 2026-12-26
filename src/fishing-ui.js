@@ -51,7 +51,9 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     $('fish-today').textContent = `오늘 잘 잡히는 물고기: ${WATER_ORDER.map((w) => `${WATERS[w].label} ${fishing.todayName(w)}`).join(' · ')}`;
     // 옛 쪽(page.html)이 남아 있는 동안 새 코드만 받은 경우에는 이 칸이 없다(독립 검토 2026-12-23)
     const nowLine = $('fish-now');
-    if (nowLine) { nowLine.hidden = !caught.length; const text = fishing.nowText(); nowLine.textContent = `${text}${(text + $('fish-today').textContent).includes('?') ? ' (?는 아직 못 잡은 것)' : ''}`; }
+    if (nowLine) { nowLine.hidden = !caught.length; nowLine.textContent = fishing.nowText(); }
+    // "?" 의 뜻은 "?" 가 있는 마지막 줄에 한 번만 적는다
+    const asked = [nowLine, $('fish-today')].find((line) => line?.textContent.includes('?')); if (asked) asked.textContent += ' (?는 아직 못 잡은 것)';
   }
   // 채집 칸. 주워 본 것(또는 집에 놓여 있는 것)마다 가진 수, 집에 놓은 수와 더 놓을 수 있는 수,
   // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수에서 만드는 데 쓴 수를 뺀 것이다(gathering.js ownedFound).

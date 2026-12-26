@@ -111,7 +111,7 @@ export default async function weatherTour(page, { out, logs }) {
   await visit(22, 'clear', LOG);
   await openFish();
   v = await fishLook();
-  say('잡아 본 메기는 이름으로 알린다(맑은 밤에는 바다에 더 자주 낚이는 물고기가 없다)', v.now === '지금은 밤입니다. 연못에서는 메기가 더 자주 낚입니다.', v.now);
+  say('잡아 본 메기는 이름으로 알린다(맑은 밤에는 바다에 더 자주 낚이는 물고기가 없다)', v.now === '지금(밤) 자주 낚이는 물고기: 연못 메기', v.now);
   say('알림 글이 보이고 창이 화면 안에 있으며 가로로 넘치지 않는다', v.shown && v.font >= 13 && v.inside && !v.sideways, { 글자: v.font, 안: v.inside, 넘침: v.sideways });
   say('잡아 본 물고기의 줄에 더 자주 낚이는 때가 적힌다', v.rows.length === 3 && v.rows.some((t) => t.includes('저녁과 밤, 그리고 비나 눈이 올 때 더 자주 낚입니다')) && v.rows.some((t) => t.includes('낮에 더 자주 낚입니다')) && v.rows.some((t) => t.includes('새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 낚입니다')), v.rows);
   await page.screenshot({ path: `${out}-3-fish-night.png` });
