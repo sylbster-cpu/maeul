@@ -12,7 +12,7 @@ import { bush, buildGate } from './wood-model.js';
 import { COVERS, FIELD, GATE, LITTER, POND, PREY, TRUNKS, WATCH_RANGE, sway } from './prey.js';
 import { buildArrow, buildBow, buildBundle, buildPrey, cover, dayTree, posePrey } from './hunt-model.js';
 import { createShadowPace } from './shadow-pace.js';
-import { SNOW_BRIGHT, seasonColor } from './season.js';
+import { SNOW_LIGHT, seasonColor } from './season.js';
 
 const stubStore = { state: { house: { level: 1 }, spaces: { main: { objects: {} }, yard: { objects: {} } } }, derived: { occ: { main: { furniture: new Map() }, yard: { furniture: new Map() } } }, subscribe() { return () => {}; } };
 const flat = (color, opacity, opts = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, ...opts });
@@ -28,7 +28,7 @@ export function createHuntView({ canvas, assets, calm = false, season = 'summer'
   const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), tone = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 
   // ---- 숲(늘 같은 자리. 빛깔만 계절을 따른다) ----
-  const random = seeded(2612), floor = seasonColor('ground', 0x9cb878, season), snow = season === 'winter' ? SNOW_BRIGHT : 1, leafOf = (base, i) => seasonColor('leaf', base, season, i), grass = seasonColor('grass', 0x6f9a55, season);
+  const random = seeded(2612), floor = seasonColor('ground', 0x9cb878, season), snow = season === 'winter' ? SNOW_LIGHT : [1, 1, 1], soil = (dim) => { const c = new THREE.Color(floor); return c.setRGB(c.r * snow[0] * dim, c.g * snow[1] * dim, c.b * snow[2] * dim); }, leafOf = (base, i) => seasonColor('leaf', base, season, i), grass = seasonColor('grass', 0x6f9a55, season);
   // 나뭇잎이 나와 짐승을 가리면 그 자리만 성기게 비운다. 화면에서 가까운 조각만, 앞에 있을 때만
   const holes = { value: Array.from({ length: HOLES }, () => new THREE.Vector4(0, 0, 0, 0)) };
   function peep(material) {
@@ -37,7 +37,7 @@ export function createHuntView({ canvas, assets, calm = false, season = 'summer'
         vec2 c = mod(floor(gl_FragCoord.xy), 4.0); float d = mod(c.x * 2.0 + mod(c.y, 2.0) * 3.0 + floor(c.y / 2.0), 8.0) / 8.0; if (open * 0.92 > d) discard; }`); }; return material;
   }
   function woods() {
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(FIELD + 16, 48), new THREE.MeshStandardMaterial({ color: new THREE.Color(floor).multiplyScalar(0.78 * snow), map: surfaceMap('grass', 86, 86), roughness: 1 })), field = new THREE.Mesh(new THREE.CircleGeometry(FIELD + 0.4, 60), new THREE.MeshStandardMaterial({ color: new THREE.Color(floor).multiplyScalar(snow), map: surfaceMap('grass', 2 * FIELD, 2 * FIELD), roughness: 1 }));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(FIELD + 16, 48), new THREE.MeshStandardMaterial({ color: soil(0.78), map: surfaceMap('grass', 86, 86), roughness: 1 })), field = new THREE.Mesh(new THREE.CircleGeometry(FIELD + 0.4, 60), new THREE.MeshStandardMaterial({ color: soil(1), map: surfaceMap('grass', 2 * FIELD, 2 * FIELD), roughness: 1 }));
     for (const m of [ground, field]) { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m); } ground.position.y = -0.03;
     const trees = new THREE.Group(), low = new THREE.Group(), put = (g, to, x, z, turn = 0) => { g.position.set(x, 0, z); g.rotation.y = turn; to.add(g); }, tones = [0x7fae58, 0x6f9f52, 0x8cb562];
     TRUNKS.forEach((q, i) => put(dayTree(0.86 + q.s * 0.3, leafOf(tones[i % 3], i), random), trees, q.x, q.z, q.s * 6));

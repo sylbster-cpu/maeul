@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { natureBatches, compactVisibleDecoration } from './nature-art.js';
 import { browserQuality } from './village-life-rules.js';
+import { addVeil } from './season-veil.js';
 // 화면은 한 칸을 100화소쯤으로 그린다. 잔디는 한 장이 8칸이라 256이면 두 배로 늘어나 흐렸다(2026-12-26)
 const SIZE=256,FINE={grass:2};
 const UNIT={leaf:1.7,grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
@@ -185,7 +186,7 @@ export function addGroundBlooms(parent,patches,{seed=891,y=-.023}={}){
   // 마당 전체의 꽃을 한 묶음으로 두면 한 송이만 보여도 모든 꽃을 그린다.
   // 같은 위치·색·크기·회전을 보존하면서 가까운 공간끼리 묶는다.
   const group=new THREE.Group();group.name='GroundBlooms';parent.add(group);
-  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide});
+  const material=addVeil(new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
   natureBatches(THREE,group,blossomGeometry(.14),items.map(p=>({...p,y})),material,{chunk:10});
   // 꽃의 재질을 함께 내준다(계절에 따라 빛깔을 바꾼다, view.js)
   const out=compactVisibleDecoration(THREE,group);out.userData.bloomMaterial=material;return out;
