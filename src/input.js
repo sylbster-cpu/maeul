@@ -6,6 +6,7 @@ import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
 import { createLead, leadStep, SLIP } from './lead.js';
+import { echoTap, watchTaps } from './windows.js';
 
 const KEY_HINTS = {
   walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 들어갑니다.',
@@ -248,10 +249,12 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   const PINCH_WAIT = 70;
   let pendingPull = 0;
 
+  watchTaps();
   function onDown(e) {
     audio.unlock();
     if (e.button === 2) { cancel(); syncUI(); return; }
     if (e.button !== 0) return;
+    if (s.mode === 'walk' && !touches.size && !fishing?.holding && echoTap(e)) return; // 「닫기」를 두 번 누른 손가락에 걷지 않는다
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size >= 2) {
       if (pendingPull) { clearTimeout(pendingPull); pendingPull = 0; fishing?.cancelPress(); } // 확대이면 줄을 당기지 않는다

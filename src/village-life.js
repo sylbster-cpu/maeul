@@ -115,6 +115,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const actions=el('div');actions.className='life-actions';actions.hidden=true;
   document.getElementById('deeds').append(actions);
   const shelf=createShelf(thumb);
+  let reach=9; // 고른 곤충을 놓는 거리. 멀리서 골랐으면 그만큼 넉넉하고, 다가갈수록 줄어 9칸이 된다(2026-12-27)
   let actionSignature='',panelType='',craftBusy=false,openOrigin=null,returnAct=null,cooking=null,benchOrder=null,benchGuard=0,benchPick='';
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
@@ -323,7 +324,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       }
       // 안내를 따라 걷던 중이면 안내를 끝내고 선다: 곤충을 고른 것은 잡겠다는 뜻이고, 그대로 걸으면 곤충 단추가 숨은 채 곤충이 달아난다(독립 검토 2026-12-23)
       if(guideWalk.visible){guideWalk.clear();character.stop();}
-      selected=b;ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
+      selected=b;reach=Math.max(9,distance(b,character.pos)+1);ui.toast(b.species.label+' 발견! 놀라지 않게 다가가 멈춘 뒤 잡아 보세요');
     }
   }
   // 다가가기: 살금살금 걸어 잡을 수 있는 곳까지 간다(전에는 알림만 떴다. 2026-12-25)
@@ -361,7 +362,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(workNear)actions.append(btn('만들기',craftPanel));
     if(marketNear)actions.append(btn('장터 보기',()=>market()?.open()));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;crept=false;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
-      const choose=btn(label,()=>{if(valid){if(can)catchBug();else if(character.walking)character.stop();else approach(selected);}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
+      const choose=btn(label,()=>{if(valid){if(can)catchBug();else if(character.walking)character.stop();else approach(selected);}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;reach=9;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast(bugs.some(b=>!b.cooldown&&distance(b,character.pos)<16)?'조금 떨어진 곳에서 무언가 움직입니다. 더 걸어가 보세요':'꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
     // 곤충을 노리거나 작업대, 장터, 연주대에 닿아 있으면 그 일이 줄의 끝에 남는다. 곁의 주민은 그 앞이다(주민을 눌러 다가가면 바로 이야기가 열린다)
     if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';if((meadow&&valid)||workNear||marketNear||stageNear)actions.prepend(b);else actions.append(b);}
     // 창을 닫았는데 열었던 단추가 다시 만들어졌으면 새 단추로 초점을 돌린다
@@ -380,7 +381,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     // 다가가기가 켠 살금살금은 잡거나 놓치면, 또는 곤충 곁이 아닌 곳을 눌러 떠나면 끈다
     if(crept&&!selected)calmDown();else if(crept&&character.walking&&creep?.()<0){const end=character.trackWalk().end;if(!end||distance(selected,end)>2.5)calmDown();}
     // 고른 곤충에게서 멀리(찾는 거리 6칸보다 넉넉히) 떠나면 고른 것을 푼다. 풀지 않으면 다른 서식처에 가서도 `가까운 곤충 찾기`가 나오지 않는다
-    if(selected&&distance(selected,p)>9)selected=null;
+    if(selected){const far=distance(selected,p);if(far>reach)selected=null;else reach=Math.max(9,Math.min(reach,far+1));}
     const speed=dt>0?distance(p,last)/dt:0;last={...p};
     for(let i=0;i<bugs.length;i++){
       const b=bugs[i],site=b.home;

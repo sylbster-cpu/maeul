@@ -749,7 +749,7 @@ async function start(saved = {}) {
   const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, topCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'top-canvas', 'tag-canvas']) byId(id).hidden = true; };
   // 위쪽 한 줄은 따로 그린다(그 아래 캔버스). 그래야 놀 때 단추를 그리는 캔버스가 아래쪽 몇 줄 높이만 갖는다. 메뉴를 펼치면 다른 것 위에 떠야 하므로 함께 그린다
   const TOP = '.top, .fps-chip', topApart = () => byId('menu').hidden;
-  const TOAST_OVER = '.share-layer:not([hidden]), .online-layer:not([hidden])', toastOver = () => !byId('toast').hidden && !!document.querySelector(TOAST_OVER); // 창이 열려 있으면 알림을 창 뒤의 어둠 위에 그린다
+  const TOAST_OVER = '.share-layer:not([hidden]), .online-layer:not([hidden]), .catch-card:not([hidden]), [data-panel=neighbor][open]', toastOver = () => !byId('toast').hidden && !!document.querySelector(TOAST_OVER); // 창이 열려 있으면 알림을 창 뒤의 어둠 위에 그린다
   const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), fit: true, skip: () => [topApart() && TOP, toastOver() && '#toast'].filter(Boolean).join(', '), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel'), ...(toastOver() ? [byId('toast')] : []), askRoot()] });
   const topCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('top-canvas'), fit: true, roots: () => (topApart() ? [document.querySelector('.top'), byId('fps-chip')] : []) });
   const tagCanvas = screenCanvas && createTagsUI({ onFail: plainScreen, host: byId('tag-canvas'), box: () => byId('friend-tags') });

@@ -91,7 +91,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     character.bow?.(); sound?.('pick'); haptics?.pulse(8);
     record({ type: 'pickSeed', day, id: s.id }).then((r) => {
       pending.delete(s.id);
-      if (r.ok) ui.toast(`${label} 씨앗을 주웠습니다.${fresh ? ' 초원 북쪽의 밭에 심어 보세요.' : ''}${unsavedNote(r)}`);
+      if (r.ok) ui.toast(`${label} 씨앗을 주웠습니다.${fresh ? ' 안내의 「초원의 밭」에 심어 보세요.' : ''}${unsavedNote(r)}`);
       else if (r.reason !== '이미 주웠습니다') { failed.add(s.id); ui.toast(r.reason, 'error'); }
       sync(true);
     });
