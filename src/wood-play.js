@@ -131,11 +131,11 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
   // 처음 몇 번은 글이 켜진 단추와 늘 같은 말을 한다. 일어난 일이 아니라 단추를 켜는 셈(hot)을 따르므로 그늘이 둘이어도 어긋나지 않는다. 방금 얻은 말은 덮지 않는다
   let gained = -9, cue = null, hit = { at: -9, text: '' };
   function coach() {
-    if (meet.time - gained < 1.8) return; const key = fresh() ? { ring: 'side' }[hot()] || hot() : null; if (key === cue) return; cue = key;
+    if (meet.time - gained < 1.8) return; const lit = fresh() ? hot() : null, key = lit === 'ring' ? cue || 'side' : lit; /* 방울 때는 짧아서 하던 말을 그대로 둔다 */ if (key === cue) return; cue = key;
     if (key === 'side') say('웅크렸습니다. 주황빛 자리에서 비키세요.'); else if (key === 'shine') say(`${meet.time - hit.at < 0.6 ? hit.text : '숨을 고릅니다.'} 지금 등불을 비추세요.`);
   }
   function gain(f, how) {
-    gained = meet.time;
+    gained = meet.time; cue = null;
     const spot = spots[f.no], id = f.id, at = where, on = day; if (again) { say(how === 'gone' ? `${josa(KINDS[id].label, '이', '가')} 흩어졌습니다.` : `${josa(KINDS[id].label, '이', '가')} 숲으로 돌아갔습니다.`); return; }
     const loot = lootOf(state(), id, how, on), what = Object.entries(loot).map(([k, n]) => `${FINDS[k].label} ${n}${FINDS[k].unit}`).join(', '); say(`${what}, 얻었습니다.`.replace(/^(.+), 얻었/, (_, w) => `${josa(w, '을', '를')} 얻었`));
     queue = queue.then(() => book.record({ type: 'meet', day: on, glade: at, no: spot, how })).then((r) => { if (!r.ok) say(r.reason); });
@@ -156,7 +156,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
       else if (e.type === 'calm') { view.burst(f.x, y + 0.4, f.z, 0xffe07a, 8, 1.3); haptics?.pulse(10); if (e.calm < e.need) once('calm', '귀를 기울입니다. 조금만 더.'); }
       else if (e.type === 'gone') { view.burst(f.x, y, f.z, 0xb9aeff, 18, 1.5); sound('fade'); haptics?.pulse([12, 40, 18], { ticks: 2 }); gain(f, 'gone'); }
       else if (e.type === 'friend') { view.burst(f.x, y + 0.5, f.z, 0xffd98a, 14, 1.6); sound('chime'); haptics?.pulse([10, 30, 10], { ticks: 2 }); gain(f, 'friend'); }
-      else if (e.type === 'hurt') { view.hurt(); view.burst(s.x, 1, s.z, 0xff9a4a, 8); sound('bump'); haptics?.pulse(35); flame = e.flame; title(); if (e.flame > 0) { hit = { at: meet.time, text: e.flame === 1 ? '불씨가 하나 남았습니다.' : '불씨가 하나 꺼졌습니다.' }; say(hit.text); } }
+      else if (e.type === 'hurt') { view.hurt(); view.burst(s.x, 1, s.z, 0xff9a4a, 8); sound('bump'); haptics?.pulse(35); flame = e.flame; title(); if (e.flame > 0) { hit = { at: meet.time, text: e.flame === 1 ? '불씨가 하나 남았습니다.' : '불씨가 하나 꺼졌습니다.' }; say(hit.text); if (cue === 'shine') cue = null; /* 숨을 고르는 다른 그늘이 있으면 이어서 할 일을 말한다 */ } }
       else if (e.type === 'out') { left = 1.3; say('불씨가 다 꺼졌습니다.'); bar(); title(); }
       else if (e.type === 'clear') { flame = meet.flame = Math.min(FLAME, meet.flame + 1); title(); bar(); }
     }
