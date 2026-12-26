@@ -7,6 +7,8 @@ export const FACILITIES=Object.freeze({
   // 느티 장터(2026-12-24, 15단계). 광장 서쪽의 좌판. 규칙은 market.js
   market:Object.freeze({x:2.5,z:-26.5,r:1.4,stand:Object.freeze({x:2.5,z:-23.5}),label:'느티 장터'}),
 });
+// 광장의 무대, 작업대, 장터 곁인가. 앞의 서는 자리에서 멀지 않거나, 어느 쪽이든 바짝 붙어 섰을 때다
+export const nearFacility=(id,p)=>{const f=FACILITIES[id];return Math.hypot(p.x-f.stand.x,p.z-f.stand.z)<2.1||Math.hypot(p.x-f.x,p.z-f.z)<f.r+1;};
 export const DESTINATIONS=Object.freeze([
   {id:'plaza',label:'마을 광장',about:'분수, 장터, 음악 연주, 제작',x:12.5,z:-21.5},
   {id:'stage',label:'연주대',about:'연주하고, 계절마다 잔치 열기',...FACILITIES.stage.stand},

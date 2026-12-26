@@ -146,10 +146,10 @@ export default async function guideWalk(page, { out, logs }) {
   say('안내 중에 다른 곳을 다시 고르면 새 안내로 바뀐다', s.shown && s.title === '연못 가는 길', { title: s.title });
   await g(() => window.__game.character.stop()); await frames(2);
 
-  // 4. 밭: 누르기 전에는 심거나 거두지 않는다
+  // 4. 밭: 누르기 전에는 심거나 거두지 않는다. 안내가 닿는 앞줄 가운데 칸(1번)은 자라는 중으로 두어 다른 칸을 권하는지 본다
   await g(async () => {
     const { createFarmState } = await import('./src/farming.js');
-    const st = createFarmState(); st.seeds.turnip = 1;
+    const st = createFarmState(); st.seeds.turnip = 1; st.plots[1] = { crop: 'turnip', at: Date.now() };
     window.__game.farm.store.replace(st);
   });
   await home();
@@ -167,7 +167,7 @@ export default async function guideWalk(page, { out, logs }) {
   await toasts();
   await bar.getByText('빈 칸으로 가기').tap(); await finish();
   const sow = await g(() => ({ offer: !!document.querySelector('.farm-actions [data-crop="turnip"]'), seeds: window.__game.farm.store.state.seeds.turnip, planted: window.__game.farm.store.state.plots.filter(Boolean).length, bar: !document.querySelector('.guide-walk').hidden }));
-  say('"빈 칸으로 가기"를 누르면(그사이 다른 칸이 다 자랐어도) 빈 칸 앞으로 가 심을 씨앗을 고르게 하고, 고르기 전에는 씨앗이 그대로다', sow.offer && sow.seeds === 1 && sow.planted === 1 && !sow.bar && !(await toasts()).some((t) => t.includes('달라졌')), sow);
+  say('"빈 칸으로 가기"를 누르면(그사이 다른 칸이 다 자랐어도) 빈 칸 앞으로 가 심을 씨앗을 고르게 하고, 고르기 전에는 씨앗이 그대로다', sow.offer && sow.seeds === 1 && sow.planted === 2 && !sow.bar && !(await toasts()).some((t) => t.includes('달라졌')), sow);
   // 칸 앞에서 그 칸의 단추 줄을 쓰는 중에 "현재 위치"(밭)를 눌러도 단추 줄이 둘이 되지 않는다
   const focus = await g(async () => { const { DESTINATIONS } = await import('./src/village-life-rules.js'); const d = DESTINATIONS.find((p) => p.id === 'farm'), c = window.__game.character; return { near: Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < 2.1, focused: window.__game.farm.focused }; });
   await begin('farm'); await frames(3);
@@ -176,7 +176,7 @@ export default async function guideWalk(page, { out, logs }) {
   await g(async () => {
     const { createFarmState, growMs } = await import('./src/farming.js');
     const st = createFarmState();
-    st.plots[1] = { crop: 'turnip', at: Date.now() - growMs('turnip') - 1000 };
+    st.plots[1] = { crop: 'turnip', at: Date.now() }; st.plots[0] = { crop: 'turnip', at: Date.now() - growMs('turnip') - 1000 };
     window.__game.farm.store.replace(st);
   });
   await home();
@@ -184,7 +184,7 @@ export default async function guideWalk(page, { out, logs }) {
   s = await state();
   say('다 자란 작물이 있으면 "순무 거두기"가 나온다', s.shown && s.buttons.join() === '순무 거두기,닫기', { buttons: s.buttons });
   // 누르기 전에 그 칸이 달라지면(여기서는 비움) 듣지 않고 알린다
-  await g(async () => { const { createFarmState } = await import('./src/farming.js'); const st = createFarmState(); st.seeds.turnip = 1; window.__game.farm.store.replace(st); });
+  await g(async () => { const { createFarmState } = await import('./src/farming.js'); const st = createFarmState(); st.plots[1] = { crop: 'turnip', at: Date.now() }; window.__game.farm.store.replace(st); });
   await toasts();
   await bar.getByText('순무 거두기').tap(); await frames(3);
   s = await state();
@@ -192,19 +192,28 @@ export default async function guideWalk(page, { out, logs }) {
   await g(async () => {
     const { createFarmState, growMs } = await import('./src/farming.js');
     const st = createFarmState();
-    st.plots[1] = { crop: 'turnip', at: Date.now() - growMs('turnip') - 1000 };
+    st.plots[1] = { crop: 'turnip', at: Date.now() }; st.plots[0] = { crop: 'turnip', at: Date.now() - growMs('turnip') - 1000 };
     window.__game.farm.store.replace(st);
   });
   await home();
   await begin('farm'); await finish();
   await g(() => { window.__game.travel.cancel(); window.__game.life.update(1 / 60); }); await frames(2);
-  const kept = await g(() => ({ bar: !document.querySelector('.guide-walk').hidden, crop: window.__game.farm.store.state.plots[1]?.crop }));
+  const kept = await g(() => ({ bar: !document.querySelector('.guide-walk').hidden, crop: window.__game.farm.store.state.plots[0]?.crop }));
   say('거두기를 누르지 않고 다른 것을 누르면 단추가 사라지고 작물은 그대로다', !kept.bar && kept.crop === 'turnip', kept);
   await g(async () => { const { createFarmState } = await import('./src/farming.js'); window.__game.farm.store.replace(createFarmState()); });
   await home(); await toasts();
   await begin('farm'); await finish();
   s = await state();
   say('씨앗도 작물도 없으면 단추 없이 씨앗을 주우라고 알린다', !s.shown && (await toasts()).some((t) => t.includes('씨앗 주머니')), { shown: s.shown });
+
+  // 닿은 곳의 칸에 할 일이 있으면 그 칸의 단추만 나온다. 같은 일을 하는 단추가 두 벌이 되지 않는다(2026-12-26)
+  await g(async () => { const { createFarmState, growMs } = await import('./src/farming.js'); const st = createFarmState(); st.plots[1] = { crop: 'turnip', at: Date.now() - growMs('turnip') - 1000 }; window.__game.farm.store.replace(st); });
+  await home();
+  await begin('farm'); await finish(); await frames(4);
+  s = await state();
+  const own = await g(() => ({ words: [...document.querySelectorAll('#deeds > :not([hidden]) button')].map((b) => b.firstChild.textContent), crop: window.__game.farm.store.state.plots[1]?.crop }));
+  say('밭에 닿은 곳의 칸이 다 자랐으면 그 칸의 「순무 거두기」 하나만 나온다', !s.shown && own.words.join() === '순무 거두기' && own.crop === 'turnip', { shown: s.shown, ...own });
+  await g(async () => { const { createFarmState } = await import('./src/farming.js'); window.__game.farm.store.replace(createFarmState()); });
 
   // 5. 광장에서 연주대·작업대로
   await begin('plaza'); await finish();
@@ -257,20 +266,23 @@ export default async function guideWalk(page, { out, logs }) {
     say(`${id === 'pond' ? '연못' : '바닷가'}에 닿으면 "${label}"이 나오고, 누르기 전에는 낚시가 시작되지 않으며 누르면 던진다`, idle && cast.water === water && ['cast', 'wait'].includes(cast.phase) && !(await state()).shown, { 닿았을때: { fishing: s.fishing, buttons: s.buttons }, 누른뒤: cast });
   }
 
-  // 8. 쉼터: 누르기 전에는 들어가지 않는다. 숲길 끝의 낮은 가로 화면에서도 단추가 주인공을 가리지 않는다
-  await home();
-  await begin('shelter'); await finish();
-  await bar.getByText('쉼터 들어가기').waitFor({ timeout: 15000 }).catch(() => {});
-  s = await state();
-  say('쉼터 앞에 닿으면 "쉼터 들어가기"가 나오고, 누르기 전에는 들어가려 하지 않는다', s.buttons.join() === '쉼터 들어가기,닫기' && s.pending === null && fits(s), { buttons: s.buttons, pending: s.pending, ...brief(s) });
-  await page.setViewportSize({ width: 568, height: 320 }); await frames(12);
-  s = await state();
+  // 8. 쉼터: 안내의 단추 없이 문 앞의 「쉼터로」 하나만 나온다. 누르기 전에는 들어가지 않는다
+  await home(); await toasts();
+  await begin('shelter'); await finish(); await frames(4);
+  const door = () => g(() => { const b = [...document.querySelectorAll('#deeds > :not([hidden]) button')], r = b.at(-1)?.getBoundingClientRect(); return { words: b.map((x) => x.firstChild.textContent), inView: !!r && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && r.height >= 44 }; });
+  s = await state(); let at = await door();
+  say('쉼터 앞에 닿으면 도착했다고 알리고 「쉼터로」 하나만 나오며, 누르기 전에는 들어가려 하지 않는다', !s.shown && s.pending === null && at.words.join() === '쉼터로' && at.inView && (await toasts()).includes('쉼터 앞에 도착했습니다'), { shown: s.shown, pending: s.pending, ...at });
+  await page.setViewportSize({ width: 568, height: 320 }); await frames(12); at = await door();
   await page.screenshot({ path: `${out}-shelter-568.png` });
-  say('568×320 쉼터 앞: 도착 단추가 주인공을 가리지 않고 화면 안에 있다', !s.coversBody && fits(s), { coversBody: s.coversBody, body: s.body, box: s.box, ...brief(s) });
+  say('568×320 쉼터 앞: 「쉼터로」가 화면 안에 있다', at.inView, at);
   await page.setViewportSize(start); await frames(3);
-  await bar.getByText('닫기').tap(); await frames(2);
-  s = await state();
-  say('닫기를 누르면 사라지고 쉼터로 들어가지 않는다', !s.shown && s.pending === null, { shown: s.shown, pending: s.pending });
+
+  // 문에서 한두 걸음 떨어져 안내의 쉼터("현재 위치")를 누르면 문 앞까지 걷는다. 단추 없이 멈춰 있지 않는다(독립 검토가 찾은 것)
+  for (const [id, dx, dz, word] of [['shelter', 1.8, -0.4, '쉼터로'], ['wood', 1.7, 0, '그늘숲으로']]) {
+    await standAt(id); await g(([dx, dz]) => { const c = window.__game.character; c.teleport(c.pos.x + dx, c.pos.z + dz); }, [dx, dz]); await settle(); const before = (await door()).words.join();
+    await begin(id); const walks = (await state()).walking; await finish(); await frames(4); at = await door();
+    say(`${id === 'shelter' ? '쉼터' : '숲 어귀'}에서 조금 떨어져 안내를 누르면 문 앞까지 걸어가 단추가 나온다`, !before.includes(word) && walks && at.words.includes(word), { before, walks, ...at });
+  }
 
   // 9. 집 안으로 들어가면 안내가 끝난다
   await home();

@@ -1,6 +1,6 @@
 import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality,nextQuality,QUALITY_NAMES } from './village-life-rules.js';
+import { FACILITIES,nearFacility,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality,nextQuality,QUALITY_NAMES } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT, kstSlot } from './gathering.js';
@@ -210,7 +210,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const top=panelType==='craft'?dialog.querySelector('.bench-list')?.scrollTop||0:0;
     const body=panel('광장 작업대','','craft','나가기');if(!body)return;
     if(!saveNow()){body.className='market-body';const p=el('p','집을 저장하지 못해 지금은 만들 수 없습니다.');p.className='market-board';body.append(p);return;}
-    const crafting=createCrafting({storage}),sets=[farmGoods(),careGoods(),isleGoods(),woodGoods()].filter(Boolean),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1;
+    const crafting=createCrafting({storage}),sets=[farmGoods(),careGoods(),isleGoods(),woodGoods()].filter(Boolean),away=()=>craftBusy||performance.now()<benchGuard||!canUse()||!nearFacility('work',character.pos);
     // 읽어 주는 글: 이름, 드는 것, 만들 수 있는지(없으면 까닭), 놓는 곳
     const say=(name,cost,check,made,extra,where)=>name+' · '+cost+', '+(check.ok?'만든 것 '+made+'개'+extra:check.reason)+'. '+where;
     const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,only:'쉼터에만',say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{
@@ -236,7 +236,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(back)body.querySelector('[data-make="'+back+'"],[data-craft="'+back+'"]')?.focus({preventScroll:true}); // 만든 뒤에도 초점이 그 자리에 남는다
   }
   async function makeGoods(goods,id){
-    if(craftBusy||!canUse()||distance(character.pos,FACILITIES.work.stand)>2.1)return;
+    if(craftBusy||!canUse()||!nearFacility('work',character.pos))return;
     craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
     let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
     craftBusy=false;
@@ -260,7 +260,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   // 마을 안내는 아래 쟁반의 단추로 연다(2026-12-25). 쟁반에 그 단추가 없는 옛 쪽(page.html)에서는 전처럼 메뉴에 둔다
   const dockGuide=document.getElementById('open-guide');dockGuide?.addEventListener('click',()=>{if(fishing.phase!=='idle')ui.toast('낚시가 끝나면 안내를 볼 수 있습니다');else guide();}); // 수첩과 같다(fishing-ui.js)
   for(const b of dockGuide?[lookButton,qualityButton]:[guideButton,lookButton,qualityButton])menu.insertBefore(b,menu.querySelector('.menu-row'));
-  const near=id=>distance(character.pos,FACILITIES[id].stand)<2.1;
+  const near=id=>nearFacility(id,character.pos);
   function resetBug(b){const home=pickBugSpot(b.habitat,character.place==='yard'?character.pos:null,random(),b.home);Object.assign(b,{x:home.x,z:home.z,home,species:bugSpecies(b.habitat,random(),phase(),weather(),season()),stamp:stamp(),face:random()*Math.PI*2,alert:0,cooldown:0,leave:null,appear:0});}
   // 떠나는 몸짓을 시작한다(그림만. village-life-rules.js 의 leavePose). 주인공에게서 멀어지는 쪽으로 간다
   function leave(b,why){const p=character.pos,dx=b.x-p.x,dz=b.z-p.z,d=Math.hypot(dx,dz);b.leave={why,t:0,dx:d>.05?dx/d:Math.sin(b.face),dz:d>.05?dz/d:Math.cos(b.face)};}
@@ -394,7 +394,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
+  let huntNear=false; // 고른 곤충이 가까운가. 6칸 언저리에서 단추가 바뀌었다 돌아왔다 하지 않게 나갈 때는 7.5칸에서 푼다
+  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get hunting(){return huntNear=!!selected&&distance(selected,character.pos)<(huntNear?7.5:6);},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

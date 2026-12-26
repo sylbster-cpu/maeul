@@ -696,6 +696,7 @@ jobs:
           run_tour gates 390 844 test/gates.mjs / 200
           run_tour deeds 390 844 test/deeds.mjs / 300
           run_tour deeds-landscape 844 390 test/deeds.mjs / 300
+          run_tour beside 390 844 test/beside.mjs / 200
           # 깊은 숲(사냥, 2026-12-26)
           run_tour hunt 390 844 test/hunt.mjs / 300
           run_tour hunt-landscape 844 390 test/hunt.mjs / 300

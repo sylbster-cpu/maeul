@@ -10,6 +10,7 @@ import { leftText } from './farming-ui.js';
 import { josa } from './neighbor-talk.js';
 import { openBrush } from './brush-ui.js';
 
+const EDGE = 0.9; // 나무와 벌통은 가운데까지의 거리에서 이만큼을 뺀다. 서는 자리가 아니어도 곁이면 어느 쪽에서나 단추가 나온다
 const REACH = 0.9, LEAVE = 1.6, SHEEP_REACH = 1.85, GUARD = 350; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 양 곁, 하나를 거둔 뒤 손가락을 받지 않는 시간(밀리초)
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -102,7 +103,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
   const known = (key) => { const [kind, id] = key.split(':'); return kind === 'tree' ? !!TREE_SPOTS[id] : kind === 'hive' ? HIVE_ORDER.includes(id) : kind === 'sheep' && !!SHEEP[id]; };
   const placeOf = (key) => { const [kind, id] = key.split(':'); return kind === 'tree' ? TREE_SPOTS[id] : kind === 'hive' ? HIVE_SPOTS[id] : flock[id]; };
   // 그 앞에 서 있는가. 양은 움직이므로 몸까지의 거리로 본다
-  const gap = (key) => (key.startsWith('sheep') ? dist(character.pos, placeOf(key)) - (SHEEP_REACH - REACH) : dist(character.pos, placeOf(key).stand));
+  const gap = (key) => (key.startsWith('sheep') ? dist(character.pos, placeOf(key)) - (SHEEP_REACH - REACH) : Math.min(dist(character.pos, placeOf(key).stand), dist(character.pos, placeOf(key)) - EDGE));
   // 양 곁의 설 자리: 화면에서 나란히 보이는 옆을 먼저 고른다(앞에 서면 몸이 양을 가린다)
   function beside(p) {
     const c = camSide(), me = character.pos, side = Math.atan2(c.z, -c.x), start = Math.sin(side) * (me.x - p.x) + Math.cos(side) * (me.z - p.z) >= 0 ? side : side + Math.PI;

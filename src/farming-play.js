@@ -13,7 +13,9 @@ import { areaAt } from './commons.js';
 import { drawFarmTab, leftText, choiceText } from './farming-ui.js';
 
 const REACH = 0.9; // 서는 자리에 이만큼 가까우면 그 칸 앞에 선 것으로 본다
-const LEAVE = 1.5; // 서는 자리에서 이만큼 멀어지면 고른 칸을 푼다
+const LEAVE = 1.3; // 고른 칸에서 이만큼 멀어지면 푼다. 같은 줄 옆 칸 앞(1.37)보다 작아야 방향 키로 옮겨도 옆 칸의 단추가 나온다
+const EDGE = 0.6; // 칸의 가운데까지의 거리에서 이만큼을 뺀다. 서는 자리가 아니어도 칸 곁이면 그 칸 앞에 선 것으로 본다
+export const plotGap = (i, p) => Math.min(dist(p, PLOTS[i].stand), dist(p, PLOTS[i]) - EDGE);
 const NEAR_FARM = 36; // 밭에서 이만큼 안에 있을 때만 그린다
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // 받침이 있으면 '을', 없으면 '를'
@@ -29,7 +31,7 @@ const WHY = {
   full: '농사 기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요',
 };
 
-export function createFarming({ character, view, input, ui, art, storage, fishing = null, guest = false, canUse = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
+export function createFarming({ character, view, input, ui, art, storage, fishing = null, guest = false, canUse = () => true, hunting = () => false, sound = null, haptics = null, now: clock = () => new Date() }) {
   let now = clock;
   const saver = createFarmSaver(storage);
   const first = saver.load();
@@ -54,7 +56,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   }
 
   let { day, slot } = kstSlot(now());
-  let time = 0, checkT = 9, drawT = 9, selected = null, intent = false, busy = false, sign = '', actionSign = null;
+  let time = 0, checkT = 9, drawT = 9, selected = null, beside = null, intent = false, dest = null, busy = false, sign = '', actionSign = null; // beside: 고르지 않고 곁에 선 칸
   const pending = new Set(), failed = new Set();
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) fn(); };
@@ -64,7 +66,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   // 그림과 수첩을 지금 기록에 맞춘다. 자란 정도나 남은 분이 바뀐 때만 알린다
   function sync(force = false) {
     const list = growth();
-    art.setPlots(list); art.setSeeds(seedsLeft()); art.select(selected);
+    art.setPlots(list); art.setSeeds(seedsLeft()); art.select(selected ?? beside);
     const next = list.map((g) => (g ? `${g.crop}${g.stage}${Math.ceil(g.left / 60000)}` : '-')).join('|');
     if (next !== sign || force) { sign = next; actionSign = null; emit(); }
   }
@@ -217,11 +219,11 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     if (!PLOTS[index]) return;
     const stand = PLOTS[index].stand;
     selected = index; art.select(selected); actionSign = null;
-    if (dist(character.pos, stand) < REACH && !character.walking) { arrive(); return; }
+    if (plotGap(index, character.pos) < REACH && !character.walking) { arrive(); return; }
     input?.setMode?.('walk');
     const moved = character.goTo(stand.x, stand.z);
     if (character.routeBlocked) { selected = null; art.select(null); ui.toast('밭까지 이어진 길을 찾지 못했습니다', 'error'); return; }
-    intent = true;
+    intent = true; dest = character.destination || null;
     if (moved) view.showMarker?.(stand.x, stand.z);
   }
 
@@ -230,19 +232,31 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   const actions = document.createElement('div'); actions.className = 'life-actions farm-actions'; actions.hidden = true;
   document.getElementById('deeds')?.append(actions);
   let focused = false;
+  // 칸을 누르지 않고 곁에 서기만 해도 할 일이 있으면(거둘 것, 심을 것) 그 칸의 단추를 보인다. 자라는 중이거나 심을 것이 없으면 곤충 단추를 가리지 않는다
+  function besidePlot() {
+    let best = null, near = REACH, list = null;
+    for (let i = 0; i < PLOTS.length; i++) {
+      const d = plotGap(i, character.pos); if (d >= near) continue; list ??= growth();
+      if (list[i] ? list[i].ripe : CROP_ORDER.some((id) => seedCount(store.state, id) || cropLeft(store.state, id) >= 1)) { best = i; near = d; }
+    }
+    return best;
+  }
+  // 단추를 쓰면 그 칸을 고른 것이 된다(칸을 눌러 고른 때와 같이 이어 간다)
+  const take = (index) => { if (selected === null) { selected = index; intent = false; character.face?.(PLOTS[index].x, PLOTS[index].z); art.select(index); actionSign = null; } };
   function drawActions(active) {
-    focused = active && selected !== null && !character.walking && dist(character.pos, PLOTS[selected].stand) < REACH;
-    const g = focused ? growth()[selected] : null;
+    const was = beside; beside = active && selected === null && !character.walking && !hunting() ? besidePlot() : null; if (was !== beside) { art.select(selected ?? beside); if (beside !== null) guardUntil = Math.max(guardUntil, performance.now() + 350); } // 막 나타난 단추: 같은 자리의 곤충 단추를 연달아 누르던 손가락을 잠깐 받지 않는다
+    const at = selected ?? beside; focused = active && at !== null && !character.walking && plotGap(at, character.pos) < REACH;
+    const g = focused ? growth()[at] : null;
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
     // 씨앗이 떨어진 작물 가운데 거둔 것을 가진 것. 하나를 씨앗으로 돌릴 수 있다
     const backs = focused && !g ? CROP_ORDER.filter((id) => !seedCount(store.state, id) && cropLeft(store.state, id) >= 1) : [];
-    const locked = busy || (!g && performance.now() < guardUntil);
-    const next = !focused ? '' : [selected, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
+    const locked = busy || ((!g || selected === null) && performance.now() < guardUntil);
+    const next = !focused ? '' : [at, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
       : `${seeds.map((id) => id + seedCount(store.state, id)).join(',')}/${backs.map((id) => id + cropLeft(store.state, id)).join(',')}`].join('|');
     if (next === actionSign) return;
     actionSign = next; actions.replaceChildren(); actions.hidden = !focused;
     if (!focused) return;
-    const index = selected;
+    const index = at;
     // 빈 칸에서도 다음 수확을 이어 간다. 이동은 누른 뒤에만 시작한다.
     const list = growth();
     const nearest = (match) => PLOTS.map((_, i) => i).filter((i) => match(list[i]))
@@ -254,7 +268,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     if (!g && !seeds.length && !backs.length) { const none = el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')); none.dataset.act = 'none'; actions.append(none); }
     else if (!g) {
       for (const id of seeds) {
-        const b = el(`${CROPS[id].label} 심기`, () => plant(index, id));
+        const b = el(`${CROPS[id].label} 심기`, () => { take(index); plant(index, id); });
         const detail = document.createElement('small');
         detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
         b.append(detail);
@@ -264,7 +278,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       // 이동 단추는 스타일(next-harvest 의 flex-basis)이 아랫줄로 내린다
       if (seeds.length && backs.length) { const br = document.createElement('i'); br.className = 'farm-break'; actions.append(br); }
       for (const id of backs) {
-        const b = el(`${CROPS[id].label} 씨앗 받기`, () => saveSeed(id));
+        const b = el(`${CROPS[id].label} 씨앗 받기`, () => { take(index); saveSeed(id); });
         const detail = document.createElement('small');
         detail.textContent = `${CROPS[id].label} 1${CROPS[id].unit} → 씨앗 ${SEED_YIELD}개`;
         b.append(detail);
@@ -272,8 +286,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       }
     }
     else if (g.ripe) {
-      const b = el(`${CROPS[g.crop].label} 거두기`, () => harvest(index));
-      b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b);
+      const b = el(`${CROPS[g.crop].label} 거두기`, () => { take(index); harvest(index); });
+      b.dataset.act = 'harvest'; b.disabled = locked; actions.append(b);
     } else {
       const b = el(`${CROPS[g.crop].label} · ${leftText(g.left)} 남음`, () => ui.toast('게임을 닫아도 자랍니다. 다 자라면 황금빛 고리가 생겨요.'));
       b.dataset.act = 'wait';
@@ -303,9 +317,10 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       }
     }
     if (selected !== null) {
-      // 걸어가는 중이면 기다린다. 멈췄는데 그 칸 앞이 아니면(다른 곳을 눌렀다) 고른 것을 푼다. 닿은 뒤에는 멀어지면 푼다
-      const d = dist(p, PLOTS[selected].stand);
-      const drop = !active || (intent ? !character.walking && d >= REACH : d > LEAVE);
+      // 걸어가는 중이면 기다린다. 다른 곳을 눌러 길이 바뀌었거나 멈췄는데 그 칸 앞이 아니면 고른 것을 푼다.
+      // 닿은 뒤에는 걷기 시작하면 푼다. 풀지 않으면 옆 칸 앞에 서도 그 칸의 단추가 나오지 않는다(농원과 같다, care-play.js)
+      const d = plotGap(selected, p), to = character.destination, turned = intent && character.walking && dest && to && dist(to, dest) > 0.05;
+      const drop = !active || turned || (intent ? !character.walking && d >= REACH : character.walking || d > LEAVE);
       if (drop) { selected = null; intent = false; art.select(null); actionSign = null; }
       else if (intent && !character.walking) arrive();
     }
