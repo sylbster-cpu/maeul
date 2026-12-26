@@ -30,5 +30,7 @@ function settle(value) { const done = answer; answer = null; if (box.open) box.c
 // 답을 돌려주는 약속. 이미 묻고 있으면 앞의 물음은 아니요로 끝낸다. 처음 초점은 아니요에 있다
 export function ask(text, { ok = '네', cancel = '아니요' } = {}) {
   askRoot(); settle(false); words.textContent = text; yes.textContent = ok; no.textContent = cancel;
-  return new Promise((done) => { answer = done; const mine = ++turn; row.inert = true; box.showModal(); setTimeout(() => { if (mine !== turn || !box.open) return; row.inert = false; no.focus({ preventScroll: true }); }, SETTLE); });
+  return new Promise((done) => { answer = done; const mine = ++turn; row.inert = true; box.showModal();
+    const open = () => { if (mine !== turn || !box.open) return; row.inert = false; no.focus({ preventScroll: true }); };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(open, SETTLE))); }); // 느린 기기에서는 창이 늦게 그려진다. 보인 뒤부터 센다
 }
