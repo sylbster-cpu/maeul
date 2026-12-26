@@ -11,10 +11,10 @@ export default async function deedsTour(page, { out, logs }) {
   const stand = async (x, z) => { await g(([x, z]) => { const G = window.__game; G.character.setPlace('yard', x, z, 0); G.view.snapFocus(x, z); }, [x, z]); await frames(6); };
   const look = () => g(() => {
     const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, n: e.textContent.trim() }; };
-    const shown = [...document.querySelectorAll('#deeds button')].filter((e) => e.offsetParent), gold = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-    const probe = document.createElement('i'); probe.style.background = gold; document.body.append(probe); const color = getComputedStyle(probe).backgroundColor; probe.remove();
+    const shown = [...document.querySelectorAll('#deeds button')].filter((e) => e.offsetParent), probe = document.createElement('i');
+    const golden = (e) => { probe.style.background = getComputedStyle(e).getPropertyValue('--accent').trim(); document.body.append(probe); const same = getComputedStyle(e).backgroundColor === getComputedStyle(probe).backgroundColor; probe.remove(); return same; }; // 테마마다, 묶음마다 빛깔 값이 다르다
     const canvas = document.getElementById('scene').getBoundingClientRect();
-    return { deeds: shown.map((e) => ({ ...r(e), gold: getComputedStyle(e).backgroundColor === color })), dock: r(document.querySelector('.dock')), bar: [...document.querySelectorAll('.dock .bar-btn')].filter((e) => e.offsetParent).map((e) => ({ ...r(e), gold: getComputedStyle(e).backgroundColor === color })), hint: [...document.querySelectorAll('.bottom .above > *')].filter((e) => e.offsetParent && e.textContent.trim()).map(r), canvas: [canvas.width, canvas.height].join(), H: innerHeight };
+    return { deeds: shown.map((e) => ({ ...r(e), gold: golden(e) })), dock: r(document.querySelector('.dock')), bar: [...document.querySelectorAll('.dock .bar-btn')].filter((e) => e.offsetParent).map((e) => ({ ...r(e), gold: golden(e) })), hint: [...document.querySelectorAll('.bottom .above > *')].filter((e) => e.offsetParent && e.textContent.trim()).map(r), canvas: [canvas.width, canvas.height].join(), H: innerHeight };
   });
   const cross = (a, b) => a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
   const seen = [];
@@ -39,6 +39,8 @@ export default async function deedsTour(page, { out, logs }) {
   await page.tap('#menu-toggle'); await page.tap('#hand-toggle'); say('메뉴에서 왼손으로 바꾼다', await g(() => document.getElementById('hand-toggle').getAttribute('aria-pressed') === 'true' && localStorage.getItem('maeul:hand') === 'left')); await page.screenshot({ path: `${out}-menu.png` }); await g(() => document.getElementById('menu-toggle').click()); await frames(20);
   const left = await look(), lead = left.deeds.at(-1); await page.screenshot({ path: `${out}-left.png` });
   say('왼손이면 주로 누를 단추가 왼쪽 아래 구석이고 막대가 오른쪽이다', lead.gold && left.deeds.every((d) => d.l >= lead.l - 1 && d.b <= lead.b + 1 && !cross(d, left.dock) && !left.hint.some((o) => cross(d, o))) && lead.l < 24 && left.dock.r > W - 24, JSON.stringify([left.deeds, left.dock, left.hint]));
+  // 낮은 가로 화면: 구석에 뜨는 낚은 카드도 막대의 반대쪽으로 온다(독립 검토)
+  if (W > page.viewportSize().height) { const card = await g(() => { const c = document.querySelector('.catch-card'), was = c.hidden; c.hidden = false; const q = c.getBoundingClientRect(), r = { l: q.left, r: q.right, t: q.top, b: q.bottom }; c.hidden = was; return r; }); say('왼손이면 낚은 카드가 막대를 가리지 않는다', !cross(card, left.dock), JSON.stringify([card, left.dock])); }
   const back = page.url();
   for (const [path, ready, gold] of [['/island.html', () => window.__isle && !window.__isle.view.sailing, '소라 줍기'], ['/hunt.html', () => !!window.__hunt, '활'], ['/wood.html', () => !!window.__wood, '숲으로'], ['/shelter.html?preview=1', () => window.__shelterPreview && document.getElementById('loading').hidden, '꾸미기']]) {
     await page.goto(new URL(path, back).href); await until(ready, null, 60000); await until(() => document.querySelectorAll('#actions button').length > 1); await frames(4);

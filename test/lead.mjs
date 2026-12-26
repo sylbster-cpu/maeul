@@ -52,9 +52,19 @@ export default async function leadTour(page, { out, logs }) {
 
   // 4. 쉼터. 친구에게 알리는 것은 화면마다가 아니다
   await open('/shelter.html?preview=1', '__shelterPreview'); await until(() => document.getElementById('loading').hidden); await page.waitForTimeout(500);
-  const h0 = await g(() => { const c = window.__shelterPreview.view.character; return { x: c.pos.x, z: c.pos.z }; }); await g(() => { const t = window.__shelterPreview.together; window.__told = 0; const walk = t.walk; t.walk = (to) => { window.__told++; return walk.call(t, to); }; });
+  const h0 = await g(() => { const c = window.__shelterPreview.view.character; return { x: c.pos.x, z: c.pos.z }; }); await g(() => { const t = window.__shelterPreview.together; window.__told = 0; const walk = t.walk; t.walk = (to) => { window.__told++; window.__last = { x: to.x, z: to.z }; return walk.call(t, to); }; const settle = t.settle; t.settle = () => { const at = window.__shelterPreview.view.character.pos; window.__told++; window.__last = { x: at.x, z: at.z }; return settle.call(t); }; });
   const b0 = await page.locator('#shelter-canvas').boundingBox(), sx = b0.x + b0.width / 2, sy = b0.y + b0.height / 2; await send('touchStart', [sx, sy]); await send('touchMove', [sx + 60, sy - 40]);
-  const hw = await until((q) => { const p = window.__shelterPreview.view.character.pos; return Math.hypot(p.x - q.x, p.z - q.z) > 1; }, h0); await page.waitForTimeout(600); const told = await g(() => window.__told); await send('touchEnd');
+  const hw = await until((q) => { const p = window.__shelterPreview.view.character.pos; return Math.hypot(p.x - q.x, p.z - q.z) > 1; }, h0); await page.waitForTimeout(600); const told = await g(() => window.__told);
+  // 손가락을 옮기고 가만히 있어도 마지막에 바뀐 곳은 친구에게 알린다(이미 다 왔으면 선 자리를 알린다)
+  await g(() => { window.__last = null; }); await send('touchMove', [sx - 60, sy + 30]); await page.waitForTimeout(400); const meant = await g(() => { const c = window.__shelterPreview.view.character; return c.destination || { x: c.pos.x, z: c.pos.z }; });
+  const heard = await until((q) => window.__last && Math.hypot(window.__last.x - q.x, window.__last.z - q.z) < 0.6, { x: meant.x, z: meant.z }, 15000), sum = await g(() => window.__told); await send('touchEnd');
   say('쉼터에서도 끌면 따라 걷고, 친구에게는 드물게 알린다', hw && told >= 1 && told <= 3 && await until(() => !window.__shelterPreview.view.character.walking), { told }); await page.screenshot({ path: `${out}-shelter.png` });
+  // 멀리 끌다가 내 몸 위로 되가져와 서도, 선 자리를 손을 떼기 전에 알린다(독립 검토)
+  await until(() => !window.__shelterPreview.view.character.walking); const spot = await page.evaluate(() => { const v = window.__shelterPreview.view, c = v.character; return { x: c.pos.x, z: c.pos.z }; });
+  const mine = await g((q) => { const v = window.__shelterPreview.view, r = document.getElementById('shelter-canvas').getBoundingClientRect(); let best = null; for (let y = r.top + 60; y < r.bottom - 60; y += 6) for (let x = r.left + 10; x < r.right - 10; x += 6) { const p = v.groundPoint(x, y); if (!p) continue; const d = Math.hypot(p.x - q.x, p.z - q.z); if (!best || d < best[0]) best = [d, x, y]; } return best; }, spot);
+  await send('touchStart', [mine[1], mine[2]]); await send('touchMove', [mine[1] + 70, mine[2] - 20]); await until((q) => { const p = window.__shelterPreview.view.character.pos; return Math.hypot(p.x - q.x, p.z - q.z) > 0.5; }, spot, 8000);
+  await send('touchMove', [mine[1] + 12, mine[2]]); const near = await until(() => { const c = window.__shelterPreview.view.character; return !c.walking && window.__last && Math.hypot(window.__last.x - c.pos.x, window.__last.z - c.pos.z) < 0.3; }, null, 12000), hung = await g(() => ({ last: window.__last, at: { ...window.__shelterPreview.view.character.pos } })); await send('touchEnd');
+  say('쉼터에서 손가락을 떼기 전에도 선 자리를 친구에게 알린다', near, hung);
+  say('쉼터에서 손가락을 대고 가만히 있어도 마지막에 바뀐 곳을 친구에게 알린다', heard && sum <= 6, { heard, meant, sum });
   say('페이지 오류가 없다', !errors.length, errors.slice(0, 3));
 }

@@ -233,7 +233,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   // 누른 채 끌면 손가락을 따라 걷는다(src/lead.js). 갈 곳은 화면마다 update 가 정한다
   const lead = createLead();
   const LEAD_FAR = 9; // 한 번에 정하는 가장 먼 곳(칸)
-  // held: 끄는 사이 숲길을 드나들어 카메라가 바뀌었다. 손가락을 다시 움직일 때까지 가던 길을 간다
+  // held: 끄는 사이 숲길을 드나들어 카메라가 바뀌었다. 손가락을 다시 움직이거나 가던 곳에 닿을 때까지 가던 길을 간다
   let held = null, chase = false, aim = null;
   function endLead() { held = null; if (lead.cancel()) character.stop(); }
   const PINCH_WAIT = 70;
@@ -269,10 +269,10 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     const at = locate(e);
     s.pointer = at;
     s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
-    if (s.mode === 'walk' && !s.press.dark) {
+    if (s.mode === 'walk') {
       const hit = view.pickFront(e.clientX, e.clientY);
       held = aim = null; chase = view.chasing;
-      lead.down(e.pointerId, e.clientX, e.clientY, { solid: !!(hit?.special || hit?.ref || (at && fishing?.isWater(at.pt))) });
+      lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!(hit?.special || hit?.ref || (at && fishing?.isWater(at.pt))) });
     }
     if (!at || s.mode !== 'build') return;
     const kind = toolKind();
@@ -323,7 +323,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       if (touches.size === 0) locked = false;
       return;
     }
-    const ended = lead.up(e.pointerId, e.clientX, e.clientY);
+    const ended = lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
     let at = locate(e) || s.pointer;
     const press = s.press;
     s.press = null;
@@ -545,11 +545,11 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       if (lead.id === null) return;
       if (s.mode !== 'walk' || keys.size || fishing?.holding || (held && held.place !== character.place)) { endLead(); return; }
       const dark = canvas.classList.contains('fading');
-      if (dark && !lead.on) { endLead(); return; }
+      if (dark && !lead.on) return; // 어두운 동안 대기 시작한 손가락은 밝아진 뒤부터 따라간다
       if (!held && lead.on && (dark || view.chasing !== chase)) held = { ...lead.at, place: character.place };
       if (dark) return;
       chase = view.chasing;
-      if (held) { if (Math.hypot(lead.at.x - held.x, lead.at.y - held.y) < SLIP) return; held = null; }
+      if (held) { if (character.walking && Math.hypot(lead.at.x - held.x, lead.at.y - held.y) < SLIP) return; held = null; }
       const to = lead.step(dt); if (!to) return;
       if (document.querySelector('dialog[open]')) { endLead(); return; }
       if (to.first) { fishing?.cancel(); travel.cancel(); learned(); }

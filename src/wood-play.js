@@ -113,12 +113,12 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
     if (Math.hypot(p.x - meet.self.x, p.z - meet.self.z) < 0.35) halt(); else walkTo(meet, p.x, p.z, { lead: true });
   }
   canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
-  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY)?.kind === 'stop') halt(); });
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp)?.kind === 'stop') halt(); });
   canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || busy || dialog.open || !meet || meet.over === 'out') return; const at = view.hit(e.clientX, e.clientY); if (!at) return;
-    if (at.foe !== undefined && facing()) { if (!lead.on) { lead.down(e.pointerId, e.clientX, e.clientY, { solid: true }); canvas.setPointerCapture?.(e.pointerId); } light(at.foe); return; }
-    if (lead.on) return; wish = null; lead.down(e.pointerId, e.clientX, e.clientY, { solid: !!at.key }); canvas.setPointerCapture?.(e.pointerId);
+    if (at.foe !== undefined && facing()) { if (!lead.on) { lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: true }); canvas.setPointerCapture?.(e.pointerId); } light(at.foe); return; }
+    if (lead.on) return; wish = null; lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!at.key }); canvas.setPointerCapture?.(e.pointerId);
     if (at.key && !facing()) { const [x, z] = view.exits[at.key] || [0, 0]; walkTo(meet, x, z); wish = at.key; return; } const p = at.key ? view.exits[at.key] : [at.x, at.z]; walkTo(meet, p[0], p[1]);
   });
 

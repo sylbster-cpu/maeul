@@ -33,6 +33,14 @@ export default async function huntTour(page, { out, logs }) {
   say('가까운 곳을 누르면 살금살금, 먼 곳을 누르면 뛰고, 멈추기로 멈춘다', slow === 'sneak' && fast === 'run' && stop && await g(() => window.__hunt.hunt.self.goal === null), { slow, fast, stop });
   const from = await g(() => { const s = window.__hunt.hunt.self; return { ...window.__hunt.view.point(s.x, 0, s.z - 1.6), z: s.z }; }); await down(from.x, from.y); await page.waitForTimeout(500); await slide(from.x + 4, from.y - 30); await page.waitForTimeout(1400); const held = await g(() => ({ goal: !!window.__hunt.hunt.self.goal, z: window.__hunt.hunt.self.z })); await up(); await page.waitForTimeout(120);
   say('누르고 있으면 손가락을 따라가고 떼면 멈춘다', held.goal && held.z < from.z - 0.8 && await g(() => window.__hunt.hunt.self.goal === null), { held, from: from.z });
+  // 짐승을 조금 오래 눌러도 고르기만 한다. 걸어가면 달아난다(독립 검토)
+  const longPress = await g(async () => {
+    const H = window.__hunt, h = H.hunt, s = h.self, p = h.prey[0], was = { x: p.x, z: p.z, state: p.state }, W = (ms) => new Promise((r) => setTimeout(r, ms)); s.goal = null; Object.assign(p, { x: s.x + 1, z: s.z - 7, state: 'calm', goal: null }); await W(300);
+    let hit = null; for (let y = 100; y < innerHeight - 90 && !hit; y += 6) for (let x = 10; x < innerWidth; x += 6) if (H.view.hit(x, y)?.no === 0) { hit = [x, y]; break; }
+    if (!hit) return null; const c = document.elementFromPoint(...hit); c.setPointerCapture = () => {}; const ev = (t) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: hit[0], clientY: hit[1], button: 0, bubbles: true }));
+    ev('pointerdown'); await W(520); ev('pointerup'); await W(60); const goal = s.goal; s.goal = null; delete c.setPointerCapture; Object.assign(p, was); return { goal };
+  });
+  say('짐승을 조금 오래 눌러도 걸어가지 않는다', !!longPress && longPress.goal === null, longPress);
 
   // 3. 산토끼 하나를 앞이 트인 자리에 세우고 활을 쓴다. 손을 떼는 때는 흔들림을 멈춰 두고 정한다(느린 화면에서도 같은 결과가 나오게)
   const stand = (no, d, act = 'graze') => g(async ([no, d, act]) => {

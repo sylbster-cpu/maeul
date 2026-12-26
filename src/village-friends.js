@@ -203,7 +203,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
             told += dt;
             if (!lastDest || (apart(dest, lastDest) > 0.05 && (!leading() || told >= LEAD_TELL))) { told = 0; lastDest = { x: dest.x, z: dest.z }; together.walk(point(dest.x, dest.z, 'village')); }
             idle = 0;
-          } else if (lastDest && leading()) told += dt; // 끄는 동안 잠깐 선 것은 손을 뗀 뒤에 알린다
+          } else if (lastDest && leading() && told < LEAD_TELL) told += dt; // 끄는 동안 잠깐 선 것은 드물게 알린다
           else if (lastDest) { lastDest = null; idle = 0; together.settle(); } // 멈췄다
           else { idle += dt; if (idle >= IDLE_CHECK) { idle = 0; together.settle(); } }
         }

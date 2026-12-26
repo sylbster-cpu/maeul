@@ -76,13 +76,13 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   const lead = createLead(), rest = () => { if (lead.cancel() && hunt) halt(hunt); };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !idle() || lead.id !== null || hunt.bow) return; const at = view.hit(e.clientX, e.clientY); if (!at) return; homeward = false;
-    const solid = !!at.gate;
-    if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); } // 이어서 누르고 있으면 그쪽으로 걷는다
+    const solid = at.no !== undefined || !!at.gate; // 짐승을 오래 눌러도 고르기만 한다. 걸어가면 달아난다
+    if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); } // 이어서 끌면 걷는다
     else if (at.gate) { homeward = true; walkTo(hunt, 0, 99); } else walkTo(hunt, at.x, at.z);
-    lead.down(e.pointerId, e.clientX, e.clientY, { solid }); canvas.setPointerCapture?.(e.pointerId);
+    lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid }); canvas.setPointerCapture?.(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
-  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY)?.kind === 'stop' && hunt) halt(hunt); });
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp)?.kind === 'stop' && hunt) halt(hunt); });
   canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   function follow(dt) {
     if (lead.id === null || hunt.bow) return; const to = lead.step(dt), g = to && view.ground(to.x, to.y), s = hunt.self; if (!g) return; homeward = false;

@@ -83,10 +83,10 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
     const c = view.character, act = leadStep(c.pos, p, { walking: c.walking, dest: to.first ? null : aim }); if (act === 'stop') c.stop(); if (act !== 'go') return; aim = { x: p.x, z: p.z }; c.goTo(p.x, p.z); if (c.routeBlocked) lead.blocked();
   });
   canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
-  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY)?.kind === 'stop') view.character.stop(); });
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp)?.kind === 'stop') view.character.stop(); });
   canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button || lead.id !== null || busy || dialog.open || view.sailing) return; const at = view.hit(e.clientX, e.clientY); lead.down(e.pointerId, e.clientX, e.clientY, { solid: !!at?.key }); canvas.setPointerCapture?.(e.pointerId); if (!at) return;
+    if (e.button || lead.id !== null || busy || dialog.open || view.sailing) return; const at = view.hit(e.clientX, e.clientY); lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!at?.key }); canvas.setPointerCapture?.(e.pointerId); if (!at) return;
     if (at.key) { if (at.key === 'vein' && view.room.taken) { say(empty()); return; } go(at.key); } else { goal = null; view.character.goTo(at.x, at.z); }
   });
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));

@@ -20,15 +20,17 @@ export function leadStep({ x, z }, to, { walking = false, dest = null } = {}) {
 
 export function createLead({ clock = () => performance.now() / 1000 } = {}) {
   let p = null;
+  // 손이 닿고 떨어진 실제 때(이벤트의 timeStamp, 밀리초). 화면이 밀려 늦게 알게 되어도 짧게 누른 것이 길게 누른 것이 되지 않는다
+  const when = (ms) => { const t = clock(), late = t - ms / 1000; return late >= 0 && late < 5 ? ms / 1000 : t; };
   const slipOf = () => Math.hypot(p.x - p.x0, p.y - p.y0);
   return {
     // solid: 사람이나 물건을 눌렀다. 오래 누르고 있어도 끌기 전에는 따라 걷지 않는다
-    down(id, x, y, { solid = false } = {}) { if (p) return false; p = { id, x, y, x0: x, y0: y, at: clock(), solid, slip: 0, on: false, next: 0 }; return true; },
+    down(id, x, y, { solid = false, ms } = {}) { if (p) return false; p = { id, x, y, x0: x, y0: y, at: when(ms), solid, slip: 0, on: false, next: 0 }; return true; },
     move(id, x, y) { if (p?.id !== id) return; p.x = x; p.y = y; p.slip = Math.max(p.slip, slipOf()); },
     // 뗐다. 돌려주는 것: tap(누른 곳), walk(빠르게 스쳤다. 뗀 곳으로 걷기만 한다), stop(따라 걷기를 그만둔다), null(내 손가락이 아니다)
-    up(id, x = p?.x, y = p?.y) {
+    up(id, x = p?.x, y = p?.y, ms) {
       if (p?.id !== id) return null;
-      this.move(id, x, y); const q = p, t = clock() - q.at; p = null;
+      this.move(id, x, y); const q = p, t = when(ms) - q.at; p = null;
       if (q.slip < SLIP && (q.solid || !q.on || t < SLOW_TAP)) return { kind: 'tap', x: q.x0, y: q.y0 };
       return q.on ? { kind: 'stop', x: q.x, y: q.y } : { kind: 'walk', x: q.x, y: q.y };
     },

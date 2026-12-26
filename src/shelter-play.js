@@ -332,7 +332,7 @@ function renderBar(){
 }
 // 누른 채 끌면 손가락을 따라 걷는다. 가는 곳은 자주 바뀌므로 친구에게는 2.5초에 한 번만 알린다(서버 쓰기가 늘지 않게)
 const lead=createLead(),LEAD_TELL=2.5;
-let leadTold=0,leadAim=null;
+let leadTold=0,leadAim=null,leadNew=false; // leadNew: 바뀐 갈 곳을 아직 알리지 않았다
 function endLead(){if(lead.cancel()&&!view.character.sitting){view.character.stop();together?.settle();}}
 function follow(dt){
   if(lead.id===null)return;
@@ -341,11 +341,10 @@ function follow(dt){
   const to=lead.step(dt),p=to&&view.groundPoint(to.x,to.y);if(!p)return;
   const c=view.character;
   const act=leadStep(c.pos,p,{walking:c.walking,dest:to.first?null:leadAim});
-  if(act==='stop'&&!c.sitting)c.stop();
-  if(act!=='go')return;
-  leadAim={x:p.x,z:p.z};view.walkTo(p.x,p.z);
-  if(c.routeBlocked)lead.blocked();
-  if(to.first||leadTold>=LEAD_TELL){leadTold=0;const at=c.destination;if(at)together?.walk(at);syncPose();}
+  if(act==='stop'&&!c.sitting){c.stop();leadNew=true;}
+  if(act==='go'){leadAim={x:p.x,z:p.z};leadNew=true;view.walkTo(p.x,p.z);if(c.routeBlocked)lead.blocked();}
+  // 손가락이 가만히 있거나 이미 다 왔어도 마지막에 바뀐 곳은 알린다
+  if(leadNew&&(to.first||leadTold>=LEAD_TELL)){leadTold=0;leadNew=false;const at=c.destination;if(at)together?.walk(at);else if(!c.sitting)together?.settle();syncPose();}
 }
 async function handleHit(hit){
   if(!hit||busy)return;
@@ -415,7 +414,7 @@ async function start(){
       onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
-    },onWalkEnd(){if(!lead.on)together?.settle();},onFrame:follow});
+    },onWalkEnd(){if(lead.on)leadNew=true;else together?.settle();},onFrame:follow});
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     renderChoices();
@@ -436,7 +435,7 @@ async function start(){
       fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(fingers.size===2){endLead();if(view.character.walking&&!view.character.sitting){view.character.stop();together?.settle();}down=null;pair=middle();canvas.setPointerCapture(e.pointerId);return;}
       if(!e.isPrimary||fingers.size>1)return;
-      if(mode==='walk')lead.down(e.pointerId,e.clientX,e.clientY,{solid:!!view.hit(e.clientX,e.clientY)?.item});
+      if(mode==='walk')lead.down(e.pointerId,e.clientX,e.clientY,{ms: e.timeStamp, solid:!!view.hit(e.clientX,e.clientY)?.item});
       down={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false};
       canvas.setPointerCapture(e.pointerId);
     });
@@ -458,7 +457,7 @@ async function start(){
     canvas.addEventListener('pointercancel',clearPointer);
     canvas.addEventListener('lostpointercapture',clearPointer);
     canvas.addEventListener('pointerup',e=>{
-      const old=down,ended=lead.up(e.pointerId,e.clientX,e.clientY);
+      const old=down,ended=lead.up(e.pointerId,e.clientX,e.clientY,e.timeStamp);
       fingers.delete(e.pointerId);if(fingers.size<2)pair=null;
       if(old?.id!==e.pointerId)return;
       down=null;

@@ -37,3 +37,9 @@ test('손가락 가까이에서 가다 서다 하지 않고, 갈 곳이 그대�
   assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: true, dest: { x: 5.1, z: 0 } }), null); assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: true, dest: { x: 5.5, z: 0 } }), 'go');
   assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: false, dest: { x: 5, z: 0 } }), 'go', '막혀 섰으면 다시 정한다');
 });
+
+test('화면이 밀려 늦게 알게 되어도 손이 실제로 닿고 떨어진 때로 잰다', () => {
+  let t = 100; const lead = createLead({ clock: () => t }); lead.down(1, 50, 50, { ms: 99900 }); t = 101; lead.step(0.1); assert.equal(lead.up(1, 50, 50, 100000).kind, 'tap');
+  lead.down(1, 50, 50, { ms: 100900 }); t = 102; lead.step(0.1); assert.equal(lead.up(1, 50, 50, 101900).kind, 'stop');
+  for (const odd of [0, NaN, undefined, 999e6]) { lead.down(1, 50, 50, { ms: odd }); assert.equal(lead.up(1, 50, 50, odd).kind, 'tap', '이상한 때는 쓰지 않는다'); }
+});
