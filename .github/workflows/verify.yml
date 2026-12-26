@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -100,7 +100,7 @@ jobs:
   # verify 하나로는 25분 한도를 넘어, 낚시부터의 시험을 이 작업으로 나눠 함께 돌린다. 시험 하나의 한도도 210초에서 420초로 늘렸다
   play:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -173,7 +173,7 @@ jobs:
   # 쉼터로 가는 숲길(2026-12-01). 약 130칸을 천천히 걸어 시험이 길어서, 위 작업과 따로 함께 돌린다(한 작업 25분 한도)
   trail:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -241,7 +241,7 @@ jobs:
   # 느린 CI 에서는 게임 시간도 느려진다(한 화면 0.05초까지). 걸음마다 '진행' 줄을 찍어 느린 그리기와 멈춤을 가른다(PR #58 GPT 검토)
   trail-walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -304,7 +304,7 @@ jobs:
   # verify 가 이미 약 18분이라 25분 한도를 넘지 않게 따로 돌린다(GPT 사전 검토 2026-12-04)
   living:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -369,7 +369,7 @@ jobs:
   # verify 가 main 에서 24분 38초까지 늘어 25분 한도를 넘었다(PR #77 에서 취소됨). 마을 시험 둘을 따로 돌린다
   village:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -434,7 +434,7 @@ jobs:
   # 동물과 날씨(14단계). village 작업이 25분 한도에 가까워져(2026-12-23 PR #132에서 24분: 준비 8분 + 시험 17분) 14단계 시험을 따로 돌린다(2026-12-24에 계절의 생물을 더해 일곱)
   wild:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -501,7 +501,7 @@ jobs:
   # 공동 쉼터 화면(미리 보기 세로·가로, 흉내 서버). verify 가 느린 실행기에서 25분 한도에 다시 걸려(2026-12-09, 문서만 바꾼 PR #70) 따로 돌린다
   shelter:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -568,7 +568,7 @@ jobs:
   # 쉼터 작업이 25분 한도를 넘겨 화면 시험을 나눴다(2026-12-24)
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -639,7 +639,7 @@ jobs:
 
   wood:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
