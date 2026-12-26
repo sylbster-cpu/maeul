@@ -5,7 +5,7 @@ import { BENCH_SEATS } from './commons.js';
 import { seasonMark } from './season.js';
 import { buildStall } from './market-model.js';
 import { bake } from './model-kit.js';
-import { createInsectModelFactory } from './insect-model.js';
+import { INSECT_MODEL_IDS,createInsectModelFactory } from './insect-model.js';
 
 // 광장 시설은 실제 상호작용 대상이다. 곤충은 크기를 화면에 맞춰 다소 과장한다.
 export function createLifeView(parent,calm=false){
@@ -57,6 +57,7 @@ export function createLifeView(parent,calm=false){
     ring.visible=false;insects.push({g,hit,ring,model:null,species:null,models:new Map()});
   }
   for(let i=0;i<4;i++)buildBug(i);
+  const modelOf=(slot,id)=>{if(!slot.models.has(id))slot.models.set(id,makeInsect(id));return slot.models.get(id);};
   // 광장 벤치를 누르는 자리(보이지 않는 상자). 벤치 그림은 commons-view.js 가 그린다
   const benches=BENCH_SEATS.map((seat,i)=>{const g=new THREE.Group();g.name='BenchSeat';g.userData.special='life:bench:'+i;g.position.set(seat.x,0,seat.z);g.rotation.y=seat.face;root.add(g);part(g,box,hitMat,0,.5,-.02,1.6,.95,.62,false);return g;});
   return {
@@ -66,6 +67,9 @@ export function createLifeView(parent,calm=false){
     setSeason(season){const mark=seasonMark('bug',BUG_RING,season);rings=mark===BUG_RING?RINGS:RINGS_SNOW;for(const b of insects)b.ring.material.color.setHex(mark);},
     // 좌판 위에 그날 나온 물건을 올린다. 같은 물건이면 아무것도 하지 않는다
     setStall(items){stall?.setStall(items);},
+    // 곤충은 종마다 처음 보일 때 몸과 날개 그림을 만들어, 걷다가 멈칫했다(2026-12-26). 화면마다 하나씩 미리 만들게 warm-up.js 에 넘긴다
+    // 네 자리가 몸과 그림을 함께 쓰므로 한 자리의 것만 만들어도 된다
+    warm:INSECT_MODEL_IDS.map(id=>()=>modelOf(insects[0],id).root),
     facilities,targets:[...Object.values(facilities),...insects.map(b=>b.g),...benches],
     update(bugs,t,show,selected=null){
       for(let i=0;i<insects.length;i++){
@@ -76,8 +80,7 @@ export function createLifeView(parent,calm=false){
         if(!g.visible)continue;
         if(slot.species!==b.species.id){
           if(slot.model)g.remove(slot.model.root);
-          if(!slot.models.has(b.species.id))slot.models.set(b.species.id,makeInsect(b.species.id));
-          slot.model=slot.models.get(b.species.id);slot.species=b.species.id;g.add(slot.model.root);
+          slot.model=modelOf(slot,b.species.id);slot.species=b.species.id;g.add(slot.model.root);
         }
         const fly=b.species.kind==='fly',hop=b.species.kind==='hop';
         const pose=leave?leavePose(leave.why,b.species.kind,leave.t/BUG_LEAVE[leave.why],calm):null;

@@ -389,7 +389,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
+  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

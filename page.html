@@ -642,10 +642,10 @@
 
 
   .ui-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
-  #tag-canvas { z-index: 1; }
+  #tag-canvas { z-index: 1; overflow: hidden; }
   /* 창은 캔버스가 z-index 7 까지의 층 위에 그린다. 글을 적는 칸이 있는 세 창은 칸만 남기고 숨긴다(캔버스에 낸 구멍으로 보인다).
      filter 로 숨기는 까닭: 캔버스가 요소의 opacity 를 읽어 그대로 그리므로 opacity 를 바꾸면 그림도 사라진다 */
-  #ui-canvas { z-index: 8; }
+  #ui-canvas, #top-canvas { z-index: 8; }
   body.canvas-ui :is(.overlay, #fish-layer, #account-home-layer, #wreath-layer, #friend-tags, #village-life-panel) { opacity: 0; }
   body.canvas-ui #village-life-panel::backdrop { background: transparent; }
   body.canvas-ui :is(#share-layer, #online-layer, #keep-layer), body.canvas-ui :is(#share-layer, #online-layer, #keep-layer) :has(textarea) { background: transparent; border-color: transparent; box-shadow: none; }
@@ -952,8 +952,9 @@
       <button type="button" id="fish-close">닫기</button>
     </section>
   </div>
-  <!-- 보이는 단추와 창은 이 캔버스 둘에 그린다(src/canvas-ui.js, 2026-12-24 사용자 결정 "모두 캔버스"). 위아래의 HTML 은 투명하게 남아 누르는 자리와 화면 읽기만 맡는다 -->
-  <canvas id="tag-canvas" class="ui-canvas" aria-hidden="true"></canvas>
+  <!-- 보이는 단추와 창은 이 캔버스들에 그린다(src/canvas-ui.js, 2026-12-24 사용자 결정 "모두 캔버스"). 위아래의 HTML 은 투명하게 남아 누르는 자리와 화면 읽기만 맡는다 -->
+  <div id="tag-canvas" class="ui-canvas" aria-hidden="true"></div>
+  <canvas id="top-canvas" class="ui-canvas" aria-hidden="true"></canvas>
   <canvas id="ui-canvas" class="ui-canvas" aria-hidden="true"></canvas>
 
   <div class="loading" id="loading">집터를 준비하고 있습니다</div>

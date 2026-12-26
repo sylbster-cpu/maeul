@@ -84,6 +84,7 @@ npm test
 
 계절에 따라 달라지는 생물(계절마다 찾아오는 곤충, 계절을 타는 물고기와 주울 거리, 도감의 새 그림. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/season-life 390 844 test/season-life.mjs` 로 확인합니다(주소의 `?season=`을 바꿔 가며 봅니다. 주소에 계절이 없으면 자동 시험의 생물은 계절을 타지 않습니다). 찾아오는 네 종의 도감 그림판은 `node tools/insect-guest-plates.mjs` 로 다시 만듭니다(늘 있는 종의 그림판에서 빛깔만 바꿉니다).
 처음 누를 때와 처음 보는 곳에서 끊기지 않게 미리 해 두는 일(`src/warm-up.js`. 2026-12-26)은 `TOUCH=1 node tools/shot.mjs / shots/warm-up 390 844 test/warm-up.mjs` 로 확인합니다. 걸린 시간이 아니라, 다 해 둔 뒤 마을을 돌 때 새로 만드는 그림 프로그램이 없는지를 봅니다. 길 찾기가 끝까지 훑은 것과 같은지는 `test/walk-map.test.mjs`가 봅니다.
+걷는 동안 화면이 튀지 않는지(「따기」 단추가 나타나고 사라질 때, 확대할 때, 낚시로 당겨 볼 때. 2026-12-26)는 `TOUCH=1 node tools/shot.mjs / shots/steady 390 844 test/steady.mjs` 로 확인합니다.
 
 마을 주민(눌러서 다가가 이야기하기, 가진 것 건네기와 보유량, 두 탭, 저장 실패, 수첩의 이웃 칸. 2026-12-24)은 `TOUCH=1 node tools/shot.mjs / shots/neighbors 390 844 test/neighbors.mjs` 로, 작은 화면은 `320 568`, 가로는 `844 390` 으로 돌립니다.
 

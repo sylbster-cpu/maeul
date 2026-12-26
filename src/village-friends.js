@@ -62,7 +62,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
   function placeTag(f) {
     if (!f.tag) return;
     const on = f.shown && outdoors();
-    f.tag.hidden = !on;
+    if (f.tag.hidden !== !on) f.tag.hidden = !on;
     if (!on) return;
     const c = f.character, p = view.screenPoint(c.pos.x, c.pos.z, c.figure.position.y + 2.3);
     const box = tags.getBoundingClientRect();

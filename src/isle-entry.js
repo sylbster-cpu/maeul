@@ -8,7 +8,7 @@ import { ISLE_KEY } from './isle.js';
 import { kstSlot, validDay } from './gathering.js';
 
 const $ = (id) => document.getElementById(id);
-mountCanvas({ roots: () => [document.querySelector('#app > header'), $('actions'), $('stage'), $('isle-panel')].filter(Boolean), skip: '#isle-canvas' });
+mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('isle-panel')].filter(Boolean), skip: '#isle-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();
 let storage = null; try { storage = window.localStorage; } catch { /* 기록하지 못해도 둘러볼 수 있다 */ }
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });

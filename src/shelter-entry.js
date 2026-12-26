@@ -10,7 +10,7 @@ import { mountCanvas } from './page-canvas.js';
 import { createTradeBag } from './trade-bag.js';
 import { createTradeFlow, createTradeSaver, TRADES_KEY } from './trade-book.js';
 const $=id=>document.getElementById(id);
-mountCanvas({roots:()=>[document.querySelector('#app > header'),$('actions'),$('stage'),$('trade-panel')].filter(Boolean),skip:'#shelter-canvas, #friend-tags',tags:()=>$('friend-tags')});
+mountCanvas({top:()=>[document.querySelector('#app > header'),$('notice')],roots:()=>[$('actions'),$('stage'),$('trade-panel')].filter(Boolean),skip:'#shelter-canvas, #friend-tags, #notice',tags:()=>$('friend-tags')});
 const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];
 let connection,service,memory,accountShelter,busy=false,pending=null;
 let watchedAccount,watching=false,signingIn=false;
