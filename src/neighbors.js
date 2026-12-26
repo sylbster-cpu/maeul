@@ -11,6 +11,7 @@ import { GATHER, GATHER_ORDER } from './gathering.js';
 import { YIELDS, YIELD_ORDER } from './care.js';
 import { FINDS as ISLE_FINDS, FIND_ORDER as ISLE_ORDER } from './isle.js';
 import { FINDS as WOOD_FINDS, FIND_ORDER as WOOD_ORDER } from './wood.js';
+import { FINDS as HUNT_FINDS, FIND_ORDER as HUNT_ORDER } from './hunt.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const spot = (x, z, place) => Object.freeze({ x, z, place });
@@ -53,9 +54,9 @@ export const neighborPlace = (who, phase) => { const list = NEIGHBORS[who].spots
 export const TALK_RADIUS = 2.4; // 이만큼 다가서면 이야기할 수 있다
 
 // ---- 건넬 수 있는 것 ----
-export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : own(YIELDS, id) ? 'care' : own(ISLE_FINDS, id) ? 'isle' : own(WOOD_FINDS, id) ? 'wood' : null);
-export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind === 'care' ? YIELDS[id] : kind === 'isle' ? ISLE_FINDS[id] : kind === 'wood' ? WOOD_FINDS[id] : kind ? GATHER[id] : null; };
-export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER, ...YIELD_ORDER, ...ISLE_ORDER, ...WOOD_ORDER]);
+export const giftKind = (id) => (own(CROPS, id) ? 'crop' : own(FISH, id) ? 'fish' : own(GATHER, id) ? 'found' : own(YIELDS, id) ? 'care' : own(ISLE_FINDS, id) ? 'isle' : own(WOOD_FINDS, id) ? 'wood' : own(HUNT_FINDS, id) ? 'hunt' : null);
+export const giftInfo = (id) => { const kind = giftKind(id); return kind === 'crop' ? CROPS[id] : kind === 'fish' ? { ...FISH[id], unit: '마리' } : kind === 'care' ? YIELDS[id] : kind === 'isle' ? ISLE_FINDS[id] : kind === 'wood' ? WOOD_FINDS[id] : kind === 'hunt' ? HUNT_FINDS[id] : kind ? GATHER[id] : null; };
+export const GIFT_ORDER = Object.freeze([...CROP_ORDER, ...FISH_ORDER, ...GATHER_ORDER, ...YIELD_ORDER, ...ISLE_ORDER, ...WOOD_ORDER, ...HUNT_ORDER]);
 export const loves = (who, id) => knownNeighbor(who) && NEIGHBORS[who].likes.includes(id);
 
 // ---- 가까워진 정도 ----

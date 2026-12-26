@@ -20,9 +20,9 @@ export const HOME_PRICES = Object.freeze({
   pinecone: 2, mushroom: 3, feather: 5,
   apple: 3, honey: 6, wool: 8, // 농원에서 거둔 것(care.js, 16단계)
 });
-// 조개섬(isle.js)과 그늘숲(wood.js)에서 얻은 것(2026-12-25). 이름은 두 파일의 FINDS 와 같다. 만들고 고치는 데 쓰는 재료라 많이 나오지 않는다.
+// 조개섬(isle.js)과 그늘숲(wood.js)에서 얻은 것(2026-12-25), 깊은 숲(hunt.js)에서 얻은 것(2026-12-26). 이름은 세 파일의 FINDS 와 같다. 만들고 고치는 데 쓰는 재료라 많이 나오지 않는다.
 // 오늘 찾는 것에는 넣지 않는다: 아직 가 보지 않은 사람에게 이름을 먼저 알리지 않는다. 친구와 바꾸는 것(trade.js)에도 들지 않는다
-export const FAR_PRICES = Object.freeze({ crystal: 10, fossil: 9, moss: 4, pearl: 16, shell: 3, star: 60, shard: 5, thread: 5, horn: 60 });
+export const FAR_PRICES = Object.freeze({ crystal: 10, fossil: 9, moss: 4, pearl: 16, shell: 3, star: 60, shard: 5, thread: 5, horn: 60, game: 5, fur: 4, hide: 8, antler: 12 });
 export const PRICES = Object.freeze({ ...HOME_PRICES, ...FAR_PRICES });
 export const HOME_PRICE_IDS = Object.freeze(Object.keys(HOME_PRICES));
 export const PRICE_IDS = Object.freeze(Object.keys(PRICES));
@@ -65,7 +65,7 @@ export function stallOn(day) {
   return (no % 2 === 0) === first ? [...one] : SHOP_IDS.filter((id) => !one.includes(id));
 }
 export const priceOf = (id, day) => (own(PRICES, id) ? PRICES[id] * (wantedOn(day).includes(id) ? WANTED_TIMES : 1) : 0);
-// others: 농사 기록 말고 잎전을 받은 기록들(채집, 농원, 섬, 그늘숲)
+// others: 농사 기록 말고 잎전을 받은 기록들(채집, 농원, 섬, 그늘숲, 깊은 숲)
 export const balance = (farm, ...others) => Math.max(0, others.reduce((sum, r) => sum + (r?.earned || 0), farm?.earned || 0) - (farm?.spent || 0));
 
 // ---- 기록에 함께 적는 것 ----
@@ -106,7 +106,7 @@ export function trimGoods(rawGoods, rawThanks) {
 // ---- 할 수 있는가 ----
 export const SELL_MAX = 9999; // 한 번에 파는 수의 한도
 export const sellCount = (n) => Number.isSafeInteger(n) && n >= 1 && n <= SELL_MAX;
-// purse: 채집, 농원, 섬, 그늘숲 기록에서 받은 잎전(farm 기록에는 없는 몫)
+// purse: 채집, 농원, 섬, 그늘숲, 깊은 숲 기록에서 받은 잎전(farm 기록에는 없는 몫)
 export function buyCheck(farm, item, day, purse = 0) {
   if (!isShop(item)) return { ok: false, reason: '팔지 않는 물건입니다' };
   if (own(SHOP, item) && !stallOn(day).includes(item)) return { ok: false, reason: '오늘은 나오지 않은 물건입니다' };

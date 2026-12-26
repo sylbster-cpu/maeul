@@ -16,7 +16,7 @@ export default async function firstSteps(page, { out, logs }) {
   say('첫 알림은 안내 단추를 가리킨다', first, await g(() => document.getElementById('toast').textContent));
   const menu = await g(() => [...document.querySelectorAll('#menu button')].map((b) => b.textContent));
   await page.locator('#open-guide').tap(); await until(() => !!document.querySelector('dialog[open] .guide-places'));
-  say('쟁반의 안내를 누르면 갈 곳이 열두 곳 나온다. 메뉴에는 겹쳐 두지 않는다', await g(() => document.querySelectorAll('dialog[open] .guide-places button:not(:disabled)').length) === 12 && !menu.includes('마을 안내'), menu.join());
+  say('쟁반의 안내를 누르면 갈 곳이 열세 곳 나온다. 메뉴에는 겹쳐 두지 않는다', await g(() => document.querySelectorAll('dialog[open] .guide-places button:not(:disabled)').length) === 13 && !menu.includes('마을 안내'), menu.join());
   await page.locator('.life-close').tap(); await until(() => !document.querySelector('dialog[open]'));
   say('닫으면 안내 단추로 초점이 돌아온다', await g(() => document.activeElement?.id) === 'open-guide');
 

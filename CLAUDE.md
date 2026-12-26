@@ -2,7 +2,7 @@
 
 ## Claude에게만 해당하는 것
 
-- 사용자가 휴대폰에서 바로 볼 수 있도록, 화면에 보이는 변경을 한 뒤에는 `page.html`을 Claude 게시 주소에 다시 게시합니다. 주소는 `docs/HANDOFF.md`에 있습니다. 게시할 때는 그 주소를 `url`로 넘기고, 바뀐 `src/` 파일을 `files`로 함께 올립니다. 올리지 않은 파일은 예전 것이 남습니다. 2026-12-16부터 `page.html`이 `assets/village-style.css`를, `src/three.js`가 `vendor/three.module.min.js`를 불러오므로 이 둘도 게시 주소에 있어야 합니다. 2026-12-24부터 도감이 `assets/insect-guest-plates.webp`(철 따라 오는 곤충의 그림판)도 불러옵니다. `assets/`의 그림이 바뀌거나 늘면 함께 올립니다. 조개섬(17단계)은 `island.html`과 `src/isle*.js`, `src/dock*.js`, `src/tap-ui.js`가 함께 있어야 열립니다. 그늘숲(18단계)은 `wood.html`과 `src/wood*.js`, `src/shade.js`, `src/thicket*.js`가 함께 있어야 열립니다.
+- 사용자가 휴대폰에서 바로 볼 수 있도록, 화면에 보이는 변경을 한 뒤에는 `page.html`을 Claude 게시 주소에 다시 게시합니다. 주소는 `docs/HANDOFF.md`에 있습니다. 게시할 때는 그 주소를 `url`로 넘기고, 바뀐 `src/` 파일을 `files`로 함께 올립니다. 올리지 않은 파일은 예전 것이 남습니다. 2026-12-16부터 `page.html`이 `assets/village-style.css`를, `src/three.js`가 `vendor/three.module.min.js`를 불러오므로 이 둘도 게시 주소에 있어야 합니다. 2026-12-24부터 도감이 `assets/insect-guest-plates.webp`(철 따라 오는 곤충의 그림판)도 불러옵니다. `assets/`의 그림이 바뀌거나 늘면 함께 올립니다. 조개섬(17단계)은 `island.html`과 `src/isle*.js`, `src/dock*.js`, `src/tap-ui.js`가 함께 있어야 열립니다. 그늘숲(18단계)은 `wood.html`과 `src/wood*.js`, `src/shade.js`, `src/thicket*.js`가 함께 있어야 열립니다. 깊은 숲(사냥)은 `hunt.html`과 `src/hunt*.js`, `src/prey.js`, `src/deepwood*.js`, `src/entrance.js`가 함께 있어야 열립니다.
 
 ## 새 세션에서 이어 가기 (2026-12-23 사용자 요청)
 

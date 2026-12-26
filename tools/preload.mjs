@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 모듈 말고도 여는 데 꼭 필요한 것(src/assets.js 가 읽는다)
 const MODELS = '<link rel="preload" href="assets/models.json" as="fetch" crossorigin>\n<link rel="preload" href="assets/tex_furniture.png" as="image" crossorigin>';
-export const PAGES = Object.freeze({ 'page.html': MODELS, 'island.html': MODELS, 'wood.html': MODELS, 'shelter.html': MODELS, 'music.html': '' });
+export const PAGES = Object.freeze({ 'page.html': MODELS, 'island.html': MODELS, 'wood.html': MODELS, 'hunt.html': MODELS, 'shelter.html': MODELS, 'music.html': '' });
 // 모듈 하나라도 받지 못하면 어떤 코드도 돌지 않아 여는 화면에서 말없이 멈춘다. 그때 알리고 다시 열 단추를 준다(모듈 밖에 두어야 한다).
 // 받지 못했다는 소식도 없이 오래 걸릴 때도 준다. 그사이 다 열리면 여는 화면과 함께 사라진다.
 // 여는 글이 처음 그대로일 때만 나선다: 쪽이 스스로 알린 실패나 쉼터의 방 불러오기를 덮지 않는다. 여는 화면이 없는 쪽(작은 연주)은 __ready 로 가린다

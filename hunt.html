@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마을 · 깊은 숲</title>
+<!-- 미리 받을 것: tools/preload.mjs 가 적는다. 손으로 고치지 않는다 -->
+<link rel="modulepreload" href="src/loading-canvas.js">
+<link rel="modulepreload" href="src/page-canvas.js">
+<link rel="modulepreload" href="src/keep-busy.js">
+<link rel="modulepreload" href="src/canvas-ui.js">
+<link rel="modulepreload" href="src/canvas-skins.js">
+<link rel="modulepreload" href="src/market-art.js">
+<link rel="modulepreload" href="src/hunt-entry.js">
+<link rel="modulepreload" href="src/assets.js">
+<link rel="modulepreload" href="src/three.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="src/furniture-art.js">
+<link rel="modulepreload" href="src/hunt-play.js">
+<link rel="modulepreload" href="src/hunt-view.js">
+<link rel="modulepreload" href="src/character.js">
+<link rel="modulepreload" href="src/parts.js">
+<link rel="modulepreload" href="src/forest.js">
+<link rel="modulepreload" href="src/walk-map.js">
+<link rel="modulepreload" href="src/fishing.js">
+<link rel="modulepreload" href="src/records.js">
+<link rel="modulepreload" href="src/commons.js">
+<link rel="modulepreload" href="src/village-life-rules.js">
+<link rel="modulepreload" href="src/season.js">
+<link rel="modulepreload" href="src/care.js">
+<link rel="modulepreload" href="src/gathering.js">
+<link rel="modulepreload" href="src/weather.js">
+<link rel="modulepreload" href="src/state.js">
+<link rel="modulepreload" href="src/gifts.js">
+<link rel="modulepreload" href="src/trade-log.js">
+<link rel="modulepreload" href="src/market.js">
+<link rel="modulepreload" href="src/dock.js">
+<link rel="modulepreload" href="src/fx.js">
+<link rel="modulepreload" href="src/particles.js">
+<link rel="modulepreload" href="src/wind.js">
+<link rel="modulepreload" href="src/villager-art.js">
+<link rel="modulepreload" href="src/villager-motion.js">
+<link rel="modulepreload" href="src/art-style.js">
+<link rel="modulepreload" href="src/nature-art.js">
+<link rel="modulepreload" href="src/isle-model.js">
+<link rel="modulepreload" href="src/market-model.js">
+<link rel="modulepreload" href="src/model-kit.js">
+<link rel="modulepreload" href="src/big-model.js">
+<link rel="modulepreload" href="src/wood-model.js">
+<link rel="modulepreload" href="src/prey.js">
+<link rel="modulepreload" href="src/hunt-model.js">
+<link rel="modulepreload" href="src/shadow-pace.js">
+<link rel="modulepreload" href="src/hunt.js">
+<link rel="modulepreload" href="src/goods-ledger.js">
+<link rel="modulepreload" href="src/hunt-art.js">
+<link rel="modulepreload" href="src/neighbor-talk.js">
+<link rel="modulepreload" href="src/neighbors.js">
+<link rel="modulepreload" href="src/farming.js">
+<link rel="modulepreload" href="src/isle.js">
+<link rel="modulepreload" href="src/wood.js">
+<link rel="modulepreload" href="src/shade.js">
+<link rel="modulepreload" href="src/stall-style.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/haptics.js">
+<link rel="preload" href="assets/models.json" as="fetch" crossorigin>
+<link rel="preload" href="assets/tex_furniture.png" as="image" crossorigin>
+<script>{
+  const first = "숲으로 가는 중입니다", page = () => document.getElementById('loading'), stuck = () => { const p = page(); return !document.getElementById('load-again') && (p ? !p.hidden && p.textContent === first : !window.__ready); };
+  const again = (text, mixed) => {
+    if (!stuck()) return;
+    let p = page(); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
+    const b = document.createElement('button'); b.id = 'load-again'; b.type = 'button'; b.textContent = '다시 열기';
+    b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;';
+    b.onclick = async () => { b.disabled = true; if (mixed) await Promise.race([Promise.allSettled([...document.querySelectorAll('link[rel=modulepreload]')].map((l) => fetch(l.href, { cache: 'reload' }))), new Promise((r) => setTimeout(r, 8000))]); location.reload(); };
+    p.textContent = text; p.append(b);
+  };
+  // 새 판이 올라온 직후 옛 파일과 섞이면 받기는 다 했는데 이름이 맞지 않는다(SyntaxError). 그때는 파일을 새로 받고 연다
+  addEventListener('error', (e) => { if (e.target?.type === 'module' ? !/loading-canvas/.test(e.target.src) : e.error?.name === 'SyntaxError') again('다 받지 못했습니다.', e.target === window); }, true);
+  setTimeout(() => again('여는 데 오래 걸립니다.'), 20000);
+}</script>
+<!-- 미리 받을 것 끝 -->
+<style>
+:root{color-scheme:light;--ink:#4a2f1b;--muted:#76583c;--paper:#fffaec;--edge:#dfc79b;--accent:#f4b740;font:15px 'Village Round','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#22342f;color:var(--ink);overflow:hidden}
+[hidden]{display:none!important}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button,a{font:inherit;color:inherit}
+button,.back{min-height:44px;border:1px solid var(--edge);border-radius:13px;background:var(--paper);font-weight:650;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true],button.primary{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#f6f7e8;border-bottom:1px solid var(--edge);flex:none;min-height:56px}
+.back{display:flex;align-items:center;justify-content:center;min-width:54px;padding:0 8px;text-decoration:none;font-size:13px}
+.heading{flex:1;min-width:0;line-height:1.25}
+h1{font-size:17px;margin:0 0 2px;font-weight:730}
+.sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quota{font-size:14px;font-weight:700;white-space:nowrap;color:#fff4d8}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#notice{position:absolute;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
+#notice span{display:inline-block;padding:7px 11px;background:#fffdf0eb;border:1px solid #dfc79b;border-radius:12px;max-width:100%;font-size:13px;word-break:keep-all}
+#actions{display:flex;gap:5px;padding:6px 8px;background:#f6f7e8;border-top:1px solid var(--edge);flex:none;height:68px;align-items:stretch}
+#actions button{flex:1;min-width:44px;padding:0 4px;white-space:nowrap;font-size:14px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#loading{position:absolute;inset:0;display:grid;place-content:center;padding:22px;text-align:center;word-break:keep-all;background:#22342f;z-index:4}
+@media(max-height:360px){header{min-height:48px;padding:2px 6px}#actions{height:52px;padding:3px 6px}#notice{top:4px}#notice span{padding:3px 8px}}
+#quota{width:78px;height:44px;flex:none}
+#book-open{padding:0 12px;white-space:nowrap}
+@media(max-height:480px) and (orientation:landscape){#notice{text-align:left}}
+/* 보이는 단추와 창은 캔버스에 그린다(src/page-canvas.js). HTML 은 누르는 자리와 화면 읽기만 맡고, 글을 적는 칸만 그대로 보인다 */
+.ui-canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important}
+body.canvas-loading #loading{opacity:0}
+body.canvas-ui :is(#app,.layer) :has(input),body.canvas-ui .layer{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input)),body.canvas-ui #stage>:not(canvas,:has(input)),body.canvas-ui .layer:not(:has(input)),body.canvas-ui .life-panel,body.canvas-ui :is(#controls,#talk,#invite-layer,.layer) :has(input)>:not(input,:has(input)){filter:opacity(0)}
+</style>
+<link rel="stylesheet" href="assets/village-style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="back" id="home" href="./">마을로</a>
+    <div class="heading"><h1 id="where">깊은 숲</h1><div class="sub" id="sub">산토끼와 사슴이 삽니다</div></div>
+    <div id="quota" role="img"></div>
+    <button id="book-open" type="button">수첩</button>
+  </header>
+  <main id="stage">
+    <canvas id="hunt-canvas" aria-label="깊은 숲"></canvas>
+    <div id="notice" aria-live="polite"><span id="message"></span></div>
+    <div id="loading" role="status">숲으로 가는 중입니다</div>
+  </main>
+  <footer id="actions" aria-label="조작" hidden></footer>
+</div>
+<script type="module" src="./src/loading-canvas.js"></script>
+<script type="module" src="./src/hunt-entry.js"></script>
+</body>
+</html>

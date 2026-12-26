@@ -61,7 +61,8 @@ import { SHEEP_TONES } from './care-model.js';
 import { createDock } from './dock-play.js';
 import { createDockView } from './dock-view.js';
 import { createThicket } from './thicket-play.js';
-import { createThicketView } from './thicket-view.js';
+import { createDeepwood } from './deepwood-play.js';
+import { createDeepwoodView, createThicketView } from './thicket-view.js';
 import { createFestival } from './festival-play.js';
 import { createFestivalView } from './festival-view.js';
 import { createYear } from './year-play.js';
@@ -169,7 +170,7 @@ async function start(saved = {}) {
   let squirrels = null; // 숲의 다람쥐(forest-squirrels.js, 14단계)
   let trailCritters = null; // 숲길의 토끼와 달팽이(trail-critters.js, 14단계)
   let puddles = null; // 비 올 때 길에 고이는 물웅덩이(puddles.js, 14단계)
-  let farm = null, care = null, dock = null, thicket = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
+  let farm = null, care = null, dock = null, thicket = null, deepwood = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
   // 마을 주민(15단계). 아래에서 만든다
   let neighbors = null;
   let market = null; // 느티 장터(market-play.js)
@@ -212,7 +213,7 @@ async function start(saved = {}) {
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     // 땅을 눌러 걸을 때 선택한 곤충은 유지한다. 장소/활동이 바뀌면 life.update가 해제한다.
     cancel() { pending = null; life?.cancelGuide?.(); },
-    lifeAction(key){if(key.startsWith('life:plot:'))farm?.action(key);else if(key.startsWith('life:neighbor:'))neighbors?.action(key);else if(/^life:(tree|hive|sheep):/.test(key))care?.action(key);else if(key.startsWith('life:dock:'))dock?.action(key);else if(key==='life:thicket')thicket?.action();else life?.action(key);},
+    lifeAction(key){if(key.startsWith('life:plot:'))farm?.action(key);else if(key.startsWith('life:neighbor:'))neighbors?.action(key);else if(/^life:(tree|hive|sheep):/.test(key))care?.action(key);else if(key.startsWith('life:dock:'))dock?.action(key);else if(key==='life:thicket')thicket?.action();else if(key==='life:deepwood')deepwood?.action();else life?.action(key);},
     // 문이나 쉼터 집으로 걸어가는 중인가('door', 'shelter', null). 자동 시험이 읽는다
     get pending() { return pending; },
     // 집이나 현관 깔개를 눌렀을 때: 그 앞으로 걸어간 뒤 드나든다
@@ -658,11 +659,15 @@ async function start(saved = {}) {
   // 숲 공터의 어귀(18단계, src/thicket-play.js). 그늘숲은 다른 화면(wood.html)이고 기록(maeul:wood)을 함께 쓴다
   const thicketArt=createThicketView(view.outside,calm);view.onSeason((season)=>thicketArt.setSeason(season));
   thicket=createThicket({character,view,input,ui,art:thicketArt,storage,guest,canUse:()=>!switchingHouse&&!busy&&!trail.fading,idle:()=>fishing.phase==='idle',enter:()=>leaveTo('./wood.html')});
-  if(!guest)view.addLifeTargets([thicketArt.target]);
+  // 초원 북쪽 끝의 어귀(2026-12-26, src/deepwood-play.js). 깊은 숲은 다른 화면(hunt.html)이고 기록(maeul:hunt)을 함께 쓴다
+  const deepArt=createDeepwoodView(view.outside,calm);view.onSeason((season)=>deepArt.setSeason(season));
+  deepwood=createDeepwood({character,view,input,ui,art:deepArt,storage,guest,canUse:()=>!switchingHouse&&!busy&&!trail.fading,idle:()=>fishing.phase==='idle',enter:()=>leaveTo('./hunt.html')});
+  if(!guest)view.addLifeTargets([thicketArt.target,deepArt.target]);
   if(thicket.loadProblem)ui.toast(thicket.loadProblem,'error');
-  fishingUI.setTab('gather',(body)=>{dock.bookTab(body);thicket.bookTab(body);}); // 수첩의 채집 칸 아래
+  if(deepwood.loadProblem)ui.toast(deepwood.loadProblem,'error');
+  fishingUI.setTab('gather',(body)=>{dock.bookTab(body);thicket.bookTab(body);deepwood.bookTab(body);}); // 수첩의 채집 칸 아래
   // 느티 장터(15단계, src/market-play.js). 판 것과 산 것은 농사·채집 기록에 적는다. 구경하는 동안에는 열지 않는다
-  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,ui,panel:life.panel,thumb:thumbs.want,haptics,sound:(name,options)=>audio.play(name,options),
+  if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,deepwood,ui,panel:life.panel,thumb:thumbs.want,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>Math.hypot(character.pos.x-FACILITIES.market.stand.x,character.pos.z-FACILITIES.market.stand.z)<2.1});
   // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord(),careRecord(),isleRecord(),woodRecord()));
@@ -670,7 +675,7 @@ async function start(saved = {}) {
   fishingUI.setInsectTab((body) => life.bookTab(body)); // 수첩의 곤충 칸(2026-12-16)
   // 수첩의 발자취 칸(2026-12-23): 열 때마다 저장된 기록들을 읽기만 해서 모아 보인다(읽지 못한 것은 그렇다고 알린다. footprints.js readFootprintRecords).
   // 저장소가 없거나 읽지 못한 것은 이 화면이 들고 있는 기록을 쓴다. 구경하는 동안에도 내 기록을 보인다(구경용 life 에는 book 이 없다)
-  const footprintRecords = () => readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state, care: care?.store?.state, isle: dock?.store?.state, wood: thicket?.state, fest: festival?.store?.state });
+  const footprintRecords = () => readFootprintRecords(storage, { fish: fishing?.store?.state, gather: gathering?.store?.state, insects: life?.book, farm: farm?.store?.state, care: care?.store?.state, isle: dock?.store?.state, wood: thicket?.state, hunt: deepwood?.state, fest: festival?.store?.state });
   fishingUI.setTab('prints', (body) => {
     const search = window.location.search;
     const { records, problems } = footprintRecords();
@@ -680,9 +685,9 @@ async function start(saved = {}) {
     year?.bookTab(body, () => fishingUI.close());
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
-  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, dock, thicket, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
+  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, dock, thicket, deepwood, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
     // 아직 가 보지 않은 곳. 주민이 한 곳씩 일러 준다(neighbor-talk.js inviteLine)
-    unseen: () => { const none = (map) => !Object.keys(map || {}).length, m = market; return { orchard: none(care?.store?.state?.got), isle: none(dock?.store?.state?.found), wood: none(thicket?.state?.met), market: !!m && !m.used, stage: !festival?.used }; },
+    unseen: () => { const none = (map) => !Object.keys(map || {}).length, m = market; return { orchard: none(care?.store?.state?.got), isle: none(dock?.store?.state?.found), wood: none(thicket?.state?.met), deepwood: none(deepwood?.state?.caught) && none(deepwood?.state?.seen), market: !!m && !m.used, stage: !festival?.used }; },
     tags: document.getElementById('friend-tags'), canUse: () => !switchingHouse && !busy && !trail.fading,
     // 찾아가기를 시작할 때는 마을 안내와 같이 하던 것을 내려놓고, 닿았을 때 다른 것을 하고 있으면 이야기를 열지 않는다
     begin: () => { travel.cancel(); fishing.cancel(); input.setMode('walk'); },
@@ -787,7 +792,7 @@ async function start(saved = {}) {
     squirrels?.update(dt);
     trailCritters?.update(dt);
     puddles?.update(dt);
-    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt);
+    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt);
     neighbors?.update(dt); festival?.update(dt); year?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
@@ -810,7 +815,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...standing() }, mode: input.state.mode }));
-  window.__game = { warmUp, canvases: { screen: screenCanvas, top: topCanvas, tags: tagCanvas }, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
+  window.__game = { warmUp, canvases: { screen: screenCanvas, top: topCanvas, tags: tagCanvas }, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get deepwood() { return deepwood; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
   window.__ready = true;
 }
 

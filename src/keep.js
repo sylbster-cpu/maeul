@@ -10,6 +10,7 @@ import { FARM_KEY, parseFarm } from './farming.js';
 import { CARE_KEY, parseCare } from './care.js';
 import { ISLE_KEY, parseIsle } from './isle.js';
 import { WOOD_KEY, parseWood } from './wood.js';
+import { HUNT_KEY, parseHunt } from './hunt.js';
 import { MUSIC_KEY, MUSIC_VERSION, readMusic } from './music-state.js';
 import { BOOK_KEY, LOOK_KEY, readBook } from './village-life-rules.js';
 import { SEASON_KEY, readSeasonBook } from './season.js';
@@ -37,7 +38,7 @@ const music = (text) => { const d = json(text); if (plain(d) && d.version > MUSI
 const look = (text) => (plain(json(text)) ? 'ok' : 'bad');
 export const KEEP_PARTS = Object.freeze([
   [SAVE_KEY, '집', house], [PRE_IMPORT_KEY, '보관된 다른 집', spare], [GATHER_KEY, '채집', by(parseGather)], [FISHING_KEY, '낚시', by(parseFishing)], [BOOK_KEY, '곤충', by(readBook)],
-  [FARM_KEY, '농사', by(parseFarm)], [CARE_KEY, '농원', by(parseCare)], [ISLE_KEY, '섬', by(parseIsle)], [WOOD_KEY, '그늘숲', by(parseWood)], [MUSIC_KEY, '연주', music], [FEST_KEY, '잔치', by(parseFest)],
+  [FARM_KEY, '농사', by(parseFarm)], [CARE_KEY, '농원', by(parseCare)], [ISLE_KEY, '섬', by(parseIsle)], [WOOD_KEY, '그늘숲', by(parseWood)], [HUNT_KEY, '깊은 숲', by(parseHunt)], [MUSIC_KEY, '연주', music], [FEST_KEY, '잔치', by(parseFest)],
   [FOLLOW_KEY, '따라 치기', by(parseFollow)], [YEAR_KEY, '돌아본 해', by(parseYear)], [SEASON_KEY, '계절', by(readSeasonBook)], [NEIGHBOR_KEY, '이웃', by(readNeighbors)], [LOOK_KEY, '차림', look],
 ].map(([key, name, check]) => Object.freeze({ key, name, check })));
 const KEYS = KEEP_PARTS.map((p) => p.key);
@@ -85,7 +86,7 @@ export function checkPack(pack) {
 export function villageLine(parts) {
   const get = (key) => parts?.[key] ?? null, h = get(SAVE_KEY) === null ? null : parse(get(SAVE_KEY));
   const { rows } = footprints(readFootprintRecords({ getItem: get }).records);
-  return [h?.ok ? `집 ${h.state.house.level}단계` : '집 없음', ...rows.filter((r) => ['gather', 'fish', 'insect', 'farm', 'care', 'isle', 'wood'].includes(r.id) && r.kinds > 0).map((r) => `${r.label} ${r.kinds}종`)].join(', ');
+  return [h?.ok ? `집 ${h.state.house.level}단계` : '집 없음', ...rows.filter((r) => ['gather', 'fish', 'insect', 'farm', 'care', 'isle', 'wood', 'hunt'].includes(r.id) && r.kinds > 0).map((r) => `${r.label} ${r.kinds}종`)].join(', ');
 }
 
 // ---- 글로 바꾸기 ----

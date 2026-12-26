@@ -19,7 +19,7 @@ export const PICTURES = 6; // 한 장면에 보이는 그림의 수
 const view2 = (x, z, fx, fz) => Object.freeze({ x, z, face: Object.freeze({ x: fx, z: fz }) });
 export const SCENES = Object.freeze({
   forest: view2(-8.5, -3.5, -9.5, 0), pond: view2(24.2, 17.5, 27.5, 18), sea: view2(14.5, 29.5, 15, 33), meadow: view2(36.5, -26.5, 36, -22), farm: view2(46, -33.2, 46, -36),
-  orchard: view2(12.5, -45.5, 5, -46), dock: view2(DOCK.boat.stand.x, DOCK.boat.stand.z, DOCK.boat.x, DOCK.boat.z), wood: view2(-7, -14, -7, -18), stage: view2(8.5, -30.5, 8.5, -34), home: view2(12, 16.5, 13, 20),
+  orchard: view2(12.5, -45.5, 5, -46), dock: view2(DOCK.boat.stand.x, DOCK.boat.stand.z, DOCK.boat.x, DOCK.boat.z), wood: view2(-7, -14, -7, -18), deepwood: view2(60.5, -39.5, 60.5, -43), stage: view2(8.5, -30.5, 8.5, -34), home: view2(12, 16.5, 13, 20),
 });
 // 계절마다의 때와 날씨. 봄 아침에서 겨울 낮의 눈까지. 마무리는 밤이다
 const MOODS = Object.freeze({ spring: { hour: 9, weather: 'clear' }, summer: { hour: 14, weather: 'clear' }, autumn: { hour: 17.8, weather: 'clear' }, winter: { hour: 12, weather: 'rain' } });
