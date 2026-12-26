@@ -51,8 +51,8 @@ export default async function commons(page, { out, logs }) {
   say('집 북쪽에서 땅을 눌러 광장으로 걸어 들어간다', await until(() => window.__game.areaAt(window.__game.character.pos.x, window.__game.character.pos.z) === 'plaza' && !window.__game.character.walking), JSON.stringify(await pos()));
   say('있는 곳 버튼이 광장이라고 적는다', await until(() => document.getElementById('place-name').textContent === '광장', null, 3000) && await g(() => document.getElementById('place-go').textContent.includes('집 안으로')), await g(() => document.getElementById('place-toggle').getAttribute('aria-label')));
   say('광장에 들어서면 곳 이름을 알린다', await until(() => document.getElementById('toast').textContent.includes('광장에 왔습니다'), null, 8000), await toast());
-  const covered = () => { const { mid, r, seen } = window.__game.view.shadowSpan; return mid.every((m, i) => seen[i * 2] >= m - r - 2 && seen[i * 2 + 1] <= m + r + 2); }, shadowPlaza = await g(() => window.__game.view.shadowCenter);
-  say('광장에서는 그림자가 캐릭터 둘레로 옮겨 온다', shadowPlaza.z < -4 && await g(covered), JSON.stringify([shadowPlaza, await g(() => window.__game.view.shadowSpan)]));
+  const shadowPlaza = await g(() => window.__game.view.shadowCenter);
+  say('광장에서는 그림자가 캐릭터 둘레로 옮겨 온다', shadowPlaza.z < -8 && Math.abs(shadowPlaza.z - (await pos()).z) <= 4, JSON.stringify(shadowPlaza));
   await page.screenshot({ path: out.replace(/\.png$/, '') + '-plaza.png' });
 
   // 3) 분수는 지나가지 못한다: 분수 한가운데를 누르면 가장 가까운 데까지만 간다
@@ -116,7 +116,7 @@ export default async function commons(page, { out, logs }) {
   say('기존 바깥에서는 곳 이름이 없다', await g(() => window.__game.areaAt(window.__game.character.pos.x, window.__game.character.pos.z)) === null);
   say('기존 바깥에서는 있는 곳 버튼이 마당이라고 적는다', await until(() => document.getElementById('place-name').textContent === '마당', null, 3000), await g(() => document.getElementById('place-name').textContent));
   await put(12, 14);
-  say('마당으로 돌아오면 그림자도 캐릭터를 따라 돌아온다', await until(covered, null, 8000) && await g(() => window.__game.view.shadowCenter.z > 0), JSON.stringify(await g(() => window.__game.view.shadowCenter)));
+  say('마당으로 돌아오면 그림자도 캐릭터를 따라 돌아온다', await until(() => { const s = window.__game.view.shadowCenter, p = window.__game.character.pos; return Math.hypot(s.x - p.x, s.z - p.z) <= 4; }, null, 8000), JSON.stringify(await g(() => window.__game.view.shadowCenter)));
 
   // 9) 보존
   say('집과 낚시·채집·음악 기록은 바뀌지 않았다', await house() === house0 && await records() === records0);

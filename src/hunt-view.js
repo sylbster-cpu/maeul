@@ -12,7 +12,6 @@ import { bush, buildGate } from './wood-model.js';
 import { COVERS, FIELD, GATE, LITTER, POND, PREY, TRUNKS, WATCH_RANGE, sway } from './prey.js';
 import { buildArrow, buildBow, buildBundle, buildPrey, cover, dayTree, posePrey } from './hunt-model.js';
 import { createShadowPace } from './shadow-pace.js';
-import { splitShadows } from './shadow-split.js';
 import { SNOW_BRIGHT, seasonColor } from './season.js';
 
 const stubStore = { state: { house: { level: 1 }, spaces: { main: { objects: {} }, yard: { objects: {} } } }, derived: { occ: { main: { furniture: new Map() }, yard: { furniture: new Map() } } }, subscribe() { return () => {}; } };
@@ -24,7 +23,7 @@ export function createHuntView({ canvas, assets, calm = false, season = 'summer'
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80), focus = new THREE.Vector3(GATE.x, 0.6, GATE.z - 2), aim = focus.clone(); scene.background = new THREE.Color(season === 'winter' ? 0x8fa39c : 0x4f6b4a);
   const sun = new THREE.DirectionalLight(0xfff0d2, 2), SPAN = 13; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 1, far: 50 });
-  scene.add(new THREE.HemisphereLight(0xf4f6e4, 0x6f7f5c, 1.35), sun, sun.target); const shadow = createShadowPace(renderer, scene, splitShadows);
+  scene.add(new THREE.HemisphereLight(0xf4f6e4, 0x6f7f5c, 1.35), sun, sun.target); const shadow = createShadowPace(renderer, scene);
   const clear = (g) => { g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); o.skeleton?.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.removeFromParent(); };
   const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), tone = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 
