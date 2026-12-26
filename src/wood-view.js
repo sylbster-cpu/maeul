@@ -11,6 +11,7 @@ import { bake } from './market-model.js';
 import { rock } from './isle-model.js';
 import { FIELD, GEAR, KINDS, ringTime, calmNeed } from './shade.js';
 import { buildShade, buildGate, buildLantern, bush, glowcap, nightTree, stump } from './wood-model.js';
+import { createShadowPace } from './shadow-pace.js';
 
 const stubStore = { state: { house: { level: 1 }, spaces: { main: { objects: {} }, yard: { objects: {} } } }, derived: { occ: { main: { furniture: new Map() }, yard: { furniture: new Map() } } }, subscribe() { return () => {}; } };
 // 빈터마다 깊어지는 빛깔: 나뭇잎, 바닥, 하늘빛
@@ -32,11 +33,12 @@ export function createWoodView({ canvas, assets, calm = false }) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80), focus = new THREE.Vector3(0, 0.6, 0), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.2), sun = new THREE.DirectionalLight(0xe6ecff, 1.4); sun.castShadow = true; sun.position.set(-7, 15, 6); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
+  const shadow = createShadowPace(renderer, scene); // 누가 움직이거나 곳이 바뀔 때만 그림자를 매 화면 다시 그린다
   const lamp = new THREE.PointLight(0xffc27a, 9, 6.5, 1.5); scene.add(sky, sun, sun.target, lamp);
   const clear = (g) => { g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); o.skeleton?.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.removeFromParent(); };
 
   // ---- 사람 ----
-  const character = createCharacter({ view: { scene }, store: stubStore, assets, start: { x: 3, z: 3 }, place: 'main', roomDimensions: [8, 8], rodHands: false });
+  const character = createCharacter({ view: { scene, trackShadow: shadow.track }, store: stubStore, assets, start: { x: 3, z: 3 }, place: 'main', roomDimensions: [8, 8], rodHands: false });
   let lantern = buildLantern(0); character.figure.add(lantern); lantern.traverse((o) => { o.castShadow = false; });
   const actor = (figure) => ({ figure, art: figure.userData.villager || null, phase: 0, blend: 0, x: 0, z: 0, face: Math.PI, hold: 0 });
   const me = actor(character.figure); let pal = null, palWho = null;
@@ -48,8 +50,8 @@ export function createWoodView({ canvas, assets, calm = false }) {
     if (a.art) applyVillagerMotion(THREE, a.art, { moving, phase: a.phase, walkBlend: a.blend, time: performance.now() / 1000, calm, carry: { right: light ? grip : null, left: null, weight: 1 }, mood: hurt > 0.2 ? 'surprise' : a.hold > 0.4 ? 'focus' : null });
   }
   function setFriend(who) {
-    if (who === palWho) return; if (pal) { clear(pal.figure); pal = null; } palWho = who; if (!who) return;
-    pal = actor(createNeighborFigure({ view: { outside: scene }, store: stubStore, assets, who, at: { x: 1.3, z: 4.9 } }).figure); pal.x = 1.3; pal.z = 4.9;
+    if (who === palWho) return; shadow.force(); if (pal) { clear(pal.figure); pal = null; } palWho = who; if (!who) return;
+    pal = actor(createNeighborFigure({ view: { outside: scene, trackShadow: shadow.track }, store: stubStore, assets, who, at: { x: 1.3, z: 4.9 } }).figure); pal.x = 1.3; pal.z = 4.9;
   }
   function setLantern(level) { const p = lantern.position.clone(); clear(lantern); lantern = buildLantern(level); lantern.position.copy(p); lantern.traverse((o) => { o.castShadow = false; }); character.figure.add(lantern); }
 
@@ -57,7 +59,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
   let place = new THREE.Group(), where = null, targets = [], flies = null, exits = {}; const old = []; scene.add(place);
   const hitBox = (key, w, h, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.visible = false; m.position.set(x, h / 2, z); m.userData.key = key; targets.push(m); place.add(m); };
   function setPlace(i, day = 1) {
-    place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); targets = []; where = i;
+    shadow.force(); place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); targets = []; where = i;
     const mood = MOODS[i + 1], random = seeded(1801 + (i + 1) * 97 + day % 7), ground = new THREE.Mesh(new THREE.CircleGeometry(19, 40), new THREE.MeshStandardMaterial({ color: new THREE.Color(mood.floor).multiplyScalar(0.62), map: surfaceMap('grass', 38, 38), roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = true;
     const g = new THREE.CircleGeometry(1, 60), P = g.attributes.position; for (let k = 1; k < P.count; k++) { const a = Math.atan2(P.getY(k), P.getX(k)), r = FIELD + 0.45 + 0.16 * Math.sin(a * 5 + i) + 0.1 * Math.sin(a * 11); P.setXY(k, P.getX(k) * r, P.getY(k) * r); }
     const field = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: mood.floor, map: surfaceMap('grass', 2 * FIELD + 0.9, 2 * FIELD + 0.9), roughness: 1 })); field.rotation.x = -Math.PI / 2; field.receiveShadow = true; place.add(ground, field);
@@ -81,7 +83,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
 
   // ---- 그늘 ----
   let foes = [];
-  function clearFoes() { for (const f of foes) { clear(f.model.root); clear(f.mark); f.pips.material.map.dispose(); clear(f.pips); } foes = []; }
+  function clearFoes() { for (const f of foes) { clear(f.model.root); clear(f.mark); f.pips.material.map.dispose(); clear(f.pips); } foes = []; shadow.force(); }
   // 바닥의 표시: 옅은 자리 전체와 차오르는 안쪽. 다 차면 덤빈다
   function makeMark() {
     const mark = new THREE.Group(), disc = new THREE.CircleGeometry(1, 44), ring = new THREE.RingGeometry(0.93, 1, 44), strip = new THREE.PlaneGeometry(1, 1); strip.translate(0.5, 0, 0); for (const g of [disc, ring]) g.rotateX(-Math.PI / 2); strip.rotateX(-Math.PI / 2);
@@ -99,7 +101,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
   function setFoes(meet) {
     clearFoes(); for (const s of meet.foes) {
       const model = buildShade(s.id), c = document.createElement('canvas'); c.width = 256; c.height = 72; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; const pips = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false })); pips.scale.set(2.2, 0.62, 1); pips.renderOrder = 9;
-      const f = { no: s.no, model, mark: makeMark(), pips, key: '', flash: 0, seen: 0 }; scene.add(model.root, pips); foes.push(f); drawPips(f, s);
+      const f = { no: s.no, model, mark: makeMark(), pips, key: '', flash: 0, seen: 0 }; scene.add(model.root, pips); shadow.track(model.body); foes.push(f); drawPips(f, s);
     }
   }
   const mix = new THREE.Color(), warm = new THREE.Color(0xffd98a);
@@ -117,6 +119,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
     const roll = root.userData.roll || 0, shake = root.userData.shake || 0; root.userData.roll = root.userData.shake = 0; root.position.set(s.x + shake, y, s.z); root.rotation.set(0, s.face, 0); body.rotation.set(tilt, 0, roll); body.scale.set(sx, sy, sz); root.visible = alpha > 0.02;
     const calmK = s.done === 'friend' ? 1 : Math.min(1, s.calm / calmNeed(s.id)) * 0.55; for (const m1 of mats) { m1.material.opacity = Math.min(1, alpha + 0.1); m1.material.depthWrite = alpha > 0.4; m1.material.emissive.copy(m1.userData.glow).lerp(warm, calmK).lerp(mix.setHex(0xffffff), f.flash * 0.9); m1.material.emissiveIntensity = 0.35 + calmK * 0.55 + f.flash * 1.4; m1.castShadow = !s.done; }
     for (const r of rims) { r.material.opacity = alpha * 0.9; r.material.color.setHex(0xb9b2f2).lerp(warm, calmK); } eye.visible = s.state !== 'gone' && !(s.state === 'dazed' && !calm && Math.sin(t * 13) > 0.6); eye.scale.y = s.state === 'dazed' || s.state === 'hush' ? 0.96 : 1; for (const e of eye.children) e.material.color.setHex(s.state === 'tell' || s.state === 'strike' ? 0xffa35c : 0xfff0a8);
+    if (f.done !== !!s.done) { f.done = !!s.done; shadow.force(); } // 흩어지면 그림자를 거둔다
     f.pips.visible = !s.done; f.pips.position.set(s.x, y + top * sy + 0.42, s.z);
     // 바닥의 표시
     const on = s.state === 'tell' && s.aim, q = on ? Math.min(1, s.t / k.tell) : 0, hot = on || s.state === 'strike' && s.aim; U.round.visible = !!hot && s.aim.shape !== 'line'; U.long.visible = !!hot && s.aim.shape === 'line'; const fillK = s.state === 'strike' ? 1 : q;
@@ -164,13 +167,13 @@ export function createWoodView({ canvas, assets, calm = false }) {
       for (const f of foes) drawFoe(f, meet.foes.find((q) => q.no === f.no), meet, dt, time);
       fanK = Math.max(0, fanK - dt * 2.4); fan.visible = fanK > 0; if (fan.visible) { fan.position.set(s.x, 0.04, s.z); fan.rotation.y = s.face; fan.material.opacity = fanK * 0.85; } waveK = Math.max(0, waveK - dt * 2.4); wave.visible = waveK > 0; if (wave.visible) { wave.position.set(s.x, 0.06, s.z); wave.scale.setScalar(calm ? GEAR.bell.reach : GEAR.bell.reach * (1 - waveK * waveK)); wave.material.opacity = waveK * 0.8; }
       lamp.position.set(s.x + Math.sin(s.face) * 0.5, 1.5, s.z + Math.cos(s.face) * 0.5); lamp.intensity = (8 + fanK * 22) * (1 - hurtK * 0.6) + (calm ? 0 : Math.sin(time * 9) * 0.4); if (!calm) drawFlies(time); drawMotes(dt);
-      focusOn(); focus.lerp(aim, calm ? 1 : 1 - Math.exp(-4.5 * dt)); aimCamera(calm ? 0 : Math.sin(time * 61) * 0.16 * shakeK, calm ? 0 : Math.cos(time * 53) * 0.12 * shakeK); renderer.render(scene, camera); while (old.length) clear(old.pop());
+      focusOn(); focus.lerp(aim, calm ? 1 : 1 - Math.exp(-4.5 * dt)); aimCamera(calm ? 0 : Math.sin(time * 61) * 0.16 * shakeK, calm ? 0 : Math.cos(time * 53) * 0.12 * shakeK); scene.updateMatrixWorld(); shadow.frame(dt); renderer.render(scene, camera); while (old.length) clear(old.pop());
     }
     raf = requestAnimationFrame(draw);
   }
   resize(); raf = requestAnimationFrame(draw);
   return {
     character, setPlace, setFriend, setLantern, hit, point, burst, shineAt, ringAt, hurt() { hurtK = 1; shakeK = 1; }, bump(k = 0.4) { shakeK = Math.max(shakeK, k); }, flash(no) { const f = foes.find((q) => q.no === no); if (f) f.flash = 1; }, topOf: (no) => foes.find((q) => q.no === no)?.model.top || 1,
-    setMeet(m) { meet = m; me.x = m.self.x; me.z = m.self.z; me.face = m.self.face; if (pal && m.friend) { pal.x = m.friend.x; pal.z = m.friend.z; } setFoes(m); focusOn(true); aimCamera(); }, onFrame: (fn) => onFrame.add(fn), get exits() { return exits; }, get where() { return where; }, get calls() { return renderer.info.render; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); },
+    setMeet(m) { meet = m; me.x = m.self.x; me.z = m.self.z; me.face = m.self.face; if (pal && m.friend) { pal.x = m.friend.x; pal.z = m.friend.z; } setFoes(m); focusOn(true); aimCamera(); }, onFrame: (fn) => onFrame.add(fn), get exits() { return exits; }, get where() { return where; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); },
   };
 }
