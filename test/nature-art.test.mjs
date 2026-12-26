@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {POND} from '../src/parts.js';
-import {pondWaterGeometry,pondBankGeometry,roundedRockGeometry,treeTrunkGeometry,reedClumpGeometry,natureBatches} from '../src/nature-art.js';
+import {lawnGeometry,pondWaterGeometry,pondBankGeometry,roundedRockGeometry,treeTrunkGeometry,reedClumpGeometry,natureBatches} from '../src/nature-art.js';
 function inspect(g){
  const p=g.attributes.position;
  assert.ok(p.array.every(Number.isFinite));assert.ok(g.attributes.normal.array.every(Number.isFinite));
@@ -30,4 +30,21 @@ test('장식은 작은 묶음으로 가려지며 터치를 가로채지 않는�
  assert.equal(b.length,2);assert.equal(b.reduce((n,m)=>n+m.count,0),3);
  for(const m of b){assert.ok(Number.isFinite(m.boundingSphere.radius));const hits=[];m.raycast(new THREE.Raycaster(),hits);assert.equal(hits.length,0);m.dispose();}
  geo.dispose();mat.dispose();
+});
+test('마당 잔디는 집이 놓이는 칸을 모두 덮고 가장자리에서만 옅어지며 위를 본다',()=>{
+ const w=25.2,g=lawnGeometry(THREE,w,w),p=g.attributes.position,c=g.attributes.color,n=g.attributes.normal,uv=g.attributes.uv;
+ assert.ok(inspect(g)<=180);assert.equal(c.itemSize,4);assert.equal(c.getW(0),1);
+ let solid=0,clear=0;
+ for(let i=0;i<p.count;i++){
+  assert.ok(n.getZ(i)>.99);assert.ok(Math.abs(uv.getX(i)-(p.getX(i)/w+.5))<1e-5); // 전의 네모와 무늬가 같은 자리에 온다
+  const reach=Math.max(Math.abs(p.getX(i)),Math.abs(p.getY(i)));
+  if(c.getW(i)===0)clear++;else{solid++;assert.ok(reach<w/2+.3);}
+  assert.ok(reach<w/2+1.8);
+ }
+ assert.ok(clear>20&&solid>20);
+ // 곧은 변에도 점이 있어 가장자리가 들쭉날쭉하다. 면은 모두 위를 본다
+ const side=[];for(let i=0;i<p.count;i++)if(c.getW(i)===0&&Math.abs(p.getX(i))<9&&p.getY(i)>0)side.push(p.getY(i));
+ assert.ok(side.length>=6);assert.ok(Math.max(...side)-Math.min(...side)>.3);
+ for(let i=0;i<g.index.count;i+=3){const [a,b,k]=[0,1,2].map(j=>g.index.getX(i+j));assert.ok((p.getX(b)-p.getX(a))*(p.getY(k)-p.getY(a))-(p.getY(b)-p.getY(a))*(p.getX(k)-p.getX(a))>0);}
+ g.dispose();
 });

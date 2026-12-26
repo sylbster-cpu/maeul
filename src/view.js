@@ -2,7 +2,7 @@
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, roofSlab, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
-import { treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
+import { lawnGeometry, treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
 import { createThumbs } from './thumbs.js';
 import { treeDetail, visibleTreeRadius, shadowSize, triangles } from './render-detail.js';
 import { glowPool,lampPoolOpacity } from './lighting-art.js';
@@ -201,12 +201,12 @@ export function createView({ canvas, assets, store }) {
 
   // ---- 마당의 고정 요소: 땅, 격자선, 나무 ----
   const grassMat = flat(0x8fc46f, { roughness: 1, map: surfaceMap('grass',400,400) });
-  const lawnMat = flat(0xa9d684, { roughness: 1, map: surfaceMap('grass',YARD.w+1.2,YARD.h+1.2) });
+  const lawnMat = flat(0xa9d684, { roughness: 1, vertexColors: true, transparent: true, depthWrite: false, map: surfaceMap('grass',YARD.w+1.2,YARD.h+1.2) });
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), grassMat);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(yardCenter.x, -0.07, yardCenter.z);
   grass.receiveShadow = true;
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(YARD.w + 1.2, YARD.h + 1.2), lawnMat);
+  const lawn = new THREE.Mesh(lawnGeometry(THREE, YARD.w + 1.2, YARD.h + 1.2), lawnMat); lawn.renderOrder = -2; // 다른 비치는 것(물웅덩이, 표시)보다 먼저 그린다
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(yardCenter.x, -0.05, yardCenter.z);
   lawn.receiveShadow = true;
@@ -234,7 +234,7 @@ export function createView({ canvas, assets, store }) {
   const trunkMat = flat(0x9a714f, { roughness:1,vertexColors:true,map:surfaceMap('wood') });
   const trunkGhost = Object.assign(trunkMat.clone(), { transparent: true, opacity: 0.2, depthWrite: false }), FISHING_SEE = 0.08;
   const LEAF_BASE = [0x6b9a59,0x88b66c,0x548b60]; // 여름의 잎 빛깔. 계절에 따라 그루마다 다시 칠한다(applySeason)
-  const leafMats = LEAF_BASE.map(color=>flat(color,{roughness:1,vertexColors:true}));
+  const leafMats = LEAF_BASE.map(color=>flat(color,{roughness:1,vertexColors:true,map:surfaceMap('leaf')}));
   const trunkGeo = treeTrunkGeometry(THREE,.36,.25,1.6);
   const leafGeo=canopyGeometry(1.5),farLeafGeo=canopyGeometry(1.5,{low:true}),midLeafGeo=canopyGeometry(1.5,{medium:true});
   const leafLevels={high:leafGeo,medium:midLeafGeo,low:farLeafGeo};
@@ -1235,7 +1235,7 @@ export function createView({ canvas, assets, store }) {
           const px=quality==='light'?0:visibleTreeRadius(renderFrustum,renderCamera,tr.bound,canvas.clientHeight,previous);
           const detail=treeDetail(d,previous,quality,px,watch.some(p=>Math.hypot(p.x-tr.x,p.z-tr.z)<6));
           tr.detailQuality=quality;
-          if(detail!==tr.detail){tr.detail=detail;tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
+          tr.detail=detail;if(tr.crown.geometry!==leafLevels[detail]){tr.crown.geometry=tr.top.geometry=leafLevels[detail];forceShadow();}
           // 가까이(4.4) 지나가면 흔들린다. 2026-11-22부터 나무 곁까지 걸어갈 수 있다
           const near = Math.hypot(who.x - tr.x, who.z - tr.z) < 4.4;
           // 캐릭터가 나무 뒤(카메라 반대쪽)에 서서 잎에 가리면 그 나무의 잎을 비쳐 보이게 한다.

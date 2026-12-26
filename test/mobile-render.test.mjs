@@ -12,13 +12,12 @@ assert.equal(treeDetail(7,'low','light',0),'high');
 assert.equal(treeDetail(10,'high','light',0),'high');
 assert.equal(treeDetail(12,'high','light',0),'low');
 assert.equal(shadowSize('standard'),2048);assert.equal(shadowSize('light'),1024);
-assert.equal(triangles(canopyGeometry(1.5)),240);
-assert.equal(triangles(canopyGeometry(1.5,{medium:true})),96);
-assert.equal(triangles(canopyGeometry(1.5,{low:true})),60);
+// 2026-12-26: 먼 나무를 둥글게 하고, 다른 덩이에 묻혀 보이지 않는 면을 뺐다(전에는 240, 96, 60)
+assert.equal(triangles(canopyGeometry(1.5)),170);
+assert.equal(canopyGeometry(1.5,{medium:true}),canopyGeometry(1.5));
+assert.equal(triangles(canopyGeometry(1.5,{low:true})),78);
 assert.equal(triangles(canopyGeometry(1.5,{dense:true})),40);
 assert.equal(triangles(blossomGeometry(.14)),19);
-assert.equal(canopyGeometry(1.5).attributes.position.count,126);
-assert.equal(canopyGeometry(1.5,{medium:true}).attributes.position.count,54);
 assert.equal(blossomGeometry(.14).attributes.position.count,31);
 const camera=new T.OrthographicCamera(-5,5,5,-5,.1,100);camera.position.z=10;camera.lookAt(0,0,0);camera.updateMatrixWorld();
 const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
