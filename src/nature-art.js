@@ -73,6 +73,18 @@ export function softRibbon(T,line,half,{fade=.3,wild=.12,ends=.9}={}){
  // 넓은 띠는 굽은 안쪽에서 접힌다. 접힌 면도 위를 보게 법선을 못박는다(그대로 셈하면 짙은 줄이 생긴다)
  const g=geometry(T,pos,idx,col);g.attributes.normal.array.forEach((_,i,n)=>{n[i]=i%3===1?1:0;});return g;
 }
+// 둘레 점([x,y], 반시계 방향)을 따라 가장자리가 옅어지는 땅(2026-12-26). 둘레 안쪽은 또렷하고 바깥으로 fade 만큼 나가며 사라진다.
+// 무늬 좌표는 점의 자리 그대로다(ShapeGeometry 와 같다)
+export function softPatch(T,line,{fade=.9,wild=.25}={}){
+ const n=line.length,pos=[],uv=[],col=[],idx=[],put=(x,y,a)=>{pos.push(x,y,0);uv.push(x,y);col.push(1,1,1,a);};
+ for(const out of [0,1])line.forEach(([x,y],i)=>{
+   const [ax,ay]=line[(i+n-1)%n],[bx,by]=line[(i+1)%n],l=Math.hypot(bx-ax,by-ay)||1,w=out*(fade+wild*(Math.sin(i*1.7)+.7*Math.cos(i*4.1)));
+   put(x+(by-ay)/l*w,y-(bx-ax)/l*w,out?0:1);
+ });
+ for(const f of T.ShapeUtils.triangulateShape(line.map(([x,y])=>new T.Vector2(x,y)),[]))idx.push(...f);
+ for(let i=0;i<n;i++){const k=(i+1)%n;idx.push(i,n+i,k,k,n+i,n+k);}
+ return geometry(T,pos,idx,col,uv);
+}
 // 네모(가운데 x, z 와 크기 w, d)를 긴 쪽으로 지나는 곧은 흙길
 export function straightPath(T,x,z,w,d,soft){
  const along=w>=d,len=along?w:d,n=Math.max(2,Math.ceil(len/.9));

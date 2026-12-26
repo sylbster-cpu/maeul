@@ -33,6 +33,19 @@ export default async function shadowTour(page, { out, logs }) {
   await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 60000 }).catch(() => {});
   await page.screenshot({ path: `${out}-yard.png` });
 
+  // 마을 숲에 서면 해 그림자의 범위가 숲을 모두 덮는다(2026-12-26. 전에는 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸다)
+  const woods = await g(async () => {
+    const { FOREST } = await import('./src/parts.js'), THREE = await import('./src/three.js'), { character: c, view } = window.__game;
+    c.setPlace('yard', -6.5, -4.6, 0); view.snapFocus(-6.5, -4.6);
+    for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+    let sun = null; view.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sun = o; });
+    const cam = sun.shadow.camera, far = [];
+    for (const x of [FOREST.x0, FOREST.x1]) for (const z of [FOREST.z0, FOREST.z1]) { const p = new THREE.Vector3(x, 0, z).project(cam); far.push(Math.max(Math.abs(p.x), Math.abs(p.y))); }
+    return { center: view.shadowCenter, far: +Math.max(...far).toFixed(2) };
+  });
+  say('마을 숲에 서면 그림자의 범위가 숲의 네 구석을 모두 덮는다', woods.far < 1, JSON.stringify(woods));
+  await g(() => { window.__game.character.setPlace('yard', 6, 18, 0); window.__game.view.snapFocus(6, 18); }); await frames(20);
+
   // 2. 장면이 바뀌면 곧 다시 그린다(장면이 바뀐 다음 화면에 일부러 다시 그린 횟수가 는다)
   await frames(20);
   const forced0 = await g(() => window.__game.view.feel.shadowForced);

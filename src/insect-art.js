@@ -94,7 +94,7 @@ function butterflyWing(g,id) {
   wingVeins(g,fore,[4,-7],[[27,-49],[48,-59],[69,-55],[74,-37],[59,-15],[36,-2]],white);
   grain(g,fore,0,-65,84,72,400,43);
 }
-// 네발나비: 주황 바탕에 짙은 점이 흩어지고, 바깥 테가 넓고 짙으며 가장자리가 들쭉날쭉하다
+// 네발나비: 주황 바탕에 짙은 점이 흩어지고, 바깥 테가 넓고 짙다. 들쭉날쭉한 가장자리는 도감 그림판에만 있다(모형은 흰나비의 윤곽을 쓴다)
 function commaWing(g){
   const c=PALETTE.comma,dark='#4a3222',hind=()=>hindwing(g,false),fore=()=>forewing(g);
   const spots=(list)=>{for(const [x,y,a,b,t] of list){E(g,x,y,a,b,t);fill(g,dark);}};

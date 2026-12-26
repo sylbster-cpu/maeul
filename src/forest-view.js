@@ -4,7 +4,7 @@
 import { SIGN_FONT } from './sign-font.js';
 import * as THREE from './three.js';
 import { surfaceMap, blossomGeometry, worldUV } from './art-style.js';
-import { straightPath } from './nature-art.js';
+import { straightPath, softPatch } from './nature-art.js';
 import { wobble, squash } from './fx.js';
 import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './forest.js';
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
@@ -94,12 +94,12 @@ export function flatBlossom(r, n = 30) {
 export function createForestView(parent, { fx = null, calm = false } = {}) {
   const group = new THREE.Group();
   parent.add(group);
-  const earth = new THREE.MeshStandardMaterial({ color: 0xffffff, map: floorTexture(FOREST_SEED), roughness: 1 });
+  const earth = new THREE.MeshStandardMaterial({ color: 0xffffff, map: floorTexture(FOREST_SEED), roughness: 1, vertexColors: true, transparent: true, depthWrite: false });
   const trail = new THREE.MeshStandardMaterial({ color: 0xc5ab7e, map:surfaceMap('sand'),roughness: 1 });
   const pathMat = trail.clone(); Object.assign(pathMat, { vertexColors: true, transparent: true, depthWrite: false }); // 가장자리가 옅어지는 흙길
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x735139, roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x477f49, roughness: 1, flatShading: true });
-  // 모서리가 반듯한 판 대신 둥글고 약간 불규칙한 숲 바닥
+  // 모서리가 반듯한 판 대신 둥글고 약간 불규칙한 숲 바닥. 가장자리는 옅어져 마당과 이어진다
   const outline = new THREE.Shape();
   outline.moveTo(-5.3,-6);
   outline.bezierCurveTo(-6,-7,-3,-6,-1,-4);
@@ -107,7 +107,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   outline.bezierCurveTo(5,7,4,7,2,6);
   outline.bezierCurveTo(-1,7,-5,7,-5.4,4);
   outline.bezierCurveTo(-6,1,-6,-3,-5.3,-6);
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(outline), earth);
+  const ground = new THREE.Mesh(softPatch(THREE, outline.getSpacedPoints(36).slice(0, -1).map((p) => [p.x, p.y])), earth); ground.renderOrder = -1.5; // 마당 잔디(-2)보다 나중, 흙길(-1)보다 먼저
   ground.rotation.x = -Math.PI / 2; ground.position.set(-8, -0.035, -8.5); ground.receiveShadow = true; group.add(ground);
   // 숲으로 이어지는 길: 집 왼편에서 숲 안쪽 공터까지 이어진다.
   // 두 입구: 동쪽의 짧은 길과 남쪽에서 돌아가는 길. 두 길 모두 기존 나무줄기를 피한다.

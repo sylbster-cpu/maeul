@@ -173,6 +173,24 @@ export default async function seasonLife(page, { out, logs }) {
   });
   say('같은 주사위에서 겨울 한낮의 바다는 감성돔, 계절이 없으면 고등어다', rolls.winter === 'porgy' && rolls.plain === 'mackerel', rolls);
 
+  // 밭으로 가는 길에 스친 나비는 고르지 않았으므로 알리지 않는다. 안내가 없으면 전처럼 알린다(독립 검토 2026-12-26)
+  await visit('?season=winter&hour=12&weather=clear', null);
+  const passBy = async (guided) => {
+    await rolled('?season=winter&hour=12&weather=clear', 0.95); // 높은 주사위: 네발나비가 바위의 마지막 자리에 온다
+    await g(() => { const ui = window.__game.ui, show = ui.toast; if (!window.__told) { ui.toast = (m, ...rest) => { window.__told.push(String(m)); return show.call(ui, m, ...rest); }; } window.__told = []; window.__game.character.setPlace('yard', 25, -26, 0); window.__game.view.snapFocus(25, -26); });
+    await frames(4);
+    const spot = await g(() => { const b = window.__game.life.insects.find((x) => x.habitat === 'rocks'); return { id: b.species.id, x: b.x, z: b.z, leave: !!b.leave }; });
+    if (guided) { await page.getByRole('button', { name: '마을 안내', exact: true }).tap(); await page.locator('.guide-places').waitFor(); await page.tap('[data-destination="farm"]'); await frames(3); }
+    // 그리기를 기다리지 않고 걸음과 곤충만 돌린다. 안내가 없을 때는 나비 쪽으로 곧장 걷는다(자리가 둘 가운데 하나라 정해진 곳으로 걸으면 닿지 않을 때가 있다)
+    const end = await g((on) => { const { character: c, life } = window.__game; let near = 9, fled = false; if (!on) { const b = life.insects.find((x) => x.habitat === 'rocks'); c.goTo(b.x, b.z); }
+      for (let n = 0; n < 1500 && (c.walking || n < 5); n++) { c.update(1 / 60); life.update(1 / 60); const b = life.insects.find((x) => x.habitat === 'rocks'); if (b.leave?.why === 'flee') fled = true; else if (!fled) near = Math.min(near, Math.hypot(b.x - c.pos.x, b.z - c.pos.z)); }
+      return { near: +near.toFixed(2), fled, walking: c.walking, told: window.__told.filter((m) => m.includes('달아났어요')) }; }, guided);
+    return { spot, ...end };
+  };
+  const led = await passBy(true), alone = await passBy(false);
+  say('안내를 따라 밭으로 가는 길에 놀란 네발나비는 알리지 않는다', led.spot.id === 'comma' && led.fled && !led.walking && !led.told.length, led);
+  say('안내 없이 곁을 지나가 놀란 네발나비는 전처럼 알린다', alone.spot.id === 'comma' && alone.fled && alone.told.length === 1 && alone.told[0].startsWith('네발나비'), alone);
+
   // 5. 주소에 계절이 없으면: 자동 시험이 정해 둔 계절(여름)은 풍경에만 쓰이고 생물은 계절을 타지 않는다
   await visit('', null);
   const pinned = await g(() => ({ when: window.__when, view: window.__game.view.season, life: window.__game.life.season, fish: window.__game.fishing.when }));

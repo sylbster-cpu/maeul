@@ -18,7 +18,7 @@ test('안내 목적지와 곤충 서식처는 걸을 수 있는 땅 위에 있�
  for(const p of BUG_SITES)assert.equal(areaAt(p.x,p.z),'meadow');
 });
 test('곤충 여덟 종과 네 서식처, 희귀 곤충 및 빠른 접근 경계',()=>{
- // 늘 있는 여덟 종은 서식처마다 둘이다. 철 따라 찾아오는 세 종(season 이 적힌 것. test/season-life.test.mjs)은 그 뒤에 있다
+ // 늘 있는 여덟 종은 서식처마다 둘이다. 철 따라 찾아오는 네 종(season 이 적힌 것. test/season-life.test.mjs)은 그 뒤에 있다
  const always=INSECTS.filter(i=>!i.season);
  assert.equal(always.length,8);assert.deepEqual(INSECTS.slice(0,8),always);for(const s of BUG_SITES)assert.equal(always.filter(i=>i.habitat===s.habitat).length,2);
  assert.equal(bugSpecies('flowers',.01).rare,true);assert.equal(!!bugSpecies('flowers',.9).rare,false);
@@ -195,7 +195,7 @@ test('곤충 도감: 서식처 넷 아래 늘 있는 두 종과 찾아오는 종
  const empty=bookPages(emptyBook());
  assert.deepEqual(empty.map(p=>p.habitat),['flowers','grass','rocks','grove']);
  assert.deepEqual(empty.map(p=>p.label),['꽃밭','키 큰 풀','바위 주변','작은 나무 군락']);
- // 늘 있는 두 종이 앞에 있고, 찾아오는 종이 있는 서식처(꽃밭, 키 큰 풀, 작은 나무 군락)에는 카드가 하나 더 있다
+ // 늘 있는 두 종이 앞에 있고, 서식처마다 찾아오는 종의 카드가 하나 더 있다
  assert.deepEqual(empty.map(p=>p.cards.length),[3,3,3,3]);
  for(const p of empty)for(const c of p.cards)assert.deepEqual(c,{found:false});
  // 일부만 만난 수첩: 만나지 못한 종은 이름·종 번호·드문 정도가 어디에도 없다

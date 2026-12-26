@@ -1280,9 +1280,10 @@ export function createView({ canvas, assets, store }) {
       }
       // 광장과 초원(10단계)은 마당 그림자가 닿는 범위(가운데에서 reach 칸) 밖이다. 멀리 나가면 그림자를 캐릭터 둘레로 옮기고
       // (4칸 넘게 움직였을 때만), 돌아오면 마당 가운데로 되돌린다. 마당 가운데에서 20칸 안에서는 예전과 똑같다.
+      // 거리로 잰다(2026-12-26). 가로와 세로를 따로 재면 북서쪽 구석의 마을 숲이 범위 끝에 걸려 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸다
       // 기존 바깥의 북쪽 끝(z -8 너머)과 동쪽 끝(x 32 너머)에서도 옮긴다(그쪽으로 광장과 초원이 보이기 시작하므로)
       if (!chase.on && place === 'yard' && who) {
-        const far = Math.abs(who.x - yardCenter.x) > 20 || Math.abs(who.z - yardCenter.z) > 20;
+        const far = Math.hypot(who.x - yardCenter.x, who.z - yardCenter.z) > 20;
         const cx = far ? Math.round(who.x / 4) * 4 : yardCenter.x, cz = far ? Math.round(who.z / 4) * 4 : yardCenter.z;
         if (roam.x !== cx || roam.z !== cz) { roam.x = cx; roam.z = cz; shadowAround(cx, cz, reach); }
       }
