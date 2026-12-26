@@ -29,7 +29,7 @@ const FRAME = `
 `;
 
 // flow: trade-book.js 의 차례, bag: trade-bag.js, service: trade-service.js(체험에서는 흉내), notice: 쉼터의 알림 한 줄, alive: 이 쉼터의 회원이고 이어져 있는가
-export function createTrading({ uid, room, mark, members = () => ({}), service, bag, flow, notice = () => {}, connected = () => true, thumb = () => null, onChange = () => {} }) {
+export function createTrading({ uid, room, mark, trial = false, members = () => ({}), service, bag, flow, notice = () => {}, connected = () => true, thumb = () => null, onChange = () => {} }) {
   let trades = [], online = false, refused = false, stop = null, retry = 0, acting = false, settling = null, lost = false, round = 0, frame = 0, tried = new Set(), quiet = 0, tab = 'board', painting = null, repaint = null, note = '', checked = false, watching = false;
   const owed = new Set(), asked = new Map(), WAITING = '연결을 기다리고 있습니다.'; // owed: 끝을 확인하지 못한 거래, asked: 내가 거두거나 올리려다 답을 못 받은 것
   const { artOf } = createShelf(thumb);
@@ -89,7 +89,7 @@ export function createTrading({ uid, room, mark, members = () => ({}), service, 
 
   function open() {
     note = ''; tab = 'board'; const turn = ++frame; dialog.replaceChildren(); again();
-    const heading = el('h2', '나눔 좌판'), body = el('div', null, 'market-body'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div'), status = el('p', null, 'market-note'), close = el('button', '닫기', 'life-close');
+    const heading = el('h2', trial ? '나눔 좌판 (체험)' : '나눔 좌판'), body = el('div', null, 'market-body'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div'), status = el('p', null, 'market-note'), close = el('button', '닫기', 'life-close');
     heading.id = 'trade-heading'; close.type = 'button'; close.addEventListener('click', () => dialog.close()); status.setAttribute('role', 'status'); board.setAttribute('aria-live', 'polite'); list.id = 'trade-list'; board.id = 'trade-board'; status.id = 'trade-note';
     body.append(tabs, board, list, status); dialog.append(heading, body, close);
     const btn = (kids, run, cls, act) => { const b = el('button', null, cls); b.type = 'button'; b.append(...kids); if (act) b.dataset.act = act; b.addEventListener('click', (e) => { if (acting || (e.detail && performance.now() < quiet)) return; run(b); }); return b; };

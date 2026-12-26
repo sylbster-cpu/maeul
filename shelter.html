@@ -92,6 +92,7 @@
 <link rel="modulepreload" href="src/shelter-presence-service.js">
 <link rel="modulepreload" href="src/shelter-memory.js">
 <link rel="modulepreload" href="src/hand.js">
+<link rel="modulepreload" href="src/windows.js">
 <link rel="preload" href="assets/models.json" as="fetch" crossorigin>
 <link rel="preload" href="assets/tex_furniture.png" as="image" crossorigin>
 <script>{
@@ -154,6 +155,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-acti
 .sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .sheet-head strong{font-size:15px}
 #sheet-close{padding:0 12px;min-width:50px}
+#stage.choosing #notice.idle{visibility:hidden} /* 낮은 화면에서 가구 목록이 걷는 법 안내를 반쯤 가렸다 */
 #choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 /* 가구가 아홉으로 늘어(2026-12-16 바구니·화병) 가로 화면에서는 세 줄로 놓는다. 그래도 넘치면 목록 안에서 민다 */
 @media(min-width:560px){#choices{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -192,7 +194,7 @@ body.canvas-ui #app>:not(main),body.canvas-ui main>:not(#stage,canvas,:has(input
   <header>
     <a class="back" href="./">마을로</a>
     <div class="heading"><h1>숲의 작은 쉼터</h1><div class="sub" id="sub">공동 쉼터</div></div>
-    <div id="owned" hidden>나무 0/6</div>
+    <div id="owned" hidden>나무 · 가구 0/6</div>
   </header>
   <main id="stage">
     <canvas id="shelter-canvas" aria-label="12×12 공동 쉼터"></canvas>

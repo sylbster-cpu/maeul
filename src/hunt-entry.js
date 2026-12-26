@@ -3,6 +3,7 @@ import { loadAssets } from './assets.js';
 import { mountHunt } from './hunt-play.js';
 import { mountCanvas } from './page-canvas.js';
 import { useHand } from './hand.js';
+import { useWindows } from './windows.js';
 import { createAudio } from './audio.js';
 import { createHaptics } from './haptics.js';
 import { HUNT_KEY } from './hunt.js';
@@ -10,6 +11,7 @@ import { kstSlot, validDay } from './gathering.js';
 import { seasonNow } from './season.js';
 
 const $ = (id) => document.getElementById(id);
+useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
 useHand();
 mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('hunt-panel')].filter(Boolean), skip: '#hunt-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();

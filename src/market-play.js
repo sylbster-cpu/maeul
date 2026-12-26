@@ -12,6 +12,7 @@ import { PARTS } from './parts.js';
 import { josa } from './neighbor-talk.js';
 import { el, createShelf } from './shelf-ui.js';
 import { coins as coinPile } from './market-art.js';
+import { onceEach } from './windows.js';
 
 const SETTLE = 350; // 화면이 바뀐 뒤 손가락을 받지 않는 시간(밀리초). 잇달아 누른 손가락이 막 나온 단추로 팔거나 사지 않게 한다
 export function createMarket({ store, farm, gathering, fishing, care = null, dock = null, thicket = null, deepwood = null, ui, panel, thumb = () => null, canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
@@ -52,7 +53,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, doc
   function open() {
     const body = panel('느티 장터', '', 'market', '나가기'); if (!body) return;
     refresh();
-    const wallet = body.previousElementSibling, status = el('p'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div');
+    const wallet = body.previousElementSibling, status = el('p'), tabs = el('div', null, 'market-tabs'), board = el('p', null, 'market-board'), list = el('div'); onceEach(list); // 판 자리에 온 다음 물건을 이어 누르지 않는다
     body.className = 'market-body'; wallet.id = 'market-coins'; wallet.setAttribute('role', 'img'); status.id = 'market-note'; status.className = 'market-note'; status.setAttribute('role', 'status'); board.id = 'market-board'; list.id = 'market-list';
     body.append(tabs, board, list, status);
     const btn = (kids, run, cls) => { const b = el('button', null, cls); b.type = 'button'; b.append(...kids); b.addEventListener('click', (e) => { if (busy || (e.detail && performance.now() < quiet)) return; run(); }); return b; };

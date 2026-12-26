@@ -8,7 +8,7 @@ const show = (hand) => { document.documentElement.dataset.hand = hand; };
 // 저장한 손을 이 쪽에 적용한다. 단추를 넘기면 누를 때마다 바꾼다
 export function useHand({ button = null, storage = open(), onChange = null } = {}) {
   let hand = readHand(storage);
-  const paint = () => { show(hand); if (button) { button.textContent = hand === 'left' ? '왼손 단추' : '오른손 단추'; button.setAttribute('aria-pressed', String(hand === 'left')); } };
+  const paint = () => { show(hand); if (button) { button.textContent = hand === 'left' ? '큰 단추 왼쪽' : '큰 단추 오른쪽'; button.setAttribute('aria-pressed', String(hand === 'left')); } };
   button?.addEventListener('click', () => { hand = hand === 'left' ? 'right' : 'left'; try { storage?.setItem(HAND_KEY, hand); } catch { /* 저장하지 못해도 지금은 바꾼다 */ } paint(); onChange?.(hand); });
   paint();
   return { get hand() { return hand; } };

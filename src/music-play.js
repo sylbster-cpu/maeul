@@ -5,6 +5,7 @@ import { createKalimbaAudio } from './music-audio.js';
 import { createFollow } from './follow-play.js';
 import { mountCanvas } from './page-canvas.js';
 import { ask,askRoot } from './ask.js';
+import { useWindows } from './windows.js';
 const $=id=>document.getElementById(id);
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 const library=createMusicLibrary(storage()),audio=createKalimbaAudio();
@@ -235,5 +236,6 @@ import('./music-view.js').then(({createMusicView})=>{
 }).catch(()=>{});
 window.__music={get state(){return library.state;},get draft(){return draft?{...draft,notes:draft.notes.map(n=>n.slice())}:null;},
   get recording(){return !!recorder;},get playing(){return playing;},get hasScene(){return !!view;},audio,get follow(){return follow;}};
+useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
 mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('follow-layer'),$('result-layer'),$('library-layer'),$('share-layer'),$('listen-layer'),askRoot()],skip:'#music-canvas'});
 window.__ready=true;

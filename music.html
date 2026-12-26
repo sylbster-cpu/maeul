@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="src/canvas-skins.js">
 <link rel="modulepreload" href="src/market-art.js">
 <link rel="modulepreload" href="src/ask.js">
+<link rel="modulepreload" href="src/windows.js">
 <script>{
   const first = "", page = () => document.getElementById('loading'), stuck = () => { const p = page(); return !document.getElementById('load-again') && (p ? !p.hidden && p.textContent === first : !window.__ready); };
   const mark = 'maeul-renew:' + location.pathname; addEventListener('pagehide', () => { if (window.__ready) try { sessionStorage.removeItem(mark); } catch { /* 적은 것도 없다 */ } }); // 제대로 열렸으면 다음에 또 고칠 수 있다

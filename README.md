@@ -114,6 +114,8 @@ npm test
 
 만든 음식을 탁자에 올리기와 길게 내린 수첩, 막 깎은 양(2026-12-27)은 `TOUCH=1 node tools/shot.mjs / shots/on-table 390 844 test/on-table.mjs` 로, 가로 화면은 `844 390` 으로 돌립니다.
 
+뒤로 가기로 창 닫기, 이어 두 번 누르기, 거둘 것 알림, 멀리 있는 곤충 고르기, 밤의 방(2026-12-27)은 `TOUCH=1 node tools/shot.mjs / shots/back 390 844 test/back.mjs` 로, 작은 화면과 가로 화면은 `360 640`, `844 390` 으로 돌립니다.
+
 여는 속도에 드는 것 둘(2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/thumbs 390 844 test/thumbs.mjs`(목록의 그림을 볼 때 그리는지)와 `TOUCH=1 node tools/shot.mjs / shots/load-fail 390 844 test/load-fail.mjs`(파일 하나를 받지 못하면 알리고 다시 여는지)로 봅니다.
 
 마을 보관(파일과 글로 담기, 다른 브라우저에서 열기, 바꾸기 전으로 되돌리기, 바꾸다 끊긴 것. 2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/keep 390 844 test/keep.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 규칙은 `test/keep.test.mjs`(단위)가 봅니다.

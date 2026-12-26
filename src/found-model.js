@@ -15,13 +15,14 @@ export function buildFound(kind) {
     return m;
   };
   if (kind === 'pinecone') {
-    const core=part(new THREE.SphereGeometry(.13,12,10),FOUND_COLORS.pinecone,.17);core.scale.set(1,1.32,1);
-    // 비늘을 몸체 안에 겹쳐 솔방울의 윤곽을 읽기 쉽게 한다.
-    for(let i=0;i<10;i++){const a=i*2.39996,y=.07+i*.023,r=.105*Math.sin(Math.PI*(i+2)/14);const scale=part(new THREE.SphereGeometry(.052,7,5),i%2?0xb17b4c:0x86502d,y);scale.position.x=Math.cos(a)*r;scale.position.z=Math.sin(a)*r;scale.scale.set(1,.68,1);}
+    // 비늘을 층층이 두른다. 위가 벌어진 얕은 고리 일곱을 겹치고 층마다 반 칸씩 돌려 비늘이 엇갈려 보이게 한다.
+    // 전에는 공에 비늘 열 개만 붙어 있어 집에 크게 놓으면 눈 감은 얼굴처럼 보였다(2026-12-27)
+    [.075, .115, .137, .138, .122, .094, .058].forEach((wide, i) => { part(new THREE.CylinderGeometry(wide, wide * .62, .052, 9), i % 2 ? 0xb17b4c : 0x86502d, .035 + i * .043).rotation.y = i * Math.PI / 9; });
+    part(new THREE.SphereGeometry(.036, 7, 5), FOUND_COLORS.pinecone, .325);
   }
   else if (kind === 'mushroom') {
     part(new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7), 0xf3e6cc, 0.08);
     part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd98c5f, 0.14);
   } else part(new THREE.ConeGeometry(0.06, 0.44, 5), FOUND_COLORS.feather, 0.07).rotation.z = Math.PI / 2;
-  return kind === 'feather' ? g : bake(g); // 솔방울은 공 열한 개라, 숲에 넷 놓인 날에는 그리기 명령이 44개였다(그림자 빼고). 깃털은 한 조각이고 겨울에 빛깔을 바꾼다
+  return kind === 'feather' ? g : bake(g); // 솔방울은 여러 조각이라, 숲에 넷 놓인 날에는 그리기 명령이 40개가 넘었다(그림자 빼고). 깃털은 한 조각이고 겨울에 빛깔을 바꾼다
 }

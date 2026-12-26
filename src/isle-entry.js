@@ -3,12 +3,14 @@ import { loadAssets } from './assets.js';
 import { mountIsle } from './isle-play.js';
 import { mountCanvas } from './page-canvas.js';
 import { useHand } from './hand.js';
+import { useWindows } from './windows.js';
 import { createAudio } from './audio.js';
 import { createHaptics } from './haptics.js';
 import { ISLE_KEY } from './isle.js';
 import { kstSlot, validDay } from './gathering.js';
 
 const $ = (id) => document.getElementById(id);
+useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
 useHand();
 mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('isle-panel')].filter(Boolean), skip: '#isle-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();

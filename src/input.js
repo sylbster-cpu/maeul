@@ -6,6 +6,7 @@ import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
 import { createLead, leadStep, SLIP } from './lead.js';
+import { echoTap } from './windows.js';
 
 const KEY_HINTS = {
   walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 들어갑니다.',
@@ -278,7 +279,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     const at = locate(e);
     missUntil = 0;
     s.pointer = at;
-    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading'), at };
+    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading'), at, echo: echoTap(e) };
     if (s.mode === 'walk') {
       const hit = view.pickFront(e.clientX, e.clientY);
       held = aim = null; chase = view.chasing;
@@ -348,7 +349,8 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
       // 손가락이 조금 밀렸으면 처음 누른 곳으로 본다. 빠르게 스친 것은 뗀 곳으로 걷기만 한다(집이나 의자에 닿아도 드나들거나 앉지 않는다)
       // 천천히 눌러 걷기 시작했으면 그동안 화면이 따라 움직였으므로 처음 누른 땅으로 간다
-      const only = ended.kind === 'walk' || ended.led, hit = only ? null : view.pickFront(ended.x, ended.y);
+      const only = ended.kind === 'walk' || ended.led; if (press.echo && !only) return; // 「닫기」를 두 번 누른 손가락에 걷지 않는다. 이어서 끄는 것은 그대로 걷는다
+      const hit = only ? null : view.pickFront(ended.x, ended.y);
       if (ended.led) at = press.at; else if (!only) at = locate({ clientX: ended.x, clientY: ended.y });
       if (hit?.special?.startsWith('life:')) {
         fishing?.cancel();travel.cancel();learned();travel.lifeAction?.(hit.special);return;
@@ -426,15 +428,17 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     cancel(); // 들고 있던 가구는 내려놓는다
     const r = history.undo();
     if (!r.ok) ui.toast(r.reason, r.reason === '되돌릴 것이 없습니다' ? 'info' : 'error');
-    else if (r.note) ui.toast(r.note);
+    else if (r.note || elsewhere(r)) ui.toast(r.note || `${elsewhere(r)}에서 한 것을 되돌렸습니다`);
     syncUI();
     refresh();
   }
+  // 지금 보이지 않는 곳의 것만 바뀌었으면 그곳의 이름
+  const elsewhere = (r) => (r.spaces?.length && !r.spaces.includes(here()) ? (r.spaces[0] === 'yard' ? '마당' : '방') : '');
   function redo() {
     cancel();
     const r = history.redo();
     if (!r.ok) ui.toast(r.reason, r.reason === '다시 할 것이 없습니다' ? 'info' : 'error');
-    else if (r.note) ui.toast(r.note);
+    else if (r.note || elsewhere(r)) ui.toast(r.note || `${elsewhere(r)}에서 한 것을 다시 했습니다`);
     syncUI();
     refresh();
   }

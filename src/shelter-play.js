@@ -127,7 +127,7 @@ function openCraft(kind){
 }
 function showSheet(show){
   if(show)renderChoices();
-  sheet=show;$('sheet').hidden=!show;$('sheet-backdrop').hidden=!show;
+  sheet=show;$('stage').classList.toggle('choosing',show);$('sheet').hidden=!show;$('sheet-backdrop').hidden=!show;
 }
 function setMode(next){
   mode=next;view.buildMode(next!=='walk');view.select(selected);renderBar();syncShares();
@@ -286,12 +286,12 @@ function choose(item){
 }
 // 머리말만 고친다. 친구 소식이 올 때는 이것만 부른다(아래 버튼 줄을 새로 만들면 그 순간 누르던 버튼이 먹지 않는다)
 function renderHead(){
-  $('owned').textContent=mark?MARK_LABELS[mark]+' '+used()+'/6':'참여 미확인';
+  $('owned').textContent=mark?MARK_LABELS[mark]+' · 가구 '+used()+'/6':'참여 미확인';
   const company=together?.present.map(m=>MARK_LABELS[m])??[];
   // 함께 있는 친구가 있으면 "연결됨" 자리에 이름을 적는다(좁은 화면에서 한 줄에 들어가게)
   const withFriends=company.length?company.slice(0,-1).map(name=>name+', ').join('')+withWord(company[company.length-1])+' 함께':'';
   $('sub').textContent=service?(busy?'저장 확인 중':connected?'공동 쉼터 · '+(withFriends||(togetherOff?'친구 보기 꺼짐':'연결됨')):problem?'공동 쉼터 · 새로 고침 필요':'공동 쉼터 · 연결 확인 필요')
-    :'조작 체험 · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
+    :'체험(저장 안 됨) · '+(withFriends?'흉내 친구 '+withFriends:'실제 서버 미연결');
 }
 function renderBar(){
   renderHead();syncTalk();
@@ -357,7 +357,7 @@ async function handleHit(hit){
         // 밭에서 거둔 것으로 만든 것: 내 것은 친구에게 씨앗을 나눠 주고, 친구 것에서는 내가 나눠 받는다
         if(hit.item.mark===mark)message('내 '+label(p.kind)+' · 친구가 누르면 씨앗을 나눠 받습니다');
         else await takeShare(hit.item,p);
-      }else message(MARK_LABELS[hit.item.mark]+'의 '+label(p.kind));
+      }else message((hit.item.mark===mark?'내 ':MARK_LABELS[hit.item.mark]+'의 ')+label(p.kind));
     }else if(cell){
       const [x,z]=cell.split('_').map(Number);view.walkTo(x+0.5,z+0.5);message(walkHint);
       // 실제로 걸어갈 끝 자리만 친구에게 알린다(막힌 칸을 눌렀으면 가장 가까운 빈 칸). 걷지 않게 됐으면 멈춘 자리를 알린다
@@ -494,7 +494,7 @@ async function start(){
     // 거래: 쉼터에 들어오면 열린 거래를 듣고, 지난번에 끝을 보지 못한 거래를 이어 한다
     // 거래를 시작하지 못해도 쉼터 꾸미기는 그대로 된다
     if(trading)try{
-      trades=createTrading({uid,room,mark:()=>mark,members:()=>state.members,...trading,notice:text=>{if(mode==='walk')notice(text);else held=text;},connected:()=>connected&&!!mark});
+      trades=createTrading({uid,room,trial:!service,mark:()=>mark,members:()=>state.members,...trading,notice:text=>{if(mode==='walk')notice(text);else held=text;},connected:()=>connected&&!!mark});
       trades.start();window.addEventListener('pagehide',()=>trades?.end(),{once:true});
     }catch(error){console.warn('나눔 좌판을 열지 못했습니다',error);trades=null;}
     // 함께 걷기를 시작하지 못해도 쉼터 꾸미기는 그대로 된다

@@ -8,9 +8,11 @@ import { memberMark } from './shelter-state.js';
 import { withOnlineTimeout } from './online-data.js';
 import { mountCanvas } from './page-canvas.js';
 import { useHand } from './hand.js';
+import { useWindows } from './windows.js';
 import { createTradeBag } from './trade-bag.js';
 import { createTradeFlow, createTradeSaver, TRADES_KEY } from './trade-book.js';
 const $=id=>document.getElementById(id);
+useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
 useHand();
 mountCanvas({top:()=>[document.querySelector('#app > header'),$('notice')],roots:()=>[$('actions'),$('stage'),$('trade-panel')].filter(Boolean),skip:'#shelter-canvas, #friend-tags, #notice',tags:()=>$('friend-tags')});
 const controls=['google-sign-in','switch-account','create-room','resume-room','resume-local-room','join-room','retry-room'];

@@ -680,7 +680,17 @@ export function createView({ canvas, assets, store }) {
   let hiddenObject = null;
   let dirty = false;
 
+  // 저녁과 밤에는 스탠드가 스스로 빛나 보인다(그림의 밝은 갓이 밝고 어두운 대는 어둡다). 재료는 다시 그릴 때 버린다
+  const shades = [];
+  function lightShade(node) {
+    node.traverse((o) => {
+      if (!o.isMesh || !o.material?.color) return;
+      const m = temp(o.material.clone()); m.userData.unlit = o.material.color.clone(); o.material = m; shades.push(m);
+    });
+  }
+  function paintShades() { const g = light.glow; for (const m of shades) { const c = m.userData.unlit; m.color.setRGB(c.r * (1 + 1.5 * g), c.g * (1 + 0.95 * g), c.b * (1 + 0.25 * g)); } }
   function rebuild() {
+    shades.length = 0;
     dirty = false;
     forceShadow();
     const group = place === 'yard' ? yardObjects : roomObjects;
@@ -698,6 +708,7 @@ export function createView({ canvas, assets, store }) {
       node.userData.ref = { type: 'object', id: obj.id };
       placeObjectNode(node,obj);
       group.add(node);
+      if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp'))lightShade(node);
       if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp')&&roomLightArt.children.length<8){
         const [w,h]=LEVELS[store.state.house.level].room,x=node.position.x,z=node.position.z;
         const radius=Math.min(obj.part==='lamp'?.93:.39,x,w-x,z,h-z);
@@ -707,6 +718,7 @@ export function createView({ canvas, assets, store }) {
       pickables.push(node);
     }
     // 새로 만든 것들의 자리를 바로 계산해 둔다. 다음 화면을 그리기 전에도 누른 곳을 판정할 수 있어야 한다
+    paintShades();
     scene.updateMatrixWorld();
   }
 
@@ -1018,7 +1030,7 @@ export function createView({ canvas, assets, store }) {
     forest.setSeason(season); trail.setSeason(season); commons.setSeason(season);
     for (const fn of seasonWatchers) fn(season);
   }
-  const glowColor = new THREE.Color(0xffc66a);
+  const glowColor = new THREE.Color(0xffc66a), roomGlow = new THREE.Color(0xffd9a0), nightGlass = new THREE.Color(0x24365c);
   function applyTheme() {
     groundBase.grass = hexOf(cssVar('--scene-grass') || '#8fc46f');
     groundBase.lawn = hexOf(cssVar('--scene-lawn') || '#a9d684');
@@ -1043,6 +1055,9 @@ export function createView({ canvas, assets, store }) {
     sun.intensity = themeBase.sunPower * light.sunK * wet.sunK;
     skyLight.color.set(wet.skyTint);
     skyLight.intensity = themeBase.skyPower * light.skyK;
+    // 저녁과 밤의 방에는 불을 켠 빛을 더한다. 밖에서는 창이 밝은데 들어가면 캄캄했다(2026-12-27). 광원은 늘리지 않는다
+    const lit = place === 'yard' ? 0 : light.glow;
+    if (lit) { skyLight.color.lerp(roomGlow, 0.55 * lit); skyLight.intensity *= 1 + 0.7 * lit; sun.color.lerp(roomGlow, 0.7 * lit); sun.intensity *= 1 + 0.25 * lit; }
     // 화면 뒤 하늘(CSS 그라데이션). 테마의 하늘과 시간대의 하늘을 섞는다. 비가 오면 잿빛으로 물을 뺀다
     const top = cssHex(rainSky(mixHex(hexOf(themeBase.skyTop), light.skyTop, light.skyMix), weather));
     skyBottomNow = cssHex(rainSky(mixHex(hexOf(themeBase.skyBottom), light.skyBottom, light.skyMix), weather));
@@ -1051,8 +1066,10 @@ export function createView({ canvas, assets, store }) {
     scene.fog.color.set(skyBottomNow);
     // 저녁과 밤에는 내 집 창에 불이 켜진다
     glassMat.emissive.copy(glowColor);
-    glassMat.emissiveIntensity=0.9*light.glow;
+    glassMat.emissiveIntensity=place==='yard'?0.9*light.glow:0; // 방 안에서 본 밤의 창은 어둡다
+    glassMat.color.setHex(0x9fd3e8).lerp(nightGlass, 0.8 * lit);
     for(const pool of roomLightArt.children)pool.material.opacity=lampPoolOpacity(light.glow);
+    paintShades(); // 방에 있는 동안 날이 밝거나 저물어도 스탠드가 따라간다
   }
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -1151,6 +1168,7 @@ export function createView({ canvas, assets, store }) {
       close = closeGoal = 0;
       emptyGroup(ghostGroup);
       if (place !== 'yard') { roomFocus(); cam.target.copy(cam.focus); }
+      applyDaylight();
       rebuild();
       settleInset(); resize();
     },

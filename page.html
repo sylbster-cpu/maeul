@@ -76,6 +76,7 @@
 <link rel="modulepreload" href="src/input.js">
 <link rel="modulepreload" href="src/sample.js">
 <link rel="modulepreload" href="src/lead.js">
+<link rel="modulepreload" href="src/windows.js">
 <link rel="modulepreload" href="src/history.js">
 <link rel="modulepreload" href="src/ui.js">
 <link rel="modulepreload" href="src/toast-time.js">
@@ -409,6 +410,8 @@
   .hint[hidden], .toast[hidden] { display: none; }
   .toast { background: var(--accent); color: var(--accent-ink); }
   .toast[data-kind="error"] { background: var(--danger); color: var(--on-danger); }
+  /* 창이 열려 있으면 알림이 창 뒤의 어둠에 깔렸다(물고기 카드와 주민의 말상자 뒤에도 가렸다). 그때는 화면 위쪽에 앞으로 내어 보인다(2026-12-27) */
+  body:has(:is(.share-layer, .online-layer, .catch-card):not([hidden]), [data-panel=neighbor][open]) .toast { position: fixed; z-index: 8; top: calc(8px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px; width: fit-content; max-width: calc(100% - 32px); margin-inline: auto !important; }
   /* 아래 막대: 한 줄, 늘 같은 높이(버튼 54px). 버튼은 그림과 짧은 이름 */
   .dock {
     display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 6px;
@@ -735,7 +738,7 @@
           <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
           <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
           <button type="button" id="fps-toggle" aria-pressed="false">속도 표시 꺼짐</button>
-          <button type="button" id="hand-toggle" aria-pressed="false">오른손 단추</button>
+          <button type="button" id="hand-toggle" aria-pressed="false">큰 단추 오른쪽</button>
           <button type="button" id="music-action" hidden>작은 연주</button>
           <div class="menu-row" role="group" aria-label="화면 크기">
             <span>화면 크기</span>

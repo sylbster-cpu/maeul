@@ -83,7 +83,7 @@ export default async function farmTour(page, { out, logs }) {
   f = await farm();
   const stored = await g((key) => ({ farm: localStorage.getItem(key), house: localStorage.getItem('house-lab-web:save') }), FARM_KEY);
   say('씨앗 주머니를 누르면 걸어가 줍고 그 씨앗이 하나 는다', f.seeds[s1.crop] === 1 && total(f.seeds) === 1 && f.left.length === SLOT_SEEDS - 1 && f.art.seeds.length === SLOT_SEEDS - 1, { 씨앗: f.seeds, 남은주머니: f.left.length });
-  say('처음 주우면 밭에 심어 보라고 알린다', (await toasts()).includes(`${CROPS[s1.crop].label} 씨앗을 주웠습니다. 초원 북쪽의 밭에 심어 보세요`), await toasts());
+  say('처음 주우면 밭에 심어 보라고 알린다', (await toasts()).includes(`${CROPS[s1.crop].label} 씨앗을 주웠습니다. 안내의 「초원의 밭」에 심어 보세요`), await toasts());
   say('농사 기록은 집과 다른 열쇠에 저장되고 집 저장은 바뀌지 않는다', !!stored.farm && JSON.parse(stored.farm).format === 'farm-log' && stored.house === houseBefore);
 
   // 3. 밭 칸을 누르면 그 앞으로 걸어가고 심기 단추가 뜬다

@@ -4,6 +4,7 @@ import { foundShort } from './gathering.js';
 import { madeShort } from './farm-goods.js';
 import { toastMs } from './toast-time.js';
 import { ask } from './ask.js';
+import { FRESH } from './windows.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
@@ -212,7 +213,8 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sheetOpen) { event.preventDefault(); event.stopImmediatePropagation(); setSheet(false); $('open-catalog').focus(); }
   });
-  $('place-toggle').addEventListener('click', () => on.travel());
+  let went = -Infinity; // 빨리 두 번 누르면 들어갔다가 바로 나왔다
+  $('place-toggle').addEventListener('click', (e) => { const twice = e.timeStamp - went < FRESH; went = e.timeStamp; if (!twice) on.travel(); });
   $('share-house').addEventListener('click', () => canImport ? on.importHouse() : on.share());
   $('my-home').addEventListener('click', () => on.home());
   $('shelter-action').hidden = guest;

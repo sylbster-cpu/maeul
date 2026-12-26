@@ -102,6 +102,7 @@ export default async function hud(page, { out, logs }) {
   await page.click('#fish-log');
   const j1 = await g(() => ({ open: !document.getElementById('fish-layer').hidden, title: document.getElementById('fish-title').textContent, gather: !document.getElementById('log-gather').hidden, summary: document.getElementById('gather-summary').textContent }));
   say('걷기에서 수첩을 한 번 누르면 열리고 채집 칸이 먼저 보인다', j1.open && j1.title === '수첩' && j1.gather && j1.summary.includes('숲에서 주운 것은 아직 없습니다'), JSON.stringify(j1));
+  await page.waitForTimeout(450); // 작은 화면에서는 「수첩」 자리에 「닫기」가 온다. 0.4초 안의 누름은 되풀이로 걸러진다(src/windows.js)
   await page.click('#fish-close');
 
   // 6) 꾸미기에서도 연다. 닫으면 고른 도구와 모드가 그대로다

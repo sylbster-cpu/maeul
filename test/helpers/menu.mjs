@@ -1,10 +1,12 @@
 // ☰ 메뉴 안의 버튼(집 공유·온라인·화면 크기·조작법·소리)을 다루는 도우미 (6단계 HUD A).
 // 메뉴가 닫혀 있으면 사람처럼 ☰ 를 눌러 연 뒤에 누른다
+// 여닫는 단추가 같은 자리에 있는 것(☰, 꾸미기 목록)은 0.4초 안에 또 누르면 되풀이로 걸러진다(src/windows.js). 사람만큼 두고 누른다
+const BEAT = 450;
 export async function openMenu(page) {
-  if (await page.locator('#menu').isHidden()) await page.click('#menu-toggle');
+  if (await page.locator('#menu').isHidden()) { await page.waitForTimeout(BEAT); await page.click('#menu-toggle'); }
 }
 export async function closeMenu(page) {
-  if (await page.locator('#menu').isVisible()) await page.click('#menu-toggle');
+  if (await page.locator('#menu').isVisible()) { await page.waitForTimeout(BEAT); await page.click('#menu-toggle'); }
 }
 export async function menuClick(page, selector) {
   await openMenu(page);
@@ -24,6 +26,7 @@ export async function menuVisible(page, selector) {
 export const IN_SHEET = /^#(tool-|tab-|floor-|wall-|roof-|siding-|door-|upgrade)/;
 export async function openCatalog(page, tap = (sel) => page.click(sel)) {
   if (await page.locator('#sheet').isVisible()) return;
+  await page.waitForTimeout(BEAT);
   if (await page.locator('#mode-build').isVisible()) await tap('#mode-build');
   else await tap('#open-catalog');
 }
@@ -34,5 +37,5 @@ export async function uiClick(page, selector, tap = (sel) => page.click(sel)) {
 }
 // 꾸미기 목록이 열려 있으면 고른 것 버튼을 눌러 접는다. 열린 채로는 바깥(위쪽 버튼 포함)을 누르면 접히기만 한다
 export async function closeCatalog(page, tap = (sel) => page.click(sel)) {
-  if (await page.locator('#sheet').isVisible()) await tap('#open-catalog');
+  if (await page.locator('#sheet').isVisible()) { await page.waitForTimeout(BEAT); await tap('#open-catalog'); }
 }
