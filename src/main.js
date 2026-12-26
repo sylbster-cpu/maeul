@@ -711,7 +711,7 @@ async function start(saved = {}) {
   const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel')] });
   const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
   if (screenCanvas) document.body.classList.add('canvas-ui');
-  const warmUp = createWarmUp(view); let warmed = false; // 처음 누를 때와 처음 보는 곳에서 끊기지 않게 조금씩 미리 해 둔다
+  const warmUp = createWarmUp(view); // 처음 누를 때와 처음 보는 곳에서 끊기지 않게 조금씩 미리 해 둔다
   function frame(now) {
     fpsMeter.tick(now);
     // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
@@ -792,7 +792,7 @@ async function start(saved = {}) {
     neighbors?.placeTags?.();
     tagCanvas?.update(); screenCanvas?.update();
     thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
-    if (!warmed) warmed = warmUp.step();
+    warmUp.step();
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
       const news = keepUndone ? '마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요' : keepUI?.told;
       // 기록을 읽지 못했다는 말 등이 떠 있으면 그것이 지나간 뒤에 알린다. 첫 안내는 다음에 열 때 한다

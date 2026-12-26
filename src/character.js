@@ -334,6 +334,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     for (let ring = 0; ring <= NEAR_RINGS && near > ring - 0.5; ring++) {
       for (let cy = tz - ring; cy <= tz + ring; cy++) for (let cx = tx - ring; cx <= tx + ring; cx += Math.abs(cy - tz) === ring ? 1 : Math.max(1, ring * 2)) if (openCell(cx, cy)) near = Math.min(near, away(cx, cy));
     }
+    if (near > NEAR_RINGS + 0.5) near = Infinity; // 고리는 네모라 모서리에서 찾은 칸보다 고리 밖의 칸이 더 가까울 수 있다. 가장 가깝다고 믿을 수 없으면 끝까지 훑는다(독립 검토)
     let best = null, bestDist = Infinity, reached = false;
     const prev = flood((cx, cy) => {
       const d = away(cx, cy);

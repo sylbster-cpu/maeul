@@ -13,10 +13,13 @@ export const cellId = (x, y) => (x + 1024) * 4096 + (y + 1024);
 // 나무줄기에 r 만큼 가까운지
 export const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
 const solidNear = (x, z, r) => inShelterHouse(x, z, r) || inWater(x, z, r) || nearTrunk(x, z, r) || nearCommonSolid(x, z, r);
+// 걸을 수 있는 땅을 모두 싸는 칸의 상자. 이 밖은 셈하지 않는다(아주 먼 칸은 cellId 가 다른 칸과 겹친다)
+const WEST = Math.min(TRAIL_WEST, Math.floor(COMMON_BOUNDS.x0)), EAST = Math.ceil(COMMON_BOUNDS.x1), NORTH = Math.floor(COMMON_BOUNDS.z0), SOUTH = Math.ceil(COMMON_BOUNDS.z1);
 const opens = new Map(), nears = new Map(), edges = [new Map(), new Map()]; // edges: 동쪽 이음, 남쪽 이음
 
 // 땅만 보았을 때 칸 가운데에 설 수 있는지: 바깥 상자(서쪽은 숲길 띠만)나 광장·초원·농원·잇는 길 안이고, 물과 줄기와 놓인 것에 걸리지 않는다
 export function groundOpen(cx, cy) {
+  if (!(cx >= WEST && cx <= EAST && cy >= NORTH && cy <= SOUTH)) return false;
   const id = cellId(cx, cy);
   let open = opens.get(id);
   if (open === undefined) {
@@ -56,7 +59,6 @@ export function lineBlocked(ax, az, bx, bz) {
 }
 
 // 아직 셈하지 않은 칸을 정해 준 시간(밀리초)만큼 셈한다. 다 했으면 true. 화면마다 조금씩 부른다(main.js)
-const WEST = Math.min(TRAIL_WEST, Math.floor(COMMON_BOUNDS.x0)), EAST = Math.ceil(COMMON_BOUNDS.x1), NORTH = Math.floor(COMMON_BOUNDS.z0), SOUTH = Math.ceil(COMMON_BOUNDS.z1);
 let atX = WEST, atY = NORTH;
 export function warmWalkMap(budget = 1, clock = () => performance.now()) {
   if (atY > SOUTH) return true;
