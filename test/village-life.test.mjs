@@ -18,7 +18,7 @@ test('안내 목적지와 곤충 서식처는 걸을 수 있는 땅 위에 있�
  for(const p of BUG_SITES)assert.equal(areaAt(p.x,p.z),'meadow');
 });
 test('곤충 여덟 종과 네 서식처, 희귀 곤충 및 빠른 접근 경계',()=>{
- // 늘 있는 여덟 종은 서식처마다 둘이다. 철 따라 찾아오는 세 종(season 이 적힌 것. test/season-life.test.mjs)은 그 뒤에 있다
+ // 늘 있는 여덟 종은 서식처마다 둘이다. 철 따라 찾아오는 네 종(season 이 적힌 것. test/season-life.test.mjs)은 그 뒤에 있다
  const always=INSECTS.filter(i=>!i.season);
  assert.equal(always.length,8);assert.deepEqual(INSECTS.slice(0,8),always);for(const s of BUG_SITES)assert.equal(always.filter(i=>i.habitat===s.habitat).length,2);
  assert.equal(bugSpecies('flowers',.01).rare,true);assert.equal(!!bugSpecies('flowers',.9).rare,false);
@@ -195,8 +195,8 @@ test('곤충 도감: 서식처 넷 아래 늘 있는 두 종과 찾아오는 종
  const empty=bookPages(emptyBook());
  assert.deepEqual(empty.map(p=>p.habitat),['flowers','grass','rocks','grove']);
  assert.deepEqual(empty.map(p=>p.label),['꽃밭','키 큰 풀','바위 주변','작은 나무 군락']);
- // 늘 있는 두 종이 앞에 있고, 찾아오는 종이 있는 서식처(꽃밭, 키 큰 풀, 작은 나무 군락)에는 카드가 하나 더 있다
- assert.deepEqual(empty.map(p=>p.cards.length),[3,3,2,3]);
+ // 늘 있는 두 종이 앞에 있고, 서식처마다 찾아오는 종의 카드가 하나 더 있다
+ assert.deepEqual(empty.map(p=>p.cards.length),[3,3,3,3]);
  for(const p of empty)for(const c of p.cards)assert.deepEqual(c,{found:false});
  // 일부만 만난 수첩: 만나지 못한 종은 이름·종 번호·드문 정도가 어디에도 없다
  const book={version:1,entries:{swallow:{count:3,best:8.1,first:'2026-12-13'},stag:{count:1,best:4.4,first:'2026-12-01'}}};
@@ -214,7 +214,7 @@ test('곤충 도감: 서식처 넷 아래 늘 있는 두 종과 찾아오는 종
  const all=bookPages(full).flatMap(p=>p.cards);
  assert.equal(all.length,INSECTS.length);assert.ok(all.every(c=>c.found));
  // 카드의 차례: 서식처마다 늘 있는 두 종이 먼저, 찾아오는 종이 그 뒤
- assert.deepEqual(all.map(c=>c.id),['cabbage','swallow','sulphur','hopper','cricket','darter','ladybird','beetle','dragonfly','stag','peacock']);
+ assert.deepEqual(all.map(c=>c.id),['cabbage','swallow','sulphur','hopper','cricket','darter','ladybird','beetle','comma','dragonfly','stag','peacock']);
  // 잡으면 도감에 반영된다: 횟수와 가장 큰 기록은 바뀌고 처음 잡은 날은 남는다
  const a=applyInsect(emptyBook(),{type:'catch',id:'hopper',size:3.0,day:'2026-12-13'}),b=applyInsect(a,{type:'catch',id:'hopper',size:3.6,day:'2026-12-14'});
  assert.deepEqual(bookPages(b)[1].cards[0],{found:true,id:'hopper',label:'메뚜기',hint:KIND_HINT.hop,when:'새벽과 낮에 더 자주 보입니다',count:2,best:3.6,first:'2026.12.13'});
@@ -299,7 +299,7 @@ test('때에 따른 곤충: 수첩에 적는 자주 보이는 때',()=>{
  assert.deepEqual(Object.fromEntries(INSECTS.map(s=>[s.id,bugWhen(s.id)])),{
   cabbage:'때를 가리지 않고 보입니다',swallow:'낮에 더 자주 보입니다',hopper:'새벽과 낮에 더 자주 보입니다',cricket:'저녁과 밤에 더 자주 보입니다',
   ladybird:'때를 가리지 않고 보입니다',beetle:'새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 보입니다',dragonfly:'낮에 더 자주 보입니다',stag:'밤, 그리고 비나 눈이 올 때 더 자주 보입니다',
-  sulphur:'봄에만 보입니다',peacock:'여름에만 보입니다',darter:'가을에만 보입니다'});
+  sulphur:'봄에만 보입니다',peacock:'여름에만 보입니다',darter:'가을에만 보입니다',comma:'겨울에만 보입니다'});
  // 어느 시간대에도 더 자주 보이는 종이 있다(언제 와도 그때의 볼거리가 있다)
  for(const phase of BUG_PHASES)assert.ok(INSECTS.some(s=>bugBestPhases(s.id).includes(phase)),phase);
  assert.deepEqual(bugBestPhases('nothing'),[]);

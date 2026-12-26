@@ -36,6 +36,7 @@ export const INSECTS=Object.freeze([
   {id:'sulphur',label:'노랑나비',habitat:'flowers',color:0xf0d04f,kind:'fly',size:4.6,season:'spring'},
   {id:'peacock',label:'제비나비',habitat:'grove',color:0x2f5d6b,kind:'fly',size:9.4,season:'summer'},
   {id:'darter',label:'고추잠자리',habitat:'grass',color:0xd2452f,kind:'fly',size:4.1,season:'autumn'},
+  {id:'comma',label:'네발나비',habitat:'rocks',color:0xcf7a32,kind:'fly',size:5.5,season:'winter'}, // 어른벌레로 겨울을 나는 나비다. 볕을 쬐러 바위에 앉는다(2026-12-26)
 ].map(Object.freeze));
 // 서식처마다 곤충이 나타나는 자리 여럿(2026-12-13 Claude). 전에는 서식처마다 한 자리뿐이라 한 번 가 보면 자리를 다 알았다.
 // 자리의 조건(초원 안, 서식처 안쪽, 돌아다니는 범위에 막힌 것 없음, 둘레에 설 곳, 걸어서 닿음, 서로 2.5칸 넘게 떨어짐,
@@ -46,7 +47,7 @@ export const INSECTS=Object.freeze([
 export const BUG_SPOTS=Object.freeze(Object.fromEntries(Object.entries({
   flowers:[[35.5,-24.5],[38.3,-25.1],[33.8,-22.3]],
   grass:[[51.6,-23.9],[57.5,-24],[56,-19.5],[52.5,-20]],
-  rocks:[[35,-34],[38,-37],[39.5,-31.5],[41,-34.5]],
+  rocks:[[35,-34],[38,-37],[39.5,-31.5],[36.2,-31.2]], // 넷째는 밭 곁(41,-34.5)이었다. 겨울 나비는 멀리서도 놀라므로 밭에서 일하는 동안 달아나지 않게 옮겼다(2026-12-26). 밭에 오가는 길에서는 달아날 수 있다
   grove:[[53.6,-30],[53.5,-34.2],[58,-36],[53.5,-37.5]],
 }).map(([habitat,list])=>[habitat,Object.freeze(list.map(([x,z])=>Object.freeze({x,z})))])));
 // 서식처 넷과 그 첫 자리. 곤충은 서식처마다 한 마리다
@@ -75,7 +76,7 @@ export function pickBugSpot(habitat,player,roll,current=null){
 // 시간대와 날씨에 따라 자주 보이는 종이 달라진다(2026-12-23, 14단계 "같은 길에서도 시간과 날씨에 따라 다른 생물을 발견한다").
 // 값은 그 서식처의 둘째 종이 나올 몫이다. phase 는 daylight.js 의 시간대 이름(새벽 dawn, 낮 day, 저녁 dusk, 밤 night).
 // 어느 때든 두 종 모두 나온다: 흔한 종은 20% 이상, 드문 종은 15% 이상(특정 시간에 접속하지 못해도 수첩을 채울 수 있다. 로드맵 14단계의 완료 기준).
-// 철 따라 찾아온 곤충이 있는 주의 그 서식처에서는 이 몫이 0.7배가 된다(흔한 종 14% 이상, 드문 종 10.5% 이상. 아래 GUEST_SHARE).
+// 철 따라 찾아온 곤충이 있는 주의 그 서식처에서는 이 몫이 0.7배가 된다(흔한 종 14% 이상, 드문 종 10.5% 이상. 겨울 바위의 비단벌레도 그렇다. 아래 GUEST_SHARE).
 // 밤(한국 시각 저녁 6시 반쯤부터 새벽 5시 반쯤까지)이 가장 길고 접속도 많을 때라, 드문 종의 밤 몫을 너무 낮추지 않는다(독립 검토 2026-12-23).
 // 시간대의 길이로 고르게 본 드문 종의 몫은 호랑나비 약 19%, 비단벌레 약 17%다(전에는 늘 20%). 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
 export const BUG_PHASES=Object.freeze(['dawn','day','dusk','night']);
@@ -89,9 +90,9 @@ export const BUG_TIMES=Object.freeze({
 // 비가 오면(weather.js) 둘째 종의 몫이 적어도 이만큼이 된다: 바위의 비단벌레와 나무 군락의 사슴벌레가 더 자주 나온다
 export const BUG_RAIN=Object.freeze({rocks:.30,grove:.65});
 const own=(object,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(object,key);
-// 철 따라 찾아오는 곤충(2026-12-24, 14단계의 마지막 묶음). 봄에는 꽃밭에 노랑나비, 여름에는 나무 군락에 제비나비, 가을에는 풀밭에 고추잠자리가 온다.
+// 철 따라 찾아오는 곤충(2026-12-24, 14단계의 마지막 묶음). 봄에는 꽃밭에 노랑나비, 여름에는 나무 군락에 제비나비, 가을에는 풀밭에 고추잠자리, 겨울에는 바위에 네발나비가 온다.
 // 그 계절(한 주, season.js)에만 보이고, 그 서식처에서 이만큼의 몫을 차지한다. 늘 있는 두 종은 나머지를 전과 같은 비율로 나눈다(계절을 타지 않는다).
-// 겨울에는 찾아오는 곤충이 없다. 한 계절을 놓치면 세 주 뒤에 다시 온다. 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
+// 한 계절을 놓치면 세 주 뒤에 다시 온다. 게임 안의 규칙이다. 실제 생태를 옮긴 것이 아니다
 export const GUEST_SHARE=.30;
 const residents=habitat=>INSECTS.filter(i=>i.habitat===habitat&&!i.season);
 export const bugGuest=(habitat,season)=>(typeof season==='string'&&INSECTS.find(i=>i.habitat===habitat&&i.season===season))||null;

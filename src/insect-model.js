@@ -43,8 +43,8 @@ export function builder(){
   return {oval,rod,chain,finish};
 }
 // +Z는 머리 쪽(게임의 face/정면 접근과 일치).
-// 철 따라 오는 나비(노랑나비, 제비나비)는 몸의 빛깔만 다르다. 날개의 무늬는 insect-art.js 가 그린다
-const BUTTERFLY_BODY={cabbage:[0x8a826a,0x655748],swallow:[0x453a2b,0x655748],sulphur:[0x8f8450,0x6d6238],peacock:[0x23292c,0x2f3a3e]};
+// 철 따라 오는 나비(노랑나비, 제비나비, 네발나비)는 몸의 빛깔만 다르다. 날개의 무늬는 insect-art.js 가 그린다
+const BUTTERFLY_BODY={cabbage:[0x8a826a,0x655748],swallow:[0x453a2b,0x655748],sulphur:[0x8f8450,0x6d6238],peacock:[0x23292c,0x2f3a3e],comma:[0x6b4a2c,0x573d27]};
 function butterfly(b,id){
   const [c,head]=BUTTERFLY_BODY[id];
   b.oval([0,0,-.10],[.037,.039,.15],c);
@@ -127,10 +127,10 @@ function beetle(b,id){
   }
   if(lady)b.oval([0,shellY(0,.065)+.002,.065],[.025,.01,.025],dark);
 }
-export const INSECT_MODEL_IDS=Object.freeze(['cabbage','swallow','hopper','cricket','ladybird','beetle','dragonfly','stag','sulphur','peacock','darter']);
+export const INSECT_MODEL_IDS=Object.freeze(['cabbage','swallow','hopper','cricket','ladybird','beetle','dragonfly','stag','sulphur','peacock','darter','comma']);
 const isButterfly=id=>Object.prototype.hasOwnProperty.call(BUTTERFLY_BODY,id),isDragonfly=id=>Object.prototype.hasOwnProperty.call(DRAGONFLY_BODY,id);
 // 날개 한 쪽의 너비와 길이
-const WING_SIZE={dragonfly:[.52,.65],darter:[.48,.60],swallow:[.45,.69],peacock:[.50,.74],cabbage:[.39,.60],sulphur:[.42,.62]};
+const WING_SIZE={dragonfly:[.52,.65],darter:[.48,.60],swallow:[.45,.69],peacock:[.50,.74],cabbage:[.39,.60],sulphur:[.42,.62],comma:[.43,.61]};
 export function buildInsectBody(id){
   if(!INSECT_MODEL_IDS.includes(id))return null;
   const b=builder();

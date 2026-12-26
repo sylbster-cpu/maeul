@@ -10,6 +10,7 @@ import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, G
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
 import { seasonColor, seasonTint, seasonGround } from './season.js';
+import { plazaSnowGeometry } from './plaza-snow.js';
 
 const SEED = 20261209;
 // 가장자리가 옅어지는 땅과 길의 재질. 땅(-2), 길(-1), 다른 비치는 것(0)의 차례로 그린다
@@ -106,6 +107,7 @@ export function createCommonsView(parent, { calm = false } = {}) {
   flatOn(new THREE.PlaneGeometry(pw + 0.6, pd + 0.6), mat(0xd9cfb4,{map:surfaceMap('stone',pw+.6,pd+.6)}), pcx, -0.045, pcz);
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 0.2, FOUNTAIN.r + 3.4, 40), mat(0xe7dec8), FOUNTAIN.x, -0.04, FOUNTAIN.z);
   flatOn(new THREE.RingGeometry(FOUNTAIN.r + 3.4, FOUNTAIN.r + 3.7, 40), mat(0xc3b79b), FOUNTAIN.x, -0.038, FOUNTAIN.z);
+  let plazaSnow = null; // 겨울에만 만든다
   // 울타리 나무는 걷는 범위 바로 밖에 두른다. 길이 드나드는 곳은 비운다
   const HEDGE = 0x4f9d5d, MEADOW_GROUND = 0xa6d279;
   const hedgeMat = windy(mat(HEDGE, { flatShading: true }), { from: 0.2, amount: 0.03, key: 'plaza-hedge' });
@@ -247,6 +249,11 @@ export function createCommonsView(parent, { calm = false } = {}) {
   let season = 'summer';
   function setSeason(next) {
     season = next;
+    if (season === 'winter' && !plazaSnow) {
+      const white = mat(0xffffff, { map: surfaceMap('grass'), ...SOFT }); white.color.setRGB(...seasonGround(MEADOW_GROUND, 'winter')); // 초원의 눈과 같은 빛깔
+      plazaSnow = add(worldUV(plazaSnowGeometry(THREE), 8), white, 0, -0.036, 0, { cast: false }); plazaSnow.renderOrder = -1.5; plazaSnow.name = 'plaza-snow';
+    }
+    if (plazaSnow) plazaSnow.visible = season === 'winter';
     hedgeMat.color.setHex(seasonColor('bush', HEDGE, season));
     meadowMat.color.setRGB(...seasonGround(MEADOW_GROUND, season));
     setTint(stemMat, seasonTint('grass', 0x5a9a4c, season));

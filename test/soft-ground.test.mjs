@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { softRibbon, straightPath } from '../src/nature-art.js';
+import { softRibbon, straightPath, softPatch } from '../src/nature-art.js';
+import { snowCover, plazaSnowGeometry } from '../src/plaza-snow.js';
+import { PLAZA, LINKS, FOUNTAIN, BENCHES } from '../src/commons.js';
 import { trailPoint, FOREST_PATHS, TRAIL_LENGTH } from '../src/forest.js';
 
 const line = Array.from({ length: 11 }, (_, i) => ({ x: i, z: 0, tx: 1, tz: 0 }));
@@ -68,6 +70,27 @@ test('숲의 네모 길은 안쪽이 또렷하게 덮인다', () => {
 test('땅과 길의 재질은 비치고 깊이를 쓰지 않으며, 땅 다음에 길을 그린다', () => {
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   for (const f of ['commons-view.js', 'trail-view.js']) { assert.match(read(f), /const SOFT = \{ vertexColors: true, transparent: true, depthWrite: false \}/); assert.match(read(f), /renderOrder = -1/); assert.match(read(f), /renderOrder = -2/); }
-  assert.match(read('forest-view.js'), /Object\.assign\(pathMat, \{ vertexColors: true, transparent: true, depthWrite: false \}\)/); assert.match(read('forest-view.js'), /renderOrder = -1/);
+  assert.match(read('forest-view.js'), /Object\.assign\(pathMat, \{ vertexColors: true, transparent: true, depthWrite: false \}\)/); assert.match(read('forest-view.js'), /m\.renderOrder = -1;/); assert.match(read('forest-view.js'), /ground\.renderOrder = -1\.5;/);
   assert.match(read('care-view.js'), /vertexColors: true, transparent: true, depthWrite: false/); assert.match(read('care-view.js'), /ground\.renderOrder = -2/);
+});
+
+test('마을 숲의 바닥은 안쪽이 또렷하고 바깥으로 갈수록 사라지며 위를 본다', () => {
+  // 옆이 우묵한 둘레로 본다(숲 바닥도 우묵한 데가 있다)
+  const line = [[-4, -4], [0, -4], [0, -1], [4, 1], [4, 4], [-4, 4]].flatMap(([x, y], i, all) => { const [bx, by] = all[(i + 1) % all.length]; return [0, 1, 2].map((k) => [x + (bx - x) * k / 3, y + (by - y) * k / 3]); });
+  const g = softPatch(THREE, line), P = g.attributes.position, C = g.attributes.color, I = g.index, n = line.length;
+  assert.equal(P.count, n * 2);
+  for (let i = 0; i < n; i++) { assert.deepEqual([P.getX(i), P.getY(i), C.getW(i)], [Math.fround(line[i][0]), Math.fround(line[i][1]), 1]); assert.equal(C.getW(n + i), 0); assert.ok(Math.hypot(P.getX(n + i) - line[i][0], P.getY(n + i) - line[i][1]) > 0.3); }
+  for (let i = 0; i < I.count; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => I.getX(i + k)); assert.ok((P.getX(b) - P.getX(a)) * (P.getY(c) - P.getY(a)) - (P.getX(c) - P.getX(a)) * (P.getY(b) - P.getY(a)) > 0, `면 ${i / 3}`); }
+});
+
+test('겨울 광장의 눈은 울타리 밑과 구석에 쌓이고 다니는 길과 분수 둘레, 벤치는 비운다', () => {
+  for (const [x, z] of [[PLAZA.x0, PLAZA.z0], [PLAZA.x1, PLAZA.z0], [PLAZA.x0, PLAZA.z1], [PLAZA.x1, PLAZA.z1]]) assert.ok(snowCover(x, z) > 0.85, `구석 ${x},${z}`);
+  for (let a = 0; a < 6.3; a += 0.2) assert.equal(snowCover(FOUNTAIN.x + Math.sin(a) * (FOUNTAIN.r + 3.7), FOUNTAIN.z + Math.cos(a) * (FOUNTAIN.r + 3.7)), 0);
+  for (const [x, z] of BENCHES) assert.equal(snowCover(x, z), 0);
+  // 드나드는 길의 한가운데에서 분수까지
+  for (const l of LINKS) { const x = Math.min(PLAZA.x1, Math.max(PLAZA.x0, (l.x0 + l.x1) / 2)), z = Math.min(PLAZA.z1, Math.max(PLAZA.z0, (l.z0 + l.z1) / 2)); if (x === PLAZA.x1 && z === PLAZA.z1) continue; for (let k = 0; k <= 1; k += 0.1) assert.ok(snowCover(x + (FOUNTAIN.x - x) * k, z + (FOUNTAIN.z - z) * k) < 0.1, `길 ${x},${z} ${k}`); }
+  const g = plazaSnowGeometry(THREE), P = g.attributes.position, C = g.attributes.color, I = g.index;
+  assert.ok(I.count / 3 < 900, `삼각형 ${I.count / 3}`);
+  for (let i = 0; i < P.count; i++) { assert.ok(P.getX(i) >= PLAZA.x0 - 0.31 && P.getX(i) <= PLAZA.x1 + 0.31 && P.getZ(i) >= PLAZA.z0 - 0.31 && P.getZ(i) <= PLAZA.z1 + 0.31); assert.ok(C.getW(i) >= 0 && C.getW(i) <= 1); }
+  for (let i = 0; i < I.count; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => I.getX(i + k)); assert.ok((P.getZ(b) - P.getZ(a)) * (P.getX(c) - P.getX(a)) - (P.getX(b) - P.getX(a)) * (P.getZ(c) - P.getZ(a)) > 0, `면 ${i / 3}`); }
 });

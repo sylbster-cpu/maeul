@@ -1,6 +1,6 @@
 // 계절에 따라 달라지는 생물(2026-12-24, 14단계의 마지막 묶음)의 확인. 확인용 주소 ?season= 으로 계절을 바꿔 본다.
 //   TOUCH=1 node tools/shot.mjs / <출력> 390 844 test/season-life.mjs
-// 1. 봄의 꽃밭에 노랑나비, 여름의 나무 군락에 제비나비, 가을의 풀밭에 고추잠자리가 온다. 겨울과 다른 서식처에는 오지 않는다
+// 1. 봄의 꽃밭에 노랑나비, 여름의 나무 군락에 제비나비, 가을의 풀밭에 고추잠자리, 겨울의 바위에 네발나비가 온다. 다른 서식처에는 오지 않는다
 // 2. 찾아온 곤충이 화면에 그려지고(몸과 날개 둘, 날개의 그림), 잡는 명령이 받아들여져 수첩의 셋째 카드가 된다(눌러서 잡는 길은 종을 가리지 않으며 test/insect-book.mjs 가 본다).
 //    도감의 그림은 그림판에서 온다. 겨울에 고른 곤충의 고리는 눈 위에서 보이는 짙은 빛깔이다
 // 3. 접속해 있는 동안 계절이 바뀌면 멀리 있는 곤충이 다시 골라진다
@@ -8,9 +8,9 @@
 // 5. 자동 시험이 정해 둔 계절만 있으면(주소에 ?season= 이 없으면) 생물은 계절을 타지 않는다(다른 시험의 몫이 전과 같다)
 // 곤충의 주사위는 life.setRandom 으로만 바꾼다. 화면의 단추는 되도록 누르지 않고 게임 상태와 규칙의 글로 확인한다(수첩을 여는 것만 누른다)
 const KEY = 'maeul:insects';
-const GUESTS = [['spring', 'flowers', 'sulphur', '노랑나비'], ['summer', 'grove', 'peacock', '제비나비'], ['autumn', 'grass', 'darter', '고추잠자리']];
+const GUESTS = [['spring', 'flowers', 'sulphur', '노랑나비'], ['summer', 'grove', 'peacock', '제비나비'], ['autumn', 'grass', 'darter', '고추잠자리'], ['winter', 'rocks', 'comma', '네발나비']];
 const HABITATS = ['flowers', 'grass', 'rocks', 'grove'];
-const MET = JSON.stringify({ version: 1, entries: { cabbage: { count: 3, best: 3.8, first: '2026-12-13' }, sulphur: { count: 1, best: 4.4, first: '2026-12-28' }, darter: { count: 2, best: 4.6, first: '2026-12-15' } } });
+const MET = JSON.stringify({ version: 1, entries: { cabbage: { count: 3, best: 3.8, first: '2026-12-13' }, sulphur: { count: 1, best: 4.4, first: '2026-12-28' }, darter: { count: 2, best: 4.6, first: '2026-12-15' }, comma: { count: 1, best: 5.2, first: '2026-12-26' } } });
 
 export default async function seasonLife(page, { out, logs }) {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -38,8 +38,6 @@ export default async function seasonLife(page, { out, logs }) {
     say(`${season}: ${label}가 제 서식처에만 온다(같은 주사위의 다른 서식처에는 늘 있는 종)`, high[habitat] === id && others.every((h) => !GUESTS.some((x) => x[2] === high[h])) && !GUESTS.some((x) => x[2] === low[habitat]), { 높은주사위: high, 낮은주사위: low });
     plain[season] = low;
   }
-  const winterHigh = await rolled('?season=winter&hour=12&weather=clear', 0.9), winterLow = await rolled('?season=winter&hour=12&weather=clear', 0.5);
-  say('겨울에는 찾아오는 곤충이 없다', HABITATS.every((h) => !GUESTS.some((x) => x[2] === winterHigh[h] || x[2] === winterLow[h])), winterHigh);
   // 찾아온 곤충이 있는 서식처에서도 낮은 주사위는 전의 몫을 70%로 줄인 자리에서 고른다: 0.5/0.7=0.714 → 낮의 꽃밭(호랑나비 25%)은 흰나비
   say('봄의 꽃밭에서도 늘 있는 흰나비와 호랑나비가 나온다', plain.spring.flowers === 'cabbage' && (await rolled('?season=spring&hour=12&weather=clear', 0.1)).flowers === 'swallow', plain.spring);
 
@@ -73,7 +71,7 @@ export default async function seasonLife(page, { out, logs }) {
     localStorage.setItem('maeul:insects', JSON.stringify(after));
     return { ok, entry: after.entries.sulphur, pages: rules.bookPages(after).map((p) => p.cards.map((c) => (c.found ? c.id : '?'))) };
   });
-  say('노랑나비를 잡는 명령이 받아들여지고 꽃밭의 셋째 카드에 적힌다', caught.ok && caught.entry.count === 1 && caught.pages[0][2] === 'sulphur' && caught.pages.map((p) => p.length).join() === '3,3,2,3', caught);
+  say('노랑나비를 잡는 명령이 받아들여지고 꽃밭의 셋째 카드에 적힌다', caught.ok && caught.entry.count === 1 && caught.pages[0][2] === 'sulphur' && caught.pages.map((p) => p.length).join() === '3,3,3,3', caught);
 
   // 3. 접속 중에 계절이 바뀌면 멀리 있는 곤충이 다시 골라진다. 주민은 집 마당에 돌아와 있어 초원의 곤충 모두에게서 8칸 넘게 떨어져 있다
   const before = await rolled('?season=spring&hour=12&weather=clear', 0.9);
@@ -99,7 +97,7 @@ export default async function seasonLife(page, { out, logs }) {
   await open('log-tab-insect');
   let v = await panel();
   say('빈 수첩, 봄 낮: 찾아온 곤충을 이름 없이 수에 더해 알린다', v.now === '지금은 낮입니다. 아직 만나지 못한 곤충 4종이 더 자주 보입니다.' && !v.text.includes('나비') && !v.text.includes('잠자리') && !v.text.includes('에만 보입니다'), v.now);
-  say('도감의 카드: 꽃밭·풀밭·나무 군락에 셋, 바위에 둘. 창이 화면 안에 있고 가로로 넘치지 않는다', v.cards.join() === '3,3,2,3' && v.inside && !v.sideways, { 카드: v.cards, 안: v.inside, 넘침: v.sideways });
+  say('도감의 카드: 서식처마다 셋. 창이 화면 안에 있고 가로로 넘치지 않는다', v.cards.join() === '3,3,3,3' && v.inside && !v.sideways, { 카드: v.cards, 안: v.inside, 넘침: v.sideways });
   await close();
   await visit('?season=spring&hour=12&weather=clear', MET);
   await open('log-tab-insect');
@@ -107,7 +105,7 @@ export default async function seasonLife(page, { out, logs }) {
   say('만난 노랑나비는 이름으로 알린다', v.now === '지금은 낮입니다. 노랑나비, 아직 만나지 못한 곤충 3종이 더 자주 보입니다.', v.now);
   await page.waitForFunction(() => [...document.querySelectorAll('button.bug-card canvas.bug-pic')].every((c) => c.dataset.portraitArt === 'naturalist'), null, { timeout: 20000 }).catch(() => {});
   v = await panel();
-  say('만난 세 종의 그림이 모두 그림판에서 왔다(새 종의 그림판 파일이 읽힌다)', v.art.length === 3 && v.art.every((a) => a === 'naturalist'), v.art);
+  say('만난 네 종의 그림이 모두 그림판에서 왔다(새 종의 그림판 파일이 읽힌다)', v.art.length === 4 && v.art.every((a) => a === 'naturalist'), v.art);
   await page.screenshot({ path: `${out}-3-book.png` });
   await page.locator('button.bug-card[data-bug=sulphur]').tap(); await frames(3);
   await page.waitForFunction(() => document.querySelector('.bug-detail canvas.bug-pic')?.dataset.portraitArt === 'naturalist', null, { timeout: 20000 }).catch(() => {});
@@ -120,8 +118,13 @@ export default async function seasonLife(page, { out, logs }) {
   v = await panel();
   say('고추잠자리의 상세: 키 큰 풀, 가을에만 보인다고 적힌다', (v.rows.find(([k]) => k === '사는 곳') || [])[1] === '키 큰 풀' && (v.rows.find(([k]) => k === '자주 보이는 때') || [])[1] === '가을에만 보입니다', v.rows);
   await page.screenshot({ path: `${out}-5-darter.png` });
+  await page.locator('.bug-back').tap(); await frames(3);
+  await page.locator('button.bug-card[data-bug=comma]').tap(); await frames(3);
+  v = await panel();
+  say('네발나비의 상세: 바위, 겨울에만 보인다고 적힌다', (v.rows.find(([k]) => k === '사는 곳') || [])[1] === '바위 주변' && (v.rows.find(([k]) => k === '자주 보이는 때') || [])[1] === '겨울에만 보입니다' && v.inside && !v.sideways, v.rows);
+  await page.screenshot({ path: `${out}-5-comma.png` });
   await close();
-  // 가을에는 봄의 노랑나비를 알리지 않는다. 겨울에는 찾아온 곤충이 없다
+  // 가을에는 봄의 노랑나비를 알리지 않는다. 겨울에는 네발나비가 한 종 더해진다
   await at('?season=autumn&hour=12&weather=clear');
   await open('log-tab-insect');
   v = await panel();
@@ -130,7 +133,7 @@ export default async function seasonLife(page, { out, logs }) {
   await at('?season=winter&hour=12&weather=clear');
   await open('log-tab-insect');
   v = await panel();
-  say('겨울 낮: 찾아온 곤충이 없다', v.now === '지금은 낮입니다. 아직 만나지 못한 곤충 3종이 더 자주 보입니다.', v.now);
+  say('겨울 낮: 네발나비를 알린다', v.now === '지금은 낮입니다. 네발나비, 아직 만나지 못한 곤충 3종이 더 자주 보입니다.', v.now);
   // 낚시 칸: 맑은 밤의 바다는 계절이 없으면 더 자주 낚이는 물고기가 없다(메기만 있는 연못 문장뿐). 겨울에는 감성돔이 있어 바다 문장이 생긴다.
   // 낮에는 계절이 있든 없든 글이 같아(둘 다 "아직 잡아 보지 못한 물고기") 계절을 넘기는 배선을 지키지 못한다(독립 검토 2026-12-24)
   await close();
@@ -143,6 +146,8 @@ export default async function seasonLife(page, { out, logs }) {
     && winterFish === '지금은 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.', { when: whenWinter, 글: winterFish });
   // 겨울에 고른 곤충의 고리: 눈 위에서 보이는 짙은 빛깔(경계가 낮을 때). 꽃밭의 곤충 곁에 서서 고른다
   await at('?season=winter&hour=12&weather=clear');
+  // 풍경은 게임 시계로 5초마다 계절을 본다. 느린 검사 기계에서는 그 전에 골라 가을의 빛깔을 보았다(2026-12-26 CI 의 wild)
+  await page.waitForFunction(() => window.__game.view.season === 'winter', null, { timeout: 90000 });
   const ring = await g(async () => {
     const life = window.__game.life, c = window.__game.character, frames = (n) => new Promise((done) => { const step = () => (--n > 0 ? requestAnimationFrame(step) : done()); requestAnimationFrame(step); });
     const { areaAt } = await import('./src/commons.js'); let found = null;
@@ -169,6 +174,24 @@ export default async function seasonLife(page, { out, logs }) {
     return { winter: pick('winter'), plain: pick(null), summer: pick('summer') };
   });
   say('같은 주사위에서 겨울 한낮의 바다는 감성돔, 계절이 없으면 고등어다', rolls.winter === 'porgy' && rolls.plain === 'mackerel', rolls);
+
+  // 밭으로 가는 길에 스친 나비는 고르지 않았으므로 알리지 않는다. 안내가 없으면 전처럼 알린다(독립 검토 2026-12-26)
+  await visit('?season=winter&hour=12&weather=clear', null);
+  const passBy = async (guided) => {
+    await rolled('?season=winter&hour=12&weather=clear', 0.95); // 높은 주사위: 네발나비가 바위의 마지막 자리에 온다
+    await g(() => { const ui = window.__game.ui, show = ui.toast; if (!window.__told) { ui.toast = (m, ...rest) => { window.__told.push(String(m)); return show.call(ui, m, ...rest); }; } window.__told = []; window.__game.character.setPlace('yard', 25, -26, 0); window.__game.view.snapFocus(25, -26); });
+    await frames(4);
+    const spot = await g(() => { const b = window.__game.life.insects.find((x) => x.habitat === 'rocks'); return { id: b.species.id, x: b.x, z: b.z, leave: !!b.leave }; });
+    if (guided) { await page.getByRole('button', { name: '마을 안내', exact: true }).tap(); await page.locator('.guide-places').waitFor(); await page.tap('[data-destination="farm"]'); await frames(3); }
+    // 그리기를 기다리지 않고 걸음과 곤충만 돌린다. 안내가 없을 때는 나비 쪽으로 곧장 걷는다(자리가 둘 가운데 하나라 정해진 곳으로 걸으면 닿지 않을 때가 있다)
+    const end = await g((on) => { const { character: c, life } = window.__game; let near = 9, fled = false; if (!on) { const b = life.insects.find((x) => x.habitat === 'rocks'); c.goTo(b.x, b.z); }
+      for (let n = 0; n < 1500 && (c.walking || n < 5); n++) { c.update(1 / 60); life.update(1 / 60); const b = life.insects.find((x) => x.habitat === 'rocks'); if (b.leave?.why === 'flee') fled = true; else if (!fled) near = Math.min(near, Math.hypot(b.x - c.pos.x, b.z - c.pos.z)); }
+      return { near: +near.toFixed(2), fled, walking: c.walking, told: window.__told.filter((m) => m.includes('달아났어요')) }; }, guided);
+    return { spot, ...end };
+  };
+  const led = await passBy(true), alone = await passBy(false);
+  say('안내를 따라 밭으로 가는 길에 놀란 네발나비는 알리지 않는다', led.spot.id === 'comma' && led.fled && !led.walking && !led.told.length, led);
+  say('안내 없이 곁을 지나가 놀란 네발나비는 전처럼 알린다', alone.spot.id === 'comma' && alone.fled && alone.told.length === 1 && alone.told[0].startsWith('네발나비'), alone);
 
   // 5. 주소에 계절이 없으면: 자동 시험이 정해 둔 계절(여름)은 풍경에만 쓰이고 생물은 계절을 타지 않는다
   await visit('', null);

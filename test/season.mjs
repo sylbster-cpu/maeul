@@ -95,6 +95,8 @@ export default async function seasonTour(page, { out, logs }) {
   say(`겨울: 누른 자리와 씨앗 주머니·곤충의 고리가 짙은 빛깔이고, 숲에 놓인 깃털(오늘 ${winter.feathers.length}개)이 눈 위에서 보이는 빛깔이다`, lum(winter.mark) < 120 && winter.seedRings.every((c) => lum(c) < 160) && winter.bugRings.every((c) => lum(c) < 160) && winter.feathers.every((c) => c === FEATHER_ON_SNOW),
     { mark: hex(winter.mark), seeds: [...new Set(winter.seedRings)].map(hex), bugs: [...new Set(winter.bugRings)].map(hex), feathers: winter.feathers.map(hex) });
   say('겨울: 숲 바닥에 눈빛 무늬가 끼워진다', winter.snowFloor === true);
+  const drift = () => g(() => { let on = null; window.__game.view.scene.traverse((o) => { if (o.name === 'plaza-snow') on = o.visible; }); return on; });
+  say('겨울: 광장의 돌바닥에 눈이 쌓인다', await drift() === true);
   await g(() => window.history.replaceState(null, '', window.location.pathname + '?weather=rain'));
   await page.waitForFunction(() => window.__game.view.snow.on, null, { timeout: 30000 }).catch(() => {});
   await page.waitForFunction(() => window.__game.puddles.state.target > 0, null, { timeout: 15000 }).catch(() => {});
@@ -139,6 +141,7 @@ export default async function seasonTour(page, { out, logs }) {
   await turn('', 'summer');
   const back = await look(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), tones = (v) => [v.grass, v.lawn, v.leaves, v.trail, v.commons, v.mark, v.seedRings, v.bugRings, v.snowFloor, v.feathers.every((c) => c === 0xe6e2cf)];
   say('여름으로 돌아오면 땅, 잎, 숲길, 초원, 표시가 처음과 같고 다시 알리지 않는다', same(tones(back), tones(summer)) && back.stored === kept && !back.toast.includes('왔습니다'), { season: back.season, toast: back.toast });
+  say('여름의 광장에는 눈이 없다', await drift() === false);
   await page.goto(page.url().split('?')[0] + '?season=autumn', { waitUntil: 'domcontentloaded' }); await ready(); await frames(8);
   const again = await look();
   say('확인용 주소로 다시 열면 처음부터 그 계절의 빛깔이고, 알리지 않으며 기록이 그대로다', again.season === 'autumn' && again.leaves.every(red) && again.stored === kept && !again.toast.includes('왔습니다'), { season: again.season, toast: again.toast });

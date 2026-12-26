@@ -8,7 +8,7 @@ import { INSECT_MODEL_IDS,buildInsectBody,createInsectModelFactory } from '../sr
 // 단위 환경의 캔버스 대신 그리는 명령을 받는 객체를 쓴다(실제 그림은 브라우저 시험에서 확인한다).
 const fakeContext=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>(t[k]=v,true)});
 const fakeCanvas=()=>({width:0,height:0,getContext:()=>fakeContext});
-test('열한 종의 도감·3D 모형은 같은 종 목록에 대응하고 로컬 그림판이 있다',()=>{
+test('열두 종의 도감·3D 모형은 같은 종 목록에 대응하고 로컬 그림판이 있다',()=>{
  const ids=INSECTS.map(s=>s.id);assert.deepEqual(INSECT_ART_IDS,ids);assert.deepEqual(INSECT_MODEL_IDS,ids);
  const webp=fs.readFileSync(new URL(INSECT_PLATE_URL));assert.equal(webp.toString('ascii',0,4),'RIFF');assert.equal(webp.toString('ascii',8,12),'WEBP');assert.ok(webp.length<250_000);
 });
