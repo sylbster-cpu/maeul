@@ -332,7 +332,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
     setSeason,
     get season() { return season; },
     get snowFloor() { return earth.map === snowMap; }, // 확인용: 바닥에 눈빛 무늬가 끼워졌는가
-    // 발견물이 솟거나 주운 것이 날아오는 중인가(그 동안은 그림자를 매 화면 다시 그린다, view.js shadowNeeded)
+    // 발견물이 솟거나 주운 것이 날아오는 중인가(그 동안은 그림자를 매 화면 다시 그린다, shadow-pace.js)
     get busy() { return !!pop || anims.length > 0; },
     // 오늘의 발견을 이번에 처음 찾았다
     found(who) {

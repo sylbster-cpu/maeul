@@ -7,6 +7,7 @@ import { buildCrafted } from './craft-model.js';
 import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
 import { fuse } from './model-kit.js';
+import { createShadowPace } from './shadow-pace.js';
 import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
@@ -24,6 +25,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
+  const shadow = createShadowPace(renderer, scene); // 누가 움직이거나 가구가 바뀔 때만 그림자를 매 화면 다시 그린다
   scene.background = new THREE.Color(0xd9e8bd);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,90);
   const center = SHELTER_SIZE / 2;
@@ -63,27 +65,27 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:0.9});
   const grass=mat(0x9fbd80), earth=mat(0x917e57), path=mat(0xdcc79e);
   grass.map=surfaceMap('grass',40,40);path.map=surfaceMap('stone',1,1);
-  const tiles=[0xa9cb86,0xaccd88,0xb0d08b,0xa5c781].map(mat);
+  const tileTones=[0xa9cb86,0xaccd88,0xb0d08b,0xa5c781].map(c=>new THREE.Color(c)),tile=mat(0xffffff);
   function box(parent,material,sx,sy,sz,x,y,z) {
     const node=new THREE.Mesh(cube,material);
     node.scale.set(sx,sy,sz); node.position.set(x,y,z);
     node.receiveShadow=true; node.castShadow=true; parent.add(node); return node;
   }
-  box(scene,grass,40,0.22,40,center,-0.44,center);
-  box(scene,earth,SHELTER_SIZE+0.26,0.27,SHELTER_SIZE+0.26,center,-0.17,center);
+  // 위에 놓인 것부터 그린다(물건 0, 바닥 1, 흙 2, 풀밭 3). 가려질 곳을 칠하지 않아 화면을 칠하는 양이 준다(2026-12-26)
+  box(scene,grass,40,0.22,40,center,-0.44,center).renderOrder=3;
+  box(scene,earth,SHELTER_SIZE+0.26,0.27,SHELTER_SIZE+0.26,center,-0.17,center).renderOrder=2;
   // 넓어진 바닥은 같은 재질끼리 묶어서 휴대폰의 그리기 호출을 줄인다.
-  const tileMaterials=[...tiles,path];
+  const tileMaterials=[tile,path];
   const tilePositions=tileMaterials.map(()=>[]);
   for(let z=0;z<SHELTER_SIZE;z++) for(let x=0;x<SHELTER_SIZE;x++) {
     const key=x+'_'+z;
-    const index=ENTRANCE.includes(key)?tiles.length:(x*7+z*3)%tiles.length;
-    tilePositions[index].push([x+0.5,z+0.5]);
+    tilePositions[ENTRANCE.includes(key)?1:0].push([x+0.5,z+0.5,tileTones[(x*7+z*3)%tileTones.length]]);
   }
   const tileMatrix=new THREE.Matrix4().makeScale(1,0.06,1);
   tilePositions.forEach((positions,index)=>{
     const floor=new THREE.InstancedMesh(cube,tileMaterials[index],positions.length);
-    positions.forEach(([x,z],slot)=>floor.setMatrixAt(slot,tileMatrix.setPosition(x,-0.03,z)));
-    floor.receiveShadow=true;scene.add(floor);
+    positions.forEach(([x,z,tone],slot)=>{floor.setMatrixAt(slot,tileMatrix.setPosition(x,-0.03,z));if(!index)floor.setColorAt(slot,tone);});
+    floor.receiveShadow=true;floor.renderOrder=1;scene.add(floor);
   });
   const [entryX, entryZ] = ENTRANCE[0].split('_').map(Number);
   box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
@@ -130,7 +132,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const listeners=new Set();
   const collisionStore={get state(){return projection.state;},get derived(){return projection.derived;},
     subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
-  const character=createCharacter({view:{scene},store:collisionStore,assets,
+  const character=createCharacter({view:{scene,trackShadow:shadow.track},store:collisionStore,assets,
     start:{x:entryX+0.5,z:entryZ+0.5},place:'main',roomDimensions:[SHELTER_SIZE,SHELTER_SIZE]});
   let highlighted=[],highlightUntil=0,selection=null,walkTarget=null;
   // 함께 있는 친구들. 같은 캐릭터와 길 찾기를 쓰고, 서로 지나갈 수 있다(캐릭터끼리는 충돌하지 않는다).
@@ -207,7 +209,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   function friendOf(mark){
     let f=friends.get(mark);
     if(!f&&MARKS.includes(mark)){
-      const c=createCharacter({view:{scene},store:collisionStore,assets,start:{x:entryX+0.5,z:entryZ+0.5},place:'main',
+      const c=createCharacter({view:{scene,trackShadow:shadow.track},store:collisionStore,assets,start:{x:entryX+0.5,z:entryZ+0.5},place:'main',
         roomDimensions:[SHELTER_SIZE,SHELTER_SIZE],coat:FRIEND_COATS[mark]});
       c.figure.visible=false;
       let tag=null;
@@ -376,22 +378,29 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   function sync(state,{preserveWalk=false}={}) {
     const target=preserveWalk&&character.walking?walkTarget:null;
     current=state;projection=shelterProjection(state);
-    // 코드로 그린 가구(주운 것으로 만든 것)는 다시 그릴 때 기하와 재질을 버린다
-    for(const node of craftedNodes)node.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
-    craftedNodes.length=0;
-    for(const node of madeNodes)node.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
-    madeNodes.length=0;
+    // 바뀐 가구만 다시 짓는다(2026-12-26). 전에는 친구가 하나만 옮겨도 스물넷을 모두 버리고 다시 지었다
+    const old=new Map(nodes);
+    craftedNodes.length=madeNodes.length=0;
     objects.clear();rings.clear();nodes.clear();
     for(const [mark,slots] of Object.entries(state.items))for(const [slot,p] of Object.entries(slots)){
       const [x,z]=p.cell.split('_').map(Number),part=partOf(p.kind);
       // 만든 가구는 코드로 그린다: 주운 것으로 만든 것(craft-model.js)과 밭에서 거둔 것으로 만든 것(farm-model.js)
-      const group=new THREE.Group(),model=part.crafted?buildCrafted(p.kind):part.made?buildMade(part.made):assets.mesh(part.model);
+      const key=mark+'-'+slot;let group=old.get(key);
+      if(group?.userData.kind===p.kind)old.delete(key);
+      else{
+        group=new THREE.Group();const made=part.crafted?buildCrafted(p.kind):part.made?buildMade(part.made):assets.mesh(part.model);
+        if(part.crafted&&calm)made.userData.tick?.(0);
+        made.scale.setScalar(part.scale||1);made.position.set(...(part.offset||[0,0,0]));group.add(made);
+      }
+      const model=group.children[0];
       if(part.made)madeNodes.push(model);
-      if(part.crafted){craftedNodes.push(model);if(calm)model.userData.tick?.(0);}
-      model.scale.setScalar(part.scale||1);model.position.set(...(part.offset||[0,0,0]));
-      group.position.set(x+0.5,0,z+0.5);group.rotation.y=p.rot*Math.PI/2;group.userData={mark,slot};
-      group.add(model);objects.add(group);nodes.set(mark+'-'+slot,group);
+      if(part.crafted)craftedNodes.push(model);
+      group.position.set(x+0.5,0,z+0.5);group.rotation.y=p.rot*Math.PI/2;group.userData={mark,slot,kind:p.kind};
+      objects.add(group);nodes.set(key,group);
     }
+    // 치운 가구. 코드로 그린 것은 기하와 재질을 버린다(그 밖의 것은 모델을 함께 쓰므로 버리지 않는다)
+    for(const group of old.values()){const part=partOf(group.userData.kind);if(part.crafted||part.made)group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
+    shadow.force();
     refreshSelection();
     scene.updateMatrixWorld(true);
     for(const t of shareTags.values())t.top=null;
@@ -517,7 +526,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     if(!aimRay(clientX,clientY))return null;
     const found=ray.intersectObjects(objects.children,true)[0];
     if(found){let node=found.object;while(node.parent!==objects&&node.parent)node=node.parent;
-      if(node.parent===objects)return {item:{...node.userData},cell:current.items[node.userData.mark]?.[node.userData.slot]?.cell};
+      if(node.parent===objects)return {item:{mark:node.userData.mark,slot:node.userData.slot},cell:current.items[node.userData.mark]?.[node.userData.slot]?.cell};
     }
     const ground=ray.ray.intersectPlane(plane,new THREE.Vector3());
     if(!ground||ground.x<0||ground.x>=SHELTER_SIZE||ground.z<0||ground.z>=SHELTER_SIZE)return null;
@@ -550,6 +559,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
         }
       }
     }
+    scene.updateMatrixWorld();shadow.frame(dt);
     renderer.render(scene,camera);frame=requestAnimationFrame(draw);
   }
   frame=requestAnimationFrame(draw);
@@ -559,6 +569,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     showFriend, moveFriend, hideFriend, waveFriend, wave, clap, clapFriend, sitFriend, say, sayFriend,
     // 지금의 시간대 빛 (자동 시험이 읽는다)
     get daylight(){return {name:light.name,sun:sun.intensity,sunColor:sun.color.getHex(),sky:sky.intensity,skyColor:sky.color.getHex(),back:scene.background.getHex()};},
+    // 그림자를 그린 횟수와 화면 수 (자동 시험이 읽는다)
+    get shadows(){return shadow.counts;},
     // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
     get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},

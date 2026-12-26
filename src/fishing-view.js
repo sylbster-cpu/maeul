@@ -111,7 +111,7 @@ export function createPondView({ view, figure }) {
   rod.visible = false;
   figure.add(rod);
   figure.userData.rod = rod; // 새 주민 미리 보기에서 손을 손잡이 쪽으로 연결한다.
-  view.trackShadow?.(rod); // 휘두를 때 그림자도 매 화면 따라간다(view.js shadowNeeded)
+  view.trackShadow?.(rod); // 휘두를 때 그림자도 매 화면 따라간다(shadow-pace.js)
   const tipLocal = new THREE.Vector3(0, ROD_LEN, 0);
   const rodTip = () => { rod.updateWorldMatrix(true, false); return rod.localToWorld(tipLocal.clone()); };
 

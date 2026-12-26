@@ -148,7 +148,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview() });
   if(coat===undefined)figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
   view.scene.add(figure);
-  view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
+  view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(shadow-pace.js)
   const pos = { x: start.x, z: start.z };
   let place = startPlace;
   let facing = Math.PI; // 처음에는 북쪽(집 쪽)을 본다
@@ -174,7 +174,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let bowT = 9, bowK = 0; // 숙이기 시작한 뒤 흐른 시간, 지금 숙인 정도
   let waveT = 9, waveK = 0; // 손인사를 시작한 뒤 흐른 시간, 지금 손을 든 정도
   let clapT = 9, clapK = 0, claps = 0, clapOpen = 1; // 박수를 시작한 뒤 흐른 시간, 손을 올린 정도, 마주친 횟수(자동 시험이 읽는다), 손이 벌어진 정도
-  // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
+  // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(shadow-pace.js).
   // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
   view.trackShadow?.(figure.userData.upper[0]);
   const art = figure.userData.villager;
