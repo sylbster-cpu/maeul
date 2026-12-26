@@ -967,8 +967,8 @@ export function createView({ canvas, assets, store }) {
         if (fx.emit(PRESETS.windLeaf(x, 3.2 + Math.random() * 1.2, z, falling.tones[Math.floor(Math.random() * falling.tones.length)]), outside, { decor: true })) livingCount.leaves++;
       }
     }
-    // 밤: 캐릭터 둘레 6칸 안에 반딧불이(초당 2마리쯤, 반딧불이 몫만큼)
-    if (light.fireflies > 0.05 && weather !== 'rain') {
+    // 밤: 캐릭터 둘레 6칸 안에 반딧불이. 겨울에는 없다(초당 2마리쯤, 반딧불이 몫만큼)
+    if (light.fireflies > 0.05 && weather !== 'rain' && season !== 'winter') {
       flyWait -= dt;
       if (flyWait <= 0) {
         flyWait = 0.5 / light.fireflies;

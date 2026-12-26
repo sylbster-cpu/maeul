@@ -7,6 +7,7 @@ import * as THREE from './three.js';
 import { builder } from './insect-model.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
+import { seasonNow } from './season.js';
 import { trailRabbitSpots, trailSnailSpots, TRAIL_RABBIT_RUN } from './forest.js';
 import { rabbitCount, snailCount, rabbitStep, snailStep, rabbitRank, newRabbit, newSnail, RABBIT_RUN, RABBIT_RISE, RABBIT_START, RABBIT_HOPS, RABBIT_HOP, RABBIT_LEAP, SNAIL_HIDE, SNAIL_RISE, FROG_STAGGER } from './village-life-rules.js';
 
@@ -57,7 +58,7 @@ export function createTrailCritters({ view, character, calm = false, random = Ma
     view.outside.add(m);
     return m;
   };
-  const read = () => { const phase = phaseNow(search()), weather = weatherNow(search()); return { rabbit: rabbitCount(phase, weather), snail: snailCount(phase, weather) }; };
+  const read = () => { const when = [phaseNow(search()), weatherNow(search()), seasonNow(search())]; return { rabbit: rabbitCount(...when), snail: snailCount(...when) }; };
   let want = read(), today = day(), whenWait = 0, time = 0, runs = 0;
   const rabbitWanted = (i) => rabbitRank(i, today) < want.rabbit;
   const rabbitGeo = rabbitGeometry(), snailGeo = snailGeometry();

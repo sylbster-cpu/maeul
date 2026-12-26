@@ -86,7 +86,7 @@ const HOME = { x: 12, z: 8 }; // 집 앞 마당: 숲길에서 멀다
 // day 0: 토끼 자리의 차례가 0·1·2 그대로다
 function world({ when = '?hour=13&weather=clear', pos = HOME, place = 'yard', calm = false, day = 0 } = {}) {
   const w = { search: when, day, character: { place, pos: { ...pos } }, view: { outside: new THREE.Group() } };
-  w.critters = createTrailCritters({ view: w.view, character: w.character, calm, random: seeded(), search: () => w.search, day: () => w.day });
+  w.critters = createTrailCritters({ view: w.view, character: w.character, calm, random: seeded(), search: () => w.search + '&season=summer', day: () => w.day });
   w.run = (seconds, dt = 0.05) => { for (let t = 0; t < seconds; t += dt) w.critters.update(dt); };
   w.rabbits = () => w.critters.state.rabbits.map((c) => c.state);
   w.snails = () => w.critters.state.snails.map((c) => c.state);

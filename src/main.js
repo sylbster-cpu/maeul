@@ -42,6 +42,7 @@ import { mountVillageFriends } from './village-friends.js';
 import { createVillageLife } from './village-life.js';
 import { createPondFrogs } from './pond-frogs.js';
 import { createForestSquirrels } from './forest-squirrels.js';
+import { createFlock } from './flock-view.js';
 import { createTrailCritters } from './trail-critters.js';
 import { createPuddles } from './puddles.js';
 import { drawFootprints } from './footprints-ui.js';
@@ -172,6 +173,7 @@ async function start(saved = {}) {
   let life = null;
   let frogs = null; // 연못가 개구리(pond-frogs.js, 14단계)
   let squirrels = null; // 숲의 다람쥐(forest-squirrels.js, 14단계)
+  let flock = null; // 철마다 찾아오는 새(flock-view.js)
   let trailCritters = null; // 숲길의 토끼와 달팽이(trail-critters.js, 14단계)
   let puddles = null; // 비 올 때 길에 고이는 물웅덩이(puddles.js, 14단계)
   let gateLights = null, farm = null, care = null, dock = null, thicket = null, deepwood = null, shelterDoor = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
@@ -636,6 +638,7 @@ async function start(saved = {}) {
   frogs = createPondFrogs({ view, character, fishing, calm, sound: (name, options) => audio.play(name, options) });
   squirrels = createForestSquirrels({ view, character, calm });
   trailCritters = createTrailCritters({ view, character, calm });
+  flock = createFlock({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
     canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused&&farm.selected!==null?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:thumbs.want});
@@ -800,6 +803,7 @@ async function start(saved = {}) {
     frogs?.update(dt);
     squirrels?.update(dt);
     trailCritters?.update(dt);
+    flock?.update(dt);
     puddles?.update(dt);
     farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt); shelterDoor?.update(dt); gateLights?.update(performance.now() / 1000, character.place === 'yard' ? character.pos : null, gateSight(view));
     neighbors?.update(dt); festival?.update(dt); year?.update(dt);
@@ -824,7 +828,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...standing() }, mode: input.state.mode }));
-  window.__game = { warmUp, canvases: { screen: screenCanvas, top: topCanvas, tags: tagCanvas }, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get deepwood() { return deepwood; }, get gateLights() { return gateLights; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
+  window.__game = { get flock() { return flock; }, warmUp, canvases: { screen: screenCanvas, top: topCanvas, tags: tagCanvas }, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get deepwood() { return deepwood; }, get gateLights() { return gateLights; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
   window.__ready = true;
 }
 
