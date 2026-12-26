@@ -7,6 +7,7 @@ import * as THREE from './three.js';
 import { builder } from './insect-model.js';
 import { phaseNow } from './daylight.js';
 import { weatherNow } from './weather.js';
+import { seasonNow } from './season.js';
 import { squirrelCount, squirrelStep, squirrelRank, newSquirrel, SQUIRREL_SPOTS, SQUIRREL_MAX, SQUIRREL_RUN, SQUIRREL_RISE, SQUIRREL_BACK, FROG_STAGGER } from './village-life-rules.js';
 
 const SIZE = 2; // 작은 화면에서 읽히도록 키운다(몸길이 0.55칸쯤. 1.6배에서는 보통 거리에서 점처럼 보였다)
@@ -42,7 +43,7 @@ export function createForestSquirrels({ view, character, calm = false, random = 
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   const whoAt = () => (character.place === 'yard' ? character.pos : null);
   const reach = (spot, who) => (who ? Math.hypot(who.x - spot.x, who.z - spot.z) : null);
-  let want = squirrelCount(phaseNow(search()), weatherNow(search())), today = day();
+  let want = squirrelCount(phaseNow(search()), weatherNow(search()), seasonNow(search())), today = day();
   const wanted = (i) => squirrelRank(i, today) < want;
   const squirrels = SQUIRREL_SPOTS.map((spot, i) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -82,7 +83,7 @@ export function createForestSquirrels({ view, character, calm = false, random = 
     const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
     time += step;
     whenWait -= step;
-    if (whenWait <= 0) { whenWait = 2; want = squirrelCount(phaseNow(search()), weatherNow(search())); today = day(); }
+    if (whenWait <= 0) { whenWait = 2; want = squirrelCount(phaseNow(search()), weatherNow(search()), seasonNow(search())); today = day(); }
     const who = whoAt();
     squirrels.forEach((c, i) => {
       // 때가 바뀌어 여럿이 드나들 때는 한 마리씩 어긋나게 한다

@@ -340,7 +340,8 @@ const FROG_WAYS=Object.freeze({flee:FROG_FLEE,back:FROG_BACK,rest:FROG_REST,jump
 // 기록하지 않고 저장하지 않는다. 누를 수 없고 걷기를 막지 않는다. 소리를 내지 않는다. 게임 안의 규칙이다
 export const SQUIRREL_MAX=3;
 const SQUIRREL_CLEAR=Object.freeze({day:2,dawn:1,dusk:1});
-export const squirrelCount=(phase,weather='clear')=>weather==='rain'?0:(own(SQUIRREL_CLEAR,phase)?SQUIRREL_CLEAR[phase]:0);
+// 겨울에는 다람쥐도 겨울잠을 잔다. 그때 숲에는 박새가 온다(flock.js, 2026-12-26)
+export const squirrelCount=(phase,weather='clear',season=null)=>season==='winter'||weather==='rain'?0:(own(SQUIRREL_CLEAR,phase)?SQUIRREL_CLEAR[phase]:0);
 // 달아나는 거리 2칸: 숲의 길 한가운데를 걸어 지나가는 것만으로는 놀라지 않고(자리마다 길 가운데선에서 2.2칸 넘게 떨어져 있다),
 // 다람쥐 쪽으로 다가가야 달아난다(독립 검토 2026-12-23: 2.3칸에 길 곁 자리였을 때는 지나가기만 해도 늘 달아났다)
 export const SQUIRREL_FLEE=2,SQUIRREL_BACK=5,SQUIRREL_REST=12,SQUIRREL_RUN=.8,SQUIRREL_RISE=.5;
@@ -365,8 +366,9 @@ export const squirrelStep=(c,dt,want,dist)=>critterStep(c,dt,want,dist,SQUIRREL_
 // 자리는 forest.js 의 trailRabbitSpots(), trailSnailSpots(). 게임 안의 규칙이다
 export const RABBIT_MAX=3,SNAIL_MAX=2;
 const RABBIT_CLEAR=Object.freeze({dawn:2,dusk:2,day:1});
-export const rabbitCount=(phase,weather='clear')=>weather==='rain'?0:(own(RABBIT_CLEAR,phase)?RABBIT_CLEAR[phase]:0);
-export const snailCount=(phase,weather='clear')=>weather==='rain'?SNAIL_MAX:0;
+// 눈이 올 때는 토끼가 그대로 나오고 달팽이는 나오지 않는다(2026-12-26. 전에는 눈 속에도 달팽이가 기어 다녔다)
+export const rabbitCount=(phase,weather='clear',season=null)=>weather==='rain'&&season!=='winter'?0:(own(RABBIT_CLEAR,phase)?RABBIT_CLEAR[phase]:0);
+export const snailCount=(phase,weather='clear',season=null)=>weather==='rain'&&season!=='winter'?SNAIL_MAX:0;
 export const rabbitRank=(i,day)=>critterRank(i,day,RABBIT_MAX);
 // 달아나는 거리 2.4칸: 길 한가운데를 걸으면 토끼가 옆으로 1.2칸에 있으므로, 2칸 앞까지 다가갔을 때 달아난다.
 // 뒤따르는 카메라는 주민 가까이에 있어 몇 칸 앞의 토끼가 작게 보인다. 3.3칸이었을 때는 점처럼 보일 때 달아났다(화면으로 확인)

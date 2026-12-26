@@ -3,6 +3,7 @@
 // 가까워지면(가까운 이웃, 친구, 오랜 친구) 그 주민의 이야기를 하나씩 듣고, 들은 것은 수첩에서 다시 읽는다(STORIES)
 import { NEIGHBOR_IDS, knownNeighbor } from './gifts.js';
 import { giftInfo, loves } from './neighbors.js';
+import { flockCount } from './flock.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const LINES = Object.freeze({
@@ -33,6 +34,8 @@ export const LINES = Object.freeze({
     thanks: ['받기만 하면 바다가 웃어요. 잎전 조금 넣었으니 받아 둬요.', '이 조개등은 제가 바닷가에서 주운 조개로 만들었어요. 밤에 켜 두면 파도 소리가 나는 것 같아요.', '좋은 물때를 함께 본 값이에요. 바다 사람은 빚을 안 져요.'],
   },
   boreum: {
+    // 철마다 찾아오는 새(flock.js)의 이야기. 어디에 있는지는 말하지 않는다
+    birds: { spring: '제비가 왔어요. 부리에 진흙을 물고 있더라고요. 집을 지으려나 봐요.', summer: '백로를 봤어요. 꼼짝도 안 해서 저까지 숨을 참았어요.', autumn: '기러기가 내려앉았어요. 먼 데서 온 손님이에요.', winter: '박새가 왔어요. 콩콩 뛰어다니는 게 꼭 눈송이 같아요.' },
     hello: '아, 안녕하세요. 저는 보름이에요. 풀숲을 보고 있어서 오시는 줄 몰랐어요.',
     phase: { dawn: '밤을 새운 건 아니에요. 풀벌레 소리가 그치는 때를 듣고 싶었어요.', day: '가만히 서 있으면 나비가 어깨 옆을 지나가요. 잠깐만 같이 서 있어 볼래요?', dusk: '꽃밭은 이맘때가 가장 조용해요. 낮에 온 손님들이 다 돌아가서요.', night: '벤치에서 올려다보는 하늘이 제일 넓어요. 분수 소리도 같이 들리고요.' },
     winter: { dawn: '밤을 새운 건 아니에요. 해가 뜨기 바로 전이 제일 고요하거든요.', day: '가만히 서 있으면 제 숨이 하얗게 보여요. 잠깐만 같이 서 있어 볼래요?' }, dry: ['dawn', 'day'],
@@ -100,10 +103,12 @@ export function dayLines(who, day, now = {}, seen = {}, news = '', invite = '') 
   const at = own(L.phase, now.phase) ? now.phase : 'day', cold = now.season === 'winter' && L.winter?.[at];
   const phase = cold || (sky && L.dry?.includes(at) ? null : L.phase[at]), season = own(L.season, now.season) ? L.season[now.season] : null;
   const life = Object.entries(L.seen).filter(([k]) => seen[k]).map(([, text]) => text);
+  // 새 이야기는 지금 새가 와 있을 때만 한다(듣고 찾아 나서면 있어야 한다)
+  const birds = L.birds && own(L.birds, now.season) && flockCount(now.season, at, now.weather) > 0 ? L.birds[now.season] : null;
   const chat = L.chat.map((_, i) => L.chat[(i + turn) % L.chat.length]).slice(0, 3);
   // 날마다 첫 말이 시간대와 계절로 번갈아 바뀐다. 비나 눈이 오면 그것이 먼저다
   const open = turn % 2 && season ? [season, phase] : [phase, season];
-  return [sky, invite, open[0], news, open[1], ...(life.length ? [life[turn % life.length]] : []), ...chat].filter(Boolean);
+  return [sky, invite, open[0], news, open[1], birds, ...(life.length ? [life[turn % life.length]] : []), ...chat].filter(Boolean);
 }
 // nth: 이번에 몇 번째로 말을 거는가(0부터). met: 전에 이야기한 적이 있는가
 export function talkLine(who, { day, now = {}, seen = {}, nth = 0, met = true, news = '', invite = '' }) {

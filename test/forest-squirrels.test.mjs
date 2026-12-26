@@ -10,7 +10,7 @@ const HOME = { x: 12, z: 8 }; // 집 앞 마당: 숲에서 멀다
 // day 0: 자리의 차례가 0·1·2 그대로다(맑은 낮에는 첫째와 둘째 자리에 나온다)
 function world({ when = '?hour=13&weather=clear', pos = HOME, place = 'yard', calm = false, day = 0 } = {}) {
   const w = { search: when, day, character: { place, pos: { ...pos } }, view: { outside: new THREE.Group() } };
-  w.squirrels = createForestSquirrels({ view: w.view, character: w.character, calm, random: seeded(), search: () => w.search, day: () => w.day });
+  w.squirrels = createForestSquirrels({ view: w.view, character: w.character, calm, random: seeded(), search: () => w.search + '&season=summer', day: () => w.day });
   w.run = (seconds, dt = 0.05) => { for (let t = 0; t < seconds; t += dt) w.squirrels.update(dt); };
   w.states = () => w.squirrels.state.squirrels.map((s) => s.state);
   w.sitting = () => w.states().filter((s) => s === 'sit').length;

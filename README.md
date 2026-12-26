@@ -100,7 +100,7 @@ npm test
 
 깊은 숲(초원 북쪽 끝의 어귀, 걷기, 활, 꾸러미, 지켜보기, 하루 셋, 수첩, 마을 수첩. 2026-12-26)은 `TOUCH=1 node tools/shot.mjs / shots/hunt 390 844 test/hunt.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 숲 화면은 `/hunt.html` 이고, 개발하는 컴퓨터에서는 `?day=2026-12-26` 으로 날(짐승과 바람)을, `?season=` 으로 계절을 정합니다. 다가가기와 활의 규칙은 `test/prey.test.mjs`, 기록은 `test/hunt.test.mjs` 가 봅니다.
 
-조작은 둘로 봅니다(2026-12-26). 누른 채 끌어서 걷기(마을, 방, 숲길, 조개섬, 그늘숲, 쉼터)는 `TOUCH=1 node tools/shot.mjs / shots/lead 390 844 test/lead.mjs` 로, 할 일 단추의 자리와 왼손 단추는 `TOUCH=1 node tools/shot.mjs / shots/deeds 390 844 test/deeds.mjs` 로 돌립니다. 둘 다 가로 화면은 `844 390`, 작은 화면은 `360 640` 입니다. 활동 자리의 곁에 서면 어느 쪽에서든 할 일 단추가 나오는지는 `TOUCH=1 node tools/shot.mjs / shots/beside 390 844 test/beside.mjs` 로 봅니다.
+조작은 둘로 봅니다(2026-12-26). 누른 채 끌어서 걷기(마을, 방, 숲길, 조개섬, 그늘숲, 쉼터)는 `TOUCH=1 node tools/shot.mjs / shots/lead 390 844 test/lead.mjs` 로, 할 일 단추의 자리와 왼손 단추는 `TOUCH=1 node tools/shot.mjs / shots/deeds 390 844 test/deeds.mjs` 로 돌립니다. 둘 다 가로 화면은 `844 390`, 작은 화면은 `360 640` 입니다. 활동 자리의 곁에 서면 어느 쪽에서든 할 일 단추가 나오는지는 `TOUCH=1 node tools/shot.mjs / shots/beside 390 844 test/beside.mjs` 로 봅니다. 철마다 찾아오는 새(2026-12-27)는 `TOUCH=1 node tools/shot.mjs / shots/flock 390 844 test/flock.mjs` 로 봅니다.
 
 새 판이 올라온 직후 옛 파일과 섞여도 저절로 고쳐 여는지는 `TOUCH=1 node tools/shot.mjs / shots/new-version 390 844 test/new-version.mjs` 로 봅니다.
 
