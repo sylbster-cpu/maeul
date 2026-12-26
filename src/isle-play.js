@@ -6,6 +6,7 @@ import { openTap } from './tap-ui.js';
 import { findArt } from './isle-art.js';
 import { josa } from './neighbor-talk.js';
 import { STALL_STYLE } from './stall-style.js';
+import { createLead, leadStep } from './lead.js';
 
 const KIND = Object.freeze({
   crystal: { room: '수정 방', hint: '반짝임', act: '캐기' }, fossil: { room: '화석 방', hint: '조개 무늬', act: '캐기' }, moss: { room: '이끼 방', hint: '초록빛', act: '뜯기' },
@@ -60,13 +61,13 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
     const left = shown = lightLeft(state(), day); $('lamp').hidden = where === 'shore'; $('lamp').textContent = `등불 ${left}/${LIGHT}`; $('lamp').setAttribute('aria-label', `등불로 새 방을 ${left}번 더 밝힙니다`);
   }
   const actions = () => {
-    if (where === 'shore') return [['mouth', '동굴로'], ['shell', '소라 줍기', !view.room.shells.some(Boolean)], ['boat', '배 타기']];
-    const kind = view.room.kind, list = exits().map((to, i) => [sideOf(i), exits().length === 1 ? '안쪽 길' : i ? '오른쪽 길' : '왼쪽 길', !enterCheck(state(), to, day).ok]); if (kind) list.splice(1, 0, ['vein', view.room.taken ? '캔 자리' : KIND[kind].act, view.room.taken]);
-    return [...list, ['back', where === GATE ? '밖으로' : '돌아가기']];
+    if (where === 'shore') return [['boat', '배 타기'], ['mouth', '동굴로'], ['shell', '소라 줍기', !view.room.shells.some(Boolean)]];
+    const kind = view.room.kind, list = exits().map((to, i) => [sideOf(i), exits().length === 1 ? '안쪽 길' : i ? '오른쪽 길' : '왼쪽 길', !enterCheck(state(), to, day).ok]); const act = kind ? [['vein', view.room.taken ? '캔 자리' : KIND[kind].act, view.room.taken]] : [];
+    return [['back', where === GATE ? '밖으로' : '돌아가기'], ...list, ...act]; // 하는 일은 어디서나 맨 오른쪽이다
   };
   function bar() {
     const list = actions(), holder = $('actions'), was = document.activeElement?.closest?.('#actions') ? document.activeElement.dataset.go : null;
-    holder.replaceChildren(...list.map(([key, label, off]) => { const b = el('button', label); b.type = 'button'; b.dataset.go = key; b.disabled = !!off; if (key === 'vein' && !off) b.className = 'primary'; b.addEventListener('click', () => go(key === 'shell' ? `shell${nearestShell()}` : key)); return b; })); holder.hidden = false;
+    holder.replaceChildren(...list.map(([key, label, off]) => { const b = el('button', label); b.type = 'button'; b.dataset.go = key; b.disabled = !!off; if (['vein', 'shell'].includes(key) && !off) b.className = 'primary'; b.addEventListener('click', () => go(key === 'shell' ? `shell${nearestShell()}` : key)); return b; })); holder.hidden = false;
     if (was) (holder.querySelector(`[data-go="${was}"]:not(:disabled)`) || holder.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
   }
   const nearestShell = () => view.room.shells.map((there, i) => (there ? [view.gap(`shell${i}`), i] : null)).filter(Boolean).sort((a, b) => a[0] - b[0])[0]?.[1] ?? 0;
@@ -75,8 +76,17 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
   // 걸어가서 하는 일. 다른 곳을 누르면 앞의 일은 그만둔다
   function go(key) { if (busy || dialog.open) return; goal = { key, wait: 0 }; if (view.gap(key) > 0.6) view.walkTo(key); }
   view.onFrame((dt) => { if (!goal || busy || dialog.open || view.character.walking) return; goal.wait += dt; if (goal.wait < 0.08) return; const { key } = goal; goal = null; if (view.gap(key) < 1.6) { view.face(key); reach(key); } });
+  // 누른 채 끌면 손가락을 따라 걷는다(src/lead.js). 떼면 선다
+  let aim = null; const lead = createLead(), rest = () => { if (lead.cancel()) view.character.stop(); };
+  view.onFrame((dt) => {
+    if (lead.id === null) return; if (busy || dialog.open || view.sailing) { rest(); return; } const to = lead.step(dt), p = to && view.groundAt(to.x, to.y); if (!p) return; goal = null;
+    const c = view.character, act = leadStep(c.pos, p, { walking: c.walking, dest: to.first ? null : aim }); if (act === 'stop') c.stop(); if (act !== 'go') return; aim = { x: p.x, z: p.z }; c.goTo(p.x, p.z); if (c.routeBlocked) lead.blocked();
+  });
+  canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp)?.kind === 'stop') view.character.stop(); });
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   canvas.addEventListener('pointerdown', (e) => {
-    if (busy || dialog.open || view.sailing) return; const at = view.hit(e.clientX, e.clientY); if (!at) return;
+    if (e.button || lead.id !== null || busy || dialog.open || view.sailing) return; const at = view.hit(e.clientX, e.clientY); lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!at?.key }); canvas.setPointerCapture?.(e.pointerId); if (!at) return;
     if (at.key) { if (at.key === 'vein' && view.room.taken) { say(empty()); return; } go(at.key); } else { goal = null; view.character.goTo(at.x, at.z); }
   });
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));

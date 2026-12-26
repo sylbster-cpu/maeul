@@ -2,12 +2,14 @@
 import { loadAssets } from './assets.js';
 import { mountWood } from './wood-play.js';
 import { mountCanvas } from './page-canvas.js';
+import { useHand } from './hand.js';
 import { createAudio } from './audio.js';
 import { createHaptics } from './haptics.js';
 import { WOOD_KEY } from './wood.js';
 import { kstSlot, validDay } from './gathering.js';
 
 const $ = (id) => document.getElementById(id);
+useHand();
 mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('wood-panel')].filter(Boolean), skip: '#wood-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();
 let storage = null; try { storage = window.localStorage; } catch { /* 기록하지 못해도 둘러볼 수 있다 */ }

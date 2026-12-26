@@ -413,7 +413,7 @@ export default async function onlineShelter(page,{out,logs}){
   say('걷기 화면의 아래 줄 버튼 넷과 무대의 몸짓 줄이 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
     const list=[...document.querySelectorAll('#actions button')],social=[...document.querySelectorAll('#social button')].filter(b=>!b.hidden);
     const stage=document.getElementById('stage').getBoundingClientRect(),row=document.getElementById('social').getBoundingClientRect();
-    return list.map(b=>b.id).join()==='build,refresh-room,invite,trade'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
+    return list.map(b=>b.id).join()==='refresh-room,invite,trade,build'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
       row.right<=stage.right&&row.bottom<=stage.bottom&&
       [...list,...social].every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44);}));
   // 친구가 내 곁으로 와서 인사한다. 화면 밖의 친구로는 손인사가 보이는지 알 수 없다(2026-12-04 GPT 의견: 전에는 그림에 친구가 없었다)
@@ -428,7 +428,7 @@ export default async function onlineShelter(page,{out,logs}){
       inside:tag.left>=stage.left&&tag.right<=stage.right&&tag.top>=stage.top&&feet.y<=stage.bottom&&feet.x>=stage.left&&feet.x<=stage.right};});
   await page.screenshot({path:out+'-together.png'});
   say('친구의 손인사가 화면 안에서 보이고 알림이 뜬다',greeted.message==='바람이 손을 흔듭니다'&&greeted.inside,JSON.stringify(greeted));
-  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 밀어서 둘러보세요',null,{timeout:20000});
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='누르거나 끌면 걷고, 두 손가락으로 둘러봅니다',null,{timeout:20000});
   say('손인사 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   // 9단계 말풍선. 모의 친구는 말이 없던 판 1 문서로 보이다가 판 2 로 말한다
   await page.evaluate(()=>window.__mockPresence.friend({seq:105,version:2,say:'여기 앉아요',said:1}));

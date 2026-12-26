@@ -7,9 +7,10 @@ import { partOf } from './parts.js';
 import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 import { createTrading } from './trade-ui.js';
+import { createLead, leadStep } from './lead.js';
 
 const $=id=>document.getElementById(id);
-const walkHint='빈 곳을 눌러 걷고, 밀어서 둘러보세요';
+const walkHint='누르거나 끌면 걷고, 두 손가락으로 둘러봅니다';
 // 받침 없는 이름에는 '가'·'와', 받침 있는 이름에는 '이'·'과'를 붙인다
 const hasFinal=word=>(word.charCodeAt(word.length-1)-0xAC00)%28!==0;
 const subject=word=>word+(hasFinal(word)?'이':'가');
@@ -296,12 +297,12 @@ function renderBar(){
   const bar=$('actions');bar.replaceChildren();
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
-    add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
     if(service){
       add('refresh-room','다시 읽기',async()=>{try{trades?.again();await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
     }
     if(trades)add('trade','나눔 좌판',()=>{view.character.stop();syncPose();together?.settle();trades.open();},{disabled:!connected});
+    add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
   }else if(mode==='place'){
     add('catalog',tool?label(tool)+' ▴':'가구 ▴',openCatalog,{disabled:!canEdit()});
     add('rotate','돌리기',()=>{rot=(rot+1)%4;message('놓을 방향을 돌렸습니다');},{disabled:!tool});
@@ -328,6 +329,22 @@ function renderBar(){
   }else if(mode==='move'){
     add('cancel-move','그만두기',cancelMove);
   }
+}
+// 누른 채 끌면 손가락을 따라 걷는다. 가는 곳은 자주 바뀌므로 친구에게는 2.5초에 한 번만 알린다(서버 쓰기가 늘지 않게)
+const lead=createLead(),LEAD_TELL=2.5;
+let leadTold=0,leadAim=null,leadNew=false; // leadNew: 바뀐 갈 곳을 아직 알리지 않았다
+function endLead(){if(lead.cancel()&&!view.character.sitting){view.character.stop();together?.settle();}}
+function follow(dt){
+  if(lead.id===null)return;
+  if(mode!=='walk'||sheet||busy||document.querySelector('dialog[open]')){endLead();return;}
+  leadTold+=dt;
+  const to=lead.step(dt),p=to&&view.groundPoint(to.x,to.y);if(!p)return;
+  const c=view.character;
+  const act=leadStep(c.pos,p,{walking:c.walking,dest:to.first?null:leadAim});
+  if(act==='stop'&&!c.sitting){c.stop();leadNew=true;}
+  if(act==='go'){leadAim={x:p.x,z:p.z};leadNew=true;view.walkTo(p.x,p.z);if(c.routeBlocked)lead.blocked();}
+  // 손가락이 가만히 있거나 이미 다 왔어도 마지막에 바뀐 곳은 알린다
+  if(leadNew&&(to.first||leadTold>=LEAD_TELL)){leadTold=0;leadNew=false;const at=c.destination;if(at)together?.walk(at);else if(!c.sitting)together?.settle();syncPose();}
 }
 async function handleHit(hit){
   if(!hit||busy)return;
@@ -397,7 +414,7 @@ async function start(){
       onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
-    },onWalkEnd(){together?.settle();}});
+    },onWalkEnd(){if(lead.on)leadNew=true;else together?.settle();},onFrame:follow});
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     renderChoices();
@@ -410,30 +427,46 @@ async function start(){
     },true);
     $('sheet-close').addEventListener('click',()=>showSheet(false));
     $('sheet-backdrop').addEventListener('click',()=>showSheet(false));
-    const canvas=$('shelter-canvas');let down=null;
+    // 걷기: 누른 채 끌면 손가락을 따라 걷고(src/lead.js), 두 손가락으로 밀면 둘러본다. 꾸미기: 한 손가락으로 밀면 둘러본다
+    const canvas=$('shelter-canvas');let down=null,pair=null;
+    const fingers=new Map(),middle=()=>{const [a,b]=[...fingers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};};
     canvas.addEventListener('pointerdown',e=>{
-      if(!e.isPrimary||e.button!==0||sheet)return;
+      if(e.button!==0||sheet)return;
+      fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(fingers.size===2){endLead();if(view.character.walking&&!view.character.sitting){view.character.stop();together?.settle();}down=null;pair=middle();canvas.setPointerCapture(e.pointerId);return;}
+      if(!e.isPrimary||fingers.size>1)return;
+      if(mode==='walk')lead.down(e.pointerId,e.clientX,e.clientY,{ms: e.timeStamp, solid:!!view.hit(e.clientX,e.clientY)?.item});
       down={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false};
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove',e=>{
+      if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pair){if(fingers.size>=2&&!sheet){const to=middle();view.pan(pair.x,pair.y,to.x,to.y);pair=to;}return;}
+      lead.move(e.pointerId,e.clientX,e.clientY);
+      if(mode==='walk')return;
       if(down?.id!==e.pointerId||sheet)return;
       if(!down.dragging){
         if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<=12)return;
         down.dragging=true;
-        // 화면을 밀면 걷던 것을 멈춘다. 앉아 있으면 앉은 채로 둔다(멈추면 일어나는데 친구에게는 앉은 것으로 남았다. 2026-12-07 GPT 검토)
-        if(!view.character.sitting)view.character.stop();
       }
       view.pan(down.x,down.y,e.clientX,e.clientY);
       down.x=e.clientX;down.y=e.clientY;
     });
-    function clearPointer(e){if(down?.id===e.pointerId)down=null;}
+    // 두 손가락 가운데 하나를 떼면 남은 손가락은 아무 일도 하지 않는다
+    function clearPointer(e){fingers.delete(e.pointerId);if(fingers.size<2)pair=null;if(down?.id===e.pointerId)down=null;if(lead.id===e.pointerId)endLead();}
     canvas.addEventListener('pointercancel',clearPointer);
     canvas.addEventListener('lostpointercapture',clearPointer);
     canvas.addEventListener('pointerup',e=>{
-      const old=down;
+      const old=down,ended=lead.up(e.pointerId,e.clientX,e.clientY,e.timeStamp);
+      fingers.delete(e.pointerId);if(fingers.size<2)pair=null;
       if(old?.id!==e.pointerId)return;
       down=null;
+      if(mode==='walk'){
+        if(!ended||sheet)return;
+        if(ended.kind==='stop'){view.character.stop();syncPose();together?.settle();return;}
+        const hit=view.hit(ended.x,ended.y);
+        handleHit(ended.kind==='walk'&&hit?{cell:hit.cell}:hit);return;
+      }
       if(old.dragging||Math.hypot(e.clientX-old.x,e.clientY-old.y)>12||sheet)return;
       handleHit(view.hit(e.clientX,e.clientY));
     });

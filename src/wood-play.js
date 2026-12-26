@@ -8,6 +8,7 @@ import { NEIGHBORS, NEIGHBOR_KEY, readNeighbors } from './neighbors.js';
 import { josa } from './neighbor-talk.js';
 import { drawBench } from './bench-play.js';
 import { STALL_STYLE } from './stall-style.js';
+import { createLead } from './lead.js';
 
 const NEIGHBOR_IDS = Object.keys(NEIGHBORS);
 const NAMES = Object.freeze(['얕은 숲', '이끼 숲', '고요한 숲', '안개 숲', '큰뿔의 빈터']);
@@ -71,9 +72,9 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
 
   // ---- 단추 ----
   function actions() {
-    if (where < 0) return [['deep', '숲으로'], ['tools', '도구'], ['friend', friend ? `${josa(NEIGHBORS[friend].label, '과', '와')} 함께` : '함께 가기']];
+    if (where < 0) return [['friend', friend ? `${josa(NEIGHBORS[friend].label, '과', '와')} 함께` : '함께 가기'], ['tools', '도구'], ['deep', '숲으로']]; // 주로 누를 것이 줄의 끝이다
     if (facing()) return [['ring', '방울'], ['shine', '등불'], ['side', '비키기']];
-    const quiet = !meet.foes.length || meet.over === 'clear', more = where < GLADES - 1; return [...(more ? [['deep', '더 깊이']] : []), ...(quiet && !again ? [['again', '다시 만나기']] : []), ['back', '어귀로']];
+    const quiet = !meet.foes.length || meet.over === 'clear', more = where < GLADES - 1; return [['back', '어귀로'], ...(quiet && !again ? [['again', '다시 만나기']] : []), ...(more ? [['deep', '더 깊이']] : [])];
   }
   // 지금 하면 좋은 것을 밝힌다: 숨을 고르는 그늘이 있으면 등불, 귀 기울일 때면 방울
   const hot = () => (!facing() ? null : meet.foes.some((f) => !f.done && ringTime(meet, f)) ? 'ring' : meet.foes.some((f) => f.state === 'dazed') ? 'shine' : meet.foes.some((f) => f.state === 'tell' || f.state === 'strike') ? 'side' : null);
@@ -105,9 +106,19 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
   }
   function pass() { if (busy || !facing()) return; flame = meet.flame; change(where < GLADES - 1 ? where + 1 : -1, where < GLADES - 1 ? null : '큰뿔 그늘을 지나쳐 어귀로 돌아왔습니다.'); }
   $('book-open').addEventListener('click', () => { if (facing()) pass(); else notes(); });
+  // 누른 채 끌면 손가락을 따라 걷고 떼면 선다(src/lead.js). 그동안 다른 손가락으로 그늘과 단추를 누를 수 있다
+  const lead = createLead(), halt = () => { if (meet) meet.self.goal = null; }, rest = () => { if (lead.cancel()) halt(); };
+  function follow(dt) {
+    if (lead.id === null) return; if (meet.over === 'out') { rest(); return; } const to = lead.step(dt), p = to && view.groundAt(to.x, to.y); if (!p) return; wish = null;
+    if (Math.hypot(p.x - meet.self.x, p.z - meet.self.z) < 0.35) halt(); else walkTo(meet, p.x, p.z, { lead: true });
+  }
+  canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp)?.kind === 'stop') halt(); });
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   canvas.addEventListener('pointerdown', (e) => {
-    if (busy || dialog.open || !meet || meet.over === 'out') return; const at = view.hit(e.clientX, e.clientY); if (!at) return;
-    if (at.foe !== undefined && facing()) { light(at.foe); return; } wish = null;
+    if (e.button || busy || dialog.open || !meet || meet.over === 'out') return; const at = view.hit(e.clientX, e.clientY); if (!at) return;
+    if (at.foe !== undefined && facing()) { if (!lead.on) { lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: true }); canvas.setPointerCapture?.(e.pointerId); } light(at.foe); return; }
+    if (lead.on) return; wish = null; lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!at.key }); canvas.setPointerCapture?.(e.pointerId);
     if (at.key && !facing()) { const [x, z] = view.exits[at.key] || [0, 0]; walkTo(meet, x, z); wish = at.key; return; } const p = at.key ? view.exits[at.key] : [at.x, at.z]; walkTo(meet, p[0], p[1]);
   });
 
@@ -139,7 +150,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
     }
   }
   view.onFrame((dt) => {
-    if (!meet || busy || hidden || dialog.open) return; stepMeet(meet, dt); hear();
+    if (!meet || busy || hidden || dialog.open) { rest(); return; } follow(dt); stepMeet(meet, dt); hear();
     if (left > 0 && (left -= dt) <= 0) { left = 0; change(-1, '불씨가 다 꺼져 어귀로 돌아왔습니다. 얻은 것은 그대로입니다.'); return; }
     if (typeof wish === 'number') { const f = meet.foes.find((q) => q.no === wish && !q.done), s = meet.self; if (!f || !s.goal || f.state === 'tell' || f.state === 'strike') { if (f && !s.goal && f.state !== 'tell') shine(meet, f.no); wish = null; } else if (Math.hypot(f.x - s.x, f.z - s.z) < GEAR.lamp.reach[meet.gear.lamp] * 0.85 + KINDS[f.id].size) { wish = null; shine(meet, f.no); } }
     else if (typeof wish === 'string' && !meet.self.goal) { const key = wish; wish = null; if (key === 'deep') act('deep'); else if (key === 'back') { if (where < 0) home(); else act('back'); } else if (key === 'tools') { pick = ''; tools(); } }

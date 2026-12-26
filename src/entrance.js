@@ -13,7 +13,7 @@ export function createEntrance({ place, name, label, note, character, view, inpu
     input?.setMode?.('walk'); const moved = character.goTo(stand.x, stand.z); if (character.routeBlocked) { picked = false; ui.toast('그곳까지 이어진 길을 찾지 못했습니다', 'error'); return; }
     intent = true; dest = character.destination || null; if (moved) view.showMarker?.(stand.x, stand.z);
   }
-  const actions = el('div', null, `life-actions farm-actions ${name}-actions`), go = el('button', label); actions.hidden = true; go.type = 'button'; go.dataset.act = 'enter'; go.append(el('small', note)); go.addEventListener('click', () => { if (canUse()) enter(); }); actions.append(go); document.querySelector('.bottom .dock')?.before(actions);
+  const actions = el('div', null, `life-actions farm-actions ${name}-actions`), go = el('button', label); actions.hidden = true; go.type = 'button'; go.dataset.act = 'enter'; go.append(el('small', note)); go.addEventListener('click', () => { if (canUse()) enter(); }); actions.append(go); document.getElementById('deeds')?.append(actions);
   function update(dt) {
     time += dt; const yard = character.place === 'yard', walk = input.state.mode === 'walk';
     if (picked) {

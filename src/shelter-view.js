@@ -18,7 +18,7 @@ const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
 const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
 
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
-export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {}, onFrame = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
@@ -538,6 +538,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     const dt=Math.min(0.04,Math.max(0,(now-last)/1000));last=now;
     // 시간대 빛은 5초쯤마다 다시 셈한다(화면을 켜 둔 채 저녁이 되어도 따라간다)
     lightWait-=dt;if(lightWait<=0){lightWait=5;applyDaylight();}
+    onFrame(dt);
     if(character.update(dt,null))followCharacter();
     // 걷기가 끝났거나 친구 가구를 찾아볼 때도 카메라는 자기 목표까지 이동한다.
     updateCamera(1-Math.exp(-6*dt));
@@ -564,7 +565,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     renderer.render(scene,camera);frame=requestAnimationFrame(draw);
   }
   frame=requestAnimationFrame(draw);
-  return { sync, hit, pan, setHighlights, addHighlights, revealFriendChange, character, walkTo, setShareMarks,
+  return { sync, hit, pan, groundPoint, setHighlights, addHighlights, revealFriendChange, character, walkTo, setShareMarks,
     // 씨앗 표시가 떠 있는 가구들 (자동 시험이 읽는다)
     get shareMarks(){return [...shareTags].filter(([,t])=>!t.el.hidden).map(([key])=>key);},
     showFriend, moveFriend, hideFriend, waveFriend, wave, clap, clapFriend, sitFriend, say, sayFriend,

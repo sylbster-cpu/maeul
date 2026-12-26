@@ -108,7 +108,7 @@ export default async function shelterPreview(page,{out,logs}){
   await g(()=>window.__previewFriend.walk(2.5,8.5));
   await page.waitForFunction(()=>{const f=window.__shelterPreview.view.friends[0];return !f.walking&&Math.abs(f.x-2.5)<0.15&&Math.abs(f.z-8.5)<0.15;},null,{timeout:20000});
   // 끝난 손인사 알림이 계속 떠 있지 않고 걷기 안내로 돌아간다(2026-12-04 GPT 의견: 걷는 그림에 지난 인사 알림이 남았다)
-  await page.waitForFunction(()=>document.getElementById('message').textContent==='빈 곳을 눌러 걷고, 밀어서 둘러보세요',null,{timeout:20000});
+  await page.waitForFunction(()=>document.getElementById('message').textContent==='누르거나 끌면 걷고, 두 손가락으로 둘러봅니다',null,{timeout:20000});
   say('친구 소식 알림은 잠깐 뒤 걷기 안내로 돌아간다',true);
   await page.screenshot({path:out+'-1-walk.png'});
   // 9단계 말풍선: 말하기 단추 → 화면 위쪽 입력 칸 → 내 머리 위 말풍선, 흉내 친구의 대답
@@ -252,6 +252,12 @@ export default async function shelterPreview(page,{out,logs}){
     await touch('touchMove',width*to);
     await touch('touchEnd');
   };
+  // 걷는 동안에는 두 손가락으로 밀어 둘러본다(한 손가락은 따라 걷기. 2026-12-26)
+  const pan=async(from,middle,to)=>{
+    const both=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:[0,1].map(id=>({x:Math.round(width*x),y:y-30+id*60,id:id+1}))});
+    await both('touchStart',from);await both('touchMove',middle);await both('touchMove',to);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
   await drag(0.18,0.44,0.82);
   say('꾸미기 중 화면을 밀 때 가구가 놓이지 않는다',Object.keys((await read()).state.items.tree).length===2);
   await settle('10_11');
@@ -264,7 +270,7 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#done');await tap('10_11');await walk('10_11');
   say('확장된 가장자리까지 걸어간다',!(await g(()=>window.__shelterPreview.view.character.routeBlocked)));
   await page.waitForFunction(()=>!window.__shelterPreview.view.character.walking);
-  await drag(0.82,0.44,0.18);
+  await pan(0.82,0.44,0.18);
   await g(()=>{
     const view=window.__shelterPreview.view;
     const frames=[];
@@ -510,7 +516,7 @@ export default async function shelterPreview(page,{out,logs}){
     label:document.getElementById('sit')?.textContent,social:document.getElementById('social').hidden}));
   await page.tap('#sit');
   await page.waitForFunction(()=>window.__shelterPreview.view.character.sitAmount===1);
-  await drag(0.3,0.45,0.6);
+  await pan(0.3,0.45,0.6);
   const panned=await pose();
   say('앉은 채 화면을 밀어도 앉아 있고 친구에게 알린 것과 같다',panned.own&&panned.sitting&&panned.label==='일어서기',JSON.stringify(panned));
   const hide=hidden=>page.evaluate(h=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});

@@ -689,6 +689,10 @@ jobs:
           # 처음 누를 때와 처음 보는 곳에서 끊기지 않게 미리 해 두는 일(2026-12-26)
           run_tour warm-up 390 844 test/warm-up.mjs / 300
           run_tour steady 390 844 test/steady.mjs / 300
+          # 끌어서 걷기와 할 일 단추의 자리, 왼손(2026-12-26)
+          run_tour lead 390 844 test/lead.mjs / 300
+          run_tour deeds 390 844 test/deeds.mjs / 300
+          run_tour deeds-landscape 844 390 test/deeds.mjs / 300
           # 깊은 숲(사냥, 2026-12-26)
           run_tour hunt 390 844 test/hunt.mjs / 300
           run_tour hunt-landscape 844 390 test/hunt.mjs / 300

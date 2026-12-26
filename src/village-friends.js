@@ -34,11 +34,13 @@ const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // connect: 쉼터 연결을 주는 함수(시험에서 바꾼다)
 export function mountVillageFriends({ view, store, assets, character, storage, tags = null, canShow = () => true, notify = () => {},
   connect = () => import('./shelter-online.js').then((m) => m.getShelterConnection()),
-  now = () => performance.now(), calm = false,
+  now = () => performance.now(), calm = false, leading = () => false, // leading: 누른 채 끌어 걷는 중인가(src/lead.js)
   standing = () => character.pos /* standing: 친구에게 알리는 내 자리(한 해를 돌아보는 동안에는 시작한 자리) */ }) {
   const friends = new Map(); // 표식 → { character, tag, shown, target, pop }
   let together = null, phase = 'off', reason = '', mark = null, members = {}, roomId = null;
   let service = null, lookup = null, startedAt = 0, started = false;
+  const LEAD_TELL = 2.5; // 끌어서 걷는 동안 가는 곳을 알리는 사이(초)
+  let told = 0;
   let lastDest = null, idle = 0, visible = null, closed = false, leaving = false;
 
   function friendOf(m) {
@@ -197,9 +199,12 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
           const dest = character.walking ? character.destination : null;
           if (dest) {
             // 눌러서 걷기 시작했거나 가는 곳이 바뀌었다
-            if (!lastDest || apart(dest, lastDest) > 0.05) { lastDest = { x: dest.x, z: dest.z }; together.walk(point(dest.x, dest.z, 'village')); }
+            // 끌어서 따라 걷는 동안에는 가는 곳이 화면마다 바뀐다. 드물게 알린다(서버 쓰기가 늘지 않게)
+            told += dt;
+            if (!lastDest || (apart(dest, lastDest) > 0.05 && (!leading() || told >= LEAD_TELL))) { told = 0; lastDest = { x: dest.x, z: dest.z }; together.walk(point(dest.x, dest.z, 'village')); }
             idle = 0;
-          } else if (lastDest) { lastDest = null; idle = 0; together.settle(); } // 멈췄다
+          } else if (lastDest && leading() && told < LEAD_TELL) told += dt; // 끄는 동안 잠깐 선 것은 드물게 알린다
+          else if (lastDest) { lastDest = null; idle = 0; together.settle(); } // 멈췄다
           else { idle += dt; if (idle >= IDLE_CHECK) { idle = 0; together.settle(); } }
         }
       }

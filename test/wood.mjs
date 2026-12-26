@@ -47,7 +47,7 @@ export default async function woodTour(page, { out, logs }) {
       } requestAnimationFrame(tick); }; tick(); }), [how, stop]);
   const first = await play('lamp'); let log = await saved(); await still();
   say('비키고 비추면 그늘이 흩어지고 조각을 얻는다', first === 'clear' && log.found.shard === wood[0].length && log.met[wood[0][0]].gone >= 1 && lit[0], { first, found: log.found, 말: await text() }); await shot('clear');
-  say('끝나면 더 깊이 가거나 돌아간다', await g(() => [...document.querySelectorAll('#actions button')].map((b) => b.dataset.go).join()) === 'deep,again,back' && await page.locator('#book-open').textContent() === '수첩');
+  say('끝나면 더 깊이 가거나 돌아간다', await g(() => [...document.querySelectorAll('#actions button')].map((b) => b.dataset.go).join()) === 'back,again,deep' && await page.locator('#book-open').textContent() === '수첩');
 
   await page.waitForTimeout(100); const spot = await g(() => window.__wood.view.point(2.4, 0, 1.4)); await page.touchscreen.tap(spot.x, spot.y);
   say('그늘을 보낸 뒤에도 둘레를 걷는다', await until(() => Math.hypot(window.__wood.meet.self.x - 2.4, window.__wood.meet.self.z - 1.4) < 0.4 && window.__wood.where === 0, null, 6000), await g(() => [window.__wood.meet.self.x, window.__wood.meet.self.z]));
@@ -57,7 +57,7 @@ export default async function woodTour(page, { out, logs }) {
   const cdp = await page.context().newCDPSession(page), box = await page.locator('#actions [data-go=shine]').boundingBox(), finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await g(() => { const m = window.__wood.meet; m.foes.forEach((f, i) => { if (i) f.done = true; else Object.assign(f, { left: 1, state: 'dazed', t: -30, x: m.self.x, z: m.self.z - 1 }); }); });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] }); await page.waitForTimeout(150); const held = await g(() => [window.__wood.meet.over, document.querySelector('#actions button').dataset.go]); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(700); await still(); const drill = await saved();
-  say('마지막을 누른 손가락이 새 단추까지 누르지 않는다', held[0] === 'clear' && held[1] === 'ring' && await g(() => window.__wood.where === 0 && [...document.querySelectorAll('#actions button')].map((b) => b.dataset.go).join() === 'deep,back'), held);
+  say('마지막을 누른 손가락이 새 단추까지 누르지 않는다', held[0] === 'clear' && held[1] === 'ring' && await g(() => window.__wood.where === 0 && [...document.querySelectorAll('#actions button')].map((b) => b.dataset.go).join() === 'back,deep'), held);
 
   // 3. 둘째 빈터. 때맞춰 방울을 울려 달랜다
   await page.locator('#actions [data-go=deep]').focus(); await page.keyboard.press('Enter'); await until(() => window.__wood.where === 1); await still();

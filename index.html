@@ -85,8 +85,10 @@ img { max-width: 100%; }
 <link rel="modulepreload" href="src/villager-motion.js">
 <link rel="modulepreload" href="src/input.js">
 <link rel="modulepreload" href="src/sample.js">
+<link rel="modulepreload" href="src/lead.js">
 <link rel="modulepreload" href="src/history.js">
 <link rel="modulepreload" href="src/ui.js">
+<link rel="modulepreload" href="src/hand.js">
 <link rel="modulepreload" href="src/audio.js">
 <link rel="modulepreload" href="src/trail-music.js">
 <link rel="modulepreload" href="src/haptics.js">
@@ -386,7 +388,7 @@ img { max-width: 100%; }
   /* 막대 위에 겹쳐 뜨는 것들. 자리를 차지하면 뜨고 질 때마다 아래쪽 묶음의 높이가 바뀌어 3D 화면이 움직인다.
      알림과 안내는 누르는 것을 막지 않는다(안내 뒤의 땅을 눌러도 걷는다). 목록은 누를 수 있다 */
   .above {
-    position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 8px;
+    position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: calc(8px + var(--deeds, 0px));
     display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
   }
   .float { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; }
@@ -418,6 +420,21 @@ img { max-width: 100%; }
     padding: 6px;
   }
   body[data-mode="build"] .dock { width: min(100%, 440px); }
+  /* 걷는 동안: 막대는 왼쪽, 지금 할 일은 오른쪽 아래의 같은 자리. 겹쳐 띄우므로 나타나고 사라져도 3D 화면이 움직이지 않는다 */
+  body:not([data-mode="build"]) .dock { align-self: flex-start; gap: 4px; }
+  body:not([data-mode="build"]) .bar-btn { width: 60px; }
+  .deeds { position: absolute; right: 0; bottom: 0; width: calc(100% - 214px); max-width: 300px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .deeds .life-actions { gap: 8px; }
+  .deeds button { min-height: 52px; min-width: 96px; font-size: 14px; word-break: keep-all; }
+  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: min(144px, calc(100vw - 246px)); min-height: 66px; padding-inline: 8px; font-size: 15px; }
+  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop], [data-act=wait], [data-act=seed], [data-act=none], :disabled) { background: var(--accent); color: var(--accent-ink); border-color: #5a3820; }
+  /* 왼손(src/hand.js): 막대와 할 일 단추의 자리를 바꾼다. 줄의 끝(노란 단추)이 왼쪽 아래 구석이다 */
+  html[data-hand=left] body:not([data-mode="build"]) .dock { align-self: flex-end; }
+  html[data-hand=left] .deeds { left: 0; right: auto; align-items: flex-start; }
+  html[data-hand=left] .deeds .life-actions { flex-direction: row-reverse; justify-content: flex-end; }
+  /* 씨앗 고르기는 셋을 견주므로 막대 위에 한 줄로 둔다. 아주 좁은 화면도 막대 위다 */
+  .deeds:has(.life-actions:not([hidden]) [data-crop]) { width: 100%; max-width: 390px; bottom: calc(100% + 8px); }
+  @media (max-width: 349px) { .deeds { width: 100%; bottom: calc(100% + 8px); } .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: 144px; } }
   .bar-btn {
     flex: none; width: 76px; height: 54px; padding: 3px 2px; box-sizing: border-box; min-width: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -428,7 +445,6 @@ img { max-width: 100%; }
   .bar-btn > svg { width: 24px; height: 24px; flex: none; }
   .bar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar-btn[aria-disabled="true"] { opacity: 0.45; } /* 낚시하는 동안의 수첩: 흐리게 두고, 누르면 왜 안 되는지 알린다 */
-  #mode-build { background: var(--accent); border-color: var(--panel-edge); color: var(--accent-ink); }
   .done-btn { background: var(--moss); border-color: var(--panel-edge); color: var(--on-moss); }
   /* 고른 것 버튼: 고른 도구나 가구의 그림과 이름. 누르면 목록이 열린다(▴) */
   .catalog-btn { position: relative; }
@@ -644,6 +660,7 @@ img { max-width: 100%; }
   /* 가로 화면에서는 가운데의 주민과 물고기를 비워 둔다. 작은 카드의 튀는 연출도 가로에 맞춘다. */
   @media (orientation:landscape) and (max-height:520px){
     .catch-card {position:fixed;left:auto;right:calc(env(safe-area-inset-right,0px) + 9px);bottom:calc(env(safe-area-inset-bottom,0px) + 9px);transform:none;min-width:0;width:min(30vw,186px);padding:5px 8px;gap:2px;border-width:2px;border-radius:12px;}
+    html[data-hand=left] .catch-card {right:auto;left:calc(env(safe-area-inset-left,0px) + 9px);}
     .catch-head {gap:4px;flex-wrap:wrap;justify-content:center;white-space:normal;}
     .fish-result-art {width:52px;height:27px;}
     .catch-card #catch-name,.catch-card.rare #catch-name {font-size:22px;}
@@ -719,6 +736,7 @@ img { max-width: 100%; }
           <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
           <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
           <button type="button" id="fps-toggle" aria-pressed="false">속도 표시 꺼짐</button>
+          <button type="button" id="hand-toggle" aria-pressed="false">오른손 단추</button>
           <button type="button" id="music-action" hidden>작은 연주</button>
           <div class="menu-row" role="group" aria-label="화면 크기">
             <span>화면 크기</span>
@@ -740,7 +758,7 @@ img { max-width: 100%; }
     <aside class="help" id="help" aria-label="조작법">
       <h2>조작법</h2>
       <dl>
-        <dt>걷기</dt><dd>땅 누르기<span class="keys"> (WASD)</span></dd>
+        <dt>걷기</dt><dd>땅 누르기, 누른 채 끌기<span class="keys"> (WASD)</span></dd>
         <dt>안내</dt><dd>갈 곳을 골라 걸어가기</dd>
         <dt>드나들기</dt><dd>집, 현관 깔개, 왼쪽 위 간판 누르기</dd>
         <dt>앉기</dt><dd>의자 누르기</dd>
@@ -787,6 +805,8 @@ img { max-width: 100%; }
       </div>
       <!-- 아래 막대: 걷기 [꾸미기][안내][수첩], 꾸미기 [고른 것▴][돌리기][되돌리기][수첩][완료], 옮기는 중 [그만두기][돌리기][모양 고치기][되돌리기].
            어느 때나 같은 높이의 한 줄이다 -->
+      <!-- 지금 할 일(따기, 심기, 들어가기, 말 걸기): 늘 오른쪽 아래. 맨 아래의 노란 단추가 주로 누를 것이다(2026-12-26 사용자 "단추 위치") -->
+      <div class="deeds" id="deeds"></div>
       <div class="dock" role="toolbar" aria-label="조작">
         <button type="button" id="mode-build" class="bar-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v5h16v-5"/><path d="M6.5 12V9a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3"/><path d="M3 12h3.5v3H3zM17.5 12H21v3h-3.5z"/><path d="M6 17v2M18 17v2"/></svg><span class="bar-label">꾸미기</span></button>
         <button type="button" id="open-catalog" class="bar-btn catalog-btn" aria-expanded="false" aria-controls="sheet" hidden><span class="bar-art" id="catalog-art"></span><span class="bar-label" id="catalog-label">옮기기</span><span class="catalog-caret" aria-hidden="true">▴</span></button>

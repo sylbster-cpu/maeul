@@ -5,6 +5,7 @@ import { cellKey, clearCommands, layerOf, seatSpots } from './state.js';
 import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
+import { createLead, leadStep, SLIP } from './lead.js';
 
 const KEY_HINTS = {
   walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 들어갑니다.',
@@ -21,7 +22,7 @@ const KEY_HINTS = {
 };
 // 손가락으로 쓰는 기기에서는 키 이름 대신 버튼과 손동작으로 안내한다
 const TOUCH_HINTS = {
-  walkYard: '땅을 누르면 걸어갑니다. 집을 누르면 들어갑니다.',
+  walkYard: '땅을 누르거나 끌면 걸어갑니다. 집을 누르면 들어갑니다.',
   walkRoom: '의자를 누르면 앉습니다. 현관 깔개를 누르면 나갑니다.',
   seated: '앉았습니다. 다른 곳을 누르면 일어납니다.',
   select: '가구를 누르고, 옮길 자리를 누릅니다.',
@@ -229,6 +230,12 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   const pinchDistance = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   // 낚시 중의 손가락 누름은 아주 잠깐(0.07초) 두 번째 손가락이 오는지 본 뒤에 줄을 당긴다. 두 손가락 확대를 시작하는
   // 첫 손가락이 줄을 당기지 않게 하려는 것이다. 판정은 처음 닿은 때로 하므로 기다린 만큼 불리하지 않다
+  // 누른 채 끌면 손가락을 따라 걷는다(src/lead.js). 갈 곳은 화면마다 update 가 정한다
+  const lead = createLead();
+  const LEAD_FAR = 9; // 한 번에 정하는 가장 먼 곳(칸)
+  // held: 끄는 사이 숲길을 드나들어 카메라가 바뀌었다. 손가락을 다시 움직이거나 가던 곳에 닿을 때까지 가던 길을 간다
+  let held = null, chase = false, aim = null;
+  function endLead() { held = null; if (lead.cancel()) character.stop(); }
   const PINCH_WAIT = 70;
   let pendingPull = 0;
 
@@ -240,7 +247,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     if (touches.size >= 2) {
       if (pendingPull) { clearTimeout(pendingPull); pendingPull = 0; fishing?.cancelPress(); } // 확대이면 줄을 당기지 않는다
       if (s.drag?.type === 'pick') { s.carry = null; view.setHidden(null); syncUI(); }
-      s.drag = null; s.press = null; history.end();
+      s.drag = null; s.press = null; history.end(); endLead();
       pinch = { dist: pinchDistance() };
       locked = true;
       refresh();
@@ -262,6 +269,11 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     const at = locate(e);
     s.pointer = at;
     s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
+    if (s.mode === 'walk') {
+      const hit = view.pickFront(e.clientX, e.clientY);
+      held = aim = null; chase = view.chasing;
+      lead.down(e.pointerId, e.clientX, e.clientY, { ms: e.timeStamp, solid: !!(hit?.special || hit?.ref || (at && fishing?.isWater(at.pt))) });
+    }
     if (!at || s.mode !== 'build') return;
     const kind = toolKind();
     if (s.carry) {
@@ -294,6 +306,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       return;
     }
     if (locked) return;
+    lead.move(e.pointerId, e.clientX, e.clientY);
     const at = locate(e);
     s.pointer = at;
     // 집은 채로 끌면 그대로 옮기는 동작이 된다
@@ -310,17 +323,21 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       if (touches.size === 0) locked = false;
       return;
     }
-    const at = locate(e) || s.pointer;
+    const ended = lead.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+    let at = locate(e) || s.pointer;
     const press = s.press;
     s.press = null;
     if (s.mode === 'walk') {
-      if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 8) return;
+      if (ended?.kind === 'stop') { character.stop(); return; } // 끌어서 따라 걷던 손을 뗐다
+      if (!press || !ended) return;
       // 화면이 잠깐 어두워지며 카메라가 바뀌는 동안(숲길 드나들기, 집 드나들기) 누르기 시작했거나 뗀 것은 누른 것으로 치지 않는다.
       // 바뀌기 전 카메라로 계산한 엉뚱한 곳으로 걸어가지 않게 한다(GPT 검토 PR #58)
       if (press.dark || canvas.classList.contains('fading')) return;
       // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲길 끝의 쉼터 집을 누르면 문 앞으로 걸어가 쉼터로 간다.
       // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
-      const hit = view.pickFront(e.clientX, e.clientY);
+      // 손가락이 조금 밀렸으면 처음 누른 곳으로 본다. 빠르게 스친 것은 뗀 곳으로 걷기만 한다(집이나 의자에 닿아도 드나들거나 앉지 않는다)
+      const only = ended.kind === 'walk', hit = only ? null : view.pickFront(ended.x, ended.y);
+      if (!only) at = locate({ clientX: ended.x, clientY: ended.y });
       if (hit?.special?.startsWith('life:')) {
         fishing?.cancel();travel.cancel();learned();travel.lifeAction?.(hit.special);return;
       }
@@ -332,15 +349,15 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       }
       if (!at) return;
       // 연못의 물을 누르면 물가로 가서 찌를 던진다. 다른 곳을 누르면 물가로 가던 것을 그만둔다
-      const water = fishing?.isWater(at.pt);
+      const water = !only && fishing?.isWater(at.pt);
       if (!water) fishing?.cancel();
       travel.cancel(); // 드나들려고 걷던 중이었으면 그만둔다
-      if (trySit(hit, at)) { learned(); return; }
+      if (!only && trySit(hit, at)) { learned(); return; }
       if (water) { fishing.start(at.pt); return; }
       // 숲의 주울 거리를 누르면 그 위에 서지 않고 카메라 반대쪽 곁으로 걸어간다(가까이 가면 줍는다, gathering-play.js).
       // 일반 바닥을 누르는 이동 방식은 그대로 유지한다.
       let target = at.pt;
-      if (here() === 'yard') target = gathering?.walkTarget(at.pt, view.basis().forward) || at.pt;
+      if (here() === 'yard' && !only) target = gathering?.walkTarget(at.pt, view.basis().forward) || at.pt;
       const walking = character.goTo(target.x, target.z);
       if (character.routeBlocked) {
         // 구경하는 사람은 꾸미기를 쓸 수 없으므로 고치는 방법은 집주인에게만 알린다
@@ -361,6 +378,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     if (touches.size === 0) fishing?.setHolding(false);
     if (touches.size < 2) pinch = null;
     if (touches.size === 0) locked = false;
+    if (lead.id === e.pointerId) endLead();
     s.drag = null; s.press = null; history.end();
     refresh();
   }
@@ -522,6 +540,29 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       syncUI();
       refresh();
     },
+    // 화면마다 부른다. 누른 채 끌고 있으면 손가락이 가리키는 땅으로 간다. 창이 열리거나 화면이 바뀌면 그만둔다
+    update(dt) {
+      if (lead.id === null) return;
+      if (s.mode !== 'walk' || keys.size || fishing?.holding || (held && held.place !== character.place)) { endLead(); return; }
+      const dark = canvas.classList.contains('fading');
+      if (dark && !lead.on) return; // 어두운 동안 대기 시작한 손가락은 밝아진 뒤부터 따라간다
+      if (!held && lead.on && (dark || view.chasing !== chase)) held = { ...lead.at, place: character.place };
+      if (dark) return;
+      chase = view.chasing;
+      if (held) { if (character.walking && Math.hypot(lead.at.x - held.x, lead.at.y - held.y) < SLIP) return; held = null; }
+      const to = lead.step(dt); if (!to) return;
+      if (document.querySelector('dialog[open]')) { endLead(); return; }
+      if (to.first) { fishing?.cancel(); travel.cancel(); learned(); }
+      const pt = view.groundPoint(to.x, to.y); if (!pt) return; // 하늘을 가리키면 가던 대로 간다
+      // 숲길은 카메라가 낮아 발밑을 가리키면 땅에서는 한 걸음도 안 된다. 가리킨 쪽으로 더 멀리 간다
+      const dx = pt.x - character.pos.x, dz = pt.z - character.pos.z, d = Math.hypot(dx, dz), k = Math.min(view.chasing ? 4 : 1, LEAD_FAR / d);
+      const goal = { x: character.pos.x + dx * k, z: character.pos.z + dz * k }, act = leadStep(character.pos, goal, { walking: character.walking, dest: aim });
+      if (act === 'stop') character.stop();
+      if (act !== 'go') return;
+      aim = goal; character.goTo(goal.x, goal.z);
+      if (character.routeBlocked) lead.blocked();
+    },
+    get leading() { return lead.on; },
     // 눌린 이동 키를 카메라 기준의 세계 방향으로 바꾼다
     moveDirection() {
       const up = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0);

@@ -152,6 +152,8 @@ export function createWoodView({ canvas, assets, calm = false }) {
 
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
   function point(x, y, z) { const v = new THREE.Vector3(x, y, z).project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) * r.width / 2, y: r.top + (1 - v.y) * r.height / 2 }; }
+  // 누른 채 끌 때 가리키는 바닥(그늘이나 길은 보지 않는다)
+  function groundAt(cx, cy) { const r = canvas.getBoundingClientRect(); pointer.set((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2); ray.setFromCamera(pointer, camera); return ray.ray.intersectPlane(flat, spot) ? { x: spot.x, z: spot.z } : null; }
   // 누른 것: { foe } 또는 { key } 또는 { x, z }. 그늘은 움직이므로 화면에서 몸 가운데까지의 거리로 넉넉히 고른다
   function hit(cx, cy) {
     let best = null; for (const f of foes) { const s = meet?.foes.find((q) => q.no === f.no); if (!s || s.done) continue; const p = point(s.x, f.model.root.position.y + f.model.top * 0.45, s.z), d = Math.hypot(p.x - cx, p.y - cy), r = Math.max(26, (KINDS[s.id].size + 0.35) * viewW / halfW / 2); if (d < r && (!best || d < best.d)) best = { d, no: f.no }; } if (best) return { foe: best.no };
@@ -173,7 +175,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
   }
   resize(); raf = requestAnimationFrame(draw);
   return {
-    character, setPlace, setFriend, setLantern, hit, point, burst, shineAt, ringAt, hurt() { hurtK = 1; shakeK = 1; }, bump(k = 0.4) { shakeK = Math.max(shakeK, k); }, flash(no) { const f = foes.find((q) => q.no === no); if (f) f.flash = 1; }, topOf: (no) => foes.find((q) => q.no === no)?.model.top || 1,
+    character, setPlace, setFriend, setLantern, hit, groundAt, point, burst, shineAt, ringAt, hurt() { hurtK = 1; shakeK = 1; }, bump(k = 0.4) { shakeK = Math.max(shakeK, k); }, flash(no) { const f = foes.find((q) => q.no === no); if (f) f.flash = 1; }, topOf: (no) => foes.find((q) => q.no === no)?.model.top || 1,
     setMeet(m) { meet = m; me.x = m.self.x; me.z = m.self.z; me.face = m.self.face; if (pal && m.friend) { pal.x = m.friend.x; pal.z = m.friend.z; } setFoes(m); focusOn(true); aimCamera(); }, onFrame: (fn) => onFrame.add(fn), get exits() { return exits; }, get where() { return where; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); },
   };
 }

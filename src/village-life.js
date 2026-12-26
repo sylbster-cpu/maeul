@@ -38,7 +38,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .life-panel,.life-actions{--tile:#fffaec;--tile-edge:#dfc79b;--ink:#4a2f1b;--ink-soft:#76583c;--accent:#f4b740;--accent-ink:#4a2f1b;--panel-edge:#5a3820}
   .life-panel{color:#4a2f1b;background:#fff4d9;border:2px solid #5a3820;border-radius:18px;padding:var(--pad);box-sizing:border-box;width:min(94vw,484px);max-height:86dvh;overflow:auto;box-shadow:0 12px 36px #0004;font:inherit}
   .life-panel::backdrop{background:#2b1a0c66}.life-panel h2{font-size:21px;margin:0 0 8px}.life-panel p{font-size:14px;margin:7px 0 12px}.life-panel button{min-height:44px;width:100%;margin:3px 0;text-align:left;white-space:normal}.life-panel .life-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.life-panel .life-grid button{text-align:center}.life-panel button[aria-pressed=true]{outline:2px solid #5a3820;background:#f4b740}.life-panel small{display:block;font-size:12px;line-height:1.4;font-weight:normal}.life-panel .life-close{text-align:center;margin-top:12px}
-  .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 auto 4px;max-width:96vw}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 16px;border-radius:13px;background:#fffaec;color:#4a2f1b;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#f4b740}.life-actions button:disabled{opacity:.55}
+  .life-actions{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:100%}.life-actions[hidden]{display:none}.life-actions button{min-height:44px;padding:7px 16px;border-radius:13px;background:#fffaec;color:#4a2f1b;border:1px solid #aa8659;font-size:13px}.life-actions button[aria-pressed=true]{background:#f4b740}.life-actions button:disabled{opacity:.55}
   /* 안내를 따라 걷는 동안의 막대와 도착한 곳의 단추(guide-walk.js). 글 자리는 누름을 막지 않는다(뒤의 땅을 눌러 걸을 수 있다). 단추만 받는다 */
   .guide-walk:not([hidden]){display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #5a3820;background:#fff4d9;color:#4a2f1b;border-radius:17px;pointer-events:none;max-width:100%;box-sizing:border-box}
   .guide-walk>div{padding:0 8px;font-size:14px}
@@ -50,16 +50,17 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .float:has(.guide-walk:not([hidden])) .hint{display:none}
   @media(max-width:340px){.guide-walk button{padding:5px 7px;font-size:13px}}
   /* 낮은 가로 화면: 숲길의 뒤따르는 카메라는 주인공을 화면 아래 가운데에 크게 그려, 쟁반 위 가운데에 두면 주인공을 절반 넘게 가린다(독립 검토 2026-12-23).
-     왼쪽 아래 구석에 세로로 쌓는다(오른쪽 아래는 낚은 카드 자리) */
+     왼쪽 아래의 막대(꾸미기, 안내, 수첩) 위에 세로로 쌓는다(오른쪽 아래는 할 일 단추와 낚은 카드 자리). 왼손이면 반대쪽이다 */
   @media(max-height:530px) and (orientation:landscape){
-    .guide-walk:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:4;flex-direction:column;align-items:stretch;max-width:min(34vw,220px)}
+    .guide-walk:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:4;flex-direction:column;align-items:stretch;max-width:min(34vw,220px)}
+    /* 도착한 곳의 단추 넷은 두 줄로 놓아 위쪽 단추에 닿지 않게 한다 */
+    .guide-walk:not([hidden]):not(:has(.guide-meter)){display:grid;grid-template-columns:auto auto;max-width:min(40vw,240px)}
+    html[data-hand=left] .guide-walk:not([hidden]){left:auto;right:calc(env(safe-area-inset-right,0px) + 8px)}
+    html[data-hand=left] .float:has(.guide-walk:not([hidden])) .toast{margin-left:0;margin-right:calc(min(34vw,220px) + env(safe-area-inset-right,0px))}
     .guide-walk>div{padding:4px 8px 0}
     /* 알림은 구석의 막대 오른쪽에 뜨게 민다(겹치면 알림의 왼쪽 글이 가린다) */
     .float:has(.guide-walk:not([hidden])) .toast{margin-left:calc(min(34vw,220px) + env(safe-area-inset-left,0px))}
   }
-  /* 폭도 좁으면 아래 쟁반(단추 셋)의 왼쪽 끝과 겹친다. 쟁반을 밀면 누르려던 단추가 움직이므로 걷는 동안의 막대를 쟁반 위로 올린다.
-     도착한 곳의 단추(guide-meter 가 없다)는 폭이 좁아 제자리에서 겹치지 않는다 */
-  @media(max-height:530px) and (max-width:720px) and (orientation:landscape){.guide-walk:not([hidden]):has(.guide-meter){bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}}
   .life-panel[data-panel=guide]{width:min(96vw,500px);max-height:98dvh;color:#4a2f1b;border-color:#5a3820;background:#fff4d9}
   .guide-places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #dfc79b;color:#4a2f1b;background:#fffaec;text-align:center}
@@ -112,7 +113,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const menu=document.getElementById('menu'),menuToggle=document.getElementById('menu-toggle');
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
   const actions=el('div');actions.className='life-actions';actions.hidden=true;
-  const dock=document.querySelector('.bottom .dock');dock.before(actions);
+  document.getElementById('deeds').append(actions);
   const shelf=createShelf(thumb);
   let actionSignature='',panelType='',craftBusy=false,openOrigin=null,returnAct=null,cooking=null,benchGuard=0,benchPick='';
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
@@ -345,14 +346,16 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const label=!valid?'가까운 곤충 찾기':can?'잡기':character.walking?'멈추기':selected.alert>WARY?'경계하는 중':watching(selected)?'이쪽을 보는 중':'다가가기';
     const sig=[visitor?.label||'',lamp?.label||'',stageNear,feast?.label||'',workNear,marketNear,meadow,sneak,valid?selected.species.id:'',can,label].join('|');
     if(sig===actionSignature)return;actionSignature=sig;actions.replaceChildren();actions.hidden=!visitor&&!lamp&&!stageNear&&!workNear&&!marketNear&&!meadow;
-    if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';actions.append(b);}
+    // 줄의 끝이 오른쪽 아래의 노란 단추다(page.html 의 .deeds). 지금 할 일에 가까운 것을 뒤에 둔다
     if(lamp){const b=btn(lamp.label,()=>keepsake()?.run());b.dataset.act='year';actions.append(b);} // 광장의 돌등(year-play.js)
-    if(stageNear)actions.append(btn('연주하기',stage));
     if(feast){const b=btn(feast.label,()=>festival()?.choice()?.run());b.dataset.act='fest';actions.append(b);}
+    if(stageNear)actions.append(btn('연주하기',stage));
     if(workNear)actions.append(btn('만들기',craftPanel));
     if(marketNear)actions.append(btn('장터 보기',()=>market()?.open()));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;crept=false;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
       const choose=btn(label,()=>{if(valid){if(can)catchBug();else if(character.walking)character.stop();else approach(selected);}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
+    // 곤충을 노리는 동안에는 잡기가 줄의 끝에 남는다. 곁의 주민은 그 앞이다
+    if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';if(meadow&&valid)actions.prepend(b);else actions.append(b);}
     // 창을 닫았는데 열었던 단추가 다시 만들어졌으면 새 단추로 초점을 돌린다
     if(returnAct){const b=performance.now()<returnAct.until?actions.querySelector(`[data-act="${returnAct.act}"]`):null;if(b&&(!document.activeElement||document.activeElement===document.body))b.focus({preventScroll:true});if(b||performance.now()>=returnAct.until)returnAct=null;}
   }

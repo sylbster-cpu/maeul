@@ -268,6 +268,9 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   // 도구 쟁반이 가리는 높이를 알려 화면 중심을 맞춘다
   const bottom = document.querySelector('.bottom');
   new ResizeObserver(() => on.inset(bottom.getBoundingClientRect().height + 12)).observe(bottom);
+  // 할 일 단추가 막대보다 높이 쌓이면 알림과 안내를 그 위로 올린다
+  const deeds = document.getElementById('deeds');
+  if (deeds) new ResizeObserver(() => { const b = bottom.getBoundingClientRect(), d = deeds.getBoundingClientRect(); bottom.style.setProperty('--deeds', `${d.height ? Math.max(0, Math.round(b.top - d.top)) : 0}px`); }).observe(deeds);
   // 위쪽 버튼이 가리는 높이 (낚시로 가까이 볼 때 장면을 그 아래 가운데에 둔다)
   const top = document.querySelector('.top');
   new ResizeObserver(() => on.topInset?.(top.getBoundingClientRect().bottom)).observe(top);
