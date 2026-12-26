@@ -49,7 +49,7 @@ test('곡은 그 주의 잔치, 그 주에 지은 곡, 그해의 다른 곡, 마
 test('가장 자주 한 생활을 아는 주민이 마지막에 그 이야기를 한다', () => {
   assert.equal(favorite(chapters(LIFE, '2026-11-24', 1)), 'music'); assert.equal(favorite(chapters({ fish: LIFE.fish }, '2026-11-24', 1)), 'fish'); assert.equal(favorite(chapters({}, '2026-11-24', 1)), null);
   const words = farewell(chapters({ fish: LIFE.fish }, '2026-11-24', 1)); assert.equal(words.at(-1).who, 'haesol'); assert.match(words.at(-1).text, /물가/);
-  for (const kind of ['fish', 'gather', 'insect', 'farm', 'care', 'isle', 'wood']) { const list = [{ seen: [{ kind }], songs: [], fest: null }], w = farewell(list); assert.deepEqual([...w.map((x) => x.who)].sort(), Object.keys(NEIGHBORS).sort()); assert.ok(w.every((x) => x.text.split('\n').every((l) => l.length <= 18)), kind); }
+  for (const kind of ['fish', 'gather', 'insect', 'farm', 'care', 'isle', 'wood', 'hunt']) { const list = [{ seen: [{ kind }], songs: [], fest: null }], w = farewell(list); assert.deepEqual([...w.map((x) => x.who)].sort(), Object.keys(NEIGHBORS).sort()); assert.ok(w.every((x) => x.text.split('\n').every((l) => l.length <= 18)), kind); }
   assert.equal(new Set(farewell(chapters({}, '2026-11-24', 1)).map((w) => w.who)).size, 3);
   assert.equal(lanternCount(chapters({}, '2026-11-24', 1)), LANTERNS_MIN); assert.equal(lanternCount([{ seen: Array(90).fill({}), songs: [], fest: null }]), LANTERNS_MAX);
 });

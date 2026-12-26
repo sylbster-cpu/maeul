@@ -9,6 +9,7 @@ import { CROPS } from './farming.js';
 import { YIELDS } from './care.js';
 import { FINDS } from './isle.js';
 import { KINDS as SHADES } from './shade.js';
+import { HUNT_MARKS, huntMarks } from './hunt.js';
 import { INSECTS } from './village-life-rules.js';
 import { SEASONS, YEAR_DAYS, SEASON_DAYS, seasonOfDay, kstDayText } from './season.js';
 import { festList } from './festival.js';
@@ -33,7 +34,7 @@ export function traces(records) {
     for (const id of Object.keys(entries)) { const e = entries[id], day = own(known, id) && plain(e) ? dayOf(e) : null; if (validDay(day)) out.push({ id, kind, label: known[id].label, day }); }
   };
   take('fish', r.fish?.log, FISH); take('gather', r.gather?.log, GATHER); take('insect', r.insects?.entries, BUGS); take('farm', r.farm?.crops, CROPS);
-  take('care', r.care?.got, YIELDS); take('isle', r.isle?.found, FINDS); take('wood', r.wood?.met, SHADES);
+  take('care', r.care?.got, YIELDS); take('isle', r.isle?.found, FINDS); take('wood', r.wood?.met, SHADES); take('hunt', huntMarks(r.hunt), HUNT_MARKS);
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 // 지금 보관함에 있는 곡을 지은 차례로: { title, notes, day }
@@ -61,8 +62,8 @@ export const yearLabel = (no) => (no === 1 ? '첫해' : NAMES[no - 1] ? `${NAMES
 
 // ---- 장면 ----
 // 흔적이 있는 곳. 물고기는 물에 따라 연못과 바다로 나뉜다
-export const AREAS = Object.freeze(['forest', 'pond', 'sea', 'meadow', 'farm', 'orchard', 'dock', 'wood', 'stage', 'home']);
-const AREA_OF = Object.freeze({ gather: 'forest', insect: 'meadow', farm: 'farm', care: 'orchard', isle: 'dock', wood: 'wood' });
+export const AREAS = Object.freeze(['forest', 'pond', 'sea', 'meadow', 'farm', 'orchard', 'dock', 'wood', 'deepwood', 'stage', 'home']);
+const AREA_OF = Object.freeze({ gather: 'forest', insect: 'meadow', farm: 'farm', care: 'orchard', isle: 'dock', wood: 'wood', hunt: 'deepwood' });
 export const areaOf = (t) => (t.kind === 'fish' ? (FISH[t.id].water === 'sea' ? 'sea' : 'pond') : AREA_OF[t.kind]);
 // 그해의 네 장면: [{ season, from, to, seen: 그 주에 처음 만난 것, songs: 그 주에 지은 곡, fest: 그 주의 잔치 또는 null, area }]
 // 풍경은 흔적이 가장 많은 곳이다. 앞에서 보인 곳은 되도록 피한다. 아무것도 없던 계절은 집 앞이다
@@ -98,7 +99,7 @@ const FAVORITE = Object.freeze({
   farm: ['dani', '밭에서 자주 봤어요.\n그때마다 반가웠어요.'], care: ['dani', '농원 동물들이\n발소리를 다 외웠대요.'],
   fish: ['haesol', '물가에 발자국이\n제일 많았어요.'], isle: ['haesol', '섬에 다녀온 이야기,\n아직도 생각나요.'],
   insect: ['boreum', '풀숲에서 자주 만났죠.\n조용히 걷는 게 좋았어요.'], gather: ['boreum', '숲길을 참 많이\n걸었어요, 그렇죠?'],
-  wood: ['boreum', '깊은 숲이 환해졌어요.\n덕분이에요.'], music: ['boreum', '노래가 들리면\n창문을 열어 두곤 했어요.'],
+  wood: ['boreum', '그늘숲이 환해졌어요.\n덕분이에요.'], hunt: ['boreum', '숲에서는 늘\n발소리를 죽이고 걸었죠.'], music: ['boreum', '노래가 들리면\n창문을 열어 두곤 했어요.'],
 });
 const PLAIN = Object.freeze({ dani: '벌써 한 해네요.\n같이 밥 먹은 기분이에요.', haesol: '바다는 그대로인데\n마을은 조금 달라졌어요.', boreum: '오늘은 별보다\n등불이 더 많네요.' });
 export function farewell(list) {

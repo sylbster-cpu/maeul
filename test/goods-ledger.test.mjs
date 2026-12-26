@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as I from '../src/isle.js';
 import * as W from '../src/wood.js';
+import * as H from '../src/hunt.js';
 import * as F from '../src/farming.js';
 import { BIG, BIG_IDS, FAR_PRICES, HOME_PRICE_IDS, PRICES, PRICE_IDS, SHOP, balance, buyCheck, costOf, isShop, priceOf, stallOn, wantedOn } from '../src/market.js';
 import { GIFT_ORDER, giftInfo, giftKind, giftsOf, bondPoints } from '../src/neighbors.js';
@@ -17,10 +18,10 @@ const wood = (more = {}) => ({ ...W.createWoodState(), found: { shard: 8, thread
 // [이름, 규칙, 기록, 가진 수, 저장, 읽기, 팔 것, 하나뿐인 것]
 const BOTH = [['섬', I, isle, I.isleLeft, I.serializeIsle, I.parseIsle, 'shell', 'star'], ['그늘숲', W, wood, W.woodLeft, W.serializeWood, W.parseWood, 'shard', 'horn']];
 
-test('값은 섬과 숲에서 얻는 모든 것에 있고, 오늘 찾는 것과 친구 거래에는 들지 않는다', () => {
-  assert.deepEqual(Object.keys(FAR_PRICES).sort(), [...I.FIND_ORDER, ...W.FIND_ORDER].sort()); assert.deepEqual([...PRICE_IDS].sort(), [...GIFT_ORDER].sort());
+test('값은 섬과 두 숲에서 얻는 모든 것에 있고, 오늘 찾는 것과 친구 거래에는 들지 않는다', () => {
+  assert.deepEqual(Object.keys(FAR_PRICES).sort(), [...I.FIND_ORDER, ...W.FIND_ORDER, ...H.FIND_ORDER].sort()); assert.deepEqual([...PRICE_IDS].sort(), [...GIFT_ORDER].sort());
   for (let d = 0; d < 200; d++) { const day = new Date(Date.UTC(2026, 11, 25) + d * 864e5).toISOString().slice(0, 10); assert.ok(wantedOn(day).every((id) => HOME_PRICE_IDS.includes(id))); }
-  for (const id of Object.keys(FAR_PRICES)) { assert.equal(knownTradeKind(id), false, id); assert.equal(priceOf(id, DAY), PRICES[id]); assert.ok(['isle', 'wood'].includes(giftKind(id))); assert.ok(giftInfo(id).label && giftInfo(id).unit); }
+  for (const id of Object.keys(FAR_PRICES)) { assert.equal(knownTradeKind(id), false, id); assert.equal(priceOf(id, DAY), PRICES[id]); assert.ok(['isle', 'wood', 'hunt'].includes(giftKind(id))); assert.ok(giftInfo(id).label && giftInfo(id).unit); }
   assert.ok(HOME_PRICE_IDS.every(knownTradeKind));
 });
 for (const [name, R, make, left, write, read, many, one] of BOTH) {
