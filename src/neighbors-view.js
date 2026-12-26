@@ -26,17 +26,23 @@ const HATS = {
   straw: () => ['head', [
     mesh(new THREE.CylinderGeometry(0.31, 0.6, 0.09, 24, 1, true), 0xe6c06a, 1.76, HEAD_Y, { z: -0.02, rx: -0.08 }),
     mesh(new THREE.SphereGeometry(0.36, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xecca7c, 1.76, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.08 }),
-    mesh(new THREE.CylinderGeometry(0.352, 0.362, 0.075, 24, 1, true), 0xb8523a, 1.8, HEAD_Y, { z: -0.03, rx: -0.08 }),
+    mesh(new THREE.CylinderGeometry(0.364, 0.376, 0.075, 24, 1, true), 0xb8523a, 1.8, HEAD_Y, { z: -0.03, rx: -0.08 }),
   ]],
   cap: () => ['head', [
     mesh(new THREE.SphereGeometry(0.425, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xf3ead2, 1.6, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.12 }),
     mesh(new THREE.CylinderGeometry(0.43, 0.44, 0.08, 24, 1, true), 0x2b5570, 1.62, HEAD_Y, { z: -0.03, rx: -0.12 }),
     mesh(new THREE.SphereGeometry(0.3, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0x2b5570, 1.62, HEAD_Y, { z: 0.36, sx: 1.05, sy: 0.18, sz: 0.85, rx: 0.12 }),
+    // 뒤로 묶은 매듭과 두 끝
+    mesh(new THREE.SphereGeometry(0.05, 8, 6), 0x2b5570, 1.60, HEAD_Y, { z: -0.475, sy: 0.9, sz: 0.8 }),
+    ...[-1, 1].flatMap((s) => [
+      mesh(new THREE.SphereGeometry(0.075, 8, 6).rotateZ(s * 0.35), 0x2b5570, 1.625, HEAD_Y, { x: s * 0.085, z: -0.485, sy: 0.62, sz: 0.5 }),
+      mesh(new THREE.ConeGeometry(0.055, 0.17, 6).rotateZ(s * 0.75), 0x2b5570, 1.545, HEAD_Y, { x: s * 0.065, z: -0.49, sz: 0.45 }),
+    ]),
   ]],
   scarf: () => ['chest', [
     mesh(new THREE.TorusGeometry(0.215, 0.085, 10, 22), 0xf0c24f, 1.13, CHEST_Y, { rx: Math.PI / 2, sz: 0.9 }),
-    mesh(new THREE.BoxGeometry(0.13, 0.32, 0.05), 0xf0c24f, 0.98, CHEST_Y, { x: 0.13, z: 0.285, rx: -0.08 }),
-    mesh(new THREE.BoxGeometry(0.135, 0.05, 0.055), 0xd98f3a, 0.85, CHEST_Y, { x: 0.13, z: 0.295, rx: -0.08 }),
+    mesh(new THREE.BoxGeometry(0.13, 0.32, 0.05), 0xf0c24f, 0.98, CHEST_Y, { x: 0.13, z: 0.262, rx: -0.10 }),
+    mesh(new THREE.BoxGeometry(0.135, 0.05, 0.055), 0xd98f3a, 0.85, CHEST_Y, { x: 0.13, z: 0.275, rx: -0.10 }),
   ]],
 };
 
@@ -59,7 +65,7 @@ export function createNeighborFigure({ view, store, assets, who, at }) {
   const n = NEIGHBORS[who];
   // 그림자를 다시 그릴 때는 몸 전체의 움직임만 본다(손과 머리까지 보면 화면 밖의 손짓에도 그림자를 다시 그린다)
   let whole = null;
-  const character = createCharacter({ view: { scene: view.outside, trackShadow: (obj) => { if (!whole) { whole = obj; view.trackShadow?.(obj); } }, fx: view.fx }, store, assets, start: { x: at.x, z: at.z }, place: 'yard', rodHands: false, coat: n.coat });
+  const character = createCharacter({ view: { scene: view.outside, trackShadow: (obj) => { if (!whole) { whole = obj; view.trackShadow?.(obj); } }, fx: view.fx }, store, assets, start: { x: at.x, z: at.z }, place: 'yard', rodHands: false, look: n.look, coat: n.coat });
   const art = character.figure.userData.villager; // 예전 외형(?villager=0)에는 없다. 그때는 쓰는 것 없이 옷 빛깔로만 가린다
   if (art) {
     art.setHair(n.hair);

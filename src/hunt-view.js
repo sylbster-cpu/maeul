@@ -2,7 +2,7 @@
 // 가운데가 0,0 이고 깊은 쪽이 -Z(화면 위)다. 요령을 글로 알려 주지 않으므로 짐승의 몸짓, 날리는 잎, 발자국이 또렷이 보여야 한다
 import * as THREE from './three.js';
 import { createCharacter } from './character.js';
-import { applyVillagerMotion } from './villager-motion.js';
+import { applyVillagerMotion, GAIT_RATE } from './villager-motion.js';
 import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { surfaceMap } from './art-style.js';
 import { seeded } from './nature-art.js';
@@ -56,9 +56,9 @@ export function createHuntView({ canvas, assets, calm = false, season = 'summer'
   const character = createCharacter({ view: { scene, trackShadow: shadow.track }, store: stubStore, assets, start: { x: 3, z: 3 }, place: 'main', roomDimensions: [8, 8], rodHands: false }), art = character.figure.userData.villager || null, bow = buildBow(); bow.traverse((o) => { o.castShadow = false; }); character.figure.add(bow);
   const me = { x: GATE.x, z: GATE.z, face: Math.PI, phase: 0, blend: 0, low: 0, aim: 0 };
   function drawMe(h, dt, t) {
-    const s = h.self, d = Math.hypot(s.x - me.x, s.z - me.z), moving = d > 0.002 && dt > 0, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)); me.x = s.x; me.z = s.z; me.phase = (me.phase + Math.min(d, 0.5) * 4.2) % (Math.PI * 2); me.blend += (Number(moving) - me.blend) * (1 - Math.exp(-dt * (moving ? 14 : 19)));
+    const s = h.self, d = Math.hypot(s.x - me.x, s.z - me.z), moving = d > 0.002 && dt > 0, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)); me.x = s.x; me.z = s.z; me.phase = (me.phase + Math.min(d, 0.5) * GAIT_RATE) % (Math.PI * 2); me.blend += (Number(moving) - me.blend) * (1 - Math.exp(-dt * (moving ? 14 : 19)));
     me.low += ((s.pace === 'sneak' || (s.cover && !moving) || h.watch ? 1 : 0) - me.low) * ease(8); me.aim += ((h.bow ? 1 : 0) - me.aim) * ease(16); me.face += Math.atan2(Math.sin(s.face - me.face), Math.cos(s.face - me.face)) * Math.min(1, dt * 14);
-    const f = character.figure; f.position.set(s.x, calm ? 0 : Math.abs(Math.sin(me.phase)) * 0.05 * me.blend * (1 - me.low * 0.7), s.z); f.rotation.set(me.low * 0.2 * (1 - me.aim) + me.blend * 0.05, me.face, 0); f.scale.y = 1 - me.low * 0.08;
+    const f = character.figure; f.position.set(s.x, 0, s.z); f.rotation.set(me.low * 0.2 * (1 - me.aim) + me.blend * 0.05, me.face, 0); f.scale.y = 1 - me.low * 0.08;
     const draw = h.bow ? sway(h).draw : 0, grip = new THREE.Vector3(-0.3 + me.aim * 0.2, 0.86 + me.aim * 0.38, 0.32 + me.aim * 0.28); bow.position.copy(grip).add(v0.set(0, 0, 0.05)); bow.rotation.set(0.5 * (1 - me.aim), 0, 0.5 * (1 - me.aim)); bow.userData.draw(draw);
     if (art) applyVillagerMotion(THREE, art, { moving, phase: me.phase, walkBlend: me.blend, time: t, calm, carry: { left: grip, right: me.aim > 0.3 ? new THREE.Vector3(0.12, 1.24, 0.42 - draw * 0.36) : null, weight: 1 }, mood: h.bow || h.watch ? 'focus' : null });
   }

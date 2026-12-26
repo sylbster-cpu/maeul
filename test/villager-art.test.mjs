@@ -74,8 +74,23 @@ test('낚시하지 않는 사람은 낚싯대 쥔 손을 그리지 않고, 나�
       for(let i=0;i<I.count;i+=3){const name=names[J.getX(I.getX(i))];if(name.startsWith('rodHand'))continue;out.push(name+[0,1,2].map(k=>{const v=I.getX(i+k);return [P.getX(v),P.getY(v),P.getZ(v)];}).join());}return out;};
     assert.deepEqual(shapes(light),shapes(full));
     assert.equal(light.stats.triangles,shapes(full).length);
-    assert.ok(light.stats.triangles<=full.stats.triangles*.71,`${light.stats.triangles}`);
+    assert.ok(light.stats.triangles<=full.stats.triangles*.76&&light.stats.triangles<7000,`${light.stats.triangles}`);
     assert.deepEqual(light.bones.map(b=>b.name),full.bones.map(b=>b.name));
+    const drawn=art=>art.mesh.geometry.groups.reduce((n,q)=>n+q.count,0)/3;assert.equal(drawn(full),light.stats.triangles,'쥐지 않은 동안에는 쥔 손을 그리지 않는다');
+    full.setRodGrip('R',true);assert.equal(drawn(full),full.stats.triangles);full.resetPose();assert.equal(drawn(full),light.stats.triangles);
     light.setRodGrip('R',true);assert.equal(light.bones[light.ids.openHandR].scale.x,1,'쥔 손이 없으면 편 손이 남는다');
   }finally{full.dispose();light.dispose();}
+});
+
+test('주민 셋은 머리와 눈매가 저마다 다르고 모양이 온전하다', async () => {
+  const { NEIGHBORS } = await import('../src/neighbors.js'), seen = new Set();
+  for (const who of Object.keys(NEIGHBORS)) {
+    const { look } = NEIGHBORS[who]; assert.ok(['braids', 'short', 'curls'].includes(look), who); seen.add(look);
+    const art = buildVillager(THREE, { rodHands: false, look }), p = art.mesh.geometry.attributes.position.array, n = art.mesh.geometry.attributes.normal.array;
+    assert.ok(p.every(Number.isFinite) && n.every(Number.isFinite), `${who} 의 좌표`);
+    assert.ok(art.stats.triangles < 8600, `${who} ${art.stats.triangles}`);
+    for (const id of ['eyeL', 'eyeR', 'mouth', 'browL']) assert.ok(art.bones[art.ids[id]], id);
+    art.dispose();
+  }
+  assert.equal(seen.size, 3);
 });

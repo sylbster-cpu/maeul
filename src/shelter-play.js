@@ -8,6 +8,7 @@ import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 import { createTrading } from './trade-ui.js';
 import { createLead, leadStep } from './lead.js';
+import { followTags } from './page-canvas.js';
 
 const $=id=>document.getElementById(id);
 const walkHint='누르거나 끌면 걷고, 두 손가락으로 둘러봅니다';
@@ -414,7 +415,7 @@ async function start(){
       onUnseenChanges(pending){
       friendChange.hidden=!pending;
       if(!pending)remember();
-    },onWalkEnd(){if(lead.on)leadNew=true;else together?.settle();},onFrame:follow});
+    },onWalkEnd(){if(lead.on)leadNew=true;else together?.settle();},onFrame:follow,onDrawn:followTags});
     friendChange.addEventListener('click',()=>view.revealFriendChange());
     view.setHighlights(changedFriendPieces(previous,state,uid));
     renderChoices();

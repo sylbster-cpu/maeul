@@ -46,5 +46,5 @@ test('화면이 밀려 늦게 알게 되어도 손이 실제로 닿고 떨어진
 
 test('화면이 밀리는 느린 기기에서 짧게 누른 것은 누른 곳까지 간다', () => {
   let t = 10; const lead = createLead({ clock: () => t }); lead.down(1, 50, 50); for (let i = 0; i < 4; i++) { t += 0.5; lead.step(0.05); } // 화면 한 장이 0.5초, 게임은 0.05초씩 간다
-  assert.deepEqual(lead.up(1, 50, 50), { kind: 'tap', x: 50, y: 50 });
+  assert.deepEqual(lead.up(1, 50, 50), { kind: 'tap', x: 50, y: 50, led: true });
 });

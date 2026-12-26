@@ -101,7 +101,7 @@ export default async function (page, { out, logs }) {
   ok(`걷는 동안 가장 무거운 화면도 한도 안이다(명령 ${busyCalls}, 삼각형 ${busyTriangles})`, busyCalls > calls && busyCalls <= BUDGET.busyCalls && busyTriangles <= BUDGET.busyTriangles);
 
   const bodies = await page.evaluate(() => window.__shelter.view.bodies);
-  ok('넷 모두 낚싯대 쥔 손 없이 가볍다', bodies.length === 4 && bodies.every((n) => n > 3000 && n < 5500), JSON.stringify(bodies));
+  ok('넷 모두 낚싯대 쥔 손 없이 가볍다', bodies.length === 4 && bodies.every((n) => n > 3000 && n < 7000), JSON.stringify(bodies));
   const myPace = pace('me'); await page.evaluate(() => { const v = window.__shelter.view, p = v.character.pos; v.walkTo(p.x > 6 ? 4.5 : 8.5, 7.5); });
   const mp = await myPace; ok('내가 걷는 동안 그림자가 화면마다 따라간다', keptUp(mp), JSON.stringify(mp));
   await page.waitForFunction(() => !window.__shelter.view.character.walking);

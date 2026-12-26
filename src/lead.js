@@ -31,7 +31,7 @@ export function createLead({ clock = () => performance.now() / 1000 } = {}) {
     up(id, x = p?.x, y = p?.y, ms) {
       if (p?.id !== id) return null;
       this.move(id, x, y); const q = p, t = Math.min(when(ms) - q.at, q.ran); p = null;
-      if (q.slip < SLIP && (q.solid || !q.on || t < SLOW_TAP)) return { kind: 'tap', x: q.x0, y: q.y0 };
+      if (q.slip < SLIP && (q.solid || !q.on || t < SLOW_TAP)) return { kind: 'tap', x: q.x0, y: q.y0, ...(q.on && { led: true }) }; // led: 천천히 눌러 이미 따라 걷던 중이었다
       return q.on ? { kind: 'stop', x: q.x, y: q.y } : { kind: 'walk', x: q.x, y: q.y };
     },
     // 다른 일이 끼어들었다(두 손가락, 창, 화면이 바뀜). 따라 걷던 중이었으면 참

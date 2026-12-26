@@ -4,11 +4,32 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 
 // 가속·감속 중에는 같은 보행 주기의 진폭만 서서히 바꾼다.
 // 화면상의 모션만 제어한다. 실제 이동 거리와 충돌 판정은 그대로다.
+// 디딘 발은 땅에 붙어 뒤로 밀리고, 든 발은 무릎을 굽혀 앞으로 나간다. 전에는 드는 때가 거꾸로라 디딘 발이 미끄러졌다(2026-12-26).
+// 걸은 거리 1에 주기가 얼마나 나아가는지. 다리가 쓸고 가는 길이와 맞아야 발이 미끄러지지 않는다
+export const GAIT_RATE=4.75;
+const THIGH=.215,SHIN=.177,SOLE=.138,HEEL=-.10,TOE=.20; // villager-art.js 의 관절 사이 길이와 신발 바닥
+function legPose(phase,side){
+  // 디딘 동안 고르게 밀리도록 사인보다 곧은 물결을 쓴다
+  const q=(Math.sin(phase)-Math.sin(3*phase)/9)*.9*side,swing=Math.max(0,-Math.cos(phase)*side),land=Math.max(0,-q)*Math.max(0,Math.cos(phase)*side);
+  const leg=q*.70-.28*swing,knee=.05+1.25*swing**1.2+.22*land;
+  // 디딜 때는 발끝이 조금 들리고, 디딘 동안은 바닥이 땅과 나란하고, 밀 때는 뒤꿈치가 들린다
+  const sole=-.22*Math.max(0,-q)**4+.40*Math.max(0,q)**4+.12*swing;
+  return {q,leg,knee,foot:sole-leg-knee};
+}
+// 두 발 가운데 더 낮은 신발 바닥이 땅에 닿는 만큼 몸을 내린다. 디딜 때 낮아지고 다리가 엇갈릴 때 높아진다
+function bodyDrop(phase){
+  let low=0;
+  for(const side of [-1,1]){
+    const p=legPose(phase,side),a=p.leg,b=a+p.knee,c=b+p.foot,ankle=THIGH*Math.cos(a)+SHIN*Math.cos(b);
+    for(const z of [HEEL,TOE])low=Math.max(low,ankle+SOLE*Math.cos(c)+z*Math.sin(c));
+  }
+  return low-(THIGH+SHIN+SOLE);
+}
 export function gaitPose(phase,blend,side,calm=false){
-  const k=clamp(blend)*(calm?.55:1),q=Math.sin(phase)*side,lift=Math.max(0,Math.cos(phase)*side);
-  return {leg:q*.52*k,knee:(.06+.43*lift)*k,foot:(-q*.16-.13*lift)*k,
-    arm:-Math.sin(phase-.16)*side*.39*k,elbow:(-.08-Math.max(0,q)*.17)*k,
-    bob:calm?0:(1-Math.cos(phase*2))*.018*k};
+  const k=clamp(blend)*(calm?.55:1),p=legPose(phase,side);
+  return {leg:p.leg*k,knee:p.knee*k,foot:p.foot*k,
+    arm:-Math.sin(phase-.22)*side*.50*k,elbow:(-.16-Math.max(0,Math.sin(phase-.35)*side)*.42)*k,
+    bob:calm?0:bodyDrop(phase)*k};
 }
 // 한 주민의 눈 깜빡임은 다른 주민과 어긋난다. 움직임 줄이기에서는 깜빡임 없이 표정만 바꾼다.
 export function expressionPose(mood='idle',time=0,calm=false,strength=1){
@@ -25,7 +46,7 @@ function facePose(art,mood,time,calm,strength){
   if(art.ids.eyeL===undefined)return;
   const B=n=>art.bones[art.ids[n]],p=expressionPose(mood,time,calm,strength);
   for(const [s,n] of [[-1,'L'],[1,'R']]){
-    B('eye'+n).scale.y=p.eye;
+    B('eye'+n).scale.y=art.smiling?1:p.eye; // 웃느라 감은 눈은 깜빡이지 않는다
     B('brow'+n).position.y+=p.raise;B('brow'+n).rotation.z=s*p.tilt;
   }
   B('mouth').scale.x=p.width;
@@ -84,7 +105,7 @@ function gripRod(T,art,rod,side,strength){
   if(full)art.setRodGrip?.(side,true);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,rodWatch=0}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,rodWatch=0,lean=art.root.parent?.rotation.x??0}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),blend=clamp(walkBlend)*(1-k),angle=phase??Math.asin(clamp(swing,-1,1));
   const w=Math.sin(angle)*blend*(calm?.55:1);
@@ -93,18 +114,24 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   facePose(art,mood??(wave>.1||clap>.1?'happy':rod?.visible?'focus':moving?'walk':'idle'),time,calm,moodStrength);
   // 기존 캐릭터가 앉는 면보다 내려가는 양은 새 모델의 골반에서 보정한다.
   art.root.position.y=seatLift;
-  B('hips').position.y-=.36*k;
+  // 걸을 때 몸이 오르내린다. 윗몸은 조금 앞으로 기울고, 머리는 몸보다 조금 늦게 따라온다
+  const bounce=calm?0:Math.cos(2*angle-.9)*blend;
+  B('hips').position.y+=gaitPose(angle,blend,1,calm).bob-.36*k;
+  // 몸 전체가 기운 만큼 다리는 되세운다. 그러지 않으면 디딘 발이 땅에 묻히고 미끄러진다(lean: 부르는 쪽이 기울인 각도)
+  const tilt=clamp(lean,-.35,.35)*(1-k);B('hips').position.y+=.53*(1/Math.cos(tilt)-1);
+  if(!calm)B('hips').position.x+=Math.cos(angle)*.020*blend;
   B('chest').position.y+=.006*clamp(breath,-1,1)*(1-k);
-  B('chest').rotation.x=.48*clamp(bow);
-  B('head').rotation.x=.12*clamp(bow);
+  B('chest').rotation.x=.48*clamp(bow)+(calm?.03:.075)*blend;
+  B('head').rotation.x=.12*clamp(bow)-(calm?.02:.055)*blend+.035*bounce;
   B('hips').rotation.z=calm?0:w*.033;
-  B('chest').rotation.y=w*.075;
+  B('chest').rotation.y=w*.11;
   B('chest').rotation.z=calm?0:-w*.025;
-  B('head').rotation.y=-w*.045;
+  B('head').rotation.y=-w*.085;
+  B('head').rotation.z=calm?0:Math.sin(angle-.7)*blend*.028;
   B('head').rotation.x+=calm?0:.025*clamp(notePulse);
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const g=gaitPose(angle,blend,s,calm);
-    B('leg'+n).rotation.x=(g.leg+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
+    B('leg'+n).rotation.x=(g.leg-tilt+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
     B('knee'+n).rotation.x=g.knee+(ground?.08:1.35)*k;
     B('foot'+n).rotation.x=g.foot+(ground?1.47:.10)*k;
     B('arm'+n).rotation.x=g.arm-.26*k;
