@@ -66,13 +66,14 @@ export default async function firstSteps(page, { out, logs }) {
   const from = crates.findIndex((c) => c.only); say('쉼터에만 놓는 것은 작업대의 뒤에 모여 있다', from > 0 && crates.slice(from).every((c) => c.only === '쉼터에만' && c.id) && crates.slice(0, from).every((c) => !c.id), crates.slice(-3)); await page.locator('.life-close').tap();
 
   // 6) 주민은 가 보지 않은 곳을 권한다
-  const invited = await g(async () => { const { inviteLine } = await import('/src/neighbor-talk.js'); const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); return inviteLine('haesol', day, { isle: true, stage: true }); });
+  // 권하는 말은 날마다 바뀐다. 한국 자정에 걸쳐 돌아도 되게 이야기하기 전과 뒤의 말을 함께 본다(2026-12-26 CI)
+  const invite = () => g(async () => { const { inviteLine } = await import('/src/neighbor-talk.js'); const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); return inviteLine('haesol', day, { isle: true, stage: true }); }), invited = [await invite()];
   await g(() => window.localStorage.setItem('maeul:neighbors', JSON.stringify({ version: 1, met: { haesol: { first: '2026-12-20', last: '2026-12-23', days: 2 } } })));
   await page.reload(); await until(() => window.__ready === true);
   const at = await g(() => { const p = window.__game.neighbors.people.find((q) => q.who === 'haesol').pos; return { x: p.x, z: p.z }; });
   await put(at.x + 1.2, at.z + 1.2);
   const heard = []; if (await until(() => !!document.querySelector('.life-actions [data-act=neighbor]'))) { await page.locator('.life-actions [data-act=neighbor]').tap(); for (let i = 0; i < 14; i++) { await page.waitForTimeout(350); heard.push(await g(() => document.getElementById('neighbor-line')?.textContent || '')); const more = page.locator('dialog[open] .talk-choices button', { hasText: '이야기 더 하기' }), next = page.locator('dialog[open] .talk-next'); if (await more.isVisible().catch(() => false)) await more.tap().catch(() => {}); else if (await next.isVisible().catch(() => false)) await next.tap().catch(() => {}); } }
-  const flat = heard.join(' ').replace(/\s+/g, ' '), key = invited.split(/[.?!]/)[0]; say('주민이 가 보지 않은 곳을 권한다', !!key && flat.includes(key), { key, heard: [...new Set(heard)].slice(0, 8) }); await shot('2-talk');
+  const flat = heard.join(' ').replace(/\s+/g, ' '), key = [...invited, await invite()].map((t) => t.split(/[.?!]/)[0].replace(/\s+/g, ' ')); say('주민이 가 보지 않은 곳을 권한다', key.every(Boolean) && key.some((k) => flat.includes(k)), { key, heard: [...new Set(heard)].slice(0, 8) }); await shot('2-talk');
 
   // 7) 조개섬: 동굴 입구에서 바람이 무엇인지 일러 준다. 별돌을 캐 본 사람에게는 말하지 않는다
   const root = new URL(page.url()).origin, gate = async () => { await page.goto(`${root}/island.html`); await until(() => !!document.querySelector('#actions [data-go=mouth]')); await page.locator('#actions [data-go=mouth]').tap(); await until(() => document.getElementById('where').textContent === '동굴 입구' && !document.getElementById('stage').classList.contains('dim')); return g(() => document.getElementById('message').textContent); };
