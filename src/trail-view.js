@@ -80,9 +80,10 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
 
   // 숲 바닥(나무 사이의 그늘진 땅)과 흙길. 색 하나로 칠해 굽은 곳에서 띠가 겹쳐도 티가 나지 않게 한다
   const FLOOR = 0x5c8250;
-  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9, 0.5, { fade: 1.6, wild: 0.3, ends: 2 }),8), new THREE.MeshStandardMaterial({ color: FLOOR,map:surfaceMap('grass'),roughness: 1, ...SOFT })); floor.renderOrder = -2;
+  // 굽이가 완만해 성기게 나눈다. 둘 다 한 덩이라 집 앞에서 끝만 보여도 모두 그려진다(test/render-budget.mjs)
+  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9, 1.5, { fade: 1.6, wild: 0.3, ends: 2 }),8), new THREE.MeshStandardMaterial({ color: FLOOR,map:surfaceMap('grass'),roughness: 1, ...SOFT })); floor.renderOrder = -2;
   floor.position.y = -0.05; floor.receiveShadow = true; group.add(floor);
-  const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1, ...SOFT })); path.renderOrder = -1;
+  const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.8)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1, ...SOFT })); path.renderOrder = -1;
   path.position.y = 0.006; path.receiveShadow = true; group.add(path);
 
   // 같은 모양을 많이 그리는 것(나무·덤불·꽃)은 숲길을 따라 몇 토막으로 나눠 한 번에 그린다(InstancedMesh).

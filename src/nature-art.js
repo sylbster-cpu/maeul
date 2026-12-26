@@ -75,7 +75,7 @@ export function softRibbon(T,line,half,{fade=.3,wild=.12,ends=.9}={}){
 }
 // 네모(가운데 x, z 와 크기 w, d)를 긴 쪽으로 지나는 곧은 흙길
 export function straightPath(T,x,z,w,d,soft){
- const along=w>=d,len=along?w:d,n=Math.max(2,Math.ceil(len/.5));
+ const along=w>=d,len=along?w:d,n=Math.max(2,Math.ceil(len/.9));
  return softRibbon(T,Array.from({length:n+1},(_,i)=>{const k=len*(i/n-.5);return along?{x:x+k,z,tx:1,tz:0}:{x,z:z+k,tx:0,tz:1};}),Math.min(w,d)/2,soft);
 }
 // 강돌과 바위는 같은 낮은 기하를 쓰되 표면의 둥근 윤곽과 아래쪽 음영을 만든다.
