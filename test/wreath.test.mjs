@@ -92,7 +92,7 @@ test('옮겨도 모양이 남고, 치운 것을 되돌리면 모양째 돌아온
   assert.deepEqual(lookOf(store, id), LOOK);
 });
 
-test('저장은 3판이고, 새로 읽어도 모양이 그대로다. 2판의 집도 그대로 읽힌다', () => {
+test('저장하고 새로 읽어도 모양이 그대로다. 2판의 집도 그대로 읽힌다', () => {
   const { store, history } = setup();
   const { id } = hang(history, store);
   const text = serialize(store.state);

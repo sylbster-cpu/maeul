@@ -40,6 +40,18 @@ export default async function onTable(page, { out, logs }) {
   await uiClick(page, '#tool-honey_pot', tapEl); await frames(30); await tapAt(floor[0] + 0.5, floor[1] + 0.5); list = await items(); const pot = list.find((o) => o.part === 'honey_pot');
   say('빈 바닥을 누르면 바닥에 놓인다', !!pot && pot.on === null && pot.x === floor[0] && pot.y === floor[1], { 칸: floor, 놓은것: pot });
   await frames(30); await shot('floor');
+  // 2-1. 탁자에 올리자마자 되돌리면 바닥에 내려와 있다(공중에 뜬 채 남지 않는다). 가구의 앞면을 눌러도 그 가구 위에 놓인다
+  const potId = await g(() => Object.values(window.__game.store.state.spaces.main.objects).find((o) => o.part === 'honey_pot').id), c = free[2];
+  if (c) {
+    await g(([id, x, y]) => { const G = window.__game; G.history.run([{ type: 'moveObject', space: 'main', id, x, y, rot: 0 }]); G.view.pop({ id }); }, [potId, c[0], c[1]]); await frames(3); await tapEl('#undo'); await page.waitForTimeout(1500); await frames(20);
+    const low = await g((id) => { const G = window.__game; let y = null; G.view.scene.traverse((o) => { if (o.userData.ref?.id === id) y = o.position.y; }); return { y, on: G.store.state.spaces.main.objects[id].on || null }; }, potId); say('올리자마자 되돌리면 바닥에 놓여 있다', low.y === 0 && low.on === null, low);
+  }
+  const front = await g((t) => { // 탁자가 보이는 점 가운데 윗면이 아닌 곳
+    const { view } = window.__game, r = document.getElementById('scene').getBoundingClientRect(), bad = []; let n = 0;
+    for (let y = r.top + 60; y < r.bottom - 140; y += 5) for (let x = r.left + 4; x < r.right; x += 5) if (view.pick(x, y)?.id === t.id) { n++; const p = view.topPoint(x, y); if (!p || p.x < t.x || p.z < t.y || p.x >= t.x + 2 || p.z >= t.y + 2) bad.push([x, y]); }
+    return { n, bad: bad.length };
+  }, table); say('탁자의 앞면이나 다리를 눌러도 탁자 위의 칸이다', front.n > 20 && front.bad === 0, front);
+
   // 3. 다시 열어도 그대로다
   const want = JSON.stringify((await items()).sort((p, q) => p.x * 10 + p.y - q.x * 10 - q.y)); await g(() => window.__game.saveNow()); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.__ready === true, null, { timeout: 40000 });
   const back = JSON.stringify((await items()).sort((p, q) => p.x * 10 + p.y - q.x * 10 - q.y)); say('다시 열어도 탁자 위에 그대로 있다', want === back && /"on":"/.test(back), { want, back });

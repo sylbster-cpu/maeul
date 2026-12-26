@@ -878,7 +878,8 @@ export function createView({ canvas, assets, store }) {
     const objects = store.state.spaces[place].objects, hit = objects[pick(clientX, clientY)?.id], base = hit && (hit.on ? objects[hit.on] : hit), part = base && PARTS[base.part];
     if (!part?.surface) return null;
     const { origin, direction } = raycaster.ray, t = (part.surface * (part.scale || 1) - origin.y) / direction.y, x = origin.x + direction.x * t, z = origin.z + direction.z * t, { fw, fh } = footprint(base);
-    return t > 0 && x >= base.x && z >= base.y && x < base.x + fw && z < base.y + fh ? { x, z } : null;
+    const into = (v, from, n) => Math.min(from + n - 0.01, Math.max(from + 0.01, v)); // 앞면이나 다리를 눌러도 그 가구의 가까운 칸이다
+    return { x: into(x, base.x, fw), z: into(z, base.y, fh) };
   }
   // 방에서 포인터가 가리키는 벽과 벽 칸. 보이는(뒤쪽) 두 벽만 가리킬 수 있다
   function wallPoint(clientX, clientY, span) {
@@ -1270,8 +1271,9 @@ export function createView({ canvas, assets, store }) {
         const node = nodes.get(id);
         if (!node) { if (p.t > 1) pops.delete(id); continue; } // 다시 그리기 전이면 기다린다
         const obj = store.state.spaces[place].objects[id];
-        if (!p.base) {
-          p.base = { y: node.position.y, rotY: node.rotation.y, rotZ: node.rotation.z };
+        // 연출 중에 되돌리면 새로 그린 물건이 다른 높이에 있다. 앞의 높이를 덮어쓰면 파이가 공중에 뜬 채 남았다(2026-12-27 독립 검토)
+        if (p.node !== node) {
+          p.node = node; p.base = { y: node.position.y, rotY: node.rotation.y, rotZ: node.rotation.z };
           p.layer = obj ? layerIn(obj) : 'furniture';
           p.soft = obj && SOFT.has(obj.part);
           p.area = obj && p.layer !== 'wall' ? footprint(obj).cells.length || 1 : 1; // 벽걸이에는 바닥 칸이 없다
