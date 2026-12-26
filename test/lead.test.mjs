@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLead, EVERY, BLOCKED } from '../src/lead.js';
+import { createLead, leadStep, EVERY, BLOCKED } from '../src/lead.js';
 
 const make = () => { let t = 10; const lead = createLead({ clock: () => t }); return { lead, wait(dt) { t += dt; return lead.step(dt); } }; };
 
@@ -28,4 +28,12 @@ test('사람이나 물건은 오래 눌러도 누른 것이고, 끌면 따라 �
 test('첫 손가락만 따른다. 끼어들면 그만둔다. 막히면 드물게 찾는다', () => {
   const { lead, wait } = make(); lead.down(1, 0, 0); assert.equal(lead.down(2, 5, 5), false); lead.move(2, 90, 90); assert.equal(lead.up(2), null); assert.equal(lead.cancel(), false);
   lead.down(1, 0, 0); lead.move(1, 50, 0); wait(0.2); lead.blocked(); assert.equal(wait(EVERY * 2), null); assert.ok(wait(BLOCKED)); assert.equal(lead.cancel(), true); assert.equal(wait(1), null); assert.equal(lead.id, null);
+});
+
+test('손가락 가까이에서 가다 서다 하지 않고, 갈 곳이 그대로면 새로 정하지 않는다', () => {
+  const at = { x: 0, z: 0 };
+  assert.equal(leadStep(at, { x: 0.3, z: 0 }, { walking: true }), 'stop'); assert.equal(leadStep(at, { x: 0.3, z: 0 }), null);
+  assert.equal(leadStep(at, { x: 0.7, z: 0 }), null); assert.equal(leadStep(at, { x: 0.7, z: 0 }, { walking: true }), 'go'); assert.equal(leadStep(at, { x: 1, z: 0 }), 'go');
+  assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: true, dest: { x: 5.1, z: 0 } }), null); assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: true, dest: { x: 5.5, z: 0 } }), 'go');
+  assert.equal(leadStep(at, { x: 5, z: 0 }, { walking: false, dest: { x: 5, z: 0 } }), 'go', '막혀 섰으면 다시 정한다');
 });

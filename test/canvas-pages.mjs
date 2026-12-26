@@ -79,7 +79,7 @@ export default async function canvasPages(page, { out }) {
   say('말하기: 아래에 깐 캔버스의 알림이 적는 칸으로 비치지 않는다', await g(() => { const c = [...document.querySelectorAll('canvas.ui-canvas')].find((x) => x.style.zIndex === '19'), b = c.getBoundingClientRect(), r = document.getElementById('talk-text').getBoundingClientRect(), k = c.width / b.width, top = Math.max(r.top + 12, b.top), h = Math.min(r.bottom, b.bottom) - top; /* 위 12px 은 머리말의 그림자가 닿는다 */ return h < 1 || c.getContext('2d').getImageData((r.left - b.left) * k, (top - b.top) * k, r.width * k, h * k).data.every((v) => v === 0); }));
   await check('말하기: 적는 칸이 구멍으로 보인다', ['#talk-send', '#talk-text']); await shot('4-shelter');
   await page.locator('#talk-close').tap();
-  await page.locator('#actions button').first().tap(); await page.waitForTimeout(200); const pick = page.locator('#actions button', { hasText: '가구' }).first(); if (await pick.count()) { await pick.tap(); await check('쉼터의 가구 창이 읽힌다', ['.sheet-head strong', '#sheet-close', '#choices button']); await page.locator('#sheet-close').tap(); }
+  await page.locator('#actions button', { hasText: '꾸미기' }).tap(); await page.waitForTimeout(200); const pick = page.locator('#actions button', { hasText: '가구' }).first(); if (await pick.count()) { await pick.tap(); await check('쉼터의 가구 창이 읽힌다', ['.sheet-head strong', '#sheet-close', '#choices button']); await page.locator('#sheet-close').tap(); }
   // 들어가기 전의 고르는 화면(로비)과 초대 창. 온라인에 닿지 않으므로 숨긴 것을 풀어 모양만 본다
   await g(() => { for (const id of ['lobby', 'google-sign-in', 'create-room', 'resume-room']) document.getElementById(id).hidden = false; });
   await check('쉼터의 고르는 화면이 읽힌다', ['.lobby-panel h2', '#lobby-status', '#google-sign-in', '#create-room', '#resume-room', '.lobby-panel a']); await shot('4b-lobby');

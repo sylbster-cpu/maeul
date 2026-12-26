@@ -76,7 +76,7 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   const lead = createLead(), rest = () => { if (lead.cancel() && hunt) halt(hunt); };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !idle() || lead.id !== null || hunt.bow) return; const at = view.hit(e.clientX, e.clientY); if (!at) return; homeward = false;
-    const solid = at.no !== undefined || !!at.gate;
+    const solid = !!at.gate;
     if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); } // 이어서 누르고 있으면 그쪽으로 걷는다
     else if (at.gate) { homeward = true; walkTo(hunt, 0, 99); } else walkTo(hunt, at.x, at.z);
     lead.down(e.pointerId, e.clientX, e.clientY, { solid }); canvas.setPointerCapture?.(e.pointerId);

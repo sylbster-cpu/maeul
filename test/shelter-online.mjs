@@ -413,7 +413,7 @@ export default async function onlineShelter(page,{out,logs}){
   say('걷기 화면의 아래 줄 버튼 넷과 무대의 몸짓 줄이 들어가고 글자가 잘리지 않는다',await page.evaluate(()=>{
     const list=[...document.querySelectorAll('#actions button')],social=[...document.querySelectorAll('#social button')].filter(b=>!b.hidden);
     const stage=document.getElementById('stage').getBoundingClientRect(),row=document.getElementById('social').getBoundingClientRect();
-    return list.map(b=>b.id).join()==='build,refresh-room,invite,trade'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
+    return list.map(b=>b.id).join()==='refresh-room,invite,trade,build'&&social.map(b=>b.id).join()==='talk-open,wave,clap,sit'&&
       row.right<=stage.right&&row.bottom<=stage.bottom&&
       [...list,...social].every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=44);}));
   // 친구가 내 곁으로 와서 인사한다. 화면 밖의 친구로는 손인사가 보이는지 알 수 없다(2026-12-04 GPT 의견: 전에는 그림에 친구가 없었다)

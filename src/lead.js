@@ -6,7 +6,17 @@ export const FLICK = 0.15; // 이보다 짧게 스친 것은 끌기가 아니다
 export const HOLD = 0.35; // 땅을 이만큼 누르고 있으면 끌지 않아도 따라 걷는다
 export const SLOW_TAP = 0.7; // 끌지 않고 이 안에 떼면 천천히 누른 것이다. 멈추지 않고 누른 곳까지 간다
 export const EVERY = 0.12; // 갈 곳을 다시 정하는 사이(초)
+export const NEAR = 0.45, AGAIN = 0.9; // 손가락에 이만큼(칸) 다가가면 서고, 이만큼 멀어지면 다시 걷는다. 같으면 가다 서다 한다
 export const BLOCKED = 0.6; // 길이 막힌 곳을 가리키는 동안에는 드물게 찾는다(길 찾기가 마을을 다 훑는다)
+
+// 따라 걷는 동안 할 일: 'stop'(다 왔다), 'go'(갈 곳을 새로 정한다), null(가던 대로 둔다).
+// 갈 곳이 그대로면 새로 정하지 않는다. 새로 정할 때마다 막힌 시간이 지워져 모서리에서 돌아가지 못한다
+export function leadStep({ x, z }, to, { walking = false, dest = null } = {}) {
+  const d = Math.hypot(to.x - x, to.z - z);
+  if (d < NEAR) return walking ? 'stop' : null;
+  if (!walking) return d < AGAIN ? null : 'go';
+  return dest && Math.hypot(to.x - dest.x, to.z - dest.z) < 0.25 ? null : 'go';
+}
 
 export function createLead({ clock = () => performance.now() / 1000 } = {}) {
   let p = null;
@@ -34,5 +44,6 @@ export function createLead({ clock = () => performance.now() / 1000 } = {}) {
     blocked() { if (p) p.next = BLOCKED; },
     get on() { return !!p?.on; },
     get id() { return p ? p.id : null; },
+    get at() { return p && { x: p.x, y: p.y }; },
   };
 }

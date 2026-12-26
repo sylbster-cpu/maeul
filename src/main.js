@@ -330,7 +330,7 @@ async function start(saved = {}) {
     if (trail.fading) return;
     if (trail.lastS != null) {
       const ds = (n.s - trail.lastS) * trail.dir;
-      if (!character.walking || Math.abs(ds) > 0.6 || input.moveDirection()) trail.against = 0;
+      if (!character.walking || Math.abs(ds) > 0.6 || input.moveDirection() || input.leading) trail.against = 0;
       else if (ds < -1e-4) trail.against -= ds;
       else if (ds > 1e-4) trail.against = 0;
       if (trail.against > 1.2) { flipTrail(); trail.lastS = n.s; return; }

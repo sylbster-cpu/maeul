@@ -40,7 +40,7 @@ export default async function deedsTour(page, { out, logs }) {
   const left = await look(), lead = left.deeds.at(-1); await page.screenshot({ path: `${out}-left.png` });
   say('왼손이면 주로 누를 단추가 왼쪽 아래 구석이고 막대가 오른쪽이다', lead.gold && left.deeds.every((d) => d.l >= lead.l - 1 && d.b <= lead.b + 1 && !cross(d, left.dock) && !left.hint.some((o) => cross(d, o))) && lead.l < 24 && left.dock.r > W - 24, JSON.stringify([left.deeds, left.dock, left.hint]));
   const back = page.url();
-  for (const [path, ready, gold] of [['/island.html', () => window.__isle && !window.__isle.view.sailing, '소라 줍기'], ['/hunt.html', () => !!window.__hunt, null], ['/wood.html', () => !!window.__wood, null], ['/shelter.html?preview=1', () => window.__shelterPreview && document.getElementById('loading').hidden, '꾸미기']]) {
+  for (const [path, ready, gold] of [['/island.html', () => window.__isle && !window.__isle.view.sailing, '소라 줍기'], ['/hunt.html', () => !!window.__hunt, '활'], ['/wood.html', () => !!window.__wood, '숲으로'], ['/shelter.html?preview=1', () => window.__shelterPreview && document.getElementById('loading').hidden, '꾸미기']]) {
     await page.goto(new URL(path, back).href); await until(ready, null, 60000); await until(() => document.querySelectorAll('#actions button').length > 1); await frames(4);
     const b = await g(() => [...document.querySelectorAll('#actions button')].filter((e) => e.offsetParent).map((e) => ({ n: e.textContent.trim(), l: e.getBoundingClientRect().left })));
     say(`${path.slice(1, 6)}: 왼손이면 줄의 끝 단추가 맨 왼쪽이다`, b.length > 1 && b.at(-1).l === Math.min(...b.map((v) => v.l)) && (!gold || b.at(-1).n === gold), JSON.stringify(b)); await page.screenshot({ path: `${out}-left-${path.slice(1, 5)}.png` });

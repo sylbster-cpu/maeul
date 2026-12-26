@@ -137,8 +137,9 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
       return [g.ready ? button(`꿀 ${g.count}병 뜨기`, g.count === HONEY.many ? '벌이 많이 모였습니다' : '벌이 적게 모였습니다', 'harvest', honey) : waiting('꿀이 모이는 중', g.left, HONEY.full, '벌이 많이 모이는 자리에 두면 꿀이 더 찹니다.')];
     }
     const i = Number(id), g = sheepGrowth(s, i, ms(), today()), out = [];
-    if (!g.brushedToday) out.push(button('빗어 주기', SHEEP[i].label, 'brush', () => brush(i)));
-    out.push(g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? `${g.brushedToday ? '내일' : '지금'} 한 번 더 빗으면 훨씬 늘어납니다` : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.'));
+    const comb = g.brushedToday ? null : button('빗어 주기', SHEEP[i].label, 'brush', () => brush(i));
+    const wool = g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? `${g.brushedToday ? '내일' : '지금'} 한 번 더 빗으면 훨씬 늘어납니다` : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.');
+    out.push(...(g.ready ? [comb, wool] : [wool, comb]).filter(Boolean)); // 줄의 끝이 지금 할 수 있는 일이다
     return out;
   }
   // 단추 줄이 달라졌는지 견줄 짧은 글. 달라졌을 때만 요소를 새로 만든다

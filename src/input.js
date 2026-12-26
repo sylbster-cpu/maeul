@@ -5,7 +5,7 @@ import { cellKey, clearCommands, layerOf, seatSpots } from './state.js';
 import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
-import { createLead } from './lead.js';
+import { createLead, leadStep, SLIP } from './lead.js';
 
 const KEY_HINTS = {
   walkYard: '땅을 누르거나 WASD로 걷습니다. 집을 누르면 들어갑니다.',
@@ -232,8 +232,10 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   // 첫 손가락이 줄을 당기지 않게 하려는 것이다. 판정은 처음 닿은 때로 하므로 기다린 만큼 불리하지 않다
   // 누른 채 끌면 손가락을 따라 걷는다(src/lead.js). 갈 곳은 화면마다 update 가 정한다
   const lead = createLead();
-  const LEAD_FAR = 9, LEAD_NEAR = 0.45; // 한 번에 정하는 가장 먼 곳, 이보다 가까우면 선다(칸)
-  function endLead() { if (lead.cancel()) character.stop(); }
+  const LEAD_FAR = 9; // 한 번에 정하는 가장 먼 곳(칸)
+  // held: 끄는 사이 숲길을 드나들어 카메라가 바뀌었다. 손가락을 다시 움직일 때까지 가던 길을 간다
+  let held = null, chase = false, aim = null;
+  function endLead() { held = null; if (lead.cancel()) character.stop(); }
   const PINCH_WAIT = 70;
   let pendingPull = 0;
 
@@ -269,6 +271,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
     if (s.mode === 'walk' && !s.press.dark) {
       const hit = view.pickFront(e.clientX, e.clientY);
+      held = aim = null; chase = view.chasing;
       lead.down(e.pointerId, e.clientX, e.clientY, { solid: !!(hit?.special || hit?.ref || (at && fishing?.isWater(at.pt))) });
     }
     if (!at || s.mode !== 'build') return;
@@ -540,14 +543,23 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     // 화면마다 부른다. 누른 채 끌고 있으면 손가락이 가리키는 땅으로 간다. 창이 열리거나 화면이 바뀌면 그만둔다
     update(dt) {
       if (lead.id === null) return;
-      if (s.mode !== 'walk' || keys.size || fishing?.holding || canvas.classList.contains('fading')) { endLead(); return; }
+      if (s.mode !== 'walk' || keys.size || fishing?.holding || (held && held.place !== character.place)) { endLead(); return; }
+      const dark = canvas.classList.contains('fading');
+      if (dark && !lead.on) { endLead(); return; }
+      if (!held && lead.on && (dark || view.chasing !== chase)) held = { ...lead.at, place: character.place };
+      if (dark) return;
+      chase = view.chasing;
+      if (held) { if (Math.hypot(lead.at.x - held.x, lead.at.y - held.y) < SLIP) return; held = null; }
       const to = lead.step(dt); if (!to) return;
       if (document.querySelector('dialog[open]')) { endLead(); return; }
       if (to.first) { fishing?.cancel(); travel.cancel(); learned(); }
       const pt = view.groundPoint(to.x, to.y); if (!pt) return; // 하늘을 가리키면 가던 대로 간다
-      const dx = pt.x - character.pos.x, dz = pt.z - character.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, LEAD_FAR / d);
-      if (d < LEAD_NEAR) { character.stop(); return; }
-      character.goTo(character.pos.x + dx * k, character.pos.z + dz * k);
+      // 숲길은 카메라가 낮아 발밑을 가리키면 땅에서는 한 걸음도 안 된다. 가리킨 쪽으로 더 멀리 간다
+      const dx = pt.x - character.pos.x, dz = pt.z - character.pos.z, d = Math.hypot(dx, dz), k = Math.min(view.chasing ? 4 : 1, LEAD_FAR / d);
+      const goal = { x: character.pos.x + dx * k, z: character.pos.z + dz * k }, act = leadStep(character.pos, goal, { walking: character.walking, dest: aim });
+      if (act === 'stop') character.stop();
+      if (act !== 'go') return;
+      aim = goal; character.goTo(goal.x, goal.z);
       if (character.routeBlocked) lead.blocked();
     },
     get leading() { return lead.on; },

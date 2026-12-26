@@ -72,9 +72,9 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
 
   // ---- 단추 ----
   function actions() {
-    if (where < 0) return [['deep', '숲으로'], ['tools', '도구'], ['friend', friend ? `${josa(NEIGHBORS[friend].label, '과', '와')} 함께` : '함께 가기']];
+    if (where < 0) return [['friend', friend ? `${josa(NEIGHBORS[friend].label, '과', '와')} 함께` : '함께 가기'], ['tools', '도구'], ['deep', '숲으로']]; // 주로 누를 것이 줄의 끝이다
     if (facing()) return [['ring', '방울'], ['shine', '등불'], ['side', '비키기']];
-    const quiet = !meet.foes.length || meet.over === 'clear', more = where < GLADES - 1; return [...(more ? [['deep', '더 깊이']] : []), ...(quiet && !again ? [['again', '다시 만나기']] : []), ['back', '어귀로']];
+    const quiet = !meet.foes.length || meet.over === 'clear', more = where < GLADES - 1; return [['back', '어귀로'], ...(quiet && !again ? [['again', '다시 만나기']] : []), ...(more ? [['deep', '더 깊이']] : [])];
   }
   // 지금 하면 좋은 것을 밝힌다: 숨을 고르는 그늘이 있으면 등불, 귀 기울일 때면 방울
   const hot = () => (!facing() ? null : meet.foes.some((f) => !f.done && ringTime(meet, f)) ? 'ring' : meet.foes.some((f) => f.state === 'dazed') ? 'shine' : meet.foes.some((f) => f.state === 'tell' || f.state === 'strike') ? 'side' : null);

@@ -7,7 +7,7 @@ import { partOf } from './parts.js';
 import { createTogether } from './shelter-together.js';
 import { sayText, SEND_GAP_MS } from './shelter-presence.js';
 import { createTrading } from './trade-ui.js';
-import { createLead } from './lead.js';
+import { createLead, leadStep } from './lead.js';
 
 const $=id=>document.getElementById(id);
 const walkHint='누르거나 끌면 걷고, 두 손가락으로 둘러봅니다';
@@ -332,7 +332,7 @@ function renderBar(){
 }
 // 누른 채 끌면 손가락을 따라 걷는다. 가는 곳은 자주 바뀌므로 친구에게는 2.5초에 한 번만 알린다(서버 쓰기가 늘지 않게)
 const lead=createLead(),LEAD_TELL=2.5;
-let leadTold=0;
+let leadTold=0,leadAim=null;
 function endLead(){if(lead.cancel()&&!view.character.sitting){view.character.stop();together?.settle();}}
 function follow(dt){
   if(lead.id===null)return;
@@ -340,8 +340,10 @@ function follow(dt){
   leadTold+=dt;
   const to=lead.step(dt),p=to&&view.groundPoint(to.x,to.y);if(!p)return;
   const c=view.character;
-  if(Math.hypot(p.x-c.pos.x,p.z-c.pos.z)<0.4){if(!c.sitting)c.stop();return;}
-  view.walkTo(p.x,p.z);
+  const act=leadStep(c.pos,p,{walking:c.walking,dest:to.first?null:leadAim});
+  if(act==='stop'&&!c.sitting)c.stop();
+  if(act!=='go')return;
+  leadAim={x:p.x,z:p.z};view.walkTo(p.x,p.z);
   if(c.routeBlocked)lead.blocked();
   if(to.first||leadTold>=LEAD_TELL){leadTold=0;const at=c.destination;if(at)together?.walk(at);syncPose();}
 }
@@ -432,7 +434,7 @@ async function start(){
     canvas.addEventListener('pointerdown',e=>{
       if(e.button!==0||sheet)return;
       fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(fingers.size===2){endLead();down=null;pair=middle();canvas.setPointerCapture(e.pointerId);return;}
+      if(fingers.size===2){endLead();if(view.character.walking&&!view.character.sitting){view.character.stop();together?.settle();}down=null;pair=middle();canvas.setPointerCapture(e.pointerId);return;}
       if(!e.isPrimary||fingers.size>1)return;
       if(mode==='walk')lead.down(e.pointerId,e.clientX,e.clientY,{solid:!!view.hit(e.clientX,e.clientY)?.item});
       down={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false};
