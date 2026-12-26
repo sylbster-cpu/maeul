@@ -1,11 +1,12 @@
 // 다른 화면으로 들어가는 어귀의 흐름(2026-12-26, thicket-play.js 에서 떼어 냄). 숲 어귀(그늘숲)와 깊은 숲 어귀가 함께 쓴다.
 // 어귀를 누르면 그 앞으로 걸어가고, 앞에 서면 들어가는 단추가 나온다. three.js 를 부르지 않는다
+import { gateSight } from './gates.js';
 const REACH = 0.9, LEAVE = 1.6;
 export const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 // place: { x, z, stand }, art: { select, update }, name: 단추 묶음의 이름, label 과 note: 단추의 글
 export function createEntrance({ place, name, label, note, character, view, input, ui, art, guest = false, canUse = () => true, idle = () => true, enter = () => {} }) {
-  let time = 0; const show = () => art.update(time, character.place === 'yard' ? character.pos : null, view.viewSize);
+  let time = 0; const show = () => art.update(time, character.place === 'yard' ? character.pos : null, gateSight(view));
   if (guest) return { action() {}, update(dt) { time += dt; show(); }, get focused() { return false; } }; // 친구 집을 구경하는 동안에는 모습만 보인다
   let picked = false, intent = false, dest = null, near = false, regain = false; const { stand } = place, gap = () => Math.hypot(character.pos.x - stand.x, character.pos.z - stand.z);
   function action() {

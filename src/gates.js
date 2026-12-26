@@ -13,8 +13,16 @@ export const GATES = Object.freeze([
   { id: 'deepwood', at: [DEEPWOOD.x, DEEPWOOD.z + 0.7], lamps: [[DEEPWOOD.x - 2.05, DEEPWOOD.z + 0.65], [DEEPWOOD.x + 2.05, DEEPWOOD.z + 0.65]], face: Math.PI, mote: 0xf6e27a },
   { id: 'dock', at: [PIER, shoreZ(PIER)], lamps: [[PIER - 1.15, shoreZ(PIER) + 0.35], [PIER + 1.15, shoreZ(PIER) + 0.35]], face: 0, mote: 0xffffff },
   { id: 'trail', at: [-14.6, -1.95], lamps: [[-14.75, -4.15], [-14.45, 0.2]], face: -Math.PI / 2, mote: 0xf2c56b },
-  { id: 'shelter', at: [SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2 + 0.5, SHELTER_HOUSE.z], lamps: [-1.5, 1.5].map((z) => [SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2 + 0.35, SHELTER_HOUSE.z + z]), face: -Math.PI / 2, mote: 0xffd98a },
+  // 쉼터: 창(±1.6)을 가리지 않게 집 모서리에 선다
+  { id: 'shelter', at: [SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2 + 0.5, SHELTER_HOUSE.z], lamps: [-2.6, 2.6].map((z) => [SHELTER_HOUSE.x + SHELTER_HOUSE.w / 2 + 0.35, SHELTER_HOUSE.z + z]), face: -Math.PI / 2, mote: 0xffd98a },
 ].map(({ at, lamps, ...g }) => Object.freeze({ ...g, at: Object.freeze(at), lamps: Object.freeze(lamps.map(Object.freeze)) })));
+
+// 화면에 들어오는 거리(칸). 입구의 그림은 모두 이 안에서만 그린다. 화면 안에서 갑자기 나타나지 않도록 카메라가 보는 넓이로 셈한다.
+// 내려다보는 카메라: 가로와 (기울어 늘어난) 세로의 대각선에 등불의 키만큼을 더한다. 뒤따르는 카메라: 안개 끝(38칸)까지
+export function gateSight(view) {
+  if (view.chasing) return 40; const cam = view.activeCamera; if (!cam?.isOrthographicCamera) return Math.max(16, 8 + (view.viewSize || 0) * 1.2);
+  const tilt = Math.max(0.3, Math.abs(cam.matrixWorld.elements[9])); return Math.max(16, Math.hypot(Math.max(cam.right, -cam.left), Math.max(cam.top, -cam.bottom) / tilt) + 4);
+}
 
 export const GLOW_NEAR = 2.5, GLOW_FAR = 9;
 // 다가갈수록 밝아진다: 멀면 0, 앞에 서면 1

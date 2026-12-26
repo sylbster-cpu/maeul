@@ -40,11 +40,11 @@ export function createGateLights(parent, calm = false) {
   let last = 0;
   return {
     gates,
-    // who: 주인공의 자리(마당에 있을 때만). viewSize: 화면에 보이는 넓이
-    update(t, who, viewSize = 0) {
+    // who: 주인공의 자리(마당에 있을 때만). sight: 화면에 들어오는 거리(gates.js gateSight)
+    update(t, who, sight = 16) {
       const dt = Math.min(0.1, Math.max(0, t - last)); last = t;
       for (const g of gates) {
-        const [ax, az] = g.gate.at, on = !!who && Math.hypot(who.x - ax, who.z - az) < Math.max(16, 8 + viewSize * 1.2); if (on !== g.root.visible) g.root.visible = on; if (!on) continue;
+        const [ax, az] = g.gate.at, on = !!who && Math.hypot(who.x - ax, who.z - az) < sight; if (on !== g.root.visible) g.root.visible = on; if (!on) continue;
         const want = gateGlow(g.gate, who), k = g.k < 0 ? want : g.k + (want - g.k) * Math.min(1, dt * 5);
         if (Math.abs(k - g.k) > 0.002) { g.k = k; g.lamp.material.color.copy(dim).lerp(lit, k); g.pool.material.opacity = 0.35 + k * 0.5; }
         if (!g.motes) continue; const shown = k > 0.05; if (shown !== g.motes.visible) g.motes.visible = shown; if (!shown) continue;

@@ -31,9 +31,9 @@ export function createDockView(parent, calm = false) {
       const all = new THREE.Group(); for (const id of ids) { const [x, y, z] = SHELF_SPOTS[FIND_ORDER.indexOf(id)], f = buildFind(id); f.scale.setScalar(1.25); f.position.set(x, y, z); all.add(f); } left.add(bake(all));
     },
     select(key) { ring.visible = !!key; if (key) { const { stand } = DOCK[key]; ring.position.set(stand.x, 0.02, stand.z); } },
-    // who: 주인공의 자리(마당에 있을 때만). viewSize: 화면에 보이는 넓이. 감춘 것은 눌리지 않게 누르는 자리도 함께 끈다
-    update(t, who, viewSize = 0) {
-      const on = !!who && Math.hypot(who.x - DOCK.pier.x, who.z - 30) < Math.max(15, 8 + viewSize * 1.2); if (on !== root.visible) { root.visible = on; for (const g of targets) g.visible = on; }
+    // who: 주인공의 자리(마당에 있을 때만). sight: 화면에 들어오는 거리(gates.js gateSight). 감춘 것은 눌리지 않게 누르는 자리도 함께 끈다
+    update(t, who, sight = 16) {
+      const on = !!who && Math.hypot(who.x - DOCK.pier.x, who.z - 30) < sight; if (on !== root.visible) { root.visible = on; for (const g of targets) g.visible = on; }
       if (on && !calm) { boat.position.y = Math.sin(t * 1.3) * 0.04; boat.rotation.x = Math.sin(t * 1.1) * 0.025; boat.rotation.z = Math.sin(t * 0.9 + 1) * 0.03; }
     },
     get left() { return shown ? shown.split(',') : []; },

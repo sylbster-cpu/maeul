@@ -1,6 +1,7 @@
 // 바닷가의 나루(2026-12-24, 17단계). 배를 누르면 나루로 걸어가고, 앞에 서면 조개섬(island.html)으로 떠나는 단추가 나온다.
 // 돌단에는 섬에서 찾은 것을 종류마다 하나씩 올려 둔다. 마을에 남는 것이라 다시 내리지 않는다. 광장 작업대에서 만들 것(goods)도 여기서 준다.
 // 기록은 isle.js 의 명령으로만 바꾸고 다른 기록과 다른 열쇠(maeul:isle)에 둔다. three.js 를 부르지 않는다
+import { gateSight } from './gates.js';
 import { DOCK } from './dock.js';
 import { FINDS, FIND_ORDER, ISLE_KEY, ISLE_MAKES, ISLE_MAKE_ORDER, createIsleBook, createIsleSaver, createIsleState, foundCount, isleCostText, isleLeft, isleMade, isleMakeCheck, isleNeeds, isleSpend, isLeft } from './isle.js';
 import { kstSlot } from './gathering.js';
@@ -26,7 +27,7 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
   }
   let book = null, time = 0;
   // 친구 집을 구경하는 동안에는 나루의 모습만 보인다(내 배와 돌단은 내 마을에 있다)
-  if (guest) return { store: null, loadProblem: '', action() {}, bookTab, goods: null, subscribe() { return () => {}; }, refreshFromStorage() {}, update(dt) { time += dt; art.update(time, character.place === 'yard' ? character.pos : null, view.viewSize); }, get focused() { return null; } };
+  if (guest) return { store: null, loadProblem: '', action() {}, bookTab, goods: null, subscribe() { return () => {}; }, refreshFromStorage() {}, update(dt) { time += dt; art.update(time, character.place === 'yard' ? character.pos : null, gateSight(view)); }, get focused() { return null; } };
 
   book = createIsleBook(storage); const { store } = book, listeners = new Set();
   let selected = null, intent = false, dest = null, busy = false, guard = 0, sign = null, focus = null, regain = false;
@@ -91,7 +92,7 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
       else if (intent && !character.walking) { intent = false; character.face?.(DOCK[selected].x, DOCK[selected].z); sign = null; }
     }
     drawActions(canUse() && yard && walk && idle());
-    art.update(time, yard ? character.pos : null, view.viewSize);
+    art.update(time, yard ? character.pos : null, gateSight(view));
   }
   // give: 주민에게 건네거나(neighbors-play.js) 장터에 판다(market-play.js). 명령 하나로 적는다
   return { store, loadProblem: book.problem, update, action, bookTab, goods, give: book.record, refreshFromStorage: book.reload, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, get focused() { return focus; } };

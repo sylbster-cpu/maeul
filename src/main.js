@@ -65,6 +65,7 @@ import { createThicket } from './thicket-play.js';
 import { createDeepwood } from './deepwood-play.js';
 import { createDeepwoodView, createThicketView } from './thicket-view.js';
 import { createGateLights } from './gate-lights.js';
+import { gateSight } from './gates.js';
 import { createFestival } from './festival-play.js';
 import { createFestivalView } from './festival-view.js';
 import { createYear } from './year-play.js';
@@ -797,7 +798,7 @@ async function start(saved = {}) {
     squirrels?.update(dt);
     trailCritters?.update(dt);
     puddles?.update(dt);
-    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt); gateLights?.update(performance.now() / 1000, character.place === 'yard' ? character.pos : null, view.viewSize);
+    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt); gateLights?.update(performance.now() / 1000, character.place === 'yard' ? character.pos : null, gateSight(view));
     neighbors?.update(dt); festival?.update(dt); year?.update(dt);
     trailFrame();
     view.update(dt, character.pos);
