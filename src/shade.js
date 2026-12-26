@@ -25,17 +25,19 @@ export const GEAR = Object.freeze({
   shoes: Object.freeze({ rest: Object.freeze([1, 0.8, 0.62]) }), // 다시 비킬 수 있을 때까지의 시간에 곱한다
 });
 export const FLAME = 4; // 불씨의 수
+// 함께 온 주민이 돕는 법(2026-12-26). lamp: 숨을 고르는 상대를 이따금 함께 비춘다, ember: 꺼진 불씨를 빈터마다 한 번 되살린다, bell: 방울이 울릴 때가 길어진다
+export const PAL = Object.freeze({ lamp: Object.freeze({ every: 6 }), ember: Object.freeze({ after: 2.2 }), bell: Object.freeze({ open: 0.16, most: 0.54 }) }); // most: 늘어나도 이만큼까지다(다시 울리는 데 0.7초라, 더 길면 두드리기만 해도 다 맞는다)
 const TAU = Math.PI * 2, hyp = Math.hypot;
 const turn = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const inside = (o, r) => { const d = hyp(o.x, o.z), m = FIELD - r; if (d > m) { o.x *= m / d; o.z *= m / d; } };
 
-// 한 판을 연다. foes: 상대의 이름들. gear: { lamp, bell, shoes } 단계. flame: 남은 불씨. friend: 함께 온 주민이 있는가
-export function startMeet({ foes, gear = {}, flame = FLAME, friend = false, random = Math.random }) {
+// 한 판을 연다. foes: 상대의 이름들. gear: { lamp, bell, shoes } 단계. flame: 남은 불씨. friend: 함께 온 주민이 돕는 법(PAL 의 하나. 없으면 null)
+export function startMeet({ foes, gear = {}, flame = FLAME, friend = null, random = Math.random }) {
   const n = foes.length;
   return {
     time: 0, flame, over: null, gear: { lamp: gear.lamp || 0, bell: gear.bell || 0, shoes: gear.shoes || 0 }, hits: 0,
     self: { x: 0, z: 4.2, face: Math.PI, goal: null, dash: 0, dashDir: [0, 0], dashRest: 0, safe: 0, rest: 0, act: null, actAt: -9 },
-    friend: friend ? { x: 1.3, z: 4.9, rest: 3, at: -9 } : null,
+    friend: friend ? { x: 1.3, z: 4.9, rest: friend === 'ember' ? 0 : 3, at: -9, to: null, help: friend, spare: 1 } : null,
     foes: foes.map((id, i) => { const a = Math.PI + (i - (n - 1) / 2) * 0.9; return { id, no: i, x: Math.sin(a) * 3.2, z: Math.cos(a) * 3.2, face: a + Math.PI, state: 'roam', t: 0, wait: 1.1 + i * 0.9 + random() * 0.5, left: KINDS[id].need, calm: 0, form: null, aim: null, dir: [0, 1], from: null, veer: random() < 0.5 ? 1 : -1, feint: false, done: null }; }),
     events: [], random,
   };
@@ -82,8 +84,9 @@ export function shine(m, to = null) {
   }
   say(m, 'shine', { hit }); return true;
 }
+const bellOpen = (m) => { const open = GEAR.bell.open[m.gear.bell]; return m.friend?.help === 'bell' ? Math.max(open, Math.min(PAL.bell.most, open + PAL.bell.open)) : open; };
 // 방울을 울릴 때인가: 덤비기 바로 전의 짧은 동안
-export const ringTime = (m, f) => f.state === 'tell' && !f.feint && KINDS[f.id].tell - f.t <= GEAR.bell.open[m.gear.bell];
+export const ringTime = (m, f) => f.state === 'tell' && !f.feint && KINDS[f.id].tell - f.t <= bellOpen(m);
 export function ring(m) {
   const s = m.self; if (m.over || s.rest > 0) return false; s.goal = null; s.rest = GEAR.bell.rest; s.act = 'ring'; s.actAt = m.time; let hit = 0, early = 0;
   for (const f of m.foes.filter(awake)) {
@@ -93,10 +96,13 @@ export function ring(m) {
       if (f.calm >= need) finish(m, f, 'friend');
     } else if (f.state === 'tell') early++;
   }
+  if (hit && m.friend?.help === 'bell') { m.friend.at = m.time; m.friend.to = m.foes.find((f) => f.t === 0 && ['hush', 'friend'].includes(f.state))?.no ?? null; }
   say(m, 'ring', { hit, early }); return true;
 }
 export const calmNeed = (id) => Math.ceil(KINDS[id].need / 2) + (id === 'stag' ? 0 : 1);
-function finish(m, f, how) { f.done = how; f.state = how; f.t = 0; f.aim = null; say(m, how, { no: f.no, id: f.id }); if (!m.foes.some(awake)) { m.over = 'clear'; say(m, 'clear'); } }
+// 불씨를 돌보는 주민이 꺼진 불씨 하나를 되살린다. 빈터마다 한 번이고, 기다리는 동안 빈터가 끝나면 그때 되살린다
+function mend(m) { const c = m.friend; if (c?.help !== 'ember' || !m.hits || !c.spare || m.flame <= 0 || m.flame >= FLAME) return; c.spare--; m.flame++; c.at = m.time; c.to = null; say(m, 'ember', { flame: m.flame }); }
+function finish(m, f, how) { f.done = how; f.state = how; f.t = 0; f.aim = null; say(m, how, { no: f.no, id: f.id }); if (!m.foes.some(awake)) { mend(m); m.over = 'clear'; say(m, 'clear'); } }
 
 // 덤비는 자리에서 점 p 까지의 여유(0 보다 작으면 닿는다)
 export function clear(f, p) {
@@ -113,7 +119,7 @@ function aimAt(m, f) {
   else { const q = Math.min(d, form.reach); f.aim = { shape: 'spot', x: f.x + dx / d * q, z: f.z + dz / d * q, r: form.r }; }
 }
 function touch(m, f) {
-  const s = m.self; if (s.safe > 0 || s.dash > 0) return; m.flame--; m.hits++; s.safe = SELF.safe; s.goal = null; const d = hyp(s.x - f.x, s.z - f.z) || 1; s.x += (s.x - f.x) / d * 0.8; s.z += (s.z - f.z) / d * 0.8; inside(s, SELF.size); say(m, 'hurt', { flame: m.flame });
+  const s = m.self; if (s.safe > 0 || s.dash > 0) return; m.flame--; m.hits++; s.safe = SELF.safe; s.goal = null; const d = hyp(s.x - f.x, s.z - f.z) || 1; s.x += (s.x - f.x) / d * 0.8; s.z += (s.z - f.z) / d * 0.8; inside(s, SELF.size); if (m.friend?.help === 'ember' && m.friend.rest <= 0) m.friend.rest = PAL.ember.after; /* 기다리는 동안 또 맞아도 처음부터 다시 기다리지 않는다 */ say(m, 'hurt', { flame: m.flame });
   if (m.flame <= 0) { m.over = 'out'; say(m, 'out'); }
 }
 // 한 걸음 흐른다. dt 는 0.05 를 넘지 않게 부른다. 일어난 일(events)은 부른 쪽이 읽고 비운다
@@ -143,10 +149,13 @@ export function stepMeet(m, dt) {
     } else if (f.state === 'dazed' ? f.t >= k.rest : f.state === 'hush' && f.t >= GEAR.bell.hush) { f.state = 'roam'; f.t = 0; f.wait = k.gap * (0.8 + m.random() * 0.4); f.veer *= m.random() < 0.5 ? 1 : -1; }
     if (m.over) return m;
   }
-  // 함께 온 주민: 뒤를 따르다 이따금 숨을 고르는 상대를 비춘다. 혼자 이기지는 않게 마지막 하나는 남긴다
+  // 함께 온 주민: 뒤를 따르며 저마다의 법으로 돕는다
   const c = m.friend; if (c) {
     const dx = s.x - c.x, dz = s.z - c.z, d = hyp(dx, dz); if (d > 1.7) { const q = Math.min(d - 1.7, 3.8 * dt); c.x += dx / d * q; c.z += dz / d * q; } c.rest -= dt;
-    const f = c.rest <= 0 && m.foes.find((q) => awake(q) && q.state === 'dazed' && q.left > 1); if (f) { f.left--; c.rest = 6; c.at = m.time; say(m, 'help', { no: f.no, left: f.left }); }
+    // 꺼진 불씨를 조금 뒤에 되살린다. 다 꺼지면 늦다
+    if (c.rest <= 0 && !m.over) mend(m);
+    // 비추어 주되 혼자 이기지는 않게 마지막 하나는 남긴다
+    const f = c.help === 'lamp' && c.rest <= 0 && m.foes.find((q) => awake(q) && q.state === 'dazed' && q.left > 1); if (f) { f.left--; c.rest = PAL.lamp.every; c.at = m.time; c.to = f.no; say(m, 'help', { no: f.no, left: f.left }); }
   }
   return m;
 }
