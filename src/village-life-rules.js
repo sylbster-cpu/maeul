@@ -276,8 +276,17 @@ export const LOOK_KEY='maeul:resident-look',BOOK_KEY='maeul:insects',QUALITY_KEY
 const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 export function readLook(raw){try{const v=JSON.parse(raw);if(v?.version===1&&hasOwn(COATS,v.coat)&&hasOwn(HAIRS,v.hair))return {coat:v.coat,hair:v.hair};}catch{}return {...DEFAULT_LOOK};}
 export function changeLook(old,cmd){if(cmd?.type!=='look'||!hasOwn(COATS,cmd.coat)||!hasOwn(HAIRS,cmd.hair))return null;return {look:{coat:cmd.coat,hair:cmd.hair},inverse:{type:'look',...old}};}
-export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,quality==='light'?1:2);}
-export function browserQuality(){try{return window.localStorage.getItem(QUALITY_KEY)==='light'?'light':'standard';}catch{return 'standard';}}
+// 화면의 품질. standard(기본)는 기기 배율의 2배까지, sharp(선명, 2026-12-26)는 3배까지, light(가볍게)는 1배로 그린다.
+// 3배는 그릴 점이 2.25배라 느려지거나 뜨거워질 수 있어 고른 사람만 쓴다. 나무의 단계와 그림자는 기본과 같다
+export const QUALITY_CAPS=Object.freeze({light:1,standard:2,sharp:3}),QUALITY_NAMES=Object.freeze({light:'품질 가볍게',standard:'품질 기본',sharp:'품질 선명'});
+export const qualityOf=(raw)=>hasOwn(QUALITY_CAPS,raw)?raw:'standard';
+export function pixelRatio(deviceRatio,quality){return Math.min(Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1,QUALITY_CAPS[qualityOf(quality)]);}
+// 단추를 누를 때의 다음 단계: 기본 → 선명 → 가볍게 → 기본. 기기의 배율이 2 이하면 선명이 기본과 같으므로 건너뛴다
+export function nextQuality(now,deviceRatio){
+  const q=qualityOf(now);
+  return q==='light'?'standard':q==='standard'&&pixelRatio(deviceRatio,'sharp')>pixelRatio(deviceRatio,'standard')?'sharp':'light';
+}
+export function browserQuality(){try{return qualityOf(window.localStorage.getItem(QUALITY_KEY));}catch{return 'standard';}}
 
 // ---- 연못가 개구리 (14단계 동물과 생태, 2026-12-23) ----
 // 비가 오면 세 마리, 맑은 저녁과 밤에는 두 마리, 새벽에는 한 마리가 연못가에 나와 앉는다. 맑은 낮에는 없다.

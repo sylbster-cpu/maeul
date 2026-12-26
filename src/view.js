@@ -11,7 +11,7 @@ import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
 import { createCommonsView } from './commons-view.js';
-import { pixelRatio, browserQuality } from './village-life-rules.js';
+import { pixelRatio, browserQuality, qualityOf } from './village-life-rules.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -1098,7 +1098,7 @@ export function createView({ canvas, assets, store }) {
     setLifeTargets(targets){lifeTargets=targets;},
     addLifeTargets(targets){lifeTargets=[...lifeTargets,...targets];}, // 밭 칸(farming-view.js)
     setQuality(next){
-      quality=next==='light'?'light':'standard';
+      quality=qualityOf(next);
       rain.setQuality(quality);snow.setQuality(quality);
       renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
       const size=shadowSize(quality);

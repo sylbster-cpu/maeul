@@ -86,7 +86,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   });
   const [entryX, entryZ] = ENTRANCE[0].split('_').map(Number);
   box(scene,path,2,0.07,1.55,entryX+1,-0.07,-0.78);
-  const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat);
+  const trunk=mat(0x96714b), leaves=[0x548c59,0x6da261,0x86b86c].map(mat); for(const m of leaves){m.vertexColors=true;m.map=surfaceMap('leaf');}
   const trunkGeo=new THREE.CylinderGeometry(0.18,0.28,1.65,7), leafGeo=canopyGeometry(1,{dense:true});
   const trees=new THREE.Group();scene.add(trees);
   function tree(x,z,scale) {

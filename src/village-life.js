@@ -1,6 +1,6 @@
 import { STALL_STYLE } from './stall-style.js';
 import { createGuideWalk } from './guide-walk.js';
-import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality } from './village-life-rules.js';
+import { FACILITIES,DESTINATIONS,PLAZA_STOPS,INSECTS,BUG_SITES,BUG_WANDER,BUG_LEAVE,BUG_APPEAR,pickBugSpot,catchNote,bugSpecies,bugNowNote,bugsToTurn,bugStamp,nextAlert,fleeReason,canCatch,CATCH_RADIUS,watchSpot,distance,emptyBook,readBook,bookPages,applyInsect,COATS,HAIRS,LOOK_KEY,BOOK_KEY,QUALITY_KEY,browserQuality,nextQuality,QUALITY_NAMES } from './village-life-rules.js';
 import { areaAt, nearCommonSolid, BENCH_SEATS } from './commons.js';
 import { showInsectBook } from './insect-book-ui.js';
 import { CRAFT, kstSlot } from './gathering.js';
@@ -251,8 +251,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       onCancel:()=>{cooking=null;if(dialog.open)craftPanel(true);}});
   }
   function stage(){if(!canUse())return;goMusic();}
-  function qualityToggle(){quality=quality==='light'?'standard':'light';view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=quality==='light'?'품질 가볍게':'품질 기본';}
-  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(quality==='light'?'품질 가볍게':'품질 기본',qualityToggle);
+  function qualityToggle(){quality=nextQuality(quality,window.devicePixelRatio);view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=QUALITY_NAMES[quality];}
+  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(QUALITY_NAMES[quality],qualityToggle);
   guideButton.dataset.art='guide';lookButton.dataset.art='look';qualityButton.dataset.art='quality';
   // 마을 안내는 아래 쟁반의 단추로 연다(2026-12-25). 쟁반에 그 단추가 없는 옛 쪽(page.html)에서는 전처럼 메뉴에 둔다
   const dockGuide=document.getElementById('open-guide');dockGuide?.addEventListener('click',()=>{if(fishing.phase!=='idle')ui.toast('낚시가 끝나면 안내를 볼 수 있습니다');else guide();}); // 수첩과 같다(fishing-ui.js)
