@@ -18,6 +18,7 @@ export default async function isleTour(page, { out, logs }) {
   const target = await until(() => window.__game.view.outside?.getObjectByName ? window.__game.view.outside.getObjectByName('Dock')?.visible : true);
   await g(() => window.__game.travel.lifeAction('life:dock:boat'));
   say('배를 누르면 나루로 걸어가 떠나는 단추가 나온다', target && await until((s) => !!document.querySelector(s), act('sail')) && await g(() => window.__game.dock.focused === 'boat'));
+  { const spots = []; for (const x of [20.6, 21.5, 23.5]) { await g((x) => window.__game.character.setPlace('yard', x, 30.4, 0), x); await page.waitForTimeout(120); spots.push(await g(() => window.__game.dock.focused)); } say('배 앞과 나루의 양옆 어디에 서도 떠나는 단추가 나온다', spots.every((k) => k === 'boat'), spots); await g(() => { window.__game.character.setPlace('yard', 22.5, 29.5, 0); }); await until((s) => !!document.querySelector(s), act('sail')); }
   await page.waitForTimeout(300); await shot('dock');
   await page.locator(act('sail')).tap(); await page.waitForURL(/island\.html/, { timeout: 20000 }); await ready('__isle');
   say('배를 타면 조개섬에 닿는다', await until(() => !window.__isle.busy && !window.__isle.view.sailing && document.querySelectorAll('#actions button').length === 3) && await g(() => window.__isle.where === 'shore'));

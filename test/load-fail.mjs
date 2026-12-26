@@ -38,7 +38,7 @@ export default async function loadFail(page, { out, logs }) {
   await other.route('**/src/market-play.js', async (route) => { if (!mixed) return route.continue(); const got = await route.fetch(); return route.fulfill({ response: got, body: (await got.text()).replace('export function createMarket(', 'export function createMarketOld(') }); });
   let opened = 0; other.on('framenavigated', () => { opened++; if (opened === 2 && !stay) mixed = false; }); let stay = false;
   await other.goto(`${origin}/`, { waitUntil: 'load' }); say('파일이 섞이면 저절로 새로 받아 연다', await other.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }).then(() => fetched.size > 100 && opened === 2, () => false), { opened, fetched: fetched.size });
-  mixed = stay = true; opened = 0; fetched.clear(); await other.evaluate(() => sessionStorage.removeItem('maeul-renew')); await other.goto(`${origin}/`, { waitUntil: 'load' }).catch(() => {}); const odd = other.locator('#load-again');
+  mixed = stay = true; opened = 0; fetched.clear(); await other.evaluate(() => sessionStorage.clear()); await other.goto(`${origin}/`, { waitUntil: 'load' }).catch(() => {}); const odd = other.locator('#load-again');
   const text = await odd.waitFor({ timeout: 15000 }).then(() => other.evaluate(() => document.getElementById('loading').textContent), () => ''); say('새로 받아도 섞여 있으면 되풀이하지 않고 알린다', text === '다 받지 못했습니다.다시 열기' && opened === 2, { text, opened });
   mixed = false; await odd.tap(); say('누르면 파일을 새로 받아 연다', await other.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }).then(() => fetched.size > 100, () => false), String(fetched.size)); await other.close();
   // 없어도 되는 것(여는 화면의 그림)만 받지 못했으면 단추 없이 연다
