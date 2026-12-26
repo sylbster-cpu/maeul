@@ -35,6 +35,17 @@ export default async function deedsTour(page, { out, logs }) {
   const mains = seen.filter((s) => s.main);
   say('어디서나 주로 누를 단추의 자리와 크기가 같다', mains.length === 4 && mains.every((s) => Math.abs(s.main.w - mains[0].main.w) < 1.5 && Math.abs(s.main.h - mains[0].main.h) < 1.5) && mains.every((s) => Math.abs(s.main.r - mains[0].main.r) < 1.5 && Math.abs(s.main.b - mains[0].main.b) < 1.5), JSON.stringify(mains.map((s) => [s.name, s.main.r, s.main.b, s.main.w, s.main.h])));
   say('단추가 나타나고 사라져도 3D 화면의 크기는 그대로다', seen.every((s) => s.canvas === empty.canvas), JSON.stringify([empty.canvas, seen.map((s) => s.canvas)]));
+  // 왼손: 메뉴에서 바꾸면 모두 왼쪽으로 오고, 다시 열어도 그대로다
+  await page.tap('#menu-toggle'); await page.tap('#hand-toggle'); say('메뉴에서 왼손으로 바꾼다', await g(() => document.getElementById('hand-toggle').getAttribute('aria-pressed') === 'true' && localStorage.getItem('maeul:hand') === 'left')); await page.screenshot({ path: `${out}-menu.png` }); await g(() => document.getElementById('menu-toggle').click()); await frames(20);
+  const left = await look(), lead = left.deeds.at(-1); await page.screenshot({ path: `${out}-left.png` });
+  say('왼손이면 주로 누를 단추가 왼쪽 아래 구석이고 막대가 오른쪽이다', lead.gold && left.deeds.every((d) => d.l >= lead.l - 1 && d.b <= lead.b + 1 && !cross(d, left.dock) && !left.hint.some((o) => cross(d, o))) && lead.l < 24 && left.dock.r > W - 24, JSON.stringify([left.deeds, left.dock, left.hint]));
+  const back = page.url();
+  for (const [path, ready, gold] of [['/island.html', () => window.__isle && !window.__isle.view.sailing, '소라 줍기'], ['/hunt.html', () => !!window.__hunt, null], ['/wood.html', () => !!window.__wood, null], ['/shelter.html?preview=1', () => window.__shelterPreview && document.getElementById('loading').hidden, '꾸미기']]) {
+    await page.goto(new URL(path, back).href); await until(ready, null, 60000); await until(() => document.querySelectorAll('#actions button').length > 1); await frames(4);
+    const b = await g(() => [...document.querySelectorAll('#actions button')].filter((e) => e.offsetParent).map((e) => ({ n: e.textContent.trim(), l: e.getBoundingClientRect().left })));
+    say(`${path.slice(1, 6)}: 왼손이면 줄의 끝 단추가 맨 왼쪽이다`, b.length > 1 && b.at(-1).l === Math.min(...b.map((v) => v.l)) && (!gold || b.at(-1).n === gold), JSON.stringify(b)); await page.screenshot({ path: `${out}-left-${path.slice(1, 5)}.png` });
+  }
+  await page.goto(back); await until(() => window.__ready && window.__game); say('다시 열어도 왼손 그대로다', await g(() => document.documentElement.dataset.hand === 'left' && document.querySelector('.dock').getBoundingClientRect().right > innerWidth - 24));
   await page.click('#mode-build'); await until(() => document.body.dataset.mode === 'build'); await frames(4);
   say('꾸미는 동안에는 할 일 단추가 없다', (await look()).deeds.length === 0);
   say('페이지 오류가 없다', !errors.length, errors.slice(0, 3).join());

@@ -14,6 +14,7 @@ import { createCharacter } from './character.js';
 import { createInput } from './input.js';
 import { createHistory } from './history.js';
 import { createUI } from './ui.js';
+import { useHand } from './hand.js';
 import { createAudio } from './audio.js';
 import { createTrailMusic } from './trail-music.js';
 import { createHaptics } from './haptics.js';
@@ -342,6 +343,7 @@ async function start(saved = {}) {
   // 화환 만들기 창(5단계). 재료 그림은 꾸미기 목록과 같은 그림을 쓴다
   const wreathUI = createWreathUI({ thumbs });
   // 화면 속도 표시(☰ 메뉴, 주소의 ?fps=1). 휴대폰에서 부드러움을 숫자로 알려 주기 위한 것 (src/fps-meter.js)
+  useHand({ button: document.getElementById('hand-toggle') });
   const fpsMeter = createFpsMeter({ button: document.getElementById('fps-toggle'), chip: document.getElementById('fps-chip'), storage: openStorage(), search: window.location.search });
   const ui = createUI({
     guest, canImport,

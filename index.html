@@ -88,6 +88,7 @@ img { max-width: 100%; }
 <link rel="modulepreload" href="src/lead.js">
 <link rel="modulepreload" href="src/history.js">
 <link rel="modulepreload" href="src/ui.js">
+<link rel="modulepreload" href="src/hand.js">
 <link rel="modulepreload" href="src/audio.js">
 <link rel="modulepreload" href="src/trail-music.js">
 <link rel="modulepreload" href="src/haptics.js">
@@ -427,6 +428,10 @@ img { max-width: 100%; }
   .deeds button { min-height: 52px; min-width: 96px; font-size: 14px; word-break: keep-all; }
   .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: min(144px, calc(100vw - 246px)); min-height: 66px; padding-inline: 8px; font-size: 15px; }
   .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop], [data-act=wait], [data-act=seed], [data-act=none], :disabled) { background: var(--accent); color: var(--accent-ink); border-color: #5a3820; }
+  /* 왼손(src/hand.js): 막대와 할 일 단추의 자리를 바꾼다. 줄의 끝(노란 단추)이 왼쪽 아래 구석이다 */
+  html[data-hand=left] body:not([data-mode="build"]) .dock { align-self: flex-end; }
+  html[data-hand=left] .deeds { left: 0; right: auto; align-items: flex-start; }
+  html[data-hand=left] .deeds .life-actions { flex-direction: row-reverse; justify-content: flex-end; }
   /* 씨앗 고르기는 셋을 견주므로 막대 위에 한 줄로 둔다. 아주 좁은 화면도 막대 위다 */
   .deeds:has(.life-actions:not([hidden]) [data-crop]) { width: 100%; max-width: 390px; bottom: calc(100% + 8px); }
   @media (max-width: 349px) { .deeds { width: 100%; bottom: calc(100% + 8px); } .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: 144px; } }
@@ -730,6 +735,7 @@ img { max-width: 100%; }
           <button type="button" id="help-toggle" aria-expanded="true" aria-controls="help">조작법</button>
           <button type="button" id="sound" aria-pressed="true">소리 켜짐</button>
           <button type="button" id="fps-toggle" aria-pressed="false">속도 표시 꺼짐</button>
+          <button type="button" id="hand-toggle" aria-pressed="false">오른손 단추</button>
           <button type="button" id="music-action" hidden>작은 연주</button>
           <div class="menu-row" role="group" aria-label="화면 크기">
             <span>화면 크기</span>

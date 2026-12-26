@@ -2,6 +2,7 @@
 import { loadAssets } from './assets.js';
 import { mountHunt } from './hunt-play.js';
 import { mountCanvas } from './page-canvas.js';
+import { useHand } from './hand.js';
 import { createAudio } from './audio.js';
 import { createHaptics } from './haptics.js';
 import { HUNT_KEY } from './hunt.js';
@@ -9,6 +10,7 @@ import { kstSlot, validDay } from './gathering.js';
 import { seasonNow } from './season.js';
 
 const $ = (id) => document.getElementById(id);
+useHand();
 mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('hunt-panel')].filter(Boolean), skip: '#hunt-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();
 let storage = null; try { storage = window.localStorage; } catch { /* 기록하지 못해도 둘러볼 수 있다 */ }
