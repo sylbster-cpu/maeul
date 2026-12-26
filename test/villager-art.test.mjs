@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildVillager } from '../src/villager-art.js';
 import { applyVillagerMotion } from '../src/villager-motion.js';
+import { dress } from '../src/villager-wear.js';
+import { HATS } from '../src/neighbors-view.js';
+import { NEIGHBORS } from '../src/neighbors.js';
 
 function fixture(){
   const art=buildVillager(THREE,{coat:0x77a9dc});
@@ -93,4 +96,27 @@ test('주민 셋은 머리와 눈매가 저마다 다르고 모양이 온전하�
     art.dispose();
   }
   assert.equal(seen.size, 3);
+});
+test('네 사람의 옷이 저마다 다르고, 후드의 앞 끝이 막혀 있다',()=>{
+  const seen=new Set(),count={};
+  for(const look of [null,'braids','short','curls']){
+    const add=[],T=THREE,a=buildVillager(T,{coat:0x77a9dc,look}); count[look]=a.stats.triangles; seen.add(a.stats.triangles); a.dispose();
+    dress(T,{add:(g)=>add.push(g),ell(){},tube(){},chest:'chest',onTorso:(y,q,o=0)=>[Math.sin(q)*(.243+o),y,Math.cos(q)*(.169+o)]},look);
+    for(const g of add)assert.ok([...g.attributes.position.array].every(Number.isFinite),look);
+    if(look===null||look==='short'){ // 첫 조각이 후드다. 고리 일곱 점의 첫 고리와 끝 고리가 한 점처럼 모인다
+      const p=add[0].attributes.position,n=p.count,wide=i=>{const v=[...Array(7)].map((_,j)=>new T.Vector3().fromBufferAttribute(p,i+j));return Math.max(...v.map(q=>q.distanceTo(v[0])))};
+      assert.ok(wide(0)<.012&&wide(n-7)<.012,`${look} ${wide(0)} ${wide(n-7)}`);assert.ok(wide(49)>.05);
+    }
+  }
+  assert.equal(seen.size,4,JSON.stringify(count));
+});
+test('주민이 쓴 것이 마을을 내려다보는 카메라에서 눈을 가리지 않는다',()=>{
+  for(const [who,n] of Object.entries(NEIGHBORS)){
+    const art=buildVillager(THREE,{coat:n.coat,look:n.look});applyVillagerMotion(THREE,art,{time:1});
+    const worn=new THREE.Group();for(const [bone,parts] of HATS[n.hat]()){const g=new THREE.Group();for(const m of parts){m.material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});g.add(m)}art.bones[art.ids[bone]].add(g);worn.userData[bone]=g}
+    art.root.updateMatrixWorld(true);
+    const down=36*Math.PI/180,dir=new THREE.Vector3(0,Math.sin(down),Math.cos(down));
+    for(const x of [-.145,.145]){const eye=new THREE.Vector3(x,1.478,.37),ray=new THREE.Raycaster(eye,dir);for(const g of Object.values(worn.userData))assert.equal(ray.intersectObject(g,true).length,0,`${who} ${x}`)}
+    art.dispose();
+  }
 });

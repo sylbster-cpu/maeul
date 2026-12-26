@@ -1,6 +1,7 @@
 // 마을: 동화풍 주민 디자인 1차. Three.js r170. 움직일 수 있는 3D 미술 원본.
 // 게임의 이동, 충돌, 저장, 통신과 독립. THREE를 주입하며 외부 파일을 불러오지 않는다.
 // 해를 등지고 서도 얼굴이 읽히게 제 빛깔을 조금 더한다(2026-12-24 사용자 화면: 연못 쪽을 보면 머리카락 그늘에 얼굴이 어두웠다)
+import { dress, wearOf } from './villager-wear.js';
 export const FACE_FILL=.18;
 function faceFill(material){
   material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*${FACE_FILL.toFixed(3)};`);};
@@ -8,11 +9,11 @@ function faceFill(material){
 }
 // rodHands: 낚싯대를 감싸 쥐는 손을 함께 만들지. 평소에는 보이지 않게 줄여 두지만 늘 그려져 한 사람 삼각형의 30%(7,522 가운데 2,280)였다.
 // look: 마을 주민의 머리와 눈매(2026-12-26 사용자가 올린 디자인). null 은 나와 친구의 뻗친 머리다.
-//   braids 단이(양 갈래로 땋은 머리, 웃는 눈, 주근깨), short 해솔(짧게 뻗친 머리), curls 보름(풍성한 곱슬머리, 반쯤 감은 눈)
+//   braids 단이(양 갈래로 땋은 머리, 웃는 눈), short 해솔(짧게 뻗친 머리), curls 보름(풍성한 곱슬머리, 반쯤 감은 눈)
 //   braids 와 short 는 모자를 쓴다. 모자를 뚫고 나올 윗머리를 만들지 않는다
 // 낚시하지 않는 사람(친구, 주민, 쉼터·섬·그늘숲의 나)은 만들지 않는다(2026-12-26)
 export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
-  const hat=look==='braids'||look==='short';
+  const hat=look==='braids'||look==='short',wear=wearOf(look);
   const root=new T.Group(); root.name='VillagerArt';
   const bones=[], rest=[], ids={};
   function joint(name,x,y,z,parent=null){
@@ -39,7 +40,7 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
   const mouth=joint('mouth',0,1.337,.333,head);
   const pos=[],nor=[],col=[],ji=[],jw=[],idx=[[],[]];
   const rgb=h=>new T.Color(h);
-  const PA={skin:0xf4c8a0,hair:0x81502f,pants:0x565844,shoe:0x795138,sole:0x44392e,cream:0xf7ebcf,eye:0x392a22,blush:0xe99a88,button:0xaf7433};
+  const PA={skin:0xf4c8a0,hair:0x81502f,eye:0x392a22,blush:0xe99a88};
   function add(geo,b,color,mat=0,transform=null,paint=null,bend=null){
     if(transform)geo.applyMatrix4(transform);
     if(!geo.attributes.normal)geo.computeVertexNormals();
@@ -96,13 +97,15 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
   }
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const {l,k,f,a,e,h,open,closed}=limb[n];
-    sleeve([[s*.118,.60,0,.05],[s*.119,.585,0,.105],[s*.121,.52,0,.121],[s*.124,.42,0,.116],[s*.127,.33,.003,.108],[s*.129,.25,.010,.107],[s*.130,.190,.020,.112],[s*.130,.183,.020,.095]],l,k,.375,.255,PA.pants,0,12,(x,y,z,c)=>c.multiplyScalar(.90+.24*(y-.18)/.4));
+    sleeve([[s*.118,.60,0,.05],[s*.119,.585,0,.105],[s*.121,.52,0,.121],[s*.124,.42,0,.116],[s*.127,.33,.003,.108],[s*.129,.25,.010,.107],[s*.130,.190,.020,.112],[s*.130,.183,.020,.095]],l,k,.375,.255,wear.pants,0,12,(x,y,z,c)=>c.multiplyScalar(.90+.24*(y-.18)/.4));
     ell(f,0x47453a,s*.13,.172,.022,.091,.086,.093,0,0,0,0,8,5); // 발목. 무릎을 굽혀 바지 밑단이 들려도 속이 비지 않는다
-    add(rings([[.002,.10,.144,.055],[.026,.121,.168,.062],[.062,.124,.173,.063],[.086,.117,.158,.058]],14,s*.13),f,PA.sole);
-    add(rings([[.055,.121,.165,.061],[.095,.122,.170,.066],[.135,.112,.150,.056],[.170,.101,.119,.038],[.205,.092,.094,.024],[.215,.060,.064,.022]],14,s*.13),f,PA.shoe,0,null,(x,y,z,c)=>c.multiplyScalar(.86+.30*(y-.055)/.18));
+    add(rings([[.002,.10,.144,.055],[.026,.121,.168,.062],[.062,.124,.173,.063],[.086,.117,.158,.058]],14,s*.13),f,wear.sole);
+    add(rings([[.055,.121,.165,.061],[.095,.122,.170,.066],[.135,.112,.150,.056],[.170,.101,.119,.038],[.205,.092,.094,.024],[.215,.060,.064,.022]],14,s*.13),f,wear.shoe,0,null,(x,y,z,c)=>(wear.toe&&z>.15&&y<.10?c.copy(rgb(wear.toe)):c).multiplyScalar(.86+.30*(y-.055)/.18));
+    if(wear.lace)for(const [y,z] of [[.159,.171],[.189,.142]])add(new T.BoxGeometry(.092,.013,.012),f,wear.lace,0,matrix(s*.13,y,z,1,1,1,-.75));
+    if(wear.roll)sleeve([[s*.129,.262,.010,.106],[s*.129,.258,.011,.121],[s*.130,.190,.019,.124],[s*.130,.184,.020,.100]],k,k,2,1,wear.roll,0,12); // 걷어 올린 바짓단
     // 소매: 어깨에서 손목까지 하나로 이어지고, 끝을 접어 올렸다
     sleeve([[s*.134,1.084,0,.003],[s*.140,1.075,0,.030],[s*.165,1.040,0,.075],[s*.205,.985,.001,.102],[s*.252,.925,.003,.108],[s*.295,.865,.005,.105],[s*.327,.805,.008,.101],[s*.350,.745,.011,.096],[s*.356,.715,.013,.094]],a,e,.855,.735,0xf6f6f6,1,12,(x,y,z,c)=>c.multiplyScalar(.90+.12*(y-.7)/.38));
-    sleeve([[s*.355,.735,.012,.084],[s*.355,.741,.012,.102],[s*.359,.722,.013,.109],[s*.367,.682,.015,.108],[s*.371,.662,.017,.101],[s*.371,.662,.017,.062]],e,e,2,1,0xefcb88,0,12);
+    sleeve([[s*.355,.735,.012,.084],[s*.355,.741,.012,.102],[s*.359,.722,.013,.109],[s*.367,.682,.015,.108],[s*.371,.662,.017,.101],[s*.371,.662,.017,.062]],e,e,2,1,wear.cuff??0xe9e9e9,wear.cuff===null?1:0,12);
     ell(open,PA.skin,s*.382,.591,.025,.071,.101,.065,0,0,s*.05,0,12,8);
     ell(open,PA.skin,s*.344,.607,.061,.036,.052,.037,0,0,0,0,10,6);
     if(!rodHands)continue;
@@ -124,8 +127,8 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
     // 엄지가 손가락 위를 덮어 C자 손이 벌어진 채로 보이지 않게 한다.
     ell(closed,0xf1c39e,gx-s*.053,gy+.035,gz+.036,.024,.028,.033,0,s*.35,0);
   }
-  const TORSO=[[.51,.225,.150],[.525,.262,.181],[.548,.273,.190],[.64,.268,.190],[.79,.254,.179],[.92,.243,.169],[1.0,.236,.160],[1.055,.214,.149],[1.095,.170,.132],[1.135,.112,.105]];
-  add(rings(TORSO,20),chest,0xffffff,1,null,(x,y,z,c)=>c.multiplyScalar(.84+.16*(y-.49)/.645+.045*z/.19));
+  const F=wear.flare,TORSO=[[.51,.225+F,.150+F],[.525,.262+F,.181+F],[.548,.273+F,.190+F],[.60,.270+F*.8,.190+F*.8],[.68,.264+F*.5,.187+F*.5],[.79,.254,.179],[.92,.243,.169],[1.0,.236,.160],[1.055,.214,.149],[1.095,.170,.132],[1.135,.112,.105]];
+  add(rings(TORSO,20),chest,0xffffff,1,null,(x,y,z,c)=>c.multiplyScalar((.84+.16*(y-.49)/.645+.045*z/.19)*(wear.band&&y<.57?.86:1)));
   // 옷의 겉면. y 높이에서 앞을 0으로 본 각도의 자리
   function onTorso(y,angle,out=0){
     let j=1;while(j<TORSO.length-1&&TORSO[j][0]<y)j++;
@@ -133,28 +136,7 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
     return [Math.sin(angle)*(x0+(x1-x0)*k+out),y,Math.cos(angle)*(z0+(z1-z0)*k+out)];
   }
   ell(chest,PA.skin,0,1.137,.005,.113,.123,.105,0,0,0,0,12,8);
-  // 둥근 큰 깃. 앞은 두 갈래로 벌어지고 뒤로 한 바퀴 이어진다
-  for(const s of [-1,1]){
-    const p=[],ix=[],across=18,down=[0,.45,.85,1,1],lift=[.014,.024,.026,.012,-.012];
-    for(let i=0;i<=across;i++){
-      const u=i/across,angle=s*(.045+(Math.PI-.045)*u*u*(.55)+(Math.PI-.045)*u*.45),bow=Math.sin(Math.min(1,u*3.1)*Math.PI*.5),lobe=Math.exp(-(((u-.30)/.20)**2));
-      for(let j=0;j<down.length;j++)p.push(...onTorso(1.142-(.012+.052*bow+.066*lobe)*down[j],angle*(1+.10*lobe*down[j]*(1-u)),lift[j]));
-    }
-    const w=down.length;for(let i=0;i<across;i++)for(let j=0;j<w-1;j++){const a=i*w+j,b=a+1,c=a+w,d=c+1;s>0?ix.push(a,b,c,b,d,c):ix.push(a,c,b,b,c,d);}
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();add(g,chest,PA.cream);
-  }
-  for(const y of [.985,.872]){const [,,z]=onTorso(y,0);ell(chest,PA.button,0,y,z+.010,.031,.031,.016,0,0,0,0,10,6);}
-  // 앞주머니: 아래가 둥근 큰 주머니 하나
-  {
-    const p=[],ix=[],wide=10,rows=[[0,-.004],[.0,.016],[.10,.021],[.5,.021],[.75,.019],[.92,.016],[1,.012],[1,-.006]];
-    for(const [v,out] of rows)for(let i=0;i<=wide;i++){
-      const q=i/wide*2-1,half=.142*(v<.45?1:Math.sqrt(Math.max(.10,1-((v-.45)/.60)**2))),x=q*half,y=.808-.175*v,a=Math.asin(Math.max(-1,Math.min(1,x/.26)));
-      p.push(...onTorso(y,a,out-(Math.abs(q)===1?.016:0)));
-    }
-    const w=wide+1;for(let j=0;j<rows.length-1;j++)for(let i=0;i<wide;i++){const a=j*w+i,c=a+w;ix.push(a,c,a+1,a+1,c,c+1);}
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
-    add(g,chest,0xffffff,1,null,(x,y,z,c)=>c.setScalar(y>.795?.80:.93));
-  }
+  dress(T,{add,ell,tube,onTorso,chest},look);
   const facePaint=(x,y,z,c)=>{
     c.multiplyScalar(.92+.10*(y-1.13)/.76);
     const blush=Math.exp(-((Math.abs(x)-.237)**2/.012+(y-1.41)**2/.005))*Math.max(0,z/.33);
@@ -169,7 +151,6 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
       // 웃느라 감은 눈
       tube(eye,PA.eye,[[s*.141-.048,1.466,.340],[s*.141-.024,1.489,.349],[s*.141,1.497,.352],[s*.141+.024,1.489,.346],[s*.141+.048,1.466,.336]],.0105,5);
       tube(eye,PA.eye,[[s*.187,1.470,.336],[s*.207,1.480,.324]],.008,4);
-      for(const [fx,fy,fz] of [[.098,1.436,.341],[.130,1.424,.336],[.122,1.449,.342]])ell(head,0xc98a63,s*fx,fy,fz,.0095,.0095,.007,0,0,0,0,6,4);
     }else{
       ell(eye,PA.eye,s*.141,1.478,.337,.040,.054,.023,0,0,s*-.075,0,12,8);
       ell(eye,0xfff7df,s*.141-.010,look==='curls'?1.476:1.494,.356,.010,.012,.006,0,0,0,0,8,5);
@@ -243,7 +224,7 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
       // 귀 뒤에서 땋아 바깥으로 내린 갈래
       lock([[s*.30,1.46,-.17],[s*.355,1.37,-.19],[s*.385,1.30,-.195],[s*.415,1.24,-.200]],.105,.80,.30,ROUND);
       const row=[[.425,1.262,.094],[.468,1.182,.090],[.506,1.100,.080]];
-      row.forEach(([x,y,r],k)=>{for(const q of [-1,1])knot(s*x+q*.034,y+q*s*.022*(k%2?1:-1),-.215-k*.012+q*.012,r*.82,r*.70,r*.88,s*-.65,.12,k%2?.96:1.06);});
+      row.forEach(([x,y,r],k)=>{for(const q of [-1,1])knot(s*x+q*.034,y+q*s*.022*(k%2?1:-1),-.215-k*.012+q*.012,r*.82,r*.70,r*.88,s*-.65,.12,k%2?.96:1.06,8,5);});
       ell(head,0x6b3a22,s*.538,1.036,-.246,.046,.024,.046,0,0,s*.70,0,8,5);
       for(const [dx,dy,dz] of [[.050,-.085,.0],[.085,-.055,.01],[.010,-.095,-.02]])lock([[s*.532,1.044,-.246],[s*(.538+dx*.4),1.036+dy*.45,-.246+dz],[s*(.538+dx),1.036+dy,-.248+dz]],.054,.80,.12,ROUND);
     }

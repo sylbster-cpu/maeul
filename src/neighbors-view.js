@@ -14,7 +14,7 @@ function mesh(geo, color, y, base, { x = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 
 function joined(parts) {
   const pos = [], nor = [], col = [];
   for (const { geo, color } of parts) {
-    const flat = geo.toNonIndexed(), p = flat.attributes.position, n = flat.attributes.normal;
+    const flat = geo.index ? geo.toNonIndexed() : geo.clone(), p = flat.attributes.position, n = flat.attributes.normal;
     for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(color.r, color.g, color.b); }
     flat.dispose(); geo.dispose();
   }
@@ -22,28 +22,45 @@ function joined(parts) {
   for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
   return out;
 }
-const HATS = {
-  straw: () => ['head', [
-    mesh(new THREE.CylinderGeometry(0.31, 0.6, 0.09, 24, 1, true), 0xe6c06a, 1.76, HEAD_Y, { z: -0.02, rx: -0.08 }),
-    mesh(new THREE.SphereGeometry(0.36, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xecca7c, 1.76, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.08 }),
-    mesh(new THREE.CylinderGeometry(0.364, 0.376, 0.075, 24, 1, true), 0xb8523a, 1.8, HEAD_Y, { z: -0.03, rx: -0.08 }),
-  ]],
-  cap: () => ['head', [
-    mesh(new THREE.SphereGeometry(0.425, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xf3ead2, 1.6, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.12 }),
-    mesh(new THREE.CylinderGeometry(0.43, 0.44, 0.08, 24, 1, true), 0x2b5570, 1.62, HEAD_Y, { z: -0.03, rx: -0.12 }),
-    mesh(new THREE.SphereGeometry(0.3, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0x2b5570, 1.62, HEAD_Y, { z: 0.36, sx: 1.05, sy: 0.18, sz: 0.85, rx: 0.12 }),
-    // 뒤로 묶은 매듭과 두 끝
-    mesh(new THREE.SphereGeometry(0.05, 8, 6), 0x2b5570, 1.60, HEAD_Y, { z: -0.475, sy: 0.9, sz: 0.8 }),
-    ...[-1, 1].flatMap((s) => [
-      mesh(new THREE.SphereGeometry(0.075, 8, 6).rotateZ(s * 0.35), 0x2b5570, 1.625, HEAD_Y, { x: s * 0.085, z: -0.485, sy: 0.62, sz: 0.5 }),
-      mesh(new THREE.ConeGeometry(0.055, 0.17, 6).rotateZ(s * 0.75), 0x2b5570, 1.545, HEAD_Y, { x: s * 0.065, z: -0.49, sz: 0.45 }),
-    ]),
-  ]],
-  scarf: () => ['chest', [
-    mesh(new THREE.TorusGeometry(0.215, 0.085, 10, 22), 0xf0c24f, 1.13, CHEST_Y, { rx: Math.PI / 2, sz: 0.9 }),
-    mesh(new THREE.BoxGeometry(0.13, 0.32, 0.05), 0xf0c24f, 0.98, CHEST_Y, { x: 0.13, z: 0.262, rx: -0.10 }),
-    mesh(new THREE.BoxGeometry(0.135, 0.05, 0.055), 0xd98f3a, 0.85, CHEST_Y, { x: 0.13, z: 0.275, rx: -0.10 }),
-  ]],
+// 닻(해솔의 모자). 모자의 앞면에 붙는 납작한 조각들
+function anchor(color, y, z, rx) {
+  const geo = (g, x, dy, rz = 0) => { const m = new THREE.Matrix4().makeRotationX(rx).setPosition(0, y - HEAD_Y, z).multiply(new THREE.Matrix4().makeRotationZ(rz).setPosition(x, dy, 0)); return { geo: g.applyMatrix4(m), color: new THREE.Color(color) }; };
+  return [
+    geo(new THREE.BoxGeometry(0.018, 0.115, 0.012), 0, -0.005), geo(new THREE.BoxGeometry(0.066, 0.016, 0.012), 0, 0.030), geo(new THREE.TorusGeometry(0.018, 0.007, 4, 10), 0, 0.070),
+    geo(new THREE.TorusGeometry(0.055, 0.010, 4, 10, Math.PI), 0, -0.010, Math.PI), ...[-1, 1].map((s) => geo(new THREE.ConeGeometry(0.018, 0.034, 4), s * 0.057, -0.004)),
+  ];
+}
+// 별 머리핀(보름)
+function star(color, x, y, z, ry, rx) {
+  const shape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, r = i % 2 ? 0.036 : 0.074; shape[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1 });
+  return { geo: g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0.12, 'YXZ')).setPosition(x, y - HEAD_Y, z)), color: new THREE.Color(color) };
+}
+// 쓰는 것: [붙는 관절, 조각들]. 한 사람이 여럿을 쓸 수 있다
+export const HATS = {
+  // 넓은 챙의 밀짚모자, 초록 띠와 잎 둘. 뒤로 젖혀 써서 내려다보는 카메라에서도 눈이 보인다
+  straw: () => [['head', [
+    mesh(new THREE.CylinderGeometry(0.34, 0.62, 0.10, 26, 2, true), 0xddb565, 1.745, HEAD_Y, { z: -0.03, rx: -0.17 }),
+    mesh(new THREE.TorusGeometry(0.62, 0.013, 5, 26), 0xcfa253, 1.696, HEAD_Y, { z: -0.022, rx: Math.PI / 2 - 0.17 }),
+    mesh(new THREE.SphereGeometry(0.38, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xe5c077, 1.76, HEAD_Y, { z: -0.035, sy: 0.74, rx: -0.17 }),
+    mesh(new THREE.CylinderGeometry(0.376, 0.390, 0.070, 24, 1, true), 0x6f8f45, 1.812, HEAD_Y, { z: -0.040, rx: -0.17 }),
+    ...[[0.9, 0.35, 0x7fae52], [0.35, -0.25, 0x96c062]].map(([rz, ry, color]) => mesh(new THREE.SphereGeometry(0.05, 7, 5).scale(0.62, 1.7, 0.30).translate(0, 0.075, 0).rotateZ(-rz).rotateY(ry), color, 1.815, HEAD_Y, { x: 0.30, z: 0.235 })),
+  ]]],
+  // 챙이 앞으로 나온 모자와 닻
+  cap: () => [['head', [
+    mesh(new THREE.SphereGeometry(0.432, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xeadfc4, 1.60, HEAD_Y, { z: -0.03, sy: 0.84, rx: -0.12 }),
+    mesh(new THREE.CylinderGeometry(0.440, 0.441, 0.035, 24, 1, true), 0xd8c9a6, 1.605, HEAD_Y, { z: -0.03, rx: -0.12 }),
+    mesh(new THREE.SphereGeometry(0.33, 18, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xcdb98f, 1.64, HEAD_Y, { z: 0.30, sx: 1.1, sy: 0.17, sz: 0.80, rx: -0.07 }),
+    mesh(new THREE.SphereGeometry(0.03, 8, 5), 0xd8c9a6, 1.955, HEAD_Y, { z: -0.07, sy: 0.6 }),
+    ...anchor(0x3d6b86, 1.785, 0.346, -0.62),
+  ]]],
+  // 두툼하게 두른 목도리와 늘어진 끝의 술, 별 머리핀
+  scarf: () => [['chest', [
+    mesh(new THREE.TorusGeometry(0.205, 0.078, 8, 20), 0xe9b93f, 1.105, CHEST_Y, { rx: Math.PI / 2 + 0.05, sz: 0.95 }),
+    mesh(new THREE.TorusGeometry(0.190, 0.072, 8, 20), 0xf2c851, 1.165, CHEST_Y, { rx: Math.PI / 2 - 0.10, sz: 0.85 }),
+    mesh(new THREE.CapsuleGeometry(0.075, 0.25, 2, 8).scale(1, 1, 0.42), 0xeec04a, 0.965, CHEST_Y, { x: 0.125, z: 0.222, rx: -0.06 }),
+    ...[-0.054, -0.018, 0.018, 0.054].map((dx) => mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.075, 5), 0xd9a332, 0.775, CHEST_Y, { x: 0.125 + dx, z: 0.230, rx: -0.06 })),
+  ]], ['head', [star(0xf7cf4a, 0.245, 1.715, 0.395, 0.62, -0.28)]]],
 };
 
 const SHADE = {
@@ -72,9 +89,10 @@ export function createNeighborFigure({ view, store, assets, who, at }) {
     // 몸(삼각형 7,500개)을 그림자에서 한 번 더 그리지 않고, 몸통과 머리를 닮은 간단한 모양이 대신 그림자를 드리운다
     character.figure.traverse((o) => { if (o.name === 'VillagerMesh') o.castShadow = false; });
     const shade = new THREE.Mesh(SHADE.geo, SHADE.mat); shade.castShadow = true; character.figure.add(shade);
-    const [bone, parts] = HATS[n.hat]();
-    const worn = new THREE.Mesh(joined(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })); worn.castShadow = true;
-    art.bones[art.ids[bone]].add(worn);
+    for (const [bone, parts] of HATS[n.hat]()) {
+      const worn = new THREE.Mesh(joined(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })); worn.castShadow = true;
+      art.bones[art.ids[bone]].add(worn);
+    }
   }
   character.setPace(0.45); // 산책하는 걸음
   return character;

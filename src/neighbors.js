@@ -20,7 +20,7 @@ const spot = (x, z, place) => Object.freeze({ x, z, place });
 // spots: 때마다 나와 있는 두 자리. 그 사이를 이따금 오간다. 자리의 조건은 test/neighbors.test.mjs 가 지킨다
 export const NEIGHBORS = Object.freeze({
   dani: Object.freeze({
-    label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.3, 1.12, 0.9]), hat: 'straw', look: 'braids',
+    label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.02, 0.92, 0.82]), hat: 'straw', look: 'braids',
     likes: Object.freeze(['strawberry', 'mushroom', 'goby', 'honey', 'moss']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(49.5, -32.5, '초원의 밭 옆'), spot(42.5, -33.5, '초원의 밭 옆')]),
@@ -30,7 +30,7 @@ export const NEIGHBORS = Object.freeze({
     }),
   }),
   haesol: Object.freeze({
-    label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.5, 0.56, 0.66]), hat: 'cap', look: 'short',
+    label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.74, 0.74, 0.76]), hat: 'cap', look: 'short',
     likes: Object.freeze(['mackerel', 'pinecone', 'turnip', 'apple', 'pearl']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(19.5, 28.5, '바닷가')]),
@@ -40,7 +40,7 @@ export const NEIGHBORS = Object.freeze({
     }),
   }),
   boreum: Object.freeze({
-    label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.55, 1.75, 1.9]), hat: 'scarf', look: 'curls',
+    label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.2, 1.22, 1.24]), hat: 'scarf', look: 'curls',
     likes: Object.freeze(['sunflower', 'feather', 'medaka', 'wool', 'thread']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(31.5, -28.5, '초원 어귀'), spot(33.5, -29.5, '초원 어귀')]),
