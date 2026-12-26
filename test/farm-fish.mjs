@@ -301,7 +301,7 @@ export default async function farmFishTour(page, { out, logs }) {
   const savedStew = await farmSaved();
   say('붕어찜을 만들면 지금 판의 농사 기록에 적히고 거둔 수는 그대로다', savedStew.version === FARM_VERSION && savedStew.made.crucian_stew === 1 && savedStew.crops.turnip.count === 2 && !('caught' in savedStew), { 판: savedStew.version, 만든것: savedStew.made });
   say('알림이 집 꾸미기나 공동 쉼터에서 놓는다고 알린다', (await toasts()).includes('붕어찜을 만들었습니다. 집 꾸미기나 공동 쉼터에서 놓을 수 있습니다.'), (await toasts()).slice(-80));
-  say('만든 뒤에는 붕어와 순무를 다 써서 다시 잠긴다', byId('crucian_stew').disabled === true && byId('crucian_stew').text.includes('순무 2개가 필요합니다'), byId('crucian_stew'));
+  say('만든 뒤에는 붕어와 순무를 다 써서 다시 잠긴다', byId('crucian_stew').disabled === true && byId('crucian_stew').text.includes('순무 2개, 붕어 1마리가 필요합니다'), byId('crucian_stew'));
   say('붕어찜을 만들어도 낚시 기록과 집, 채집·곤충 기록은 바뀌지 않는다', (await stored(FISHING_KEY)) === fishBefore
     && (await g(() => JSON.stringify([window.__game.store.state, ...['maeul:gathering', 'maeul:insects'].map((k) => localStorage.getItem(k))]))) === houseBefore);
   await closeBench();

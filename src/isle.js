@@ -109,7 +109,8 @@ export const isleCostText = (item) => Object.entries(ISLE_MAKES[item].cost).map(
 export const isleNeeds = (state, item) => Object.entries(ISLE_MAKES[item].cost).map(([id, need]) => ({ id, label: FINDS[id].label, need, have: isleLeft(state, id) }));
 export function isleMakeCheck(state, item) {
   if (!knownIsleMake(item)) return no('만들 수 없는 것입니다');
-  const lack = isleNeeds(state, item).find((n) => n.have < n.need);
+  const all = isleNeeds(state, item).filter((n) => n.have < n.need), lack = all[0], unit = FINDS[all.at(-1)?.id]?.unit || '';
+  if (all.length > 1) return no(`${all.map((n) => `${n.label} ${n.need - n.have}${FINDS[n.id].unit}`).join(', ')}${(unit.charCodeAt(unit.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} 모자랍니다 · 조개섬에서 찾습니다`); // 모자란 것을 모두 말한다
   return lack ? no(`${lack.label}${/[이가]$/.test(lack.label) || (lack.label.charCodeAt(lack.label.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} ${lack.need - lack.have}${FINDS[lack.id].unit} 모자랍니다 · 조개섬에서 찾습니다`) : { ok: true };
 }
 // 그 방에서 한 번에 얻는 수의 범위. 벽을 두드려 찾는 것은 잘 찾으면 둘이다

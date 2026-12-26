@@ -2,8 +2,8 @@
 import { uiClick } from './helpers/menu.mjs';
 export default async function decor(page, { out, logs }) {
   const shot = (name) => page.screenshot({ path: `${out}-${name}.png` });
-  const at = (x, z) => page.evaluate(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]);
-  const click = async (x, z) => { const p = await at(x, z); await page.mouse.click(p.x, p.y); };
+  const at = (x, z, y = 0) => page.evaluate(([a, b, h]) => window.__game.view.screenPoint(a, b, h), [x, z, y]);
+  const click = async (x, z, y) => { const p = await at(x, z, y); await page.mouse.click(p.x, p.y); };
   const g = (fn, arg) => page.evaluate(fn, arg);
   const obj = (id) => g((i) => { const o = window.__game.store.state.spaces.main.objects[i]; return o ? JSON.stringify([o.part, o.x, o.y, o.rot, o.wall, o.i, o.on].filter((v) => v !== undefined)) : null; }, id);
   const byPart = (part) => g((p) => Object.values(window.__game.store.state.spaces.main.objects).filter((o) => o.part === p).map((o) => o.id), part);
@@ -23,7 +23,8 @@ export default async function decor(page, { out, logs }) {
   // 1) 소품 탭: 탁자 위에 탁상 스탠드
   await uiClick(page, '#tab-props');
   await uiClick(page, '#tool-table_lamp');
-  await click(3.5, 2.5);
+  const top = await g(async () => { const { PARTS } = await import('./src/parts.js'); return PARTS.table.surface * (PARTS.table.scale || 1); }); // 탁자의 윗면을 누른다(2026-12-27)
+  await click(3.5, 2.5, top);
   const lamp = (await byPart('table_lamp'))[0];
   say('탁자 위에 소품 놓기', !!lamp, await obj(lamp));
   await click(1.5, 4.5);

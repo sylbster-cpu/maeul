@@ -55,7 +55,13 @@ export default async function music(page,{out,logs}){
   await page.tap('#play');
   await page.tap('#library');await page.getByRole('button',{name:'삭제',exact:true}).tap();await page.waitForTimeout(250);await page.screenshot({path:out+'-ask.png'});
   await page.tap('.ask-no');say('아니요를 누르면 곡이 남는다',await g(()=>Object.keys(window.__music.state.songs).length===1&&!document.getElementById('ask-box').open));
-  await page.getByRole('button',{name:'삭제',exact:true}).tap();await page.tap('.ask-yes');await page.waitForFunction(()=>/지웠습니다/.test(document.getElementById('library-status').textContent));
+  // 빨리 두 번 누른 손가락: 묻는 창이 뜨자마자 온 누름은 받지 않고, 답한 자리를 이어 눌러도 뒤의 창에 닿지 않는다
+  const askSpot=await g(()=>{const b=document.getElementById('ask-box');b.showModal();const r=document.querySelector('.ask-yes').getBoundingClientRect();b.close();return{x:r.left+r.width/2,y:r.top+r.height/2};});
+  await page.getByRole('button',{name:'삭제',exact:true}).tap();await page.touchscreen.tap(askSpot.x,askSpot.y);
+  say('묻는 창이 뜨자마자 온 누름은 지우지 않는다',await g(()=>Object.keys(window.__music.state.songs).length===1&&document.getElementById('ask-box').open));
+  await g(()=>{window.__behind=0;document.addEventListener('pointerdown',()=>{window.__behind++;});});
+  await page.waitForFunction(()=>!document.querySelector('#ask-box > div').inert);await page.touchscreen.tap(askSpot.x,askSpot.y);await page.touchscreen.tap(askSpot.x,askSpot.y);
+  say('답한 자리를 이어 눌러도 뒤에 닿지 않는다',await g(()=>window.__behind===1),await g(()=>window.__behind));await page.waitForFunction(()=>/지웠습니다/.test(document.getElementById('library-status').textContent));
   say('곡 삭제',await g(()=>Object.keys(window.__music.state.songs).length===0));
   await page.tap('#close-library');
   const preserved=await page.evaluate(values=>Object.entries(values).every(([k,v])=>localStorage.getItem(k)===v),original);

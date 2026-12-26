@@ -86,10 +86,10 @@ export function createFestival({ character, view, life, neighbors = () => null, 
       b.addEventListener('click', () => { if (picked.includes(song.id)) picked = picked.filter((id) => id !== song.id); else if (picked.length < FEST_MAX_SONGS) picked.push(song.id); else { note.textContent = `${FEST_MAX_SONGS}곡까지 고를 수 있습니다.`; return; } draw(); });
       return { b, mark, id: song.id };
     });
-    function draw() { for (const { b, mark, id } of rows) { const n = picked.indexOf(id); mark.textContent = n < 0 ? '' : String(n + 1); b.setAttribute('aria-pressed', String(n >= 0)); } go.disabled = !picked.length; note.textContent = picked.length ? '' : '곡을 하나 이상 고르세요.'; }
+    const tip = was ? '다시 열면 곡이 바뀝니다. 켜 둔 등불은 줄지 않습니다.' : lastDayOf(today()) ? `오늘이 ${FEST_LABELS[seasonNow()]}의 마지막 날입니다.` : songs.length === 1 ? '연주대에서 지은 곡도 올릴 수 있습니다.' : '';
+    function draw() { for (const { b, mark, id } of rows) { const n = picked.indexOf(id); mark.textContent = n < 0 ? '' : String(n + 1); b.setAttribute('aria-pressed', String(n >= 0)); } go.disabled = !picked.length; note.textContent = picked.length ? tip : '곡을 하나 이상 고르세요.'; }
     go.addEventListener('click', () => { const chosen = picked.map((id) => songs.find((s) => s.id === id)).map(({ title, notes }) => ({ title, notes })); if (chosen.length) start(chosen); });
     list.append(...rows.map((x) => x.b)); body.append(board, list, note, go); draw();
-    note.textContent = was ? '다시 열면 곡이 바뀝니다. 켜 둔 등불은 줄지 않습니다.' : lastDayOf(today()) ? `오늘이 ${FEST_LABELS[seasonNow()]}의 마지막 날입니다.` : songs.length === 1 ? '연주대에서 지은 곡도 올릴 수 있습니다.' : '';
   }
 
   // ---- 잔치 ----
@@ -129,7 +129,7 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     if (!watching) { ui.toast(r.ok ? gone ? '잔치를 마쳤습니다.' : '잔치를 마쳤습니다. 광장에 등불이 걸렸습니다.' : r.reason, r.ok ? undefined : 'error'); return; }
     const body = life.panel(FEST_LABELS[seasonOfFest(festOfDay(day))], '', 'fest', '나가기'); if (!body) { ui.toast(r.ok ? '잔치를 마쳤습니다.' : r.reason, r.ok ? undefined : 'error'); return; }
     sound?.('chime'); haptics?.pulse([12, 40, 18], { ticks: 2 }); body.className = 'market-body';
-    const word = festWord(festOfDay(day), lamps), picture = el('div', null, 'fest-lamps'), said = el('p', `${NEIGHBORS[word.who].label} “${word.text}”`, 'market-board'), count = el('p', lamps === LAMPS ? '등불을 모두 켰습니다.' : lampsLit(hits, program.beats.length) < LAMPS_MIN ? `주민들이 등불 ${lamps}개를 켜 주었습니다.` : `등불 ${LAMPS}개 가운데 ${lamps}개를 켰습니다.`, 'market-board'), note = el('p', !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : gone ? '지난 계절의 잔치로 적었습니다.' : hung > lamps ? `전에 켠 ${hung}개가 그대로 걸려 있습니다.` : '이번 계절 동안 광장에 걸려 있습니다.', 'market-note'), again = el('button', '한 번 더', 'market-plank');
+    const word = festWord(festOfDay(day), lamps), picture = el('div', null, 'fest-lamps'), said = el('p', `${NEIGHBORS[word.who].label} “${word.text}”`, 'market-board'), count = el('p', lamps === LAMPS ? '등불을 모두 켰습니다.' : !lampsLit(hits, program.beats.length) ? `주민들이 등불 ${lamps}개를 켜 주었습니다.` : lampsLit(hits, program.beats.length) < LAMPS_MIN ? `주민들이 거들어 등불 ${lamps}개를 켰습니다.` : `등불 ${LAMPS}개 가운데 ${lamps}개를 켰습니다.`, 'market-board'), note = el('p', !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : gone ? '지난 계절의 잔치로 적었습니다.' : hung > lamps ? `전에 켠 ${hung}개가 그대로 걸려 있습니다.` : '이번 계절 동안 광장에 걸려 있습니다.', 'market-note'), again = el('button', '한 번 더', 'market-plank');
     picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', `켜진 등불 ${lamps}개`); picture.paint = paintLamps(lamps); note.setAttribute('role', 'status'); again.type = 'button'; again.id = 'fest-again'; again.addEventListener('click', open);
     const words = el('div', null, 'fest-words'), space = el('div', null, 'market-list'); words.append(count, said); space.append(...songs.map((s) => el('p', `♪\u00a0${s.title}`))); body.append(picture, words, space, note, again);
     const head = body.closest('dialog').querySelector('h2'); head.tabIndex = -1; head.focus({ preventScroll: true }); settleHands(body.closest('dialog')); // 화면 읽기가 결과를 읽게 제목에 초점을 둔다

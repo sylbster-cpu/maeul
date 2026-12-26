@@ -51,7 +51,8 @@ async function playSong(song){
   stopPlayback();const ticket=playTicket;playing=true;update();message(song.title+' · 재생 중');
   const ok=await audio.play(song.notes,{onNote:showNote,onEnd:()=>{
     if(ticket!==playTicket)return;const again=fromList===song;playing=false;fromList=null;update();message(song.title+' · 재생을 마쳤습니다');
-    if(again&&!document.hidden){follow.open();focusBack($('close-follow'));return;}
+    if(again&&!document.hidden&&!document.querySelector('.layer:not([hidden]),dialog[open]')){ // 그 사이 다른 창을 열었으면 그 창을 둔다
+      follow.open();focusBack($('close-follow'));return;}
     // 친구의 곡을 끝까지 들었으면 보관할지 다시 묻는다. 보관한 곡이거나 듣다가 멈췄으면 묻지 않는다
     if(song===friend&&!kept()&&!document.hidden){$('listen-layer').hidden=false;focusBack($('keep-friend'));}
   }});

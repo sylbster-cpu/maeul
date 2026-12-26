@@ -7,7 +7,7 @@ import { skinFor, focusRing, LIP, PALETTE } from './canvas-skins.js';
 export const MOVE = 200;
 export const easeOut = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 // 나타날 때 살짝 커지며 떠오르는 것들
-const POP = '.menu, .sheet, .help, .share-panel, .online-panel, .life-panel, .talk-choices, .panel, .lobby-panel, #sheet, #talk, .hint, .toast, .guide-walk, .life-actions';
+const POP = '.ask-box, .menu, .sheet, .help, .share-panel, .online-panel, .life-panel, .talk-choices, .panel, .lobby-panel, #sheet, #talk, .hint, .toast, .guide-walk, .life-actions';
 
 const paths = new Map();
 const path = (d) => { let p = paths.get(d); if (!p) { p = new Path2D(d); paths.set(d, p); } return p; };

@@ -218,7 +218,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     const say=(name,cost,check,made,extra,where)=>name+' · '+cost+', '+(check.ok?'만든 것 '+made+'개'+extra:check.reason)+'. '+where;
     const items=crafting.items.map(id=>{const check=crafting.check(id),made=crafting.made(id);return{id,name:CRAFT[id].label,needs:crafting.needs(id),made,ok:check.ok,reason:check.reason,only:'쉼터에만',say:say(CRAFT[id].label,crafting.costText(id),check,made,'','쉼터에 놓습니다'),make:async()=>{
       if(away())return;
-      if(!saveNow()){ui.toast('집을 저장하지 못했습니다','error');return;}
+      if(!saveNow()){const n=document.getElementById('bench-note');if(n)n.textContent='집을 저장하지 못해 지금은 만들 수 없습니다.';return;}
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
       let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
       craftBusy=false;

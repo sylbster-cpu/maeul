@@ -46,7 +46,7 @@ test('밝힌 방에서 하루 한 번 캔다. 별돌은 동굴 하나에 하나�
 });
 test('소라 껍데기 셋, 마을에 남기기, 만들기. 가진 것보다 더 쓰지 못한다', () => {
   let s = run(createIsleState(), ...[0, 1, 2].map((spot) => ({ type: 'shell', spot, day: D }))); assert.equal(isleLeft(s, 'shell'), 3); assert.equal(validate(s, { type: 'shell', spot: 0, day: D }).again, true); assert.equal(validate(s, { type: 'shell', spot: 3, day: D }).ok, false);
-  assert.equal(isleMakeCheck(s, 'shell_chime').reason, '소라 껍데기가 1개 모자랍니다 · 조개섬에서 찾습니다');
+  assert.equal(isleMakeCheck(createIsleState(), 'pearl_box').reason, '진주 2알, 소라 껍데기 1개가 모자랍니다 · 조개섬에서 찾습니다'); assert.equal(isleMakeCheck(s, 'shell_chime').reason, '소라 껍데기가 1개 모자랍니다 · 조개섬에서 찾습니다');
   s = run(s, { type: 'leave', id: 'shell', day: D }); assert.ok(isLeft(s, 'shell')); assert.equal(isleLeft(s, 'shell'), 2); assert.equal(validate(s, { type: 'leave', id: 'shell', day: D }).again, true); assert.equal(validate(s, { type: 'leave', id: 'star', day: D }).reason, '별돌이 없습니다');
   s = run(s, { type: 'shell', spot: 0, day: NEXT }, { type: 'shell', spot: 1, day: NEXT }, { type: 'make', item: 'shell_chime' }); assert.equal(isleLeft(s, 'shell'), 0); assert.equal(validate(s, { type: 'make', item: 'shell_chime' }).ok, false);
 });

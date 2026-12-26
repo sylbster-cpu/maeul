@@ -113,7 +113,7 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
   layer.addEventListener('click', (event) => { if (event.target === layer) close(); });
   // 공유창을 닫듯 게임 뒤편 단축키가 실행되지 않도록 한다.
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !layer.hidden) {
+    if (event.key === 'Escape' && !layer.hidden && !document.querySelector('.ask-box[open]')) { // 묻는 창이 떠 있으면 그 창이 닫힌다
       event.preventDefault();
       event.stopImmediatePropagation();
       close();
