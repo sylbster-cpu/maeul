@@ -11,7 +11,7 @@ import { STALL_STYLE } from './stall-style.js';
 import { createLead } from './lead.js';
 
 // 함께 온 주민이 저마다 돕는 법(2026-12-26 사용자 "그늘숲 동료 마다 능력이 다른가요?"). 하는 일은 shade.js 의 PAL 에 있다
-export const PALS = Object.freeze({ dani: Object.freeze({ help: 'ember', word: '불씨를 돌봐 줍니다.' }), haesol: Object.freeze({ help: 'lamp', word: '함께 비춰 줍니다.' }), boreum: Object.freeze({ help: 'bell', word: '방울 박자를 맞춰 줍니다.' }) });
+export const PALS = Object.freeze({ dani: Object.freeze({ help: 'ember', word: '불씨를 돌봐 줍니다.' }), haesol: Object.freeze({ help: 'lamp', word: '함께 비춰 줍니다.' }), boreum: Object.freeze({ help: 'bell', word: '방울 울릴 때를 늘려 줍니다.' }) });
 
 const NEIGHBOR_IDS = Object.keys(NEIGHBORS);
 const NAMES = Object.freeze(['얕은 숲', '이끼 숲', '고요한 숲', '안개 숲', '큰뿔의 빈터']);
@@ -127,7 +127,9 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
 
   // ---- 일어난 일 ----
   const once = (key, text) => { if (told.has(key)) return; told.add(key); say(text); };
+  const now = () => performance.now(); let gained = -9999;
   function gain(f, how) {
+    gained = now();
     const spot = spots[f.no], id = f.id, at = where, on = day; if (again) { say(how === 'gone' ? `${josa(KINDS[id].label, '이', '가')} 흩어졌습니다.` : `${josa(KINDS[id].label, '이', '가')} 숲으로 돌아갔습니다.`); return; }
     const loot = lootOf(state(), id, how, on), what = Object.entries(loot).map(([k, n]) => `${FINDS[k].label} ${n}${FINDS[k].unit}`).join(', '); say(`${what}, 얻었습니다.`.replace(/^(.+), 얻었/, (_, w) => `${josa(w, '을', '를')} 얻었`));
     queue = queue.then(() => book.record({ type: 'meet', day: on, glade: at, no: spot, how })).then((r) => { if (!r.ok) say(r.reason); });
@@ -143,7 +145,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
       else if (e.type === 'shine') { sound('lantern', { pitch: e.hit ? 1.2 : 0.9 }); view.shineAt(meet.gear.lamp); if (!e.hit && fresh()) once('dull', '숨을 고를 때 비춰야 옅어집니다.'); }
       else if (e.type === 'lit') { view.flash(f.no); view.burst(f.x, y, f.z, 0xffe9a0, 9); view.bump(0.35); haptics?.pulse(14); sound('find', { pitch: 1 + 0.08 * (KINDS[f.id].need - e.left) }); }
       else if (e.type === 'help') { view.flash(f.no); view.burst(f.x, y, f.z, 0xffd0a0, 7); once('help', `${josa(NEIGHBORS[friend]?.label || '친구', '이', '가')} 도와줍니다.`); }
-      else if (e.type === 'ember') { flame = e.flame; title(); view.burst(s.x, 1, s.z, 0xffb45a, 12, 1.2); sound('chime', { pitch: 0.9 }); haptics?.pulse(12); say(`${josa(NEIGHBORS[friend]?.label || '친구', '이', '가')} 불씨를 살렸습니다.`); }
+      else if (e.type === 'ember') { flame = e.flame; title(); view.burst(s.x, 1, s.z, 0xffb45a, 12, 1.2); sound('chime', { pitch: 0.9 }); haptics?.pulse(12); if (now() - gained > 2500) say(`${josa(NEIGHBORS[friend]?.label || '친구', '이', '가')} 불씨를 살렸습니다.`); } // 방금 얻은 말을 덮지 않는다
       else if (e.type === 'ring') { sound('bell', { pitch: e.hit ? 1.12 : 1, gain: e.hit ? 1.2 : 0.7 }); view.ringAt(); if (!e.hit && e.early) once('early', '조금 일렀습니다. 고리가 몸에 닿을 때 울리세요.'); }
       else if (e.type === 'calm') { view.burst(f.x, y + 0.4, f.z, 0xffe07a, 8, 1.3); haptics?.pulse(10); if (e.calm < e.need) once('calm', '귀를 기울입니다. 조금만 더.'); }
       else if (e.type === 'gone') { view.burst(f.x, y, f.z, 0xb9aeff, 18, 1.5); sound('fade'); haptics?.pulse([12, 40, 18], { ticks: 2 }); gain(f, 'gone'); }

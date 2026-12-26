@@ -165,7 +165,8 @@ export function createWoodView({ canvas, assets, calm = false }) {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; time += dt; for (const fn of onFrame) fn(dt);
     if (where !== null && meet) {
       const s = meet.self, acting = s.act === 'shine' && meet.time - s.actAt < 0.45 ? 1 : 0; hurtK = Math.max(0, hurtK - dt * 1.6); shakeK = Math.max(0, shakeK - dt * 4); pose(me, s.x, s.z, s.face, dt, { hold: acting, light: true, hurt: hurtK }); character.figure.visible = !(s.safe > 0 && !calm && !meet.over && Math.sin(time * 34) > 0.35);
-      if (pal && meet.friend) { const c = meet.friend, f = meet.time - c.at < 0.6 ? foes[0] && meet.foes[0] : null; pose(pal, c.x, c.z, f ? Math.atan2(f.x - c.x, f.z - c.z) : Math.atan2(s.x - c.x, s.z - c.z), dt); }
+      if (pal && meet.friend) { const c = meet.friend, f = meet.time - c.at < 0.6 ? meet.foes.find((q) => q.no === c.to) : null; // 도운 그늘을 본다. 불씨를 돌볼 때는 나를 본다
+        pose(pal, c.x, c.z, f ? Math.atan2(f.x - c.x, f.z - c.z) : Math.atan2(s.x - c.x, s.z - c.z), dt); }
       for (const f of foes) drawFoe(f, meet.foes.find((q) => q.no === f.no), meet, dt, time);
       fanK = Math.max(0, fanK - dt * 2.4); fan.visible = fanK > 0; if (fan.visible) { fan.position.set(s.x, 0.04, s.z); fan.rotation.y = s.face; fan.material.opacity = fanK * 0.85; } waveK = Math.max(0, waveK - dt * 2.4); wave.visible = waveK > 0; if (wave.visible) { wave.position.set(s.x, 0.06, s.z); wave.scale.setScalar(calm ? GEAR.bell.reach : GEAR.bell.reach * (1 - waveK * waveK)); wave.material.opacity = waveK * 0.8; }
       lamp.position.set(s.x + Math.sin(s.face) * 0.5, 1.5, s.z + Math.cos(s.face) * 0.5); lamp.intensity = (8 + fanK * 22) * (1 - hurtK * 0.6) + (calm ? 0 : Math.sin(time * 9) * 0.4); if (!calm) drawFlies(time); drawMotes(dt);

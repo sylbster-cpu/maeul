@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as W from '../src/wood.js';
 import * as M from '../src/shade.js';
 import { seededRandom } from '../src/forest.js';
+import { PALS } from '../src/wood-play.js';
+import { NEIGHBOR_IDS } from '../src/gifts.js';
 
 const DAY = '2026-12-24', NEXT = '2026-12-25', LATER = '2027-01-04';
 const go = (s, cmd) => { const c = W.validate(s, cmd); assert.equal(c.ok, true, c.reason); const next = W.apply(s, cmd), back = W.inverseOf(s); assert.equal(W.validate(next, back).ok, true); assert.deepEqual(W.apply(next, back), s, '되돌리면 그 전과 같다'); return next; };
@@ -83,6 +85,12 @@ test('마주하기: 함께 온 주민은 저마다 다르게 돕는다', () => {
   const m = M.startMeet({ foes: ['boar'], friend: 'ember' }), f = m.foes[0], hold = (sec) => { for (let i = 0; i < sec / 0.033; i++) { f.state = 'dazed'; f.t = 0; M.stepMeet(m, 0.033); } }; hold(5); assert.equal(m.flame, M.FLAME);
   m.flame = 2; m.hits = 2; m.friend.rest = M.PAL.ember.after; hold(1); assert.equal(m.flame, 2); hold(2); assert.equal(m.flame, 3); assert.ok(m.events.some((e) => e.type === 'ember' && e.flame === 3)); hold(8); assert.equal(m.flame, 3);
   assert.equal(play(['hare'], 'still', 3, { friend: 'ember' }).out, true, '가만히 있으면 되살려도 꺼진다'); assert.equal(f.left, M.KINDS.boar.need, '불씨를 돌보는 주민은 비추지 않는다');
+  // 정말 맞아서 시작되는 되살리기: 그늘 셋에게 연달아 맞아도 꺼지기 전에 한 번은 돕는다
+  for (let i = 0; i < 40; i++) { const q = M.startMeet({ foes: ['fox', 'owl', 'boar'], friend: 'ember', random: seededRandom(i + 1) }); while (!q.over && q.time < 90) M.stepMeet(q, 0.033); assert.equal(q.over, 'out'); assert.equal(q.friend.spare, 0, `${i}번째 판에서 돕지 못했다`); }
+  // 기다리는 동안 빈터가 끝나면 그때 되살린다
+  { const q = M.startMeet({ foes: ['hare'], friend: 'ember', random: seededRandom(1) }), h = q.foes[0]; while (!q.hits) M.stepMeet(q, 0.033); while (h.state !== 'dazed') M.stepMeet(q, 0.033); h.left = 1; q.events.length = 0; M.shine(q, 0); assert.deepEqual([q.over, q.flame, q.friend.spare], ['clear', M.FLAME, 0]); assert.ok(q.events.findIndex((e) => e.type === 'ember') < q.events.findIndex((e) => e.type === 'clear')); }
+  // 방울: 두드리기만 해서는 고친 방울과 보름이 함께여도 숲을 다 깨지 못한다(울릴 때가 다시 울리는 시간보다 넉넉히 짧다)
+  for (const bell of [0, 1, 2]) { const q = M.startMeet({ foes: ['hare'], gear: { bell }, friend: 'bell' }), h = q.foes[0], t = M.KINDS.hare.tell; h.state = 'tell'; h.feint = false; let open = 0; for (h.t = 0; h.t < t; h.t += 0.01) if (M.ringTime(q, h)) open += 0.01; assert.ok(open <= M.GEAR.bell.rest * 0.8 && open >= M.GEAR.bell.open[bell], `${bell}단 ${open}`); }
   for (const help of Object.keys(M.PAL)) for (const set of SETS) assert.ok(many(set, 'lamp', { friend: help }).won > 0.95, `${help} ${set}`);
 });
 test('마주하기: 누구도 빈터 밖으로 나가지 않고, 한꺼번에 덤비지 않는다', () => {
@@ -118,3 +126,4 @@ test('모자란 까닭의 조사가 단위에 맞다', () => {
   for (const item of W.WOOD_MAKE_ORDER) assert.match(why(item), /(개가|가닥이) 필요합니다$/, why(item));
   assert.match(W.gearCheck(s, 'lamp').reason, /(개가|가닥이) 필요합니다$/);
 });
+test('함께 갈 수 있는 주민마다 돕는 법과 말이 있다', () => { for (const who of NEIGHBOR_IDS) { assert.ok(M.PAL[PALS[who]?.help], who); assert.ok(PALS[who].word, who); } assert.equal(new Set(NEIGHBOR_IDS.map((w) => PALS[w].help)).size, NEIGHBOR_IDS.length); });
