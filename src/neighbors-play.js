@@ -320,7 +320,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     for (const p of Object.values(people)) {
       if (!p.tag) continue;
       const c = p.character, on = p.shown && !party && c.figure.visible && character.place === 'yard' && dist(character.pos, c.pos) < TAG;
-      p.tag.hidden = !on;
+      if (p.tag.hidden !== !on) p.tag.hidden = !on;
       if (!on) continue;
       const name = book.state.met[p.who] ? NEIGHBORS[p.who].label : '주민'; if (p.tag.textContent !== name) p.tag.textContent = name;
       box ||= tags.getBoundingClientRect();
