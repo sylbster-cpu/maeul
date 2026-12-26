@@ -88,6 +88,14 @@ test('나무가 사이에 있으면 화살이 나무에 박힌다', () => {
   const { h, p } = scene('hare', { d: 5 }), q = P.TRUNKS.find((t) => Math.hypot(t.x, t.z) < 15 && !P.TRUNKS.some((o) => o !== t && far(o, t) < 3)); Object.assign(h.self, { x: q.x, z: q.z + 2.2 }); Object.assign(p, { x: q.x, z: q.z - 2.2 }); assert.ok(P.trunkBetween(h.self.x, h.self.z, p.x, p.z));
   const got = shoot(h, p, 0.02); assert.ok(got.some((e) => e.type === 'miss' && e.wood)); assert.equal(h.prey.length, 1);
 });
+test('들머리에서 보이는 발자국이 가까운 짐승에게 이어지고, 문에 가리지 않는 자리에서 시작한다', () => {
+  for (const day of days.slice(0, 20)) { const h = P.startHunt({ day, random: seededRandom(3) }); assert.ok(h.self.z < P.GATE.z - 2, day); assert.ok(h.prints.some((q) => q.z > P.GATE.z - 6 && Math.abs(q.x) < 3), day); }
+});
+test('빗나간 까닭과 놀란 까닭을 함께 알린다', () => {
+  const miss = (t) => { const { h, p } = scene('hare', { d: 5 }); P.pull(h, 0); h.bow.t = t; P.loose(h); h.arrow.to.x = p.x + 5; return run(h, 1.2).find((e) => e.type === 'miss'); };
+  assert.equal(miss(P.PULL + 0.1).tired, false); assert.equal(miss(P.PULL + 0.1).draw, 1); assert.ok(miss(0.5).draw < 0.9); assert.equal(miss(P.STEADY + 1).tired, true);
+  const { h, p } = scene('hare', { d: 7 }); p.face = 0; h.wind = { x: 0, z: 1 }; P.walkTo(h, h.self.x, h.self.z - 6, 'run'); const flee = run(h, 3).find((e) => e.type === 'flee'); assert.ok(['ear', 'eye', 'nose'].includes(flee?.why), flee?.why);
+});
 test('지켜보기: 한 모습을 이어서 보면 알리고, 새끼 곁의 사슴도 볼 수 있다. 걸으면 그만둔다', () => {
   const { h } = scene('hare', { d: 6 }); assert.equal(P.look(h, 0), ''); const got = run(h, P.WATCH + 0.4); assert.deepEqual(got.filter((e) => e.type === 'seen').map((e) => [e.id, e.pose]), [['hare', 'graze']]); P.walkTo(h, h.self.x + 1, h.self.z); assert.equal(h.watch, null);
   const doe = scene('doe', { d: 6, safe: true }); doe.h.prey.push({ ...doe.p, no: 1, who: 'fawn', x: doe.p.x + 1, home: { ...doe.p.home } }); P.look(doe.h, 0); assert.ok(run(doe.h, P.WATCH + 0.4).some((e) => e.type === 'seen' && e.pose === 'fawn'));
