@@ -115,7 +115,9 @@ export function createView({ canvas, assets, store }) {
   // 빛
   const skyLight = new THREE.HemisphereLight(0xffffff, 0x9fb58a, 1.2);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-  sun.position.copy(yardCenter).add(new THREE.Vector3(-14, 34, 22));
+  const SUN_FROM = new THREE.Vector3(-14, 34, 22), SUN_AXES = [new THREE.Vector3(22, 0, 14).normalize()]; // 해가 오는 쪽, 그림자 그림의 가로와 세로
+  SUN_AXES.push(new THREE.Vector3().crossVectors(SUN_FROM, SUN_AXES[0]).normalize());
+  sun.position.copy(yardCenter).add(SUN_FROM);
   sun.target.position.copy(yardCenter);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(shadowSize(quality));
@@ -534,9 +536,10 @@ export function createView({ canvas, assets, store }) {
   // ---- 카메라 ----
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
   let place = 'yard';
+  const BASE_SIZE = coarse ? 10.5 : 12.5; // 손가락으로 누르기 쉽게 터치 기기는 조금 더 가까이
   const cam = {
     quadrant: 0, azimuth: Math.PI / 4, target: yardCenter.clone(), focus: yardCenter.clone(), bottomInset: 0, topInset: 0,
-    sizes: { yard: coarse ? 10.5 : 12.5, main: 8 }, // 손가락으로 누르기 쉽게 터치 기기는 조금 더 가까이
+    sizes: { yard: BASE_SIZE, main: 8 },
   };
   const targetAzimuth = () => Math.PI / 4 + cam.quadrant * Math.PI / 2;
   // 카메라가 초점의 어느 쪽에 있는지 (부호). 방의 앞쪽 벽을 고르는 데 쓴다
@@ -572,7 +575,7 @@ export function createView({ canvas, assets, store }) {
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
   const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 60); // 안개(38칸) 너머는 보이지 않으므로 60칸 밖은 그리지 않는다
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
-  const roam = { x: yardCenter.x, z: yardCenter.z }; // 내려다보는 카메라에서 그림자가 놓인 가운데(광장·초원에서는 캐릭터를 따라간다)
+  const roam = { x: yardCenter.x, z: yardCenter.z, wide: 1 }; // 내려다보는 카메라에서 그림자가 놓인 가운데(화면의 가운데를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   const renderFrustum=new THREE.Frustum(),renderProjection=new THREE.Matrix4();
   const decorationGroups=[groundBlooms,...Object.values(commons.meshes)];
@@ -588,8 +591,11 @@ export function createView({ canvas, assets, store }) {
   // 해 그림자를 그리는 범위. 숲길에서는 캐릭터 둘레로 옮긴다(마당 둘레만 그리면 숲길에 그림자가 없다)
   function shadowAround(x, z, r) {
     sun.target.position.set(x, 0, z);
-    sun.position.set(x - 14, 34, z + 22);
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+    // 그림자 그림의 한 칸 단위로만 옮긴다. 그러지 않으면 옮길 때마다 멈춰 있는 그림자의 가장자리가 떨린다
+    const cell = 2 * r / sun.shadow.mapSize.x;
+    for (const axis of SUN_AXES) { const at = sun.target.position.dot(axis); sun.target.position.addScaledVector(axis, Math.round(at / cell) * cell - at); }
+    sun.position.copy(sun.target.position).add(SUN_FROM);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: Math.min(1, 1 + reach - r) }); // 넓히면 해 쪽 끝의 땅이 앞 면에 잘리므로 그만큼 당긴다
     sun.shadow.camera.updateProjectionMatrix();
     forceShadow();
   }
@@ -1142,7 +1148,7 @@ export function createView({ canvas, assets, store }) {
       scene.fog.near = on ? 11 : 1e4;
       scene.fog.far = on ? 38 : 2e4;
       chase.shadowAt = null;
-      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); roam.x = yardCenter.x; roam.z = yardCenter.z; }
+      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); Object.assign(roam, { x: yardCenter.x, z: yardCenter.z, wide: 1 }); }
     },
     // 뒤따르는 카메라가 갈 자리와 바라볼 곳. snap 이면 서서히 가지 않고 바로 간다
     chaseTo(pos, look, snap = false) {
@@ -1278,14 +1284,12 @@ export function createView({ canvas, assets, store }) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
         if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
       }
-      // 광장과 초원(10단계)은 마당 그림자가 닿는 범위(가운데에서 reach 칸) 밖이다. 멀리 나가면 그림자를 캐릭터 둘레로 옮기고
-      // (4칸 넘게 움직였을 때만), 돌아오면 마당 가운데로 되돌린다. 마당 가운데에서 20칸 안에서는 예전과 똑같다.
-      // 거리로 잰다(2026-12-26). 가로와 세로를 따로 재면 북서쪽 구석의 마을 숲이 범위 끝에 걸려 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸다
-      // 기존 바깥의 북쪽 끝(z -8 너머)과 동쪽 끝(x 32 너머)에서도 옮긴다(그쪽으로 광장과 초원이 보이기 시작하므로)
-      if (!chase.on && place === 'yard' && who) {
-        const far = Math.hypot(who.x - yardCenter.x, who.z - yardCenter.z) > 20;
-        const cx = far ? Math.round(who.x / 4) * 4 : yardCenter.x, cz = far ? Math.round(who.z / 4) * 4 : yardCenter.z;
-        if (roam.x !== cx || roam.z !== cz) { roam.x = cx; roam.z = cz; shadowAround(cx, cz, reach); }
+      // 내려다보는 카메라에서는 그림자의 범위가 화면의 가운데를 따라간다(4칸 넘게 움직였을 때만 옮긴다. 꾸미는 동안에는 화면이 주인공에게서 떨어진다). 전에는 마당 가운데에서 20칸 안이면 마당에 두었는데,
+      // 숲과 숲 어귀에서 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸으며, 문턱을 넘을 때 한꺼번에 나타났다(2026-12-26)
+      if (!chase.on && place === 'yard') {
+        const cx = Math.round(cam.focus.x / 4) * 4, cz = Math.round(cam.focus.z / 4) * 4;
+        const wide = Math.max(1, Math.ceil(cam.sizes.yard / BASE_SIZE * 4) / 4); // 두 손가락으로 벌려 넓게 보면 범위도 넓힌다
+        if (roam.x !== cx || roam.z !== cz || roam.wide !== wide) { Object.assign(roam, { x: cx, z: cz, wide }); shadowAround(cx, cz, reach * wide); }
       }
       if (markerLife > 0) {
         markerLife = Math.max(0, markerLife - dt * 1.6);

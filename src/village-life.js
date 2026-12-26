@@ -264,7 +264,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   // 달아난 까닭에 맞는 다음 방법을 알려 준다(종류마다 통하는 방법이 다르다. village-life-rules.js 의 BUG_BEHAVIOR)
   const FLEE_HINT={fast:'다음에는 살금살금 다가가 보세요',front:'정면으로 가면 놀라요. 뒤나 옆으로 돌아가 보세요',close:'너무 바짝 지나갔어요. 조금 떨어져 멈춰 보세요',near:'잠깐 멈춰 경계가 풀리기를 기다려 보세요'};
   // 고른 곤충이거나 가까이(2.2칸 안) 있던 곤충일 때만 알린다. 지나가다 멀리서 놀란 곤충까지 알리면 초원을 걷는 내내 알림이 뜬다
-  // 안내를 따라 다른 곳으로 가는 길에 스친 곤충도 알리지 않는다(독립 검토 2026-12-26: 광장에서 밭까지 바위 곁을 지나는 동안 고르지 않은 나비의 알림이 떴다)
+  // 안내 막대(가는 길과 도착한 뒤의 단추)가 떠 있는 동안 스친 곤충도 알리지 않는다(독립 검토 2026-12-26: 광장에서 밭까지 바위 곁을 지나는 동안 고르지 않은 나비의 알림이 떴다)
   let coming=null; // 멀리서 누른 곤충에게 가는 길. 가는 길에 놀란 다른 곤충은 알리지 않는다(누른 곤충이 달아난 것으로 읽힌다)
   function flee(b,why='near',d=0){const label=b.species.label,tell=selected===b||(d<2.2&&!guideWalk.visible&&!(coming&&coming()>0));b.cooldown=20+random()*25;b.alert=0;leave(b,'flee');if(selected===b)selected=null;if(tell)ui.toast(label+'가 달아났어요. '+FLEE_HINT[why]);}
   async function catchBug(){
