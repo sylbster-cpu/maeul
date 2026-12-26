@@ -481,6 +481,7 @@ jobs:
           # 여는 속도(2026-12-25): 목록의 그림을 볼 때 그리는지, 파일 하나를 받지 못했을 때 멈추지 않는지
           run_trail thumbs 390 844 test/thumbs.mjs 300
           run_trail load-fail 390 844 test/load-fail.mjs 300
+          run_trail new-version 390 844 test/new-version.mjs 300
           run_trail fishing-look 390 844 test/fishing-look.mjs 300
           run_trail fishing-look-landscape 844 390 test/fishing-look.mjs 300
           run_trail squirrels 390 844 test/squirrels.mjs 420
@@ -692,6 +693,7 @@ jobs:
           # 끌어서 걷기와 할 일 단추의 자리, 왼손(2026-12-26)
           run_tour lead 390 844 test/lead.mjs / 300
           run_tour lead-landscape 844 390 test/lead.mjs / 300
+          run_tour gates 390 844 test/gates.mjs / 200
           run_tour deeds 390 844 test/deeds.mjs / 300
           run_tour deeds-landscape 844 390 test/deeds.mjs / 300
           # 깊은 숲(사냥, 2026-12-26)

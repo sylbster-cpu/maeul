@@ -14,15 +14,18 @@ export const PAGES = Object.freeze({ 'page.html': MODELS, 'island.html': MODELS,
 // 여는 글이 처음 그대로일 때만 나선다: 쪽이 스스로 알린 실패나 쉼터의 방 불러오기를 덮지 않는다. 여는 화면이 없는 쪽(작은 연주)은 __ready 로 가린다
 const guard = (first) => `<script>{
   const first = ${JSON.stringify(first)}, page = () => document.getElementById('loading'), stuck = () => { const p = page(); return !document.getElementById('load-again') && (p ? !p.hidden && p.textContent === first : !window.__ready); };
+  const mark = 'maeul-renew:' + location.pathname; addEventListener('pagehide', () => { if (window.__ready) try { sessionStorage.removeItem(mark); } catch { /* 적은 것도 없다 */ } }); // 제대로 열렸으면 다음에 또 고칠 수 있다
   const again = (text, mixed) => {
     if (!stuck()) return;
     let p = page(); if (!p) { p = document.createElement('div'); p.style.cssText = 'padding:22px;text-align:center'; document.body.prepend(p); }
     const b = document.createElement('button'); b.id = 'load-again'; b.type = 'button'; b.textContent = '다시 열기';
     b.style.cssText = 'display:block;margin:18px auto;padding:12px 20px;border-radius:12px;pointer-events:auto;';
-    b.onclick = async () => { b.disabled = true; if (mixed) await Promise.race([Promise.allSettled([...document.querySelectorAll('link[rel=modulepreload]')].map((l) => fetch(l.href, { cache: 'reload' }))), new Promise((r) => setTimeout(r, 8000))]); location.reload(); };
-    p.textContent = text; p.append(b);
+    const renew = async () => { b.disabled = true; if (mixed) await Promise.race([Promise.allSettled([...document.querySelectorAll('link[rel=modulepreload]')].map((l) => fetch(l.href, { cache: 'no-cache' }))), new Promise((r) => setTimeout(r, 12000))]); location.reload(); };
+    b.onclick = renew; p.textContent = text; p.append(b);
+    // 섞인 것은 쪽마다 한 번 저절로 새로 받는다(한 쪽을 고치면 함께 쓰는 파일이 새것이 되어 다른 쪽이 섞인다). 그래도 섞이면 되풀이하지 않고 단추를 남긴다
+    if (mixed) try { if (Date.now() - (+sessionStorage.getItem(mark) || 0) > 600000) { sessionStorage.setItem(mark, Date.now()); p.textContent = '새 판을 받고 있습니다.'; renew(); } } catch { /* 적어 둘 수 없으면 단추로 연다 */ }
   };
-  // 새 판이 올라온 직후 옛 파일과 섞이면 받기는 다 했는데 이름이 맞지 않는다(SyntaxError). 그때는 파일을 새로 받고 연다
+  // 새 판이 올라온 직후 옛 파일과 섞이면 받기는 다 했는데 이름이 맞지 않는다(SyntaxError). 그때는 바뀐 파일만 새로 받고 연다(2026-12-26 사용자 "그늘숲 입장이 안 돼요")
   addEventListener('error', (e) => { if (e.target?.type === 'module' ? !/loading-canvas/.test(e.target.src) : e.error?.name === 'SyntaxError') again('다 받지 못했습니다.', e.target === window); }, true);
   setTimeout(() => again('여는 데 오래 걸립니다.'), 20000);
 }</script>`;

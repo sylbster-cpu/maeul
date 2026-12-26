@@ -46,7 +46,7 @@ function buildShelterHouse() {
     slab.rotation.x = side * tilt;
   }
   add(new THREE.BoxGeometry(0.55, 1.3, 0.55), stoneMat, -0.9, WALL + RISE * 0.75, -1.1); // 굴뚝
-  // 동쪽 면: 문, 문틀, 따뜻한 빛의 창 둘, 디딤돌, 등불
+  // 동쪽 면: 문, 문틀, 따뜻한 빛의 창 둘, 디딤돌(문 앞의 등불은 gate-lights.js)
   const front = h.w / 2;
   add(new THREE.BoxGeometry(0.08, 1.95, 1.25), trimMat, front + 0.02, 0.975, 0);
   add(new THREE.BoxGeometry(0.1, 1.8, 1.0), mat(0x6a4126), front + 0.05, 0.9, 0);
@@ -62,8 +62,6 @@ function buildShelterHouse() {
   // 박공 가운데의 둥근 창
   add(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 16).rotateZ(Math.PI / 2), glow, front + 0.03, WALL + 0.62, 0);
   add(new THREE.BoxGeometry(0.75, 0.12, 1.5), stoneMat, front + 0.42, 0.05, 0);
-  add(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), trimMat, front + 0.75, 0.75, 1.05);
-  add(new THREE.SphereGeometry(0.15, 10, 8), glow, front + 0.75, 1.58, 1.05);
   fuse(g); g.traverse((o) => { o.userData.special = 'shelter'; });
   return g;
 }
@@ -182,7 +180,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   const shelterHouse = buildShelterHouse();
   group.add(shelterHouse);
 
-  // 등불과 창이 아주 조금 일렁인다(움직임 줄이기를 켜면 가만히 있다)
+  // 창이 아주 조금 일렁인다(움직임 줄이기를 켜면 가만히 있다)
   const glowMats = new Set();
   shelterHouse.traverse((o) => { if (o.material?.emissiveIntensity) glowMats.add(o.material); });
   let clock = 0;
