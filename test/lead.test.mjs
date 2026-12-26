@@ -40,6 +40,11 @@ test('손가락 가까이에서 가다 서다 하지 않고, 갈 곳이 그대�
 
 test('화면이 밀려 늦게 알게 되어도 손이 실제로 닿고 떨어진 때로 잰다', () => {
   let t = 100; const lead = createLead({ clock: () => t }); lead.down(1, 50, 50, { ms: 99900 }); t = 101; lead.step(0.1); assert.equal(lead.up(1, 50, 50, 100000).kind, 'tap');
-  lead.down(1, 50, 50, { ms: 100900 }); t = 102; lead.step(0.1); assert.equal(lead.up(1, 50, 50, 101900).kind, 'stop');
+  lead.down(1, 50, 50, { ms: 100900 }); t = 102; lead.step(1); assert.equal(lead.up(1, 50, 50, 101900).kind, 'stop');
   for (const odd of [0, NaN, undefined, 999e6]) { lead.down(1, 50, 50, { ms: odd }); assert.equal(lead.up(1, 50, 50, odd).kind, 'tap', '이상한 때는 쓰지 않는다'); }
+});
+
+test('화면이 밀리는 느린 기기에서 짧게 누른 것은 누른 곳까지 간다', () => {
+  let t = 10; const lead = createLead({ clock: () => t }); lead.down(1, 50, 50); for (let i = 0; i < 4; i++) { t += 0.5; lead.step(0.05); } // 화면 한 장이 0.5초, 게임은 0.05초씩 간다
+  assert.deepEqual(lead.up(1, 50, 50), { kind: 'tap', x: 50, y: 50 });
 });

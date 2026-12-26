@@ -25,12 +25,12 @@ export function createLead({ clock = () => performance.now() / 1000 } = {}) {
   const slipOf = () => Math.hypot(p.x - p.x0, p.y - p.y0);
   return {
     // solid: 사람이나 물건을 눌렀다. 오래 누르고 있어도 끌기 전에는 따라 걷지 않는다
-    down(id, x, y, { solid = false, ms } = {}) { if (p) return false; p = { id, x, y, x0: x, y0: y, at: when(ms), solid, slip: 0, on: false, next: 0 }; return true; },
+    down(id, x, y, { solid = false, ms } = {}) { if (p) return false; p = { id, x, y, x0: x, y0: y, at: when(ms), solid, slip: 0, on: false, next: 0, ran: 0 }; return true; },
     move(id, x, y) { if (p?.id !== id) return; p.x = x; p.y = y; p.slip = Math.max(p.slip, slipOf()); },
     // 뗐다. 돌려주는 것: tap(누른 곳), walk(빠르게 스쳤다. 뗀 곳으로 걷기만 한다), stop(따라 걷기를 그만둔다), null(내 손가락이 아니다)
     up(id, x = p?.x, y = p?.y, ms) {
       if (p?.id !== id) return null;
-      this.move(id, x, y); const q = p, t = when(ms) - q.at; p = null;
+      this.move(id, x, y); const q = p, t = Math.min(when(ms) - q.at, q.ran); p = null;
       if (q.slip < SLIP && (q.solid || !q.on || t < SLOW_TAP)) return { kind: 'tap', x: q.x0, y: q.y0 };
       return q.on ? { kind: 'stop', x: q.x, y: q.y } : { kind: 'walk', x: q.x, y: q.y };
     },
@@ -38,7 +38,7 @@ export function createLead({ clock = () => performance.now() / 1000 } = {}) {
     cancel() { const was = !!p?.on; p = null; return was; },
     // 화면마다 부른다. 지금 가리키는 자리로 갈 때이면 그 자리({ x, y, first })를 준다
     step(dt) {
-      if (!p) return null; const t = clock() - p.at;
+      if (!p) return null; const t = clock() - p.at; p.ran += dt; // ran: 누르고 있는 동안 게임이 흐른 시간. 화면이 밀려 멈춘 동안은 길게 누른 것으로 치지 않는다
       if (!p.on) { if (!(p.slip >= SLIP ? t >= FLICK : !p.solid && t >= HOLD)) return null; p.on = true; p.next = 0; p.first = true; }
       p.next -= dt; if (p.next > 0) return null;
       p.next = EVERY; const first = !!p.first; p.first = false; return { x: p.x, y: p.y, first };
