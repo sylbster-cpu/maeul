@@ -24,9 +24,9 @@ export function dress(T, { add, ell, tube, onTorso, chest }, look) {
   function hood(open, fat, lining) {
     const p = [], q = [], along = 15, around = 6;
     for (let i = 0; i <= along; i++) {
-      const u = i / along, a = open + (Math.PI * 2 - open * 2) * u, back = Math.max(0, -Math.cos(a)), r = .036 + fat * back * back, [x, , z] = onTorso(1.10, a), y = 1.108 - .035 * (1 - back) * (1 - Math.abs(Math.sin(a))) - .030 * back * back, k = 1 + (.012 + fat * .55 * back) / Math.hypot(x, z);
+      const u = i / along, a = open + (Math.PI * 2 - open * 2) * u, back = Math.max(0, -Math.cos(a)), r = i === 0 || i === along ? .004 : .036 + fat * back * back, /* 앞의 두 끝은 오므려 막는다(열어 두면 낮은 각도에서 속이 비어 보인다) */ [x, , z] = onTorso(1.10, a), y = 1.108 - .035 * (1 - back) * (1 - Math.abs(Math.sin(a))) - .030 * back * back, k = 1 + (.012 + fat * .55 * back) / Math.hypot(x, z);
       for (let j = 0; j <= around; j++) { const t = j / around * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), l = Math.hypot(x, z); p.push(x * k + x / l * c * r, y + s * r * (1.15 - .25 * back) - (c > 0 ? back * .035 * c : 0), z * k + z / l * c * r); }
-      if (lining) for (const [m, dy] of [[.66, .000], [.98, .046 + .012 * back]]) q.push(x * k * m, y + dy, z * k * m);
+      if (lining) for (const [m, dy] of [[.66, .000], [.98, .028 + .012 * back]]) q.push(x * k * m, y + dy, z * k * m);
     }
     add(band(p, around + 1), chest, 0xffffff, CLOTH, null, (x, y, z, c) => c.multiplyScalar(.80 + 1.7 * Math.max(0, Math.min(.13, y - 1.03))));
     if (lining) { const g = band(q, 2); const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.computeVertexNormals(); add(g, chest, lining); }
@@ -34,10 +34,10 @@ export function dress(T, { add, ell, tube, onTorso, chest }, look) {
   const front = (y, x = 0, out = 0) => onTorso(y, Math.asin(x / .26), out);
   // 앞의 여밈: 옷 위에 붙은 가는 띠
   const down = (from, to, x, out, color, r, n = 5) => { const p = []; for (let i = 0; i < n; i++) { const y = from + (to - from) * i / (n - 1); for (const [dx, o] of [[-r, out], [0, out + r], [r, out]]) p.push(...front(y, x + dx, o)); } add(band(p, 3), chest, color); };
-  // 옷 위에 붙인 납작한 동그라미
-  const disc = (y, x, out, rx, ry, color, n = 10) => { const [a, b, c] = front(y, x, out), m = new T.Matrix4().makeRotationY(Math.atan2(a, c)).setPosition(a, b, c); add(new T.CircleGeometry(1, n).scale(rx, ry, 1), chest, color, 0, m); };
+  // 옷 위에 붙인 납작한 동그라미. 몸통이 납작한 타원이라 겉면의 방향으로 돌린다
+  const disc = (y, x, out, rx, ry, color, n = 10) => { const [a, b, c] = front(y, x, out), m = new T.Matrix4().makeRotationY(Math.atan2(a / .243 ** 2, c / .169 ** 2)).setPosition(a, b, c); add(new T.CircleGeometry(1, n).scale(rx, ry, 1), chest, color, 0, m); };
   // 목 아래의 트임으로 보이는 속옷
-  const inner = (low, color) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...front(1.128, -.075, .012), ...front(low, 0, .010), ...front(1.128, .075, .012)], 3)); g.setIndex([0, 1, 2]); g.computeVertexNormals(); add(g, chest, color); };
+  const inner = (low, color) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...front(1.128, -.075, .018), ...front(low, 0, .012), ...front(1.128, .075, .018)], 3)); g.setIndex([0, 1, 2]); g.computeVertexNormals(); add(g, chest, color); };
   const pockets = (top, shade = .93) => { for (const s of [-1, 1]) { patch(s * .135, top, .066, .115, .013, shade); patch(s * .135, top + .012, .072, .038, .022, shade + .05); } };
   // 나무 단추: 끈으로 건 가로 막대
   const toggle = y => { const [, , z] = front(y); ell(chest, WOOD, 0, y, z + .020, .046, .0155, .015, 0, 0, 0, 0, 8, 5); for (const s of [-1, 1]) disc(y, s * .058, .006, .018, .013, 0x5b3a22, 6); };

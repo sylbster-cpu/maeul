@@ -37,29 +37,29 @@ function star(color, x, y, z, ry, rx) {
   return { geo: g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0.12, 'YXZ')).setPosition(x, y - HEAD_Y, z)), color: new THREE.Color(color) };
 }
 // 쓰는 것: [붙는 관절, 조각들]. 한 사람이 여럿을 쓸 수 있다
-const HATS = {
-  // 넓은 챙의 밀짚모자, 초록 띠와 잎 둘
+export const HATS = {
+  // 넓은 챙의 밀짚모자, 초록 띠와 잎 둘. 뒤로 젖혀 써서 내려다보는 카메라에서도 눈이 보인다
   straw: () => [['head', [
-    mesh(new THREE.CylinderGeometry(0.34, 0.645, 0.10, 26, 2, true), 0xddb565, 1.745, HEAD_Y, { z: -0.02, rx: -0.08 }),
-    mesh(new THREE.TorusGeometry(0.645, 0.013, 5, 26), 0xcfa253, 1.695, HEAD_Y, { z: -0.016, rx: Math.PI / 2 - 0.08 }),
-    mesh(new THREE.SphereGeometry(0.38, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xe5c077, 1.76, HEAD_Y, { z: -0.03, sy: 0.74, rx: -0.08 }),
-    mesh(new THREE.CylinderGeometry(0.378, 0.392, 0.085, 24, 1, true), 0x6f8f45, 1.80, HEAD_Y, { z: -0.03, rx: -0.08 }),
+    mesh(new THREE.CylinderGeometry(0.34, 0.62, 0.10, 26, 2, true), 0xddb565, 1.745, HEAD_Y, { z: -0.03, rx: -0.17 }),
+    mesh(new THREE.TorusGeometry(0.62, 0.013, 5, 26), 0xcfa253, 1.696, HEAD_Y, { z: -0.022, rx: Math.PI / 2 - 0.17 }),
+    mesh(new THREE.SphereGeometry(0.38, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xe5c077, 1.76, HEAD_Y, { z: -0.035, sy: 0.74, rx: -0.17 }),
+    mesh(new THREE.CylinderGeometry(0.376, 0.390, 0.070, 24, 1, true), 0x6f8f45, 1.812, HEAD_Y, { z: -0.040, rx: -0.17 }),
     ...[[0.9, 0.35, 0x7fae52], [0.35, -0.25, 0x96c062]].map(([rz, ry, color]) => mesh(new THREE.SphereGeometry(0.05, 7, 5).scale(0.62, 1.7, 0.30).translate(0, 0.075, 0).rotateZ(-rz).rotateY(ry), color, 1.815, HEAD_Y, { x: 0.30, z: 0.235 })),
   ]]],
   // 챙이 앞으로 나온 모자와 닻
   cap: () => [['head', [
     mesh(new THREE.SphereGeometry(0.432, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xeadfc4, 1.60, HEAD_Y, { z: -0.03, sy: 0.84, rx: -0.12 }),
-    mesh(new THREE.CylinderGeometry(0.434, 0.436, 0.035, 24, 1, true), 0xd8c9a6, 1.605, HEAD_Y, { z: -0.03, rx: -0.12 }),
+    mesh(new THREE.CylinderGeometry(0.440, 0.441, 0.035, 24, 1, true), 0xd8c9a6, 1.605, HEAD_Y, { z: -0.03, rx: -0.12 }),
     mesh(new THREE.SphereGeometry(0.33, 18, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xcdb98f, 1.64, HEAD_Y, { z: 0.30, sx: 1.1, sy: 0.17, sz: 0.80, rx: -0.07 }),
     mesh(new THREE.SphereGeometry(0.03, 8, 5), 0xd8c9a6, 1.955, HEAD_Y, { z: -0.07, sy: 0.6 }),
-    ...anchor(0x3d6b86, 1.785, 0.362, -0.52),
+    ...anchor(0x3d6b86, 1.785, 0.346, -0.62),
   ]]],
   // 두툼하게 두른 목도리와 늘어진 끝의 술, 별 머리핀
   scarf: () => [['chest', [
     mesh(new THREE.TorusGeometry(0.205, 0.078, 8, 20), 0xe9b93f, 1.105, CHEST_Y, { rx: Math.PI / 2 + 0.05, sz: 0.95 }),
     mesh(new THREE.TorusGeometry(0.190, 0.072, 8, 20), 0xf2c851, 1.165, CHEST_Y, { rx: Math.PI / 2 - 0.10, sz: 0.85 }),
-    mesh(new THREE.CapsuleGeometry(0.075, 0.25, 2, 8).scale(1, 1, 0.42), 0xeec04a, 0.965, CHEST_Y, { x: 0.125, z: 0.245, rx: -0.06 }),
-    ...[-0.054, -0.018, 0.018, 0.054].map((dx) => mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.075, 5), 0xd9a332, 0.775, CHEST_Y, { x: 0.125 + dx, z: 0.253, rx: -0.06 })),
+    mesh(new THREE.CapsuleGeometry(0.075, 0.25, 2, 8).scale(1, 1, 0.42), 0xeec04a, 0.965, CHEST_Y, { x: 0.125, z: 0.222, rx: -0.06 }),
+    ...[-0.054, -0.018, 0.018, 0.054].map((dx) => mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.075, 5), 0xd9a332, 0.775, CHEST_Y, { x: 0.125 + dx, z: 0.230, rx: -0.06 })),
   ]], ['head', [star(0xf7cf4a, 0.245, 1.715, 0.395, 0.62, -0.28)]]],
 };
 
