@@ -37,6 +37,8 @@ export default async function seasonTour(page, { out, logs }) {
       toast: document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent, stored: window.localStorage.getItem('maeul:seasons'),
     };
   });
+  // 눈빛을 덮는 재질(꽃, 덤불, src/season-veil.js)마다 덮은 몫
+  const veils = () => g(() => { const seen = new Set(); window.__game.view.outside.traverse((o) => { for (const m of [o.material].flat()) if (m?.userData?.veil) seen.add(m); }); return [...seen].map((m) => m.userData.veil.value[3]); });
   const open = async () => {
     await page.locator('#fish-log').tap(); await page.waitForFunction(() => !document.getElementById('fish-layer').hidden, null, { timeout: 10000 }); await frames(3);
     if (await g(() => document.getElementById('log-tab-prints').getAttribute('aria-pressed')) !== 'true') { await page.locator('#log-tab-prints').tap(); await frames(3); }
@@ -86,7 +88,8 @@ export default async function seasonTour(page, { out, logs }) {
   await page.screenshot({ path: `${out}-2-autumn.png` });
 
   // 3. 겨울: 눈 덮인 땅, 비 올 토막에는 빗줄기 대신 눈
-  await turn('', 'winter');
+  const bare = await veils(); await turn('', 'winter'); const covered = await veils();
+  say('겨울에만 꽃과 덤불에 눈빛을 덮는다', bare.length >= 6 && bare.every((k) => k === 0) && covered.length === bare.length && covered.every((k) => k > 0.5), { bare, covered });
   const winter = await look();
   say(dim ? '겨울(어두운 테마): 마당 땅은 여름보다 밝되 어둑하게 남고, 숲길과 초원은 눈빛이며 나무에 눈이 얹힌다' : '겨울: 땅이 눈빛으로 밝고 나무에 눈이 얹힌다', (dim ? [winter.grass, winter.lawn].every((c, n) => lum(c) < 190 && lum(c) > lum([summer.grass, summer.lawn][n]) + 30) : lum(winter.grass) > 225 && lum(winter.lawn) > 225) && lum(winter.trail.floor) > 215 && lum(winter.commons.ground) > 225 && winter.leaves.every((c) => lum(c) > 180),
     { grass: hex(winter.grass), trail: hex(winter.trail.floor), commons: hex(winter.commons.ground), leaf: hex(winter.leaves[0]) });
@@ -139,6 +142,7 @@ export default async function seasonTour(page, { out, logs }) {
   say('네 계절을 모두 맞은 기록이 계절의 차례로 적힌다', metIs(spring.stored, ['spring', 'summer', 'autumn', 'winter']), spring.stored);
   const kept = spring.stored;
   await turn('', 'summer');
+  { const back = await veils(); say('여름으로 돌아오면 눈빛을 걷는다', back.length >= 6 && back.every((k) => k === 0), back); }
   const back = await look(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), tones = (v) => [v.grass, v.lawn, v.leaves, v.trail, v.commons, v.mark, v.seedRings, v.bugRings, v.snowFloor, v.feathers.every((c) => c === 0xe6e2cf)];
   say('여름으로 돌아오면 땅, 잎, 숲길, 초원, 표시가 처음과 같고 다시 알리지 않는다', same(tones(back), tones(summer)) && back.stored === kept && !back.toast.includes('왔습니다'), { season: back.season, toast: back.toast });
   say('여름의 광장에는 눈이 없다', await drift() === false);

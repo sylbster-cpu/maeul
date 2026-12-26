@@ -20,7 +20,8 @@ import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 import { weatherNow, rainLight, rainSky } from './weather.js';
 import { createRain, RAIN_TOP } from './rain-art.js';
 import { createSnow } from './snow-art.js';
-import { seasonNow, seasonColor, seasonTint, seasonFall, seasonGround, seasonMark, dimGround } from './season.js';
+import { paintSeason } from './season-veil.js';
+import { seasonNow, seasonColor, seasonFall, seasonGround, seasonMark, dimGround } from './season.js';
 import { PRESETS } from './particles.js';
 import { inForest } from './forest.js';
 import { buildFound } from './found-model.js';
@@ -1004,8 +1005,8 @@ export function createView({ canvas, assets, store }) {
       t.top.material.color.setHex(seasonColor('leaf', LEAF_BASE[(t.index + 1) % 3], season, t.index));
       t.color = t.crown.material.color.getHex(); // 스칠 때 떨어지는 잎의 빛깔
     }
-    const bloom = groundBlooms.userData.bloomMaterial, tint = seasonTint('flower', 0xf0d5f2, season);
-    if (bloom) bloom.color.setRGB(tint[0], tint[1], tint[2]);
+    const bloom = groundBlooms.userData.bloomMaterial;
+    if (bloom) paintSeason(bloom, 'flower', 0xf0d5f2, season);
     forest.setSeason(season); trail.setSeason(season); commons.setSeason(season);
     for (const fn of seasonWatchers) fn(season);
   }

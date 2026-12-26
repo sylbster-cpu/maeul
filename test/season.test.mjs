@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   SEASONS, SEASON_LABELS, SEASON_DAYS, YEAR_DAYS, kstDay, seasonOfDay, seasonAt, kstDayText, seasonOverride, seasonNow, seasonInfoNow, seasonToRecord, snowing, skyWord,
-  seasonColor, seasonTint, seasonGround, dimGround, seasonMark, FEATHER_ON_SNOW, seasonFall, SEASON_KINDS, TINT_MAX, SNOW_BRIGHT,
+  seasonColor, seasonTint, seasonGround, dimGround, seasonMark, FEATHER_ON_SNOW, seasonFall, SEASON_KINDS, TINT_MAX, SNOW_LIGHT,
   SEASON_KEY, SEASON_VERSION, emptySeasonBook, readSeasonBook, validateSeason, inverseSeason, applySeason, serializeSeasonBook, metSeasons,
 } from '../src/season.js';
 import { createSeasonBook } from '../src/season-book.js';
@@ -114,7 +114,7 @@ test('계절의 빛깔: 여름은 바탕색 그대로이고, 다른 계절은 �
   // 땅: 여름은 바탕색의 선형 값 그대로, 겨울은 더 밝다
   const g = seasonGround(bases.ground, 'summer');
   [16, 8, 0].forEach((shift, n) => assert.ok(Math.abs(g[n] - lin((bases.ground >> shift) & 255)) < 1e-9));
-  assert.ok(SNOW_BRIGHT > 1 && seasonGround(bases.ground, 'winter').every((v, n) => v > g[n]));
+  assert.ok(SNOW_LIGHT.every((v) => v > 1) && SNOW_LIGHT[2] > SNOW_LIGHT[0] && seasonGround(bases.ground, 'winter').every((v, n) => v > g[n]));
   // 어두운 테마의 땅(바탕색이 어둡다): 여름은 그대로, 다른 계절은 달라지되 밝은 테마의 여름 땅보다 어둡게 남는다(겨울의 흰 땅이 테마의 어둑함을 지우지 않는다)
   const dark = 0x35604a, lumLin = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = seasonGround(dark, 'summer', true);
   assert.equal(dimGround(dark), true); assert.equal(dimGround(0x8fc46f), false);

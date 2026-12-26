@@ -10,8 +10,9 @@ import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './fo
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
 import { buildFound, FOUND_COLORS } from './found-model.js';
 import { addWind } from './wind-shader.js';
+import { addVeil, paintSeason } from './season-veil.js';
 import { TREES, TREE_RADIUS, FOREST } from './parts.js';
-import { seasonColor, seasonTint, SNOW_BRIGHT, FEATHER_ON_SNOW } from './season.js';
+import { seasonColor, seasonTint, SNOW_LIGHT, FEATHER_ON_SNOW } from './season.js';
 
 const LEAF_COLORS = [0xe2c35a, 0xd99a3e, 0xb8d36a, 0xf0dc8a]; // 풀밭에서 눈에 띄는 마른 잎 빛 (숲 잎과 같은 초록이면 풀에 묻힌다)
 
@@ -152,7 +153,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
       [0x4f8a45, 0x5e9a4a, 0x6ea85a], (o, p) => { o.scale.set(p.size, p.size * (0.8 + 0.3 * (p.tone / 2)), p.size); o.rotation.z = (p.size - 1) * 0.5; }),
     // 꽃은 땅에 납작하게 핀 다섯 잎 모양이다. 동그란 알로 두었더니 주울 거리처럼 "땅 위의 작은 물건"으로 보여
     // 주울 거리를 장식으로 알고 지나쳤다(2026-12-02 사용자 관찰, flatBlossom)
-    flowers: scatter(layout.flowers, blossomGeometry(.105), new THREE.MeshStandardMaterial({ vertexColors:true,roughness: 0.9, side: THREE.DoubleSide }),
+    flowers: scatter(layout.flowers, blossomGeometry(.105), addVeil(new THREE.MeshStandardMaterial({ vertexColors:true,roughness: 0.9, side: THREE.DoubleSide })),
       [0xfff7e0, 0xf6e27a, 0xf2c6d0], (o, p) => { o.position.y = 0.025; o.scale.setScalar(p.size); }),
   };
 
@@ -320,12 +321,12 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   const floorMap = earth.map; let snowMap = null;
   function setSeason(next) {
     season = next;
-    if (season === 'winter') { if (!snowMap) snowMap = floorTexture(FOREST_SEED, SNOW_STOPS); earth.map = snowMap; earth.color.setRGB(SNOW_BRIGHT, SNOW_BRIGHT, SNOW_BRIGHT); }
+    if (season === 'winter') { if (!snowMap) snowMap = floorTexture(FOREST_SEED, SNOW_STOPS); earth.map = snowMap; earth.color.setRGB(...SNOW_LIGHT.map((v) => v * 0.86)); /* 무늬가 이미 희다 */ }
     else { earth.map = floorMap; setTint(earth, seasonTint('ground', 0x6f9a55, season)); }
     for (const g of items.children) paintFound(g);
     leafMat.color.setHex(seasonColor('bush', 0x477f49, season));
     setTint(decor.tufts.material, seasonTint('grass', 0x5e9a4a, season));
-    setTint(decor.flowers.material, seasonTint('flower', 0xf2c6d0, season));
+    paintSeason(decor.flowers.material, 'flower', 0xf2c6d0, season);
   }
   return {
     update,

@@ -10,6 +10,7 @@ import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, G
 import { DEEPWOOD } from './deepwood.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
+import { addVeil, paintSeason } from './season-veil.js';
 import { seasonColor, seasonTint, seasonGround } from './season.js';
 import { plazaSnowGeometry } from './plaza-snow.js';
 
@@ -238,9 +239,9 @@ export function createCommonsView(parent, { calm = false } = {}) {
   });
 
   const stemMat = windy(mat(0xffffff), { from: 0, amount: 0.1, key: 'meadow-stem' });
-  const blossomMat = windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' });
+  const blossomMat = addVeil(windy(mat(0xffffff, { roughness: 0.85, vertexColors:true, side:THREE.DoubleSide }), { from: 0, amount: 0.1, key: 'meadow-blossom' }));
   const bladeMat = windy(mat(0xffffff, { flatShading: true }), { from: 0, amount: 0.14, key: 'meadow-grass' });
-  const bushMat = windy(mat(0xffffff, { vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.06, key: 'meadow-bush' });
+  const bushMat = addVeil(windy(mat(0xffffff, { vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.06, key: 'meadow-bush' }));
   const stemMesh = scatter(new THREE.CylinderGeometry(0.018, 0.022, 1, 4), stemMat, stems);
   const blossomMesh = scatter(blossomGeometry(.12), blossomMat, blossoms);
   const bladeMesh = scatter(new THREE.ConeGeometry(0.075, 0.9, 4), bladeMat, blades);
@@ -259,9 +260,9 @@ export function createCommonsView(parent, { calm = false } = {}) {
     hedgeMat.color.setHex(seasonColor('bush', HEDGE, season));
     meadowMat.color.setRGB(...seasonGround(MEADOW_GROUND, season));
     setTint(stemMat, seasonTint('grass', 0x5a9a4c, season));
-    setTint(blossomMat, seasonTint('flower', 0xf7a1c4, season));
+    paintSeason(blossomMat, 'flower', 0xf7a1c4, season);
     setTint(bladeMat, seasonTint('grass', 0x6fae55, season));
-    setTint(bushMat, seasonTint('bush', 0x4c8a48, season));
+    paintSeason(bushMat, 'bush', 0x4c8a48, season);
     grove.forEach((t, i) => t.crown.material.color.setHex(seasonColor('leaf', t.base, season, i)));
   }
 

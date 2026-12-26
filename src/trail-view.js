@@ -9,8 +9,9 @@ import { TRAIL, SHELTER_HOUSE } from './parts.js';
 import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
 import { flatBlossom } from './forest-view.js';
 import { addWind } from './wind-shader.js';
+import { addVeil, paintSeason } from './season-veil.js';
 import { PRESETS } from './particles.js';
-import { seasonColor, seasonTint, seasonGround } from './season.js';
+import { seasonColor, seasonGround } from './season.js';
 
 // 가장자리가 옅어지는 땅과 길의 재질(commons-view.js 와 같다)
 const SOFT = { vertexColors: true, transparent: true, depthWrite: false };
@@ -153,7 +154,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     const p = trailPoint(s), side = rand() < 0.5 ? -1 : 1, off = TRAIL.walk + 0.25 + rand() * 0.9;
     bushes.push({ x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.5 + rand() * 0.5, turn: rand() * 6.28, tone: Math.floor(rand() * 3) });
   }
-  const bushMat = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.12, key: 'trail-bush' });
+  const bushMat = addVeil(windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.12, key: 'trail-bush' }));
   chunked(bushes, [{ geometry: canopyGeometry(0.55, { single: true }), material: bushMat,
     place: (b, i, mesh) => {
       base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(0, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
@@ -170,7 +171,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     const f = { x: p.x - p.tz * side * off, z: p.z + p.tx * side * off, size: 0.6 + rand() * 0.6, tone: Math.floor(rand() * 4) };
     if (!TRAIL_GATHER_SPOTS.some((g) => Math.hypot(g.x - f.x, g.z - f.z) < 0.8)) flowers.push(f);
   }
-  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+  const flowerMat = addVeil(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }));
   chunked(flowers, [{ geometry: flatBlossom(0.1), material: flowerMat,
     place: (f, i, mesh) => {
       base.position.set(f.x, 0.02, f.z); base.rotation.set(0, f.size * 9.1, 0); base.scale.setScalar(f.size); base.updateMatrix();
@@ -198,8 +199,8 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
       list.forEach((it, i) => mesh.setColorAt(i, color.setHex(seasonColor(kind, tone(it), season, it.tone))));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    setTint(bushMat, seasonTint('bush', 0x4c8a48, season));
-    setTint(flowerMat, seasonTint('flower', 0xf3b6c4, season));
+    paintSeason(bushMat, 'bush', 0x4c8a48, season);
+    paintSeason(flowerMat, 'flower', 0xf3b6c4, season);
   }
   return {
     shelterHouse,

@@ -18,6 +18,7 @@ import { reelPose, rodPose, receiveBlend, catchDisplayOffset } from './fishing-m
 import { faceClearanceShift,catchArc,catchSide } from './fish-flight.js';
 import { applyVillagerMotion, ROD_GRIPS } from './villager-motion.js';
 import { seasonColor, seasonTint } from './season.js';
+import { addVeil, paintSeason } from './season-veil.js';
 
 const WATER_Y = -0.035; // 물 표면의 높이. 땅(-0.05, -0.07)보다 조금 위다
 const CAST_TIME = 0.7; // fishing-play.js 와 같다
@@ -53,7 +54,7 @@ export function createPondView({ view, figure }) {
   }
   const stoneMat=flat(0xffffff,{vertexColors:true,roughness:.98});
   natureBatches(THREE,group,roundedRockGeometry(THREE),stones,stoneMat);
-  const reedMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),shoreTuftMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1}),shoreFlowerMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85});
+  const reedMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide}),shoreTuftMat=flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1}),shoreFlowerMat=addVeil(flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.85}));
   natureBatches(THREE,group,reedClumpGeometry(THREE),reeds,reedMat,{cast:true});
   // 물가의 풀과 들꽃(2026-12-23, pond-shore.js). 모래 띠가 잔디로 넘어가는 자리를 풀어 준다. 그림자는 드리우지 않는다(낮고 많다)
   const shorePlants=pondShorePlants(POND),petals=[],pads=[],lilies=[];
@@ -65,7 +66,7 @@ export function createPondView({ view, figure }) {
   function setSeason(next){
     season=next;
     setTint(reedMat,seasonTint('grass',0x8bae62,season));setTint(shoreTuftMat,seasonTint('grass',0x7cad58,season));
-    setTint(shoreFlowerMat,seasonTint('flower',0xf2c6d0,season));padMat.color.setHex(seasonColor('grass',PAD,season));
+    paintSeason(shoreFlowerMat,'flower',0xf2c6d0,season);padMat.color.setHex(seasonColor('grass',PAD,season));
     // 겨울 연못(2026-12-24 사용자 화면): 연꽃과 들꽃, 수련 잎이 지고 가장자리에 살얼음이 낀다. 물은 옅고 차갑게, 모래와 돌에는 눈이 묻는다. 연꽃은 여름에만 핀다
     const cold=season==='winter';for(const m of lilies)m.visible=season==='summer';for(const m of [...pads,...petals])m.visible=!cold;
     if(cold&&!ice){ice=new THREE.Mesh(pondIceGeometry(),flat(0xffffff,{vertexColors:true,transparent:true,depthWrite:false,roughness:.35}));ice.position.y=WATER_Y+.003;ice.receiveShadow=true;ice.raycast=()=>{};ice.name='PondIce';group.add(ice);}

@@ -9,7 +9,8 @@ import { apple, buildSheep, buildHive } from './care-model.js';
 import { surfaceMap, canopyGeometry, blossomGeometry } from './art-style.js';
 import { lawnGeometry } from './nature-art.js';
 import { seededRandom } from './forest.js';
-import { seasonColor, seasonTint, seasonGround, seasonMark } from './season.js';
+import { seasonColor, seasonGround, seasonMark } from './season.js';
+import { addVeil, paintSeason } from './season-veil.js';
 
 const LEAF = 0x6fb35a, GROUND = 0xb4d681, FLOWER = 0xf7a1c4;
 const NEAR = 15; // 농원에서 이만큼 안에 있을 때만 나무와 양을 그린다. 멀리 보게 넓혔으면 그만큼 더 멀리서도 그린다
@@ -45,7 +46,7 @@ export function createCareView(parent, calm = false) {
   // 벌통 자리 둘레의 꽃. 자리마다 빛깔이 다르다
   const petals = [], tint = { apple: [0xffffff, 0xffe3ec], flower: [0xffd166, 0xf7a1c4, 0xff8c6b], wood: [0xc9a0e8, 0xe6d4f5] };
   for (const id of HIVE_ORDER) for (let i = 0; i < 26; i++) { const a = rand() * 6.283, r = 1 + rand() * 1.3, x = HIVE_SPOTS[id].x + Math.cos(a) * r * 1.15, z = HIVE_SPOTS[id].z + Math.sin(a) * r * 0.8 - 0.35; if (z > HIVE_SPOTS[id].stand.z - 0.5) continue; petals.push([x, z, 0.8 + rand() * 0.6, tint[id][i % tint[id].length]]); }
-  const flowerMat = mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), flowers = new THREE.InstancedMesh(blossomGeometry(0.13), flowerMat, petals.length), dummy = new THREE.Object3D(), tone = new THREE.Color();
+  const flowerMat = addVeil(mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })), flowers = new THREE.InstancedMesh(blossomGeometry(0.13), flowerMat, petals.length), dummy = new THREE.Object3D(), tone = new THREE.Color();
   petals.forEach(([x, z, s, c], i) => { dummy.position.set(x, 0.16, z); dummy.scale.setScalar(s); dummy.rotation.set(0, i, 0); dummy.updateMatrix(); flowers.setMatrixAt(i, dummy.matrix); flowers.setColorAt(i, tone.setHex(c)); });
   flowers.receiveShadow = true; near.add(flowers);
 
@@ -91,7 +92,7 @@ export function createCareView(parent, calm = false) {
   return {
     root, targets: Object.values(targets),
     setSeason(next) {
-      season = next; groundMat.color.setRGB(...seasonGround(GROUND, season)); flowerMat.color.setRGB(...seasonTint('flower', FLOWER, season));
+      season = next; groundMat.color.setRGB(...seasonGround(GROUND, season)); paintSeason(flowerMat, 'flower', FLOWER, season);
       ready.material.color.setHex(seasonMark('ready', READY, season)); chosen.material.color.setHex(seasonMark('pick', PICK, season)); // 눈 위에서도 고리가 보이게
       trees.forEach((t, i) => t.crown.material.color.setHex(seasonColor('leaf', LEAF, season, i)));
     },

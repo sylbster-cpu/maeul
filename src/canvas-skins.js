@@ -83,8 +83,8 @@ function bubble(ctx, r, { el, cs }) {
 const button = (ctx, r, { cs, colors, down }) => { lifted(ctx, r, cs, colors, down, Math.min(13, px(cs.borderTopLeftRadius) || 12)); return { ink: null }; };
 // 메뉴의 그림(24×24). 열쇠는 단추의 id 나 data-art
 const MENU_ART = {
-  // 카메라 돌리기: 사진기와 도는 쪽(전에는 되돌리기와 비슷했다. 2026-12-25)
-  'cam-left': 'M8.5 8.5h2.5l1.3-2h4l1.3 2H22v9H8.5zM13 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M5 9.5L1.5 13L5 16.5', 'cam-right': 'M2 8.5h4.4l1.3-2h4l1.3 2h2.5v9H2zM6.6 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M19 9.5l3.5 3.5l-3.5 3.5', 'menu-toggle': 'M5.5 7h13M5.5 12h13M5.5 17h13',
+  // 카메라 돌리기: 땅 한 칸과 그 둘레를 도는 화살표. 사진기 그림은 사진을 찍는 단추로 읽혔다(2026-12-27)
+  'cam-left': 'M12 3l6.5 3.6L12 10.2L5.5 6.6zM3.6 11.2c.6 6.6 12.4 9.4 17 2.4M1.6 14.8l2-3.6l3.8 1.8', 'cam-right': 'M12 3l6.5 3.6L12 10.2L5.5 6.6zM20.4 11.2c-.6 6.6-12.4 9.4-17 2.4M22.4 14.8l-2-3.6l-3.8 1.8', 'menu-toggle': 'M5.5 7h13M5.5 12h13M5.5 17h13',
   'keep-action': 'M4 8h16v12H4zM3 4h18v4H3zM10 12h4', 'share-house': 'M4 12l8-7 8 7M6.5 10v9h11v-9M12 18v-6m-2.5 2.5L12 12l2.5 2.5', 'online-action': 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M4 12h16M12 4c-5 5-5 11 0 16c5-5 5-11 0-16',
   'account-home-action': 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5', 'shelter-action': 'M3 20h18M6 20l6-14 6 14M12 6V3M10 20l2-5 2 5', 'help-toggle': 'M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18v.2',
   sound: 'M4 10v4h4l5 4V6L8 10zM16 9q2 3 0 6M18.5 7q3.5 5 0 10', 'fps-toggle': 'M4 17a8 8 0 1 1 16 0M12 16l4-5', 'hand-toggle': 'M8 13V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v8q0 6-5.5 6-3.5 0-5.5-3.5L4 13q1.5-2 4 1', 'music-action': 'M9 18V6l10-2v12M9 18a2.5 2 0 1 1-5 0a2.5 2 0 1 1 5 0M19 16a2.5 2 0 1 1-5 0a2.5 2 0 1 1 5 0',
