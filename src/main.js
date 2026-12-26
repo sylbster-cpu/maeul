@@ -3,7 +3,7 @@ import { createCanvasUI, createTagsUI } from './canvas-ui.js';
 import { askRoot } from './ask.js';
 import { loadAssets } from './assets.js';
 import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE, YARD } from './parts.js';
-import { inWater } from './fishing.js';
+import { inWater, kstDay } from './fishing.js';
 import { inCommons, areaAt, AREA_LABELS } from './commons.js';
 import { todaysDiscoverySite, koreaDay, forestCue, onTrail, trailNearest, trailPoint, TRAIL_CHASE_S, TRAIL_LENGTH } from './forest.js';
 import { SPECIAL_ID, checkFoundCommands, createFoundBackGuard, foundCounts } from './gathering.js';
@@ -16,7 +16,7 @@ import { createInput } from './input.js';
 import { createHistory } from './history.js';
 import { createUI } from './ui.js';
 import { useHand } from './hand.js';
-import { useBack } from './windows.js';
+import { useWindows } from './windows.js';
 import { createAudio } from './audio.js';
 import { createTrailMusic } from './trail-music.js';
 import { createHaptics } from './haptics.js';
@@ -362,7 +362,7 @@ async function start(saved = {}) {
   // 화환 만들기 창(5단계). 재료 그림은 꾸미기 목록과 같은 그림을 쓴다
   const wreathUI = createWreathUI({ thumbs });
   // 화면 속도 표시(☰ 메뉴, 주소의 ?fps=1). 휴대폰에서 부드러움을 숫자로 알려 주기 위한 것 (src/fps-meter.js)
-  useBack(); // 뒤로 가기는 열린 창을 먼저 닫는다
+  useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
   useHand({ button: document.getElementById('hand-toggle') });
   const fpsMeter = createFpsMeter({ button: document.getElementById('fps-toggle'), chip: document.getElementById('fps-chip'), storage: openStorage(), search: window.location.search });
   const ui = createUI({
@@ -624,7 +624,7 @@ async function start(saved = {}) {
   if (!guest) {
     store.subscribe(() => { houseEdit++; saveSoon(); });
     window.addEventListener('pagehide', saveNow);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); else if (firstDrawn) tellRipe(); });
     window.addEventListener('storage', (event) => {
       if (event.storageArea === storage &&
           (event.key === null || HOUSE_STORAGE_KEYS.includes(event.key)) &&
@@ -655,12 +655,12 @@ async function start(saved = {}) {
   trailCritters = createTrailCritters({ view, character, calm });
   flock = createFlock({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
-  // 거둘 것이 있는 곳. 마을 안내가 적고, 마을에 돌아왔을 때 한 번 알린다(같은 탭에서 섬이나 숲을 다녀올 때마다 되풀이하지 않는다)
+  // 거둘 것이 있는 곳. 마을 안내가 적고, 마을에 돌아왔을 때 한 번 알린다(하루에 한 번. 섬이나 숲을 다녀올 때마다 되풀이하지 않고, 탭을 열어 둔 채 다음 날 돌아와도 알린다)
   const ripeAt=(id)=>guest?0:(id==='farm'?farm?.ripe:id==='orchard'?care?.ripe:0)||0;
   function tellRipe(){
     const places=[['farm','밭'],['orchard','농원']].filter(([id])=>ripeAt(id)&&(id==='farm'||Object.keys(care.store.state.got||{}).length)).map(([,name])=>name);
     if(!places.length)return;
-    try{if(window.sessionStorage.getItem('maeul:told-ripe'))return;window.sessionStorage.setItem('maeul:told-ripe','1');}catch{/* 적지 못하면 그대로 알린다 */}
+    try{const day=kstDay(new Date());if(window.sessionStorage.getItem('maeul:told-ripe')===day)return;window.sessionStorage.setItem('maeul:told-ripe',day);}catch{/* 적지 못하면 그대로 알린다 */}
     ui.toastNext(`${places.join('과 ')}에 거둘 것이 있습니다`);
   }
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),

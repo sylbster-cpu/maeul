@@ -8,7 +8,6 @@ import { MAKES, MAKE_ORDER } from './farming.js'; // 물고기가 드는 만들 
 import { GATHER, GATHER_ORDER, foundCounts, gatherWhen, soldCount } from './gathering.js';
 import { giftCount } from './gifts.js';
 import { drawFishPortrait } from './fish-art.js';
-import { closeOutside } from './windows.js';
 function portrait(id,kind){const c=document.createElement('canvas');c.width=240;c.height=112;c.className='fish-portrait '+kind;c.setAttribute('aria-hidden','true');drawFishPortrait(c,id);return c;}
 
 const dayText = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}월 ${d}일`; };
@@ -129,7 +128,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
   function close() { layer.hidden = true; button.focus(); }
   button.addEventListener('click', open);
   $('fish-close').addEventListener('click', close);
-  closeOutside(layer, close);
+  layer.addEventListener('click', (event) => { if (event.target === layer) close(); });
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !layer.hidden) { event.preventDefault(); event.stopImmediatePropagation(); close(); }
   });

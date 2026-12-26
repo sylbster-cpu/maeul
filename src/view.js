@@ -681,13 +681,16 @@ export function createView({ canvas, assets, store }) {
   let dirty = false;
 
   // 저녁과 밤에는 스탠드가 스스로 빛나 보인다(그림의 밝은 갓이 밝고 어두운 대는 어둡다). 재료는 다시 그릴 때 버린다
+  const shades = [];
   function lightShade(node) {
     node.traverse((o) => {
       if (!o.isMesh || !o.material?.color) return;
-      const m = temp(o.material.clone()); m.color.multiply(new THREE.Color(1 + 1.5 * light.glow, 1 + 0.95 * light.glow, 1 + 0.25 * light.glow)); o.material = m;
+      const m = temp(o.material.clone()); m.userData.unlit = o.material.color.clone(); o.material = m; shades.push(m);
     });
   }
+  function paintShades() { const g = light.glow; for (const m of shades) { const c = m.userData.unlit; m.color.setRGB(c.r * (1 + 1.5 * g), c.g * (1 + 0.95 * g), c.b * (1 + 0.25 * g)); } }
   function rebuild() {
+    shades.length = 0;
     dirty = false;
     forceShadow();
     const group = place === 'yard' ? yardObjects : roomObjects;
@@ -705,7 +708,7 @@ export function createView({ canvas, assets, store }) {
       node.userData.ref = { type: 'object', id: obj.id };
       placeObjectNode(node,obj);
       group.add(node);
-      if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp')&&light.glow>.05)lightShade(node);
+      if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp'))lightShade(node);
       if(place==='main'&&(obj.part==='lamp'||obj.part==='table_lamp')&&roomLightArt.children.length<8){
         const [w,h]=LEVELS[store.state.house.level].room,x=node.position.x,z=node.position.z;
         const radius=Math.min(obj.part==='lamp'?.93:.39,x,w-x,z,h-z);
@@ -715,6 +718,7 @@ export function createView({ canvas, assets, store }) {
       pickables.push(node);
     }
     // 새로 만든 것들의 자리를 바로 계산해 둔다. 다음 화면을 그리기 전에도 누른 곳을 판정할 수 있어야 한다
+    paintShades();
     scene.updateMatrixWorld();
   }
 
@@ -1065,6 +1069,7 @@ export function createView({ canvas, assets, store }) {
     glassMat.emissiveIntensity=place==='yard'?0.9*light.glow:0; // 방 안에서 본 밤의 창은 어둡다
     glassMat.color.setHex(0x9fd3e8).lerp(nightGlass, 0.8 * lit);
     for(const pool of roomLightArt.children)pool.material.opacity=lampPoolOpacity(light.glow);
+    paintShades(); // 방에 있는 동안 날이 밝거나 저물어도 스탠드가 따라간다
   }
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

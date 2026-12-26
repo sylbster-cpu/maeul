@@ -4,7 +4,7 @@ import { foundShort } from './gathering.js';
 import { madeShort } from './farm-goods.js';
 import { toastMs } from './toast-time.js';
 import { ask } from './ask.js';
-import { closeOutside, FRESH } from './windows.js';
+import { FRESH } from './windows.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
@@ -308,7 +308,7 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   const closeShare = () => { shareLayer.hidden = true; ($('share-house').offsetParent ? $('share-house') : menuToggle).focus(); };
   $('share-close').addEventListener('click', closeShare);
   $('share-restore-previous').addEventListener('click', () => on.restorePreviousHouse());
-  closeOutside(shareLayer, closeShare);
+  shareLayer.addEventListener('click', (event) => { if (event.target === shareLayer) closeShare(); });
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !shareLayer.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeShare(); }
   });

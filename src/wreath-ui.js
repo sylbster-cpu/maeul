@@ -3,7 +3,6 @@
 // 창 안에서 고치는 동안에는 집 상태를 바꾸지 않는다. "다 됐어요"를 눌렀을 때만 onDone 으로 모양 하나를 넘긴다(GPT 검토).
 // 미리 보기는 SVG 와 목록 그림이다. WebGL 판을 따로 만들지 않는다(GPT 검토). 결과는 벽에 걸린 것을 3D 로 본다
 import { WREATH_SLOTS, WREATH_FILLS, WREATH_RIBBONS, DEFAULT_WREATH, FOUND_PARTS, PARTS } from './parts.js';
-import { closeOutside } from './windows.js';
 
 export function createWreathUI({ thumbs }) {
   const $ = (id) => document.getElementById(id);
@@ -92,7 +91,7 @@ export function createWreathUI({ thumbs }) {
   }
   $('wreath-done').addEventListener('click', () => close({ slots: [...look.slots], ribbon: look.ribbon }));
   $('wreath-cancel').addEventListener('click', () => close(null));
-  closeOutside(layer, () => close(null));
+  layer.addEventListener('click', (event) => { if (event.target === layer) close(null); });
   // 다른 곳의 Esc(꾸미기 그만두기 등)보다 먼저 받는다
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !layer.hidden) { event.preventDefault(); event.stopImmediatePropagation(); close(null); }

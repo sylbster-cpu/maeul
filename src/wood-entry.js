@@ -3,14 +3,14 @@ import { loadAssets } from './assets.js';
 import { mountWood } from './wood-play.js';
 import { mountCanvas } from './page-canvas.js';
 import { useHand } from './hand.js';
-import { useBack } from './windows.js';
+import { useWindows } from './windows.js';
 import { createAudio } from './audio.js';
 import { createHaptics } from './haptics.js';
 import { WOOD_KEY } from './wood.js';
 import { kstSlot, validDay } from './gathering.js';
 
 const $ = (id) => document.getElementById(id);
-useBack(); // 뒤로 가기는 열린 창을 먼저 닫는다
+useWindows(); // 뒤로 가기는 열린 창을 먼저 닫는다
 useHand();
 mountCanvas({ top: () => [document.querySelector('#app > header'), $('notice')], roots: () => [$('actions'), $('stage'), $('wood-panel')].filter(Boolean), skip: '#wood-canvas, #notice' });
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, audio = createAudio(), haptics = createHaptics();

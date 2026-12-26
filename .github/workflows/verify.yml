@@ -690,6 +690,10 @@ jobs:
           # 만든 음식을 탁자에 올리기, 길게 내린 수첩, 막 깎은 양 (2026-12-27)
           run_tour on-table 390 844 test/on-table.mjs / 300
           run_tour on-table-landscape 844 390 test/on-table.mjs / 300
+          # 뒤로 가기로 창 닫기, 이어 두 번 누르기, 거둘 것 알림, 밤의 방(2026-12-27)
+          run_tour back 390 844 test/back.mjs / 300
+          run_tour back-small 360 640 test/back.mjs / 300
+          run_tour back-landscape 844 390 test/back.mjs / 300
           # 처음 누를 때와 처음 보는 곳에서 끊기지 않게 미리 해 두는 일(2026-12-26)
           run_tour warm-up 390 844 test/warm-up.mjs / 300
           run_tour steady 390 844 test/steady.mjs / 300

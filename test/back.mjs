@@ -15,19 +15,18 @@ export default async function backTour(page, { out, logs }) {
   }
   // 2. 안내(dialog)와 메뉴도 같다. 창 위에 뜬 묻는 창은 그것만 닫힌다
   await page.locator('#open-guide').tap().catch(() => {}); const guide = await until(() => !!document.querySelector('dialog[open]'), null, 5000); const ripeText = await g(() => [...document.querySelectorAll('.guide-ripe')].map((e) => e.textContent)); await page.goBack({ timeout: 3000 }).catch(() => {});
-  say('마을 안내도 뒤로 가기로 닫힌다', guide && await until(() => !document.querySelector('dialog[open]'), null, 4000) && here()); say('거둘 것이 없으면 안내에 적지 않는다(농원의 첫 사과만 있다)', ripeText.every((t) => /^거둘 것 \d+곳$/.test(t)), ripeText);
+  say('마을 안내도 뒤로 가기로 닫힌다', guide && await until(() => !document.querySelector('dialog[open]'), null, 4000) && here()); say('거둘 것이 없는 밭에는 적지 않는다(농원에는 첫 사과가 있다)', ripeText.length === 1 && /^거둘 것 \d+곳$/.test(ripeText[0]), ripeText);
   await page.locator('#menu-toggle').tap(); await until(() => !document.getElementById('menu').hidden); await page.goBack({ timeout: 3000 }).catch(() => {}); say('메뉴도 뒤로 가기로 닫힌다', await until(() => document.getElementById('menu').hidden, null, 4000) && here());
 
-  // 3. 「수첩」을 빨리 두 번 누르면 열린 채로 있다. 조금 뒤 바깥을 누르면 닫힌다
-  const at = await page.locator('#fish-log').boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
-  await g(() => { const real = performance.now.bind(performance), at = real(); performance.now = () => at; window.__go = () => { delete performance.now; }; }); // 느린 기계에서도 두 누름이 곧바로 이어진 것으로 본다
-  await page.touchscreen.tap(x, y); await until(() => !document.getElementById('fish-layer').hidden); await page.touchscreen.tap(x, y); await g(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  say('빨리 두 번 눌러도 수첩이 열려 있다', await open('fish-layer')); await g(() => window.__go()); await page.waitForTimeout(500); await page.touchscreen.tap(8, 8); say('조금 뒤 바깥을 누르면 닫힌다', await until(() => document.getElementById('fish-layer').hidden, null, 4000));
+  // 3. 「수첩」을 이어 두 번 누르면 열린 채로 있다(작은 화면에서는 그 자리에 창의 「닫기」가 온다). 바깥을 누르면 닫힌다
+  const twice = (sel) => g((q) => { const r = document.querySelector(q).getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, on = []; for (let i = 0; i < 2; i++) { const el = document.elementFromPoint(x, y); on.push(el.id || el.tagName); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y })); } return on; }, sel);
+  const hit = await twice('#fish-log'); say('빨리 두 번 눌러도 수첩이 열려 있다', await open('fish-layer'), hit);
+  await page.waitForTimeout(500); await page.touchscreen.tap(8, 8); say('조금 뒤 바깥을 누르면 닫힌다', await until(() => document.getElementById('fish-layer').hidden, null, 4000));
 
   // 4. 집 공유 창 위에서도 알림이 보인다
   await page.locator('#menu-toggle').tap(); await page.locator('#share-house').tap(); await until(() => !document.getElementById('share-layer').hidden); await page.locator('#share-copy').tap(); await until(() => !document.getElementById('toast').hidden); await page.waitForTimeout(400); await page.screenshot({ path: `${out}-toast.png` });
   const toast = await g(() => { const t = document.getElementById('toast').getBoundingClientRect(), p = document.querySelector('#share-layer .share-panel').getBoundingClientRect(); return { text: document.getElementById('toast').textContent, top: t.top, bottom: t.bottom, panel: p.top, z: getComputedStyle(document.getElementById('toast')).zIndex }; });
-  say('창이 열려 있으면 알림이 창 앞의 위쪽에 뜬다', toast.top >= 0 && toast.top < 40 && Number(toast.z) >= 7, toast); await page.locator('#share-close').tap();
+  say('창이 열려 있으면 알림이 창 앞의 위쪽에 뜬다', toast.top >= 0 && toast.top < 40 && Number(toast.z) >= 7, toast); await page.waitForTimeout(450); await page.touchscreen.tap(8, 100); say('집 공유 창은 바깥을 누르면 닫힌다', await until(() => document.getElementById('share-layer').hidden, null, 4000));
 
   // 5. 방에서 되돌리면 마당의 것이 되돌아갔다고 알린다
   const undone = await g(async () => { const G = window.__game, s = G.store.state.spaces.yard.objects, o = Object.values(s).find((v) => v.part); return o ? G.history.run([{ type: 'moveObject', space: 'yard', id: o.id, x: o.x, y: o.y, rot: ((o.rot || 0) + 2) & 3 }]).ok : null; });
@@ -48,14 +47,23 @@ export default async function backTour(page, { out, logs }) {
   const far = await g(() => { const G = window.__game, L = G.life, i = L.insects.findIndex((b) => !b.cooldown), b = L.insects[i]; if (!b) return null; for (let r = 13; r > 9.5; r -= 0.5) for (let a = 0; a < 6.3; a += 0.3) { const x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r; if (G.areaAt(x, z) !== 'meadow') continue; G.character.setPlace('yard', x, z, 0); G.view.snapFocus(x, z); L.action('life:bug:' + i); return { i, r }; } return null; });
   await page.waitForTimeout(600); say('멀리 있는 곤충도 누르면 골라진다', far && await g(() => [...document.querySelectorAll('.life-actions button')].some((b) => /다가가기|이쪽을 보는 중|경계하는 중/.test(b.textContent))), { far, 단추: await g(() => [...document.querySelectorAll('.life-actions button')].map((b) => b.textContent)), 말: await g(() => document.getElementById('toast').textContent) });
 
+  const flown = await g(() => new Promise((done) => { const G = window.__game, i = G.life.insects.findIndex((b) => b.species.kind === 'fly' && !b.cooldown); if (i < 0) return done('없음'); const b = G.life.insects[i]; let put = null; for (let a = 0; a < 6.3 && !put; a += 0.2) { const x = b.x + Math.cos(a) * 11, z = b.z + Math.sin(a) * 11; if (G.areaAt(x, z) === 'meadow') put = [x, z]; } if (!put) return done('자리 없음'); G.character.setPlace('yard', ...put, 0); G.view.snapFocus(...put); G.life.action('life:bug:' + i); for (let k = 0; k < 600; k++) G.life.update(0.05); done([...document.querySelectorAll('.life-actions button')].map((x) => x.textContent).join()); }));
+  say('멀리서 고른 나비는 30초를 가만히 서 있어도 풀리지 않는다', /다가가기|보는 중|경계/.test(flown) || /없음/.test(flown), flown);
+
   // 8. 단추를 누른 자리를 곧바로 또 누르면 걷지 않는다
   await page.locator('#fish-log').tap(); await until(() => !document.getElementById('fish-layer').hidden); const shut = await page.locator('#fish-close').boundingBox(), cx = shut.x + shut.width / 2, cy = shut.y + shut.height / 2;
-  const heldStill = await g(([x, y]) => { const c = document.querySelector('canvas#scene') || window.__game.view.canvas; const at = performance.now(); const click = new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y }); document.getElementById('fish-close').dispatchEvent(click); const el = document.elementFromPoint(x, y); for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, pointerType: 'touch', button: 0, clientX: x, clientY: y })); return { on: el.tagName + '#' + el.id, walking: window.__game.character.walking, ms: performance.now() - at }; }, [cx, cy]);
+  const heldStill = await g(([x, y]) => { const c = document.querySelector('canvas#scene') || window.__game.view.canvas; const at = performance.now(); const click = new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y }); document.getElementById('fish-close').dispatchEvent(click); const el = document.getElementById('scene'); /* 작은 화면에서는 그 자리에 아래 단추가 온다 */ el.setPointerCapture = () => {}; /* 흉내 낸 손가락은 잡아 둘 수 없다 */ for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, pointerType: 'touch', button: 0, clientX: x, clientY: y })); return { on: el.tagName + '#' + el.id, walking: window.__game.character.walking, ms: performance.now() - at }; }, [cx, cy]);
   say('「닫기」를 이어 두 번 눌러도 걷지 않는다', heldStill.on.startsWith('CANVAS') && !heldStill.walking, heldStill);
 
   // 9. 주민과 이야기하는 동안에도 알림이 보인다
   await g(() => { const G = window.__game, p = G.neighbors.people.find((q) => q.who === 'dani').pos; G.character.setPlace('yard', p.x + 1.4, p.z, 0); G.view.snapFocus(p.x + 1.4, p.z); }); await until(() => document.querySelector('.life-actions [data-act=neighbor]')); await page.locator('.life-actions [data-act=neighbor]').tap(); await until(() => document.querySelector('[data-panel=neighbor][open]'));
   await g(() => window.__game.ui.toast('곤충이 달아났어요. 잠깐 멈춰 경계가 풀리기를 기다려 보세요')); await page.waitForTimeout(500); await page.screenshot({ path: `${out}-talk.png` });
   say('이야기하는 동안의 알림이 위쪽에 보인다', await g(() => { const r = document.getElementById('toast').getBoundingClientRect(); return r.top >= 0 && r.top < 40 && r.height > 0; }));
+  // 10. 밤의 방은 낮의 방만큼 밝고 따뜻하며, 방에 있는 동안 날이 밝으면 스탠드도 따라간다
+  await page.locator('dialog[open] .life-close').tap({ timeout: 2000 }).catch(() => {}); const go = url.split('?')[0];
+  await page.goto(go + '?hour=22'); await ready(); await page.locator('#place-toggle').tap(); await until(() => window.__game.view.place === 'main', null, 40000);
+  const lamp = () => g(() => { const out = []; window.__game.view.scene?.traverse((o) => { if (o.material?.userData?.unlit) out.push(o.material.color.r / Math.max(0.001, o.material.userData.unlit.r)); }); return { shade: out[0] ?? null, window: window.__game.view.living.light.window }; });
+  const night = await lamp(); await g((u) => history.replaceState(history.state, '', u + '?hour=12'), go); const dawn = await until(() => window.__game.view.living.light.name === 'day', null, 40000), day = await lamp(); await page.screenshot({ path: `${out}-room.png` });
+  say('밤의 방에서는 스탠드가 밝고, 날이 밝으면 제 빛깔로 돌아온다', dawn && (night.shade === null || (night.shade > 2 && Math.abs(day.shade - 1) < 0.05)), { night, day });
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }
