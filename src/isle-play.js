@@ -61,13 +61,13 @@ export function mountIsle({ canvas, assets, storage, today, calm = false, sound 
     const left = shown = lightLeft(state(), day); $('lamp').hidden = where === 'shore'; $('lamp').textContent = `등불 ${left}/${LIGHT}`; $('lamp').setAttribute('aria-label', `등불로 새 방을 ${left}번 더 밝힙니다`);
   }
   const actions = () => {
-    if (where === 'shore') return [['mouth', '동굴로'], ['shell', '소라 줍기', !view.room.shells.some(Boolean)], ['boat', '배 타기']];
-    const kind = view.room.kind, list = exits().map((to, i) => [sideOf(i), exits().length === 1 ? '안쪽 길' : i ? '오른쪽 길' : '왼쪽 길', !enterCheck(state(), to, day).ok]); if (kind) list.splice(1, 0, ['vein', view.room.taken ? '캔 자리' : KIND[kind].act, view.room.taken]);
-    return [...list, ['back', where === GATE ? '밖으로' : '돌아가기']];
+    if (where === 'shore') return [['boat', '배 타기'], ['mouth', '동굴로'], ['shell', '소라 줍기', !view.room.shells.some(Boolean)]];
+    const kind = view.room.kind, list = exits().map((to, i) => [sideOf(i), exits().length === 1 ? '안쪽 길' : i ? '오른쪽 길' : '왼쪽 길', !enterCheck(state(), to, day).ok]); const act = kind ? [['vein', view.room.taken ? '캔 자리' : KIND[kind].act, view.room.taken]] : [];
+    return [['back', where === GATE ? '밖으로' : '돌아가기'], ...list, ...act]; // 하는 일은 어디서나 맨 오른쪽이다
   };
   function bar() {
     const list = actions(), holder = $('actions'), was = document.activeElement?.closest?.('#actions') ? document.activeElement.dataset.go : null;
-    holder.replaceChildren(...list.map(([key, label, off]) => { const b = el('button', label); b.type = 'button'; b.dataset.go = key; b.disabled = !!off; if (key === 'vein' && !off) b.className = 'primary'; b.addEventListener('click', () => go(key === 'shell' ? `shell${nearestShell()}` : key)); return b; })); holder.hidden = false;
+    holder.replaceChildren(...list.map(([key, label, off]) => { const b = el('button', label); b.type = 'button'; b.dataset.go = key; b.disabled = !!off; if (['vein', 'shell'].includes(key) && !off) b.className = 'primary'; b.addEventListener('click', () => go(key === 'shell' ? `shell${nearestShell()}` : key)); return b; })); holder.hidden = false;
     if (was) (holder.querySelector(`[data-go="${was}"]:not(:disabled)`) || holder.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
   }
   const nearestShell = () => view.room.shells.map((there, i) => (there ? [view.gap(`shell${i}`), i] : null)).filter(Boolean).sort((a, b) => a[0] - b[0])[0]?.[1] ?? 0;

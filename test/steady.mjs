@@ -23,9 +23,15 @@ export default async function steady(page, { out, logs }) {
 
   await g(() => { window.__game.character.setPlace('yard', 9, -46, 0); window.__game.view.snapFocus(9, -46); }); await settle(); await start();
   await g(() => window.__game.character.goTo(5.5, -46.9)); await button(true); await settle(); const near = await seen();
-  say('나무 앞에서 「따기」가 나타나면 화면이 서서히 옮겨진다', smooth(near), near); await page.screenshot({ path: `${out}-tree.png` });
+  const same = (s) => s.sized === 0 && s.steps === 0; // 2026-12-26 부터 단추는 화면 위에 겹쳐 떠서 화면을 밀지 않는다
+  say('나무 앞에서 「따기」가 나타나도 화면이 움직이지 않는다', same(near), near); await page.screenshot({ path: `${out}-tree.png` });
   await start(); await g(() => window.__game.character.goTo(11, -44)); await button(false); await settle(); const away = await seen();
-  say('다른 곳으로 걸어 단추가 사라질 때도 서서히 옮겨진다', smooth(away) && Math.abs(away.all + near.all) < 1, away);
+  say('다른 곳으로 걸어 단추가 사라져도 움직이지 않는다', same(away), away);
+  // 가려지는 높이가 바뀔 때(안내 글, 꾸미기)는 서서히 옮긴다
+  const inset = await g(() => { const { view } = window.__game, b = document.getElementById('scene').getBoundingClientRect().bottom - document.querySelector('.dock').getBoundingClientRect().top; return { more: b + 64, base: b, has: !!view.setBottomInset }; });
+  await start(); await g((px) => window.__game.view.setBottomInset(px), inset.more); await settle(); const up = await seen();
+  await start(); await g((px) => window.__game.view.setBottomInset(px), inset.base); await settle(); const down = await seen();
+  say('가려지는 높이가 바뀌면 화면이 서서히 옮겨진다', smooth(up) && smooth(down) && Math.sign(up.all) === -Math.sign(down.all), { up, down });
   await start(); await g(() => { for (let i = 0; i < 6; i++) window.__game.view.zoomBy(i < 3 ? 1.1 : 1 / 1.1); }); await page.waitForTimeout(400); const zoom = await seen();
   say('확대하고 축소해도 그림판을 새로 만들지 않는다', zoom.sized === 0, zoom);
   await start(); await g(() => { const { view } = window.__game; window.__close = view.setCloseUp; view.setCloseUp = () => {}; window.__close({ x: 11, z: -44 }); }); await page.waitForFunction(() => window.__game.view.closeAmount === 1, null, { timeout: 30000 }); await g(() => window.__close(null)); await page.waitForFunction(() => window.__game.view.closeAmount === 0, null, { timeout: 30000 });

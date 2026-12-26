@@ -228,7 +228,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   // 밭 앞에서 쓰는 단추 줄. 바뀐 때만 다시 그린다
   const el = (text, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', onClick); return b; };
   const actions = document.createElement('div'); actions.className = 'life-actions farm-actions'; actions.hidden = true;
-  document.querySelector('.bottom .dock')?.before(actions);
+  document.getElementById('deeds')?.append(actions);
   let focused = false;
   function drawActions(active) {
     focused = active && selected !== null && !character.walking && dist(character.pos, PLOTS[selected].stand) < REACH;
@@ -251,7 +251,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     // 거둘 칸을 먼저 찾고, 없으면 자라는 칸 앞에서 심을 것(씨앗이나 씨앗으로 돌릴 거둔 것)이 있을 때만 가까운 빈 칸으로 안내한다
     const target = g?.ripe ? undefined
       : ripe ?? (g && CROP_ORDER.some((id) => seedCount(store.state, id) || cropLeft(store.state, id) >= 1) ? nearest((v) => !v) : undefined);
-    if (!g && !seeds.length && !backs.length) actions.append(el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')));
+    if (!g && !seeds.length && !backs.length) { const none = el('심을 씨앗이 없어요', () => ui.toast('초원에 놓인 씨앗 주머니에 다가가면 줍습니다')); none.dataset.act = 'none'; actions.append(none); }
     else if (!g) {
       for (const id of seeds) {
         const b = el(`${CROPS[id].label} 심기`, () => plant(index, id));

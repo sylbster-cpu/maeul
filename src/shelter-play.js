@@ -297,12 +297,12 @@ function renderBar(){
   const bar=$('actions');bar.replaceChildren();
   const add=(id,text,fn,opts={})=>bar.append(button(id,text,fn,{...opts,disabled:!!opts.disabled||busy}));
   if(mode==='walk'){
-    add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
     if(service){
       add('refresh-room','다시 읽기',async()=>{try{trades?.again();await session.refresh();message('쉼터를 다시 읽었습니다');}catch{message(problem||'서버를 읽지 못했습니다. 연결을 확인해 주세요');}});
       add('invite','친구 초대',invite);
     }
     if(trades)add('trade','나눔 좌판',()=>{view.character.stop();syncPose();together?.settle();trades.open();},{disabled:!connected});
+    add('build','꾸미기',openCatalog,{primary:true,disabled:!canEdit()});
   }else if(mode==='place'){
     add('catalog',tool?label(tool)+' ▴':'가구 ▴',openCatalog,{disabled:!canEdit()});
     add('rotate','돌리기',()=>{rot=(rot+1)%4;message('놓을 방향을 돌렸습니다');},{disabled:!tool});

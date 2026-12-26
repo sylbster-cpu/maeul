@@ -121,7 +121,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
   }
 
   // ---- 단추 줄 ----
-  const actions = el('div', null, 'life-actions farm-actions care-actions'); actions.hidden = true; document.querySelector('.bottom .dock')?.before(actions);
+  const actions = el('div', null, 'life-actions farm-actions care-actions'); actions.hidden = true; document.getElementById('deeds')?.append(actions);
   const button = (text, note, act_, run) => { const b = el('button', text); b.type = 'button'; b.dataset.act = act_; if (note) b.append(el('small', note)); b.addEventListener('click', run); return b; };
   // 막 거둔 손가락(guard)이 결과 알림을 덮지 않게 한다
   const waiting = (text, left, full, note) => { const b = button(`${text} · ${leftText(left)} 남음`, null, 'wait', () => { if (performance.now() >= guard) ui.toast(note); }); b.style.setProperty('--grown', `${Math.floor(100 * (1 - left / full))}%`); return b; };

@@ -55,7 +55,7 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
   }
 
   // ---- 단추 줄 ----
-  const actions = el('div', null, 'life-actions farm-actions dock-actions'); actions.hidden = true; document.querySelector('.bottom .dock')?.before(actions);
+  const actions = el('div', null, 'life-actions farm-actions dock-actions'); actions.hidden = true; document.getElementById('deeds')?.append(actions);
   const button = (text, note, act, run) => { const b = el('button', text); b.type = 'button'; b.dataset.act = act; if (note) b.append(el('small', note)); b.addEventListener('click', run); return b; };
   const ready = () => FIND_ORDER.filter((id) => !isLeft(store.state, id) && isleLeft(store.state, id) >= 1).slice(0, SHOWN);
   const about = () => ui.toast(FIND_ORDER.some((id) => foundCount(store.state, id)) ? '새로 찾은 것을 가져오면 올릴 수 있습니다.' : '조개섬에서 찾은 것을 하나씩 올려 둡니다.');
