@@ -35,8 +35,12 @@ export default async function huntTour(page, { out, logs }) {
   say('누르고 있으면 손가락을 따라가고 떼면 멈춘다', held.goal && held.z < from.z - 0.8 && rested, { held, from: from.z });
   // 짐승을 조금 오래 눌러도 고르기만 한다. 걸어가면 달아난다(독립 검토)
   const longPress = await g(async () => {
-    const H = window.__hunt, h = H.hunt, s = h.self, p = h.prey[0], was = { x: p.x, z: p.z, state: p.state }, W = (ms) => new Promise((r) => setTimeout(r, ms)); s.goal = null; Object.assign(p, { x: s.x + 1, z: s.z - 7, state: 'calm', goal: null }); await W(300);
-    let hit = null; for (let y = 100; y < innerHeight - 90 && !hit; y += 6) for (let x = 10; x < innerWidth; x += 6) if (H.view.hit(x, y)?.no === 0) { hit = [x, y]; break; }
+    const H = window.__hunt, h = H.hunt, s = h.self, p = h.prey[0], was = { x: p.x, z: p.z, state: p.state }, W = (ms) => new Promise((r) => setTimeout(r, ms)); s.goal = null; Object.assign(p, { x: s.x + 1, z: s.z - 5, state: 'calm', goal: null }); await W(300);
+    // 가로 화면에서 7만큼 앞은 화면 맨 위라, 화면이 늦게 따라오는 기계에서는 찾지 못했다(2026-12-27 CI). 가까이 두고, 화면이 멎은 뒤 누를 수 있는 자리의 한가운데를 누른다
+    let hit = null, was2 = null; for (let n = 0; n < 40 && !hit; n++, await W(150)) {
+      const all = []; for (let y = 60; y < innerHeight - 90; y += 6) for (let x = 10; x < innerWidth; x += 6) if (H.view.hit(x, y)?.no === 0 && document.elementFromPoint(x, y)?.matches('canvas')) all.push([x, y]);
+      const mid = all.length ? [0, 1].map((k) => all.reduce((t, p) => t + p[k], 0) / all.length) : null; if (mid && was2 && Math.hypot(mid[0] - was2[0], mid[1] - was2[1]) < 3) hit = mid; was2 = mid;
+    }
     if (!hit) return null; const c = document.elementFromPoint(...hit); c.setPointerCapture = () => {}; const ev = (t) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: hit[0], clientY: hit[1], button: 0, bubbles: true }));
     ev('pointerdown'); await W(520); ev('pointerup'); await W(60); const goal = s.goal; s.goal = null; delete c.setPointerCapture; Object.assign(p, was); return { goal };
   });
