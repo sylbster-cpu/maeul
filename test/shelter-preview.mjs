@@ -409,7 +409,7 @@ export default async function shelterPreview(page,{out,logs}){
     window.__shelterPreview.view.shareMarks.length===0&&window.__shelterPreview.mode==='walk'));
   const stewSlot=await g(()=>Object.entries(window.__shelterPreview.state.items.tree).find(([,p])=>p.kind==='mackerel_stew')[0]);
   await item('tree',stewSlot);
-  say('조림은 씨앗을 나눠 주는 것이 아니라 다른 가구처럼 이름만 알린다',await g(()=>document.getElementById('message').textContent.endsWith('의 고등어 조림')&&
+  say('조림은 씨앗을 나눠 주는 것이 아니라 다른 가구처럼 이름만 알린다',await g(()=>document.getElementById('message').textContent==='내 고등어 조림'&&
     !document.getElementById('message').textContent.includes('씨앗')&&!window.__shelterPreview.crafting.shares('mackerel_stew')),await g(()=>document.getElementById('message').textContent));
   // 송사리 어항(2026-12-22 사용자 결정): 작물 없이 체험용 송사리 3마리로 만들어 쉼터에 놓는다. 가구 하나를 치우고 놓는다
   // 여섯 개를 다 놓았으므로 꾸미기는 목록을 펼치지 않고 내 가구를 고르라고 알린다(2026-12-25). 목록은 아래 단추로 연다
