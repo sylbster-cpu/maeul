@@ -146,6 +146,8 @@ export default async function seasonLife(page, { out, logs }) {
     && winterFish === '지금은 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.', { when: whenWinter, 글: winterFish });
   // 겨울에 고른 곤충의 고리: 눈 위에서 보이는 짙은 빛깔(경계가 낮을 때). 꽃밭의 곤충 곁에 서서 고른다
   await at('?season=winter&hour=12&weather=clear');
+  // 풍경은 게임 시계로 5초마다 계절을 본다. 느린 검사 기계에서는 그 전에 골라 가을의 빛깔을 보았다(2026-12-26 CI 의 wild)
+  await page.waitForFunction(() => window.__game.view.season === 'winter', null, { timeout: 90000 });
   const ring = await g(async () => {
     const life = window.__game.life, c = window.__game.character, frames = (n) => new Promise((done) => { const step = () => (--n > 0 ? requestAnimationFrame(step) : done()); requestAnimationFrame(step); });
     const { areaAt } = await import('./src/commons.js'); let found = null;
