@@ -2,6 +2,7 @@
 // 파일로 저장, 보내기(휴대폰의 공유 창), 글로 복사의 세 길을 둔다: 앱 안의 브라우저는 파일 내려받기를 막는 일이 많다
 import { packVillage, packText, readPack, restoreVillage, swapBack, beforeDay, beforeParts, villageLine, sameVillage, keepDay, openTrades, KEEP_PARTS } from './keep.js';
 import { SAVE_KEY } from './save.js';
+import { closeOutside } from './windows.js';
 
 const TOLD_KEY = 'maeul:keep-told'; // 새로 연 뒤에 알릴 말(이 탭)
 export function createKeepUI({ guest, storage, toast, saveNow, liveHouse, blocked, hold }) {
@@ -109,7 +110,7 @@ export function createKeepUI({ guest, storage, toast, saveNow, liveHouse, blocke
     try { window.location.reload(); } catch { say('바꾸었어요. 화면을 새로 고쳐 주세요.'); }
   });
   opener.addEventListener('click', open); $('keep-close').addEventListener('click', close);
-  layer.addEventListener('click', (event) => { if (event.target === layer) close(); });
+  closeOutside(layer, close);
   window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !layer.hidden) { event.preventDefault(); event.stopImmediatePropagation(); close(); } }, true);
   return { told };
 }

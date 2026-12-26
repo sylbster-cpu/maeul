@@ -38,7 +38,7 @@ export default async function shelterPreview(page,{out,logs}){
     subFits:document.getElementById('sub').scrollWidth<=document.getElementById('sub').clientWidth,
     message:document.getElementById('message').textContent,
     buttons:[...document.querySelectorAll('#actions button, #social button')].filter(b=>!b.hidden).map(b=>[b.id,b.scrollWidth<=b.clientWidth+1,b.getBoundingClientRect().height>=44])}));
-  say('흉내 친구가 처음부터 와 있고 머리말에 적힌다',company.friend.mark==='wind'&&company.friend.tag&&company.sub==='조작 체험 · 흉내 친구 바람과 함께'&&company.subFits&&
+  say('흉내 친구가 처음부터 와 있고 머리말에 적힌다',company.friend.mark==='wind'&&company.friend.tag&&company.sub==='체험(저장 안 됨) · 흉내 친구 바람과 함께'&&company.subFits&&
     !company.message.includes('바람'),JSON.stringify(company));
   say('걷기 화면에 손인사·박수·앉기 버튼이 있고 글자가 잘리지 않는다',['wave','clap','sit'].every(id=>company.buttons.some(b=>b[0]===id))&&company.buttons.every(b=>b[1]&&b[2]),JSON.stringify(company.buttons));
   await item('wind','3');
@@ -343,7 +343,7 @@ export default async function shelterPreview(page,{out,logs}){
   say('모닥불과 버섯 등불이 살아 움직이고, 움직임 줄이기에서는 멈춰 있다',pulse0.length===2&&
     (craftStill?pulse0.every((v,i)=>v===pulse1[i]):pulse0.some((v,i)=>v!==pulse1[i])),JSON.stringify({craftStill,pulse0,pulse1}));
   await item('tree',await g(()=>Object.entries(window.__shelterPreview.state.items.tree).find(([,p])=>p.kind==='campfire')[0]));
-  say('걷기 화면에서 만든 가구를 누르면 누구의 무엇인지 알린다',await g(()=>document.getElementById('message').textContent==='나무의 모닥불'));
+  say('걷기 화면에서 만든 가구를 누르면 누구의 무엇인지 알린다',await g(()=>document.getElementById('message').textContent==='내 모닥불'));
   await tap('8_3');await walk('8_3');
   await tap('8_1');
   await page.waitForFunction(()=>{const c=window.__shelterPreview.view.character;return !c.walking&&Math.hypot(c.pos.x-8.5,c.pos.z-1.5)<0.3;},null,{timeout:20000});

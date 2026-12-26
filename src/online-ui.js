@@ -3,6 +3,7 @@
 import { getOnlineService, isOnlineConfigured, ONLINE_TIMEOUT_MS } from './online.js';
 import { ask } from './ask.js';
 import { MAX_NOTE_LENGTH, normalizeVisitNote, onlineErrorText, withOnlineTimeout, SDK_BLOCKED } from './online-data.js';
+import { closeOutside } from './windows.js';
 
 export function createOnlineUI({ store, visitorUid = null, readOnly = false, blocked = () => null, openShare, toast }) {
   const $ = (id) => document.getElementById(id);
@@ -110,7 +111,7 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
   }
   button.addEventListener('click', open);
   $('online-close').addEventListener('click', close);
-  layer.addEventListener('click', (event) => { if (event.target === layer) close(); });
+  closeOutside(layer, close);
   // 공유창을 닫듯 게임 뒤편 단축키가 실행되지 않도록 한다.
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !layer.hidden && !document.querySelector('.ask-box[open]')) { // 묻는 창이 떠 있으면 그 창이 닫힌다

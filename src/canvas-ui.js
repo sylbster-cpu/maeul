@@ -64,7 +64,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   };
   // 바뀐 뒤 몇 화면을 더 그린다(그림이 늦게 채워지거나 자리가 한 박자 뒤에 잡히는 것 때문에)
   const touch = (ms = 60) => { dirty = true; busyUntil = Math.max(busyUntil, now() + ms); };
-  const inside = (node) => { const el = node.nodeType === 1 ? node : node.parentElement; return !(skip && el?.closest(skip)) && roots().some((r) => r && (r === node || r.contains(node))); };
+  const inside = (node) => { const el = node.nodeType === 1 ? node : node.parentElement; const left = skip && el?.closest(skip); return !(left && !roots().includes(left)) && roots().some((r) => r && (r === node || r.contains(node))); };
 
   // 그리는 곳을 품은 요소. 그 이름(class)에 따라 안의 것이 숨거나 옮겨 간다(쉼터의 말하기를 열면 알림이 숨는다)
   const holds = (node) => roots().some((r) => r && r !== node && node.contains(r));
@@ -137,7 +137,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
 
   // clip: 넘기는 창의 보이는 자리. 그 밖의 단추와 줄은 그리지 않는다
   function paint(el, { root = false, ink = null, clip = null } = {}) {
-    if ((el.hidden && !root) || (skip && el.matches(skip))) return;
+    if ((el.hidden && !root) || (skip && !root && el.matches(skip))) return; // 건너뛰는 것도 묶음의 하나로 주면 그 차례에 그린다
     const cs = win.getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || cs.clipPath.startsWith('inset(50%')) return;
     const r = el.getBoundingClientRect(), k0 = el.offsetWidth ? r.width / el.offsetWidth : 1, k = Math.abs(k0 - 1) > 0.04 ? k0 : 1;

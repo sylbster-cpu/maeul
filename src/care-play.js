@@ -25,10 +25,14 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
   const flock = SHEEP.map((s, i) => ({ x: s.spots[0].x, z: s.spots[0].z, spot: 0, rest: 3 + i * 4, face: i * 2, walking: false }));
 
   let hiveSeason = 'summer';
+  function ready() {
+    const at = ms(), s = store.state, hive = hiveGrowth(s, at, season());
+    return [...TREE_SPOTS.flatMap((_, i) => (treeGrowth(s, i, at).count ? [`tree:${i}`] : [])), ...(hive.ready ? [`hive:${hive.spot}`] : []), ...SHEEP.flatMap((_, i) => (sheepGrowth(s, i, at, today()).ready ? [`sheep:${i}`] : []))];
+  }
   function show() {
     const at = ms(), day = today(), s = guest ? createCareState() : store.state, when = season(), trees = TREE_SPOTS.map((_, i) => treeGrowth(s, i, at)), hive = hiveGrowth(s, at, when), sheep = SHEEP.map((_, i) => sheepGrowth(s, i, at, day)); hiveSeason = when;
     art.setState({ stages: trees.map((t) => t.stage), hiveAt: hive.spot, beeCounts: Object.fromEntries(HIVE_ORDER.map((id) => [id, beesAt(id, when) + (id === hive.spot ? 1 : 0)])),
-      fluffs: sheep.map((x) => (x.ready ? Math.min(3, x.count) : 0)), readyNow: guest ? [] : [...trees.flatMap((t, i) => (t.count ? [`tree:${i}`] : [])), ...(hive.ready ? [`hive:${hive.spot}`] : []), ...sheep.flatMap((x, i) => (x.ready ? [`sheep:${i}`] : []))] });
+      fluffs: sheep.map((x) => (x.ready ? Math.min(3, x.count) : 0)), readyNow: guest ? [] : ready() });
   }
   const camSide = () => { const f = view.basis().forward, k = Math.hypot(f.x, f.z) || 1; return { x: -f.x / k, z: -f.z / k }; };
   let time = 0, drawT = 9;
@@ -200,6 +204,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     store, loadProblem, update, action, bookTab, goods, give: record, refreshFromStorage: reload,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     setClock(fn) { now = fn || clock; drawT = 9; sign = null; },
+    get ripe() { return ready().length; }, // 지금 거둘 수 있는 나무와 벌통, 양의 수
     get focused() { return focus; }, get selected() { return selected; }, get flock() { return flock.map((f) => ({ ...f })); },
   };
 }

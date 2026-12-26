@@ -17,7 +17,7 @@ import { drawBench } from './bench-play.js';
 
 // 요리 손질에서 작업대로 돌아온 뒤 만들기 단추를 받지 않는 시간(밀리초)
 const BENCH_SETTLE=400;
-export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,woodGoods=()=>null,neighbor=()=>null,market=()=>null,keepsake=()=>null,festival=()=>null,thumb=()=>''}){
+export function createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,canUse,guest,calm,goMusic,sound,haptics,farmGuide=()=>null,farmStill=()=>true,farmFocus=()=>false,ripe=()=>0,farmGoods=()=>null,careGoods=()=>null,isleGoods=()=>null,woodGoods=()=>null,neighbor=()=>null,market=()=>null,keepsake=()=>null,festival=()=>null,thumb=()=>''}){
   const art=createLifeView(view.outside,calm);
   view.onSeason?.((season)=>art.setSeason(season)); // 눈 위에서도 곤충의 고리가 보이게(src/season.js seasonMark)
   // 지금의 시간대와 날씨, 생물이 따르는 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다. 계절은 season.js lifeSeasonNow). 곤충은 때에 따라 자주 보이는 종이 다르다(village-life-rules.js BUG_TIMES, BUG_RAIN)
@@ -66,7 +66,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   .guide-places button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;margin:0;padding:9px 1px;border:1px solid #dfc79b;color:#4a2f1b;background:#fffaec;text-align:center}
   .guide-places svg{width:36px;height:36px;padding:6px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;border-radius:50%}
   .guide-places strong{font-size:clamp(12px,3.65vw,15px);line-height:1.4;word-break:keep-all}
-  .guide-places small{color:#76583c}
+  .guide-places small{color:#76583c}.guide-places small.guide-ripe{color:#a5480c}
   .guide-places [aria-current]{background:#f4b740;border-color:#5a3820}.guide-places [aria-current] small{color:#4a2f1b}
   .guide-places span{display:block;color:#4a2f1b;font-size:12px}
   .life-panel[data-panel=guide] .life-close{background:#f4b740;color:#4a2f1b;border:0}
@@ -178,22 +178,25 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       const line=document.createElementNS(icon.namespaceURI,'path');
       line.setAttribute('d',path);icon.append(line);icon.style.background=tint;
       const title=el('strong',d.label);
-      b.append(icon,title,el('small',note));
+      // 지금 거둘 것이 있으면 그것을 적는다. 며칠 만에 돌아와도 어디부터 갈지 보인다(2026-12-27)
+      const n=ripe(d.id),about=el('small',n?`거둘 것 ${n}곳`:note);if(n)about.className='guide-ripe';
+      b.append(icon,title,about);
       if(d===nearPlace){b.setAttribute('aria-current','location');title.append(el('span','현재 위치'));}
       body.append(b);
     }
   }
   function outfit(){
-    const body=panel('주민 꾸미기','옷과 머리 색을 고릅니다.','outfit');if(!body)return;
+    const body=panel('내 모습 꾸미기','옷과 머리 색을 고릅니다.','outfit');if(!body)return;
     const current=character.look;
     const apply=(field,value)=>{const next={...character.look,[field]:value};if(!character.setLook(next))return;
       try{storage?.setItem(LOOK_KEY,JSON.stringify({version:1,...next}));}catch{ui.toast('이번 접속에서만 외형이 유지됩니다');}
       outfit();};
     body.append(el('p','상의 색'));const coats=el('div');coats.className='life-grid';
     for(const [id,c] of Object.entries(COATS)){const b=btn(c.label,()=>apply('coat',id));b.setAttribute('aria-pressed',String(current.coat===id));const sw=el('span','● ');sw.className='coat-dot';sw.style.color='#'+c.color.toString(16).padStart(6,'0');b.prepend(sw);coats.append(b);}body.append(coats);
-    body.append(el('p',character.figure.userData.villager?'머리 색':'머리 색은 새 주민 외형에서 적용됩니다'));const hairs=el('div');hairs.className='life-grid';
+    body.append(el('p',character.figure.userData.villager?'머리 색':'머리 색은 새 모습에서 고릅니다'));const hairs=el('div');hairs.className='life-grid';
     for(const [id,c] of Object.entries(HAIRS)){const b=btn(c.label,()=>apply('hair',id));b.disabled=!character.figure.userData.villager;b.setAttribute('aria-pressed',String(current.hair===id));hairs.append(b);}body.append(hairs);
-    body.append(btn('기존 외형 / 새 주민 바꾸기',()=>{const u=new URL(window.location.href);u.searchParams.set('villager',character.figure.userData.villager?'0':'1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
+    // 옛 모습은 주소의 ?villager=0 으로만 연다. 그 길로 들어온 사람이 돌아올 단추만 둔다(2026-12-27)
+    if(!character.figure.userData.villager)body.append(btn('새 모습으로',()=>{const u=new URL(window.location.href);u.searchParams.set('villager','1');if(!saveNow()){ui.toast('집을 저장하지 못해 외형을 바꾸지 않았습니다','error');return;}try{window.sessionStorage.setItem('maeul:villager',u.searchParams.get('villager'));}catch{}window.location.assign(u.href);}));
   }
   // 곤충 도감(2026-12-14): 서식처 넷 아래 그림 카드, 만난 종을 누르면 상세. 읽기만 한다.
   // 2026-12-16 사용자 결정으로 메뉴의 따로 된 창에서 수첩의 곤충 칸으로 옮겼다. body 는 수첩이 건네는 칸이다(fishing-ui.js)
@@ -260,7 +263,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   function stage(){if(!canUse())return;goMusic();}
   function qualityToggle(){quality=nextQuality(quality,window.devicePixelRatio);view.setQuality(quality);try{storage?.setItem(QUALITY_KEY,quality);}catch{}qualityButton.textContent=QUALITY_NAMES[quality];}
-  const guideButton=btn('마을 안내',guide),lookButton=btn('주민 꾸미기',outfit),qualityButton=btn(QUALITY_NAMES[quality],qualityToggle);
+  const guideButton=btn('마을 안내',guide),lookButton=btn('내 모습 꾸미기',outfit),qualityButton=btn(QUALITY_NAMES[quality],qualityToggle);
   guideButton.dataset.art='guide';lookButton.dataset.art='look';qualityButton.dataset.art='quality';
   // 마을 안내는 아래 쟁반의 단추로 연다(2026-12-25). 쟁반에 그 단추가 없는 옛 쪽(page.html)에서는 전처럼 메뉴에 둔다
   const dockGuide=document.getElementById('open-guide');dockGuide?.addEventListener('click',()=>{if(fishing.phase!=='idle')ui.toast('낚시가 끝나면 안내를 볼 수 있습니다');else guide();}); // 수첩과 같다(fishing-ui.js)

@@ -344,5 +344,6 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     setClock(fn) { now = fn || clock; checkT = 9; drawT = 9; },
     get day() { return day; }, get slot() { return slot; }, get seedsLeft() { return seedsLeft(); }, get selected() { return selected; },
     get growth() { return growth(); },
+    get ripe() { return growth().filter((g) => g?.ripe).length; }, // 지금 거둘 수 있는 칸(마을 안내와 열 때의 알림)
   };
 }

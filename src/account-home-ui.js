@@ -18,7 +18,7 @@ function describe(snapshot) {
 
 function errorText(error) {
   switch (error?.code) {
-    case 'permission-denied': return '계정 저장에 접근하지 못했습니다. 로그인과 Firebase 규칙을 확인해 주세요.';
+    case 'permission-denied': return '계정 저장에 접근하지 못했습니다. 다시 로그인해 주세요.';
     case 'auth/popup-blocked':
     case 'auth/operation-not-supported-in-this-environment':
     case 'auth/web-storage-unsupported': return '로그인 창을 열 수 없습니다. 카카오톡에서 열었다면 다른 브라우저로 다시 열어 주세요.';

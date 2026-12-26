@@ -46,6 +46,7 @@ export function createHistory(store, { limit = 100, guard = null, guardBack = nu
     return alive(left) ? { entry: left, note: g.note } : { entry: null, note: g.note };
   }
 
+  const spacesOf = (cmds) => [...new Set(cmds.map((c) => c.space).filter(Boolean))]; // 어디의 것이 바뀌었는지(다른 곳의 것이면 화면이 알린다, input.js)
   const api = {
     // 명령들을 보내고 하나의 기록으로 남긴다. 통과하지 못한 명령은 건너뛴다.
     run(cmds) {
@@ -80,7 +81,7 @@ export function createHistory(store, { limit = 100, guard = null, guardBack = nu
       if (!r.ok) { notify(); return { ok: false, reason: '그사이 바뀐 것이 있어 되돌리지 못했습니다' }; }
       redoStack.push(back);
       notify();
-      return note ? { ok: true, note } : { ok: true };
+      return { ok: true, ...(note && { note }), spaces: spacesOf(back.backward) };
     },
     redo() {
       api.end();
@@ -92,7 +93,7 @@ export function createHistory(store, { limit = 100, guard = null, guardBack = nu
       if (!r.ok) { notify(); return { ok: false, reason: '그사이 바뀐 것이 있어 다시 하지 못했습니다' }; }
       undoStack.push(again);
       notify();
-      return note ? { ok: true, note } : { ok: true };
+      return { ok: true, ...(note && { note }), spaces: spacesOf(again.forward) };
     },
     status: () => ({ canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 }),
     // 보내기 전에 guard 로만 본다 (미리보기의 색)

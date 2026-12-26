@@ -16,6 +16,7 @@ import { createInput } from './input.js';
 import { createHistory } from './history.js';
 import { createUI } from './ui.js';
 import { useHand } from './hand.js';
+import { useBack } from './windows.js';
 import { createAudio } from './audio.js';
 import { createTrailMusic } from './trail-music.js';
 import { createHaptics } from './haptics.js';
@@ -361,6 +362,7 @@ async function start(saved = {}) {
   // 화환 만들기 창(5단계). 재료 그림은 꾸미기 목록과 같은 그림을 쓴다
   const wreathUI = createWreathUI({ thumbs });
   // 화면 속도 표시(☰ 메뉴, 주소의 ?fps=1). 휴대폰에서 부드러움을 숫자로 알려 주기 위한 것 (src/fps-meter.js)
+  useBack(); // 뒤로 가기는 열린 창을 먼저 닫는다
   useHand({ button: document.getElementById('hand-toggle') });
   const fpsMeter = createFpsMeter({ button: document.getElementById('fps-toggle'), chip: document.getElementById('fps-chip'), storage: openStorage(), search: window.location.search });
   const ui = createUI({
@@ -376,7 +378,7 @@ async function start(saved = {}) {
             ui.openShare('', {
               title: '보관된 집과 맞바꾸기',
               description: '이 집은 더 새로운 판의 게임에서 저장되어 공유 주소를 만들지 않습니다. 새로 고친 뒤 다시 해 주세요. 보관된 다른 집과 맞바꾸기는 할 수 있습니다.',
-              footnote: '맞바꿔도 두 집의 저장 내용은 그대로 옮겨집니다. Firebase 온라인 집과 방명록은 바뀌지 않습니다.',
+              footnote: '맞바꿔도 두 집의 저장 내용은 그대로 옮겨집니다. 온라인에 올린 집과 방명록은 그대로입니다.',
             });
           }
           return;
@@ -388,7 +390,7 @@ async function start(saved = {}) {
             ui.openShare('', {
               title: '이전 집 복구',
               description: '현재 집의 공유 주소를 만들지 못했습니다. 그래도 아래에서 복사하기 전의 내 집으로 되돌아갈 수 있습니다.',
-              footnote: '집을 복구해도 Firebase 온라인 집과 방명록은 변경되지 않습니다.',
+              footnote: '온라인에 올린 집과 방명록은 그대로입니다.',
             });
           }
           ui.toast(error.message || '공유 링크를 만들지 못했습니다', 'error');
@@ -401,8 +403,8 @@ async function start(saved = {}) {
         // 보관 칸은 하나다. 이미 보관된 집이 있으면 그 집은 두고 지금 집이 바뀐다는 것을 미리 알린다
         const replaceCurrent = hasPreviousHouse(storage);
         const question = replaceCurrent
-          ? '지금 구경하는 집을 이 브라우저의 내 집으로 가져올까요? 보관해 둔 다른 집은 그대로 남고, 지금 내 집이 이 집으로 바뀝니다. 지금 내 집은 되살릴 수 없습니다. 남기고 싶으면 취소한 뒤, 내 집의 집 공유 창에서 "보관된 다른 집과 맞바꾸기"를 먼저 하세요. Firebase 온라인 집과 방명록의 소유권은 옮겨지지 않습니다.'
-          : '지금 구경하는 집을 이 브라우저의 내 집으로 가져올까요? 기존에 저장된 집은 맞바꿀 수 있도록 보관합니다. Firebase 온라인 집과 방명록의 소유권은 옮겨지지 않습니다.';
+          ? '지금 구경하는 집을 이 브라우저의 내 집으로 가져올까요? 보관해 둔 다른 집은 그대로 남고, 지금 내 집이 이 집으로 바뀝니다. 지금 내 집은 되살릴 수 없습니다. 남기고 싶으면 취소한 뒤, 내 집의 집 공유 창에서 "보관된 다른 집과 맞바꾸기"를 먼저 하세요. 온라인에 올린 집과 방명록은 그대로입니다.'
+          : '지금 구경하는 집을 이 브라우저의 내 집으로 가져올까요? 기존에 저장된 집은 맞바꿀 수 있도록 보관합니다. 온라인에 올린 집과 방명록은 그대로입니다.';
         // 확인 창을 띄우기 직전의 집과 보관본. 이것과 비교해 창이 떠 있는 사이의 변경만 본다
         const shown = createHouseSaveGuard(storage);
         if (!window.confirm(question)) return;
@@ -432,7 +434,7 @@ async function start(saved = {}) {
       restorePreviousHouse: async () => {
         // 같은 버튼을 연속으로 눌러도 첫 교환 뒤 옛 화면이 다시 저장하지 않게 한다.
         if (switchingHouse || !hasPreviousHouse(storage)) return;
-        if (!window.confirm('현재 집을 보관하고, 보관된 다른 집과 맞바꿀까요? 두 집의 배치는 모두 유지됩니다. Firebase 온라인 집과 방명록은 바뀌지 않습니다.')) return;
+        if (!window.confirm('현재 집을 보관하고, 보관된 다른 집과 맞바꿀까요? 두 집의 배치는 모두 유지됩니다. 온라인에 올린 집과 방명록은 그대로입니다.')) return;
         switchingHouse = true;
         ui.setHouseTransition(true);
         // 맞바꾸기는 원문을 그대로 옮기지만, 옛 사본을 읽으면 옛 원문을 옮겨 다른 탭이 쓴 것을 잃는다(위 settleStorage)
@@ -653,8 +655,16 @@ async function start(saved = {}) {
   trailCritters = createTrailCritters({ view, character, calm });
   flock = createFlock({ view, character, calm });
   puddles = createPuddles({ view, character, calm });
+  // 거둘 것이 있는 곳. 마을 안내가 적고, 마을에 돌아왔을 때 한 번 알린다(같은 탭에서 섬이나 숲을 다녀올 때마다 되풀이하지 않는다)
+  const ripeAt=(id)=>guest?0:(id==='farm'?farm?.ripe:id==='orchard'?care?.ripe:0)||0;
+  function tellRipe(){
+    const places=[['farm','밭'],['orchard','농원']].filter(([id])=>ripeAt(id)&&(id==='farm'||Object.keys(care.store.state.got||{}).length)).map(([,name])=>name);
+    if(!places.length)return;
+    try{if(window.sessionStorage.getItem('maeul:told-ripe'))return;window.sessionStorage.setItem('maeul:told-ripe','1');}catch{/* 적지 못하면 그대로 알린다 */}
+    ui.toastNext(`${places.join('과 ')}에 거둘 것이 있습니다`);
+  }
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused&&farm.selected!==null?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:thumbs.want});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,farmGuide:()=>farm?.guideChoice(),farmStill:(choice)=>!!farm?.guideStill(choice),farmFocus:()=>!!farm?.focused,ripe:ripeAt,farmGoods:()=>farm?.goods||null,careGoods:()=>care?.goods||null,isleGoods:()=>dock?.goods||null,woodGoods:()=>thicket?.goods||null,neighbor:()=>farm?.focused&&farm.selected!==null?null:neighbors?.near||null,market:()=>market,festival:()=>festival,keepsake:()=>year?.choice(),thumb:thumbs.want});
   // 초원의 밭(11단계, 2026-12-16 사용자 결정). 기록은 집·낚시·채집 기록과 따로 이 브라우저에 둔다(maeul:farming)
   const farmArt=createFarmView(view.outside,calm);
   view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
@@ -739,7 +749,8 @@ async function start(saved = {}) {
   const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, topCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'top-canvas', 'tag-canvas']) byId(id).hidden = true; };
   // 위쪽 한 줄은 따로 그린다(그 아래 캔버스). 그래야 놀 때 단추를 그리는 캔버스가 아래쪽 몇 줄 높이만 갖는다. 메뉴를 펼치면 다른 것 위에 떠야 하므로 함께 그린다
   const TOP = '.top, .fps-chip', topApart = () => byId('menu').hidden;
-  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), fit: true, skip: () => (topApart() ? TOP : ''), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel'), askRoot()] });
+  const TOAST_OVER = '.share-layer:not([hidden]), .online-layer:not([hidden])', toastOver = () => !byId('toast').hidden && !!document.querySelector(TOAST_OVER); // 창이 열려 있으면 알림을 창 뒤의 어둠 위에 그린다
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), fit: true, skip: () => [topApart() && TOP, toastOver() && '#toast'].filter(Boolean).join(', '), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel'), ...(toastOver() ? [byId('toast')] : []), askRoot()] });
   const topCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('top-canvas'), fit: true, roots: () => (topApart() ? [document.querySelector('.top'), byId('fps-chip')] : []) });
   const tagCanvas = screenCanvas && createTagsUI({ onFail: plainScreen, host: byId('tag-canvas'), box: () => byId('friend-tags') });
   if (screenCanvas) document.body.classList.add('canvas-ui');
@@ -834,6 +845,7 @@ async function start(saved = {}) {
       firstHint = null; firstDrawn = true;
       // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다
       if (seasonNews) { const text = seasonNews; seasonNews = null; ui.toastNext(text); }
+      tellRipe();
     }
     requestAnimationFrame(frame);
   }

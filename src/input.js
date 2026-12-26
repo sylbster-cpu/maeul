@@ -426,15 +426,17 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     cancel(); // 들고 있던 가구는 내려놓는다
     const r = history.undo();
     if (!r.ok) ui.toast(r.reason, r.reason === '되돌릴 것이 없습니다' ? 'info' : 'error');
-    else if (r.note) ui.toast(r.note);
+    else if (r.note || elsewhere(r)) ui.toast(r.note || `${elsewhere(r)}에서 한 것을 되돌렸습니다`);
     syncUI();
     refresh();
   }
+  // 지금 보이지 않는 곳의 것만 바뀌었으면 그곳의 이름
+  const elsewhere = (r) => (r.spaces?.length && !r.spaces.includes(here()) ? (r.spaces[0] === 'yard' ? '마당' : '방') : '');
   function redo() {
     cancel();
     const r = history.redo();
     if (!r.ok) ui.toast(r.reason, r.reason === '다시 할 것이 없습니다' ? 'info' : 'error');
-    else if (r.note) ui.toast(r.note);
+    else if (r.note || elsewhere(r)) ui.toast(r.note || `${elsewhere(r)}에서 한 것을 다시 했습니다`);
     syncUI();
     refresh();
   }

@@ -120,7 +120,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       box.replaceChildren(...choices, button('닫기', clear));
       box.setAttribute('aria-label', d.label + '에서 할 수 있는 일');
       box.hidden = false;
-      live.textContent = (walked ? d.label + '에 도착했습니다. ' : '') + choices.map(b => b.textContent).join(', ') + ' 가운데 고를 수 있습니다';
+      live.textContent = (walked ? d.label + '에 도착했습니다. ' : '') + '할 수 있는 일: ' + choices.map(b => b.textContent).join(', ');
       return true;
     }
     clear();

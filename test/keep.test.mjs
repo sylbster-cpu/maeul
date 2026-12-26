@@ -140,7 +140,7 @@ test('마을 한 줄은 집 단계와 가짓수를 적는다', () => {
 
 // 새 기록을 더하고 여기에 담는 것을 잊으면, 휴대폰을 바꾼 사람이 그 기록만 잃는다
 test('src 에 적힌 저장 열쇠는 모두 담기거나, 담지 않는 까닭이 적혀 있다', () => {
-  const left = { 'maeul:trades': '내놓은 기기에서만 거둔다', 'maeul:quality': '기기의 성능', 'maeul:fps': '기기의 화면 표시', 'maeul:hand': '기기를 쥐는 손', 'maeul:keep-told': '새로 연 뒤의 알림', 'maeul:before-keep': '바꾸기 전 마을', 'maeul:villager': '이 탭의 선택', 'maeul:shelter:': '쉼터 주소와 계정',
+  const left = { 'maeul:trades': '내놓은 기기에서만 거둔다', 'maeul:quality': '기기의 성능', 'maeul:fps': '기기의 화면 표시', 'maeul:hand': '기기를 쥐는 손', 'maeul:keep-told': '새로 연 뒤의 알림', 'maeul:told-ripe': '이 탭에서 거둘 것을 알렸는지', 'maeul:before-keep': '바꾸기 전 마을', 'maeul:villager': '이 탭의 선택', 'maeul:shelter:': '쉼터 주소와 계정',
     'house-lab-web:transfer-pending': '집 교환의 자취', 'house-lab-web:probe': '저장되는지 보기', 'maeul.hints': '처음 안내', 'maeul:guide-hint-seen': '처음 안내', 'maeul:forest-hint-seen': '처음 안내', 'maeul:commons-hint-seen': '처음 안내', 'maeul:shelter-house-seen': '처음 안내', 'maeul:bell-hint-seen': '처음 안내',
     'maeul:quality-preview': '체험판', 'maeul:insect-preview-v1': '체험판', 'maeul:resident-look-preview-v1': '체험판' };
   const dir = new URL('../src/', import.meta.url), found = new Set();

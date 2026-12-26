@@ -274,7 +274,7 @@ test('쓴 적이 없으면 가진 것보다 많이 놓인 집의 되돌리기를
   for (const [id, x] of [['a', 1], ['b', 3], ['c', 5]]) assert.ok(home.dispatch({ type: 'placeObject', space: 'yard', id, part, x, y: 2, rot: 0, by: 'p1' }).ok);
   const history = createHistory(home, { guardBack: (c) => guard(home.state, c) }), before = g.state;
   assert.ok(g.dispatch({ type: 'setGatherEntry', kind: 'pinecone', entry: { best: gather.GATHER.pinecone.min, first: DAY, count: 2 } }).ok); g.replace(before);
-  assert.ok(history.run([{ type: 'removeObject', space: 'yard', id: 'b' }]).ok); assert.deepEqual(history.undo(), { ok: true }); assert.equal(gather.placedFound(home.state).pinecone, 3);
+  assert.ok(history.run([{ type: 'removeObject', space: 'yard', id: 'b' }]).ok); assert.deepEqual(history.undo(), { ok: true, spaces: ['yard'] }); assert.equal(gather.placedFound(home.state).pinecone, 3);
 });
 
 test('다시 놓을 수 없게 된 것은 남은 기록에서도 빠진다: 다른 가구의 다시 하기가 이어지고 헛누름이 없다', () => {
