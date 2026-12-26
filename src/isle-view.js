@@ -164,6 +164,8 @@ export function createIsleView({ canvas, assets, calm = false }) {
     if (found) return { key: found.object.userData.key };
     return ray.ray.intersectPlane(ground, spot) && spot.x > -0.6 && spot.z > -0.6 && spot.x < dims[0] + 0.6 && spot.z < dims[1] + 0.6 ? { x: spot.x, z: spot.z } : null;
   }
+  // 누른 채 끌 때 가리키는 바닥(물건은 보지 않는다)
+  function groundAt(clientX, clientY) { const r = canvas.getBoundingClientRect(); pointer.set((clientX - r.left) / r.width * 2 - 1, 1 - (clientY - r.top) / r.height * 2); ray.setFromCamera(pointer, camera); return ray.ray.intersectPlane(ground, spot) ? { x: Math.min(dims[0], Math.max(0, spot.x)), z: Math.min(dims[1], Math.max(0, spot.z)) } : null; }
   const standOf = (key) => ({ x: PLACES[key].stand[0], z: PLACES[key].stand[1] }), gap = (key) => Math.hypot(character.pos.x - PLACES[key].stand[0], character.pos.z - PLACES[key].stand[1]);
   function walkTo(key) { const p = standOf(key); return character.goTo(p.x, p.z); }
   function face(key) { character.face(...PLACES[key].hit); }
@@ -196,5 +198,5 @@ export function createIsleView({ canvas, assets, calm = false }) {
     raf = requestAnimationFrame(draw);
   }
   resize(); raf = requestAnimationFrame(draw);
-  return { character, setRoom, setTaken, dropShell, hit, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
+  return { character, setRoom, setTaken, dropShell, hit, groundAt, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
 }

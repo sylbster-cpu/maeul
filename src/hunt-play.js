@@ -7,6 +7,7 @@ import { FINDS, FIND_ORDER, caughtCount, createHuntBook, huntLeft, isFull, lootO
 import { huntArt } from './hunt-art.js';
 import { josa } from './neighbor-talk.js';
 import { STALL_STYLE } from './stall-style.js';
+import { createLead } from './lead.js';
 
 const FRAME = `
   .life-panel{position:fixed;margin:auto;color:#4a2f1b;font:inherit;overflow:auto}
@@ -72,18 +73,19 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   }
 
   // ---- 걷기 ---- 한 번 누르면 그곳까지, 누르고 있으면 손가락을 따라간다
-  const drag = { id: null, x: 0, y: 0, t: 0, on: false, next: 0 };
+  const lead = createLead(), rest = () => { if (lead.cancel() && hunt) halt(hunt); };
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button || !idle() || drag.id !== null || hunt.bow) return; const at = view.hit(e.clientX, e.clientY); if (!at) return; homeward = false;
+    if (e.button || !idle() || lead.id !== null || hunt.bow) return; const at = view.hit(e.clientX, e.clientY); if (!at) return; homeward = false;
+    const solid = at.no !== undefined || !!at.gate;
     if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); } // 이어서 누르고 있으면 그쪽으로 걷는다
-    else if (at.gate) { homeward = true; walkTo(hunt, 0, 99); return; } else walkTo(hunt, at.x, at.z);
-    Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, t: 0, on: false, next: 0 }); canvas.setPointerCapture?.(e.pointerId);
+    else if (at.gate) { homeward = true; walkTo(hunt, 0, 99); } else walkTo(hunt, at.x, at.z);
+    lead.down(e.pointerId, e.clientX, e.clientY, { solid }); canvas.setPointerCapture?.(e.pointerId);
   });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === drag.id) { drag.x = e.clientX; drag.y = e.clientY; } });
-  const drop = (e) => { if (e.pointerId !== drag.id) return; drag.id = null; if (drag.on && hunt) halt(hunt); };
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, drop);
+  canvas.addEventListener('pointermove', (e) => lead.move(e.pointerId, e.clientX, e.clientY));
+  canvas.addEventListener('pointerup', (e) => { if (lead.up(e.pointerId, e.clientX, e.clientY)?.kind === 'stop' && hunt) halt(hunt); });
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === lead.id) rest(); });
   function follow(dt) {
-    if (drag.id === null) return; drag.t += dt; if (drag.t < 0.35) return; drag.on = true; if ((drag.next -= dt) > 0) return; drag.next = 0.1; const g = view.ground(drag.x, drag.y), s = hunt.self; if (!g) return;
+    if (lead.id === null || hunt.bow) return; const to = lead.step(dt), g = to && view.ground(to.x, to.y), s = hunt.self; if (!g) return; homeward = false;
     const d = Math.hypot(g.x - s.x, g.z - s.z); if (d < 0.35) halt(hunt); else walkTo(hunt, g.x, g.z, d <= NEAR_TAP ? 'sneak' : 'run');
   }
 
@@ -108,7 +110,7 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
     }
   }
   view.onFrame((dt) => {
-    if (!hunt || hidden || leaving || dialog.open) return; follow(dt); stepHunt(hunt, dt); hear(); if (chosen !== null && !preyOf(chosen)) choose(null);
+    if (!hunt || hidden || leaving || dialog.open) { rest(); return; } follow(dt); stepHunt(hunt, dt); hear(); if (chosen !== null && !preyOf(chosen)) choose(null);
     if (homeward && !hunt.self.goal) { homeward = false; if (hunt.self.z > GATE.z - 1.5 && Math.abs(hunt.self.x) < 4) { home(); return; } } bar();
   });
 
@@ -126,5 +128,5 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   $('home').addEventListener('click', (e) => { e.preventDefault(); home(); });
   // 다른 탭이 기록을 적었거나 날이 바뀌었으면 맞춘다. 하던 것이 있으면(당긴 활, 줍지 않은 꾸러미) 그대로 둔다
   function sync() { if (!idle() || hunt.bow || hunt.arrow || hunt.bags.length) return; if (today() !== day) { queue.then(() => { if (idle() && today() !== day) open('날이 밝았습니다. 새 발자국이 보입니다.'); }); return; } queue.then(() => { book.reload(); const gone = takenOn(state(), day); for (const no of gone) { const p = preyOf(no); if (p) p.state = 'left'; } hunt.left = DAILY - gone.length; quota(); }); }
-  return { begin() { open(); }, view, book, act, sync, notes, home, dialog, WATCH, pause(v) { hidden = v; if (v) { press.bow = null; drag.id = null; homeward = false; if (hunt) { letGo(hunt); halt(hunt); } } }, get hunt() { return hunt; }, get day() { return day; }, get chosen() { return chosen; }, settled: () => queue };
+  return { begin() { open(); }, view, book, act, sync, notes, home, dialog, WATCH, pause(v) { hidden = v; if (v) { press.bow = null; rest(); homeward = false; if (hunt) { letGo(hunt); halt(hunt); } } }, get hunt() { return hunt; }, get day() { return day; }, get chosen() { return chosen; }, settled: () => queue };
 }

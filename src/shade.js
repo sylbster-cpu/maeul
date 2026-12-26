@@ -47,10 +47,11 @@ const say = (m, type, more = {}) => m.events.push({ type, ...more });
 
 // ---- 하는 일 셋. 누른 순간에 부른다 ----
 // 걷기. 덤비는 때이거나 멀리 눌렀으면 첫걸음이 빠르다(따로 비키는 단추를 외우지 않아도 된다)
-export function walkTo(m, x, z) {
+// lead: 손가락을 따라 걷는 중이다. 갈 곳이 자꾸 바뀌므로 첫걸음을 빠르게 하지 않는다. 비키려면 새로 누른다
+export function walkTo(m, x, z, { lead = false } = {}) {
   if (m.over === 'out') return false; // 모두 보낸 뒤(clear)에는 둘레를 걸을 수 있다
   const s = m.self, d = hyp(x - s.x, z - s.z), goal = { x, z }; inside(goal, SELF.size); s.goal = goal;
-  if (d > 0.5 && s.dashRest <= 0 && m.foes.some((f) => awake(f) && ['tell', 'strike'].includes(f.state))) {
+  if (!lead && d > 0.5 && s.dashRest <= 0 && m.foes.some((f) => awake(f) && ['tell', 'strike'].includes(f.state))) {
     s.dash = SELF.dashTime; s.dashDir = [(x - s.x) / d, (z - s.z) / d]; s.dashRest = SELF.dashRest * GEAR.shoes.rest[m.gear.shoes]; say(m, 'dash');
   }
   return true;

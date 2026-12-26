@@ -44,7 +44,7 @@ export default async function hud(page, { out, logs }) {
   // 2) 처음 접속: 걷기 안내가 보이고 한 번 센다
   const first = await hintNow();
   const counted = await g(() => window.__game.hintMemory.counts);
-  say('처음 접속에는 걷기 안내가 보인다', first.shown && first.text.includes('땅을 누르면'), JSON.stringify(first));
+  say('처음 접속에는 걷기 안내가 보인다', first.shown && first.text.includes('땅을 누르거나'), JSON.stringify(first));
   say('걷기 안내가 나온 접속을 센다(집 저장과 따로)', counted.walkYard === 1, JSON.stringify(counted));
   const v1 = await visible();
   logs.push(`정보  360×640 처음 접속, 첫 걸음 전 걷기 화면 높이: 쟁반까지 ${Math.round(v1.dock * 100)}%, 안내까지 ${Math.round(v1.hint * 100)}% (75%에 못 미침)`);
@@ -195,7 +195,7 @@ export default async function hud(page, { out, logs }) {
   await page.click('#hints-again');
   await frames(3);
   const again = await hintNow();
-  say('"처음 안내 다시 보기"를 누르면 걷기 안내가 다시 보인다', again.shown && again.text.includes('땅을 누르면'), JSON.stringify(again));
+  say('"처음 안내 다시 보기"를 누르면 걷기 안내가 다시 보인다', again.shown && again.text.includes('땅을 누르거나'), JSON.stringify(again));
 
   // 13) 왼쪽 위 있는 곳 버튼으로 드나들어도 해 본 것으로 친다. 돌아왔을 때 마당의 걷기 안내가 다시 뜨지 않는다(GPT 검토 PR #49 97c4210)
   await page.click('#place-toggle');

@@ -625,7 +625,7 @@ async function start(saved = {}) {
   // 집 저장과 낚시·채집·음악 기록은 넘기지 않는다(저장소는 기억하는 쉼터를 읽는 데만 쓴다)
   const villageFriends = guest || switchingHouse ? null : mountVillageFriends({
     view, store, assets, character, storage, calm, tags: document.getElementById('friend-tags'),
-    canShow: () => !switchingHouse, notify: (message) => ui.toast(message), standing,
+    canShow: () => !switchingHouse, leading: () => !!input?.leading, notify: (message) => ui.toast(message), standing,
   });
 
   frogs = createPondFrogs({ view, character, fishing, calm, sound: (name, options) => audio.play(name, options) });
@@ -725,6 +725,7 @@ async function start(saved = {}) {
     // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    if (!year?.playing) input.update(dt); // 누른 채 끌면 따라 걷는다
     const dir = year?.playing ? null : input.moveDirection(); // 한 해를 돌아보는 동안에는 눌린 채인 방향 키로 걷지 않는다
     if (dir) { pending = null; fishing.cancel(); } // 방향 키로 걸으면 낚시를 그만둔다
     character.update(dt, dir);
