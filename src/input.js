@@ -313,6 +313,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       pinch.dist = dist;
       return;
     }
+    clearTimeout(missTimer); // 놓지 못한 뒤 나갔던 마우스가 돌아왔다
     if (locked) return;
     lead.move(e.pointerId, e.clientX, e.clientY);
     const at = locate(e);
@@ -450,7 +451,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     if (MOVE_KEYS[e.code]) { keys.add(MOVE_KEYS[e.code]); e.preventDefault(); return; }
     if (e.repeat) return;
     switch (e.code) {
-      case 'KeyB': case 'Tab': setMode(s.mode === 'build' ? 'walk' : 'build'); e.preventDefault(); break;
+      case 'KeyB': case 'Tab': if (s.mode === 'build') setMode('walk'); else travel.build(); e.preventDefault(); break;
       case 'KeyR': if (!readOnly) rotate(); break;
       case 'KeyQ': travel.camera(-1); break; // 화면의 카메라 돌리기 버튼과 같다(숲길에서는 앞뒤 바꾸기)
       case 'KeyE': travel.camera(1); break;

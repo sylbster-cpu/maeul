@@ -24,6 +24,11 @@ export default async function run(page, { logs, out }) {
   await page.locator('#mode-build').tap(); const came = await until(() => window.__game.input.state.mode === 'build'); await frames(); m = await mode();
   say('마당에 닿으면 꾸미기와 목록이 열린다', came && m.sheet && m.x > 0 && m.x < 24 && m.z > 0 && m.z < 24, m);
   await g(() => window.__game.input.setMode('walk'));
+  await g(() => window.__game.character.teleport(12.5, -21.5)); await frames(6); await page.keyboard.press('b'); await frames(); m = await mode(); t = await trip();
+  say('자판의 B 도 멀리서는 마당으로 걸어간다', m.mode === 'walk' && t.walking, { m, t });
+  await page.locator('#fish-log').tap(); await until(() => !window.__game.character.walking); await frames(12); m = await mode();
+  say('수첩을 연 채 닿으면 창 뒤에서 꾸미기를 열지 않는다', m.mode === 'walk' && !m.sheet, m);
+  await page.locator('#fish-close').tap(); say('수첩을 닫으면 열린다', await until(() => window.__game.input.state.mode === 'build', null, 8000)); await g(() => window.__game.input.setMode('walk'));
 
   // 2. 가구
   await page.locator('#place-toggle').tap(); await until(() => window.__game.character.place !== 'yard'); await page.waitForTimeout(500);
@@ -47,7 +52,11 @@ export default async function run(page, { logs, out }) {
   } else say('놓지 못하는 자리를 찾는다', false, room);
   if (hit) { const p = await spot(...hit); await page.touchscreen.tap(p.x, p.y); await frames(3); say('벽 곁을 눌러도 방 안으로 맞춰 놓는다', (await tables()).length === was + 1, { hit, 글: await g(() => document.getElementById('toast').textContent), t: await tables() }); say('놓은 뒤에는 미리보기가 남지 않는다', await ghost() === 0, await ghost()); }
   else say('방에 큰 가구를 놓을 벽 곁의 자리가 있다', false, room);
-  await g(() => { window.__game.input.setMode('walk'); window.__game.travel.toggle(); }); await until(() => window.__game.character.place === 'yard'); await page.waitForTimeout(500);
+  await g(() => window.__game.input.setMode('walk')); await g(async () => { const day = (await import('/src/gathering.js')).kstSlot(new Date()).day; localStorage.setItem('maeul:neighbors', JSON.stringify({ version: 1, met: { boreum: { first: day, last: day, days: 1 } } })); }); await page.locator('#fish-log').tap(); await page.locator('#log-tab-people').tap(); await frames();
+  const visits = await page.locator('[data-visit]').count(); if (visits) await page.locator('[data-visit]').first().tap();
+  const met = visits > 0 && await until(() => window.__game.character.place === 'yard' && window.__game.character.walking, null, 15000);
+  say('집 안에서 연 수첩에서도 이웃을 찾아간다', met, { visits }); if (!met) { await g(() => { document.getElementById('fish-close').click(); if (window.__game.character.place !== 'yard') window.__game.travel.toggle(); }); }
+  await until(() => window.__game.character.place === 'yard'); await g(() => window.__game.character.stop()); await page.waitForTimeout(500);
 
   // 3. 밭
   const field = (kind) => g(async (kind) => {
@@ -65,10 +74,19 @@ export default async function run(page, { logs, out }) {
   await until(() => document.querySelector('.farm-actions [data-act=seed]')); const soon = await box('.farm-actions [data-act=seed]'); const later = await until(() => !document.querySelector('.farm-actions [data-act=seed]')?.disabled, null, 9000);
   say('거둔 직후에는 씨앗 받기를 잠깐 받지 않다가 곧 받는다', soon?.off === true && later, { soon, later });
 
+  await page.locator('.farm-actions [data-act=seed]').tap(); await until(() => document.querySelector('.farm-actions [data-crop]')); const sow = await box('.farm-actions [data-crop]');
+  const sowLater = await until(() => document.querySelector('.farm-actions [data-crop]')?.disabled === false, null, 9000); say('씨앗을 받은 직후에는 심기를 잠깐 받지 않는다', sow?.off === true && sowLater, { sow, sowLater });
+  await page.locator('.farm-actions [data-crop]').tap(); await until(() => document.querySelector('.farm-actions [data-act=wait]')); const next = await box('.farm-actions [data-act=next-empty]');
+  const nextLater = await until(() => document.querySelector('.farm-actions [data-act=next-empty]')?.disabled === false, null, 9000); say('심은 직후에는 「빈 칸으로」를 잠깐 받지 않는다', next?.off === true && nextLater, { next, nextLater });
+
   // 4. 알림과 수첩
   const lasts = (text) => g((text) => new Promise((done) => { const el = document.getElementById('toast'), t0 = performance.now(); window.__game.ui.toast(text); const t = setInterval(() => { if (el.hidden || el.textContent !== text) { clearInterval(t); done(performance.now() - t0); } }, 50); }), text);
   const short = await lasts('짧은 알림'), long = await lasts('순무를 거두었습니다. 처음 거둔 순무입니다. 붕어찜까지 1개 더 필요해요. 하나 더 심어 보세요.');
   say('긴 알림은 짧은 알림보다 오래 보인다', short > 2400 && short < 3600 && long > short + 1000, { short, long });
+  const queue = await g(async () => { const ui = window.__game.ui, el = document.getElementById('toast'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    ui.toast('먼저 뜬 알림'); ui.toastNext('차례를 기다린 알림'); await wait(2300); ui.toast('기다리는 사이에 뜬 조금 긴 알림입니다. 끝까지 읽을 수 있어야 합니다.'); const t0 = performance.now(); let kept = 0;
+    for (;;) { await wait(50); if (el.textContent === '차례를 기다린 알림') return { kept }; kept = performance.now() - t0; if (kept > 12000) return { kept, never: true }; } });
+  say('차례를 기다리던 알림이 방금 뜬 알림을 덮지 않는다', queue.kept > 3000 && !queue.never, queue);
   await page.locator('#fish-log').tap(); await frames(); const keep = [];
   for (const id of ['gather', 'fish', 'farm', 'prints']) { await page.locator(`#log-tab-${id}`).tap(); await frames(2); keep.push(await g(() => !document.getElementById('log-keep').hidden)); }
   say('저장 안내는 발자취 칸에만 있다', keep.join() === 'false,false,false,true', keep);

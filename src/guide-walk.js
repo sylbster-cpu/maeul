@@ -157,6 +157,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       ui.toast('그곳까지 이어진 길을 찾지 못했습니다', 'error');
       return;
     }
+    // 수첩이나 메뉴를 열어 둔 채 닿았으면 닫을 때까지 기다린다. 창 뒤에서 꾸미기가 열리지 않게 한다
+    if (d.then && document.querySelector('dialog[open], .share-layer:not([hidden]), .online-layer:not([hidden]), #menu:not([hidden])')) return;
     arrive(trip);
   }
   return {begin, here, update, clear, cancel, get visible() { return !box.hidden; }};

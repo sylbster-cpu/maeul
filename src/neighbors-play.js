@@ -339,7 +339,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     bookTab(body, close) {
       if (!talking) book.load();
       const places = Object.fromEntries(NEIGHBOR_IDS.map((who) => [who, neighborPlace(who, phase)]));
-      drawNeighborTab(body, { state: book.state, gifts: gifts(), places: character.place === 'yard' ? places : null, visit: (who) => { close?.(); visit(who); }, problem: book.problem });
+      drawNeighborTab(body, { state: book.state, gifts: gifts(), places: guest && character.place !== 'yard' ? null : places, visit: (who) => { close?.(); visit(who); }, problem: book.problem });
     },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // 자동 시험이 읽고 옮긴다

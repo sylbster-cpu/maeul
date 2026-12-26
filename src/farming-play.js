@@ -96,12 +96,15 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       sync(true);
     });
   }
+  // 심은 직후에는 같은 자리에 「빈 칸으로」가 나온다. 연달아 누른 손가락이 다른 칸으로 데려가지 않게 모든 단추를 잠깐 받지 않는다
+  let plantedUntil = 0;
   async function plant(index, crop) {
     if (busy || !canUse()) return;
     busy = true;
     const r = await record({ type: 'plant', plot: index, crop, at: ms() });
     busy = false;
     if (r.ok) {
+      plantedUntil = performance.now() + 800;
       character.bow?.(); sound?.('pick'); haptics?.pulse(8);
       ui.toast(`${CROPS[crop].label} 씨앗을 심었습니다. ${leftText(CROPS[crop].minutes * 60000)} 뒤에 거둘 수 있습니다.${unsavedNote(r)}`);
     } else ui.toast(r.reason, 'error');
@@ -117,7 +120,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'saveSeed', crop });
     busy = false;
     if (r.ok) {
-      guardUntil = performance.now() + 350;
+      guardUntil = performance.now() + 800;
       const { label, unit } = CROPS[crop];
       character.bow?.(); sound?.('pick'); haptics?.pulse(8);
       ui.toast(`${label} 1${unit}에서 씨앗 ${SEED_YIELD}개를 받았습니다. 남은 ${label}${eun(label)} ${cropLeft(store.state, crop)}${unit}입니다.${unsavedNote(r)}`);
@@ -251,7 +254,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
     // 씨앗이 떨어진 작물 가운데 거둔 것을 가진 것. 하나를 씨앗으로 돌릴 수 있다
     const backs = focused && !g ? CROP_ORDER.filter((id) => !seedCount(store.state, id) && cropLeft(store.state, id) >= 1) : [];
-    const locked = busy || ((!g || selected === null) && performance.now() < guardUntil);
+    const locked = busy || performance.now() < plantedUntil || ((!g || selected === null) && performance.now() < guardUntil);
     const next = !focused ? '' : [at, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
       : `${seeds.map((id) => id + seedCount(store.state, id)).join(',')}/${backs.map((id) => id + cropLeft(store.state, id)).join(',')}`].join('|');
     if (next === actionSign) return;

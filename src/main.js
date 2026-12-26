@@ -218,6 +218,13 @@ async function start(saved = {}) {
     window.location.assign(page);
   }
   const travel = {
+    // 꾸미기를 연다(단추와 B 키). 마당에서 멀리 있으면 마당으로 걸어가서 연다. 먼 곳에서는 놓을 수 있는 자리가 화면에 없다
+    build() {
+      if (guest || !farFromYard()) { input.setMode('build'); return; }
+      if (switchingHouse) { ui.toast('새로 고친 뒤 다시 해 주세요', 'error'); return; }
+      const d = doorFront();
+      if (life?.walkTo({ id: 'yard', label: '마당', x: d.x, z: d.z, then: () => { input.setMode('build'); ui.openCatalog(); } })) ui.toast('마당에서 꾸밉니다');
+    },
     toggle: () => go(character.place === 'yard' ? 'main' : 'yard'),
     // 집 밖으로 나간 뒤 할 일을 한다. 이미 밖이면 바로 한다
     outThen(then) { if (character.place === 'yard') then(); else go('yard', then); },
@@ -446,11 +453,7 @@ async function start(saved = {}) {
         window.location.assign(url.href);
       },
       tool: (id) => input.setTool(id),
-      // 마당에서 멀리 있을 때 꾸미기를 누르면 마당으로 걸어가서 연다. 먼 곳에서는 놓을 수 있는 자리가 화면에 없다
-      mode: (mode) => {
-        if (mode === 'build' && farFromYard() && life?.walkTo({ id: 'yard', label: '마당', x: doorFront().x, z: doorFront().z, then: () => { input.setMode('build'); ui.openCatalog(); } })) { ui.toast('마당에서 꾸밉니다'); return; }
-        input.setMode(mode);
-      },
+      mode: (mode) => (mode === 'build' ? travel.build() : input.setMode(mode)),
       camera: (step) => travel.camera(step),
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),

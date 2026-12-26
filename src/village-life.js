@@ -129,7 +129,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   // 안내를 쓸 수 있는 때인지 보고, 하던 걷기와 낚시를 그만두고 걷기 방식으로 돌린다
   function ready(){
-    if(!canUse()||character.place!=='yard'){ui.toast('집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
+    if(!canUse()||character.place!=='yard'){ui.toast(character.place==='yard'?'잠시 뒤에 다시 눌러 주세요':'집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
     travel.cancel();fishing.cancel();input.setMode('walk');character.stop();return true;
   }
   function walk(p){

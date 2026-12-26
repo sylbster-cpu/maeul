@@ -276,22 +276,27 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   const top = document.querySelector('.top');
   new ResizeObserver(() => on.topInset?.(top.getBoundingClientRect().bottom)).observe(top);
 
-  let toastTimer = 0, toastUntil = 0;
+  let toastTimer = 0, toastUntil = 0; const waiting = [];
   function showToast(text, kind = 'info') {
     const el = $('toast');
     el.textContent = text;
     el.dataset.kind = kind;
     el.hidden = false;
     clearTimeout(toastTimer);
-    const ms = toastMs(text); toastUntil = Math.max(toastUntil, performance.now() + ms);
+    const ms = toastMs(text); toastUntil = performance.now() + ms;
     toastTimer = setTimeout(() => { el.hidden = true; }, ms);
   }
   // 지금 떠 있는 알림과 먼저 맡긴 알림이 지나간 뒤에 보인다
   function toastNext(text) {
+    waiting.push(text);
+    if (waiting.length === 1) nextToast();
+  }
+  // 기다리는 사이 다른 알림이 떴으면 그것이 지나갈 때까지 더 기다린다
+  function nextToast() {
     const wait = toastUntil - performance.now();
-    if (wait <= 0) { showToast(text); return; }
-    toastUntil += 600 + toastMs(text);
-    setTimeout(() => showToast(text), wait + 600);
+    if (wait > 0) { setTimeout(nextToast, wait + 600); return; }
+    showToast(waiting.shift());
+    if (waiting.length) nextToast();
   }
 
   const shareLayer = $('share-layer');
