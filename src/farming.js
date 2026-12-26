@@ -163,14 +163,12 @@ export const fishLeft = (state, caught, fish) => Math.max(0, (Number.isSafeInteg
 // 만들 수 있는가. 모자라면 무엇이 얼마나 모자란지 알린다(lack: 'crop' 작물, 'fish' 물고기). caught 는 물고기가 드는 것을 만들 때만 본다
 export function makeCheck(state, item, caught = null) {
   if (!Object.prototype.hasOwnProperty.call(MAKES, item)) return { ok: false, reason: '만들 수 없는 것입니다' };
-  for (const [crop, need] of Object.entries(MAKES[item].cost)) {
-    const have = cropLeft(state, crop);
-    if (have < need) return { ok: false, lack: 'crop', reason: `${CROPS[crop].label} ${need}${CROPS[crop].unit}가 필요합니다 (가진 것 ${have}${CROPS[crop].unit})` };
-  }
-  for (const [fish, need] of Object.entries(MAKES[item].fish || {})) {
-    const have = fishLeft(state, caught, fish);
-    if (have < need) return { ok: false, lack: 'fish', reason: `${FISH[fish].label} ${need}마리가 필요합니다 (가진 것 ${have}마리) · ${WATERS[FISH[fish].water].label}에서 낚습니다` };
-  }
+  const crops = Object.entries(MAKES[item].cost).map(([id, need]) => ({ id, need, have: cropLeft(state, id) })).filter((n) => n.have < n.need);
+  const fishes = Object.entries(MAKES[item].fish || {}).map(([id, need]) => ({ id, need, have: fishLeft(state, caught, id) })).filter((n) => n.have < n.need);
+  // 작물과 물고기가 다 모자라면 둘 다 알린다. 전에는 붕어찜이 순무만 말해, 순무를 거둔 뒤에야 붕어가 모자란 것을 알았다(2026-12-27)
+  if (crops.length && fishes.length) return { ok: false, lack: 'crop', reason: `${[...crops.map((n) => `${CROPS[n.id].label} ${n.need}${CROPS[n.id].unit}`), ...fishes.map((n) => `${FISH[n.id].label} ${n.need}마리`)].join(', ')}가 필요합니다 · 밭과 ${WATERS[FISH[fishes[0].id].water].label}에서 얻습니다` };
+  if (crops.length) { const [{ id, need, have }] = crops; return { ok: false, lack: 'crop', reason: `${CROPS[id].label} ${need}${CROPS[id].unit}가 필요합니다 (가진 것 ${have}${CROPS[id].unit}) · 밭에서 거둘 수 있습니다` }; }
+  if (fishes.length) { const [{ id, need, have }] = fishes; return { ok: false, lack: 'fish', reason: `${FISH[id].label} ${need}마리가 필요합니다 (가진 것 ${have}마리) · ${WATERS[FISH[id].water].label}에서 낚습니다` }; }
   return { ok: true };
 }
 // 만드는 것 하나에 드는 재료마다 드는 수(need), 가진 수(have), 모자란 수(short)를 알린다(2026-12-22, 로드맵 13단계).

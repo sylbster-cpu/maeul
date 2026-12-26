@@ -73,9 +73,9 @@ export function drawFarmTab(body, state, now, note = null, caught = null) {
   const eligible = shown.filter((id) => !seedCount(state, id) && seedCheck(state, id).ok);
   let hint = null;
   if (!note && eligible.length) {
-    const items = eligible.map((id) => `${CROPS[id].label} 1${CROPS[id].unit}`).join(' 또는 ');
+    const items = eligible.map((id) => `${CROPS[id].label} 1${CROPS[id].unit}`).join('나 ');
     const where = planted === PLOTS.length ? '한 칸을 비운 뒤 그 자리에서' : '빈 밭 칸에서';
-    hint = el('p', `${where} ‘씨앗 받기’를 누르세요. ${items}로 해당 작물의 씨앗 ${SEED_YIELD}개를 받을 수 있습니다.`);
+    hint = el('p', `${where} ‘씨앗 받기’를 누르세요. ${items}가 씨앗 ${SEED_YIELD}개로 바뀝니다.`);
     hint.id = 'farm-seed-hint';
   }
   const summary = el('p', shown.length ? `초원 북쪽 밭 ${PLOTS.length}칸 가운데 ${planted}칸에 심었습니다. 게임을 닫아도 자랍니다.`

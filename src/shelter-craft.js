@@ -48,7 +48,7 @@ export function createCrafting({ storage = null, trial = null, trialCrops = null
     const caught = MAKES[item].fish ? readCaught() : null;
     const can = makeCheck(r.state, item, caught);
     // 물고기가 모자랄 때의 까닭에는 어디서 낚는지가 이미 적혀 있다
-    return can.ok ? { ok: true, lack: {}, state: r.state, caught } : { ok: false, reason: can.lack === 'fish' ? can.reason : `${can.reason} · 밭에서 거둘 수 있습니다`, lack: {} };
+    return can.ok ? { ok: true, lack: {}, state: r.state, caught } : { ok: false, reason: can.reason, lack: {} };
   }
   function farmMakeNow(item) {
     const can = farmCheck(item);

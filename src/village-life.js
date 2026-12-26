@@ -222,9 +222,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
       let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
       craftBusy=false;
-      const done=result.ok?CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다':'';if(result.ok){gathering.refreshFromStorage();ui.toast(done);}
-      else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-      if(dialog.open)craftPanel(true,done);
+      const done=result.ok?CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다':'';if(result.ok)gathering.refreshFromStorage();
+      const why=result.ok?'':result.reason||'지금은 만들 수 없습니다';
+      if(dialog.open)craftPanel(true,done||why);else ui.toast(done||why,why?'error':undefined);
     }};});
     // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다. 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js)
     // 농원에서 거둔 것(care-play.js 의 goods)과 조개섬에서 찾은 것(dock-play.js 의 goods)으로 만들기도 같은 길이다. 저마다의 기록에만 적는다
@@ -245,9 +245,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
     let result;try{result=await goods.make(id);}catch{result={ok:false,reason:'만든 것을 저장하지 못했습니다'};}
     craftBusy=false;
-    if(result.ok)ui.toast(result.text);
-    else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-    if(dialog.open)craftPanel(true,result.ok?result.text:'');
+    // 창이 열려 있으면 창 안에만 적는다. 알림은 창에 가려 잘리고 같은 글이 두 번 보였다(2026-12-27)
+    const text=result.ok?result.text:result.reason||'지금은 만들 수 없습니다';
+    if(dialog.open)craftPanel(true,text);else ui.toast(text,result.ok?undefined:'error');
   }
   // 요리 손질. 재료는 손질을 마친 뒤 makeGoods 에서만 줄어든다. 그만두거나 창을 닫으면 그대로다
   function cookPanel(goods,id){

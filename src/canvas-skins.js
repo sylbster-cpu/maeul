@@ -184,7 +184,9 @@ const SKINS = [
     button(ctx, r, o); const p = art.get(o.el.dataset.art || o.el.id); if (!p) return;
     ctx.save(); ctx.translate(r.left + r.width / 2 - 14, r.top + 9); ctx.scale(28 / 24, 28 / 24); ctx.lineWidth = 1.8; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = o.cs.color; ctx.stroke(p); ctx.restore();
   }],
-  // 곤충 도감에서는 닫기가 아래에 붙어 있다. 뒤의 카드가 비치지 않게 종이 띠를 먼저 깐다
+  // 수첩의 칸은 위에 붙어 있다. 지나가는 글이 비치지 않게 종이 띠를 먼저 깐다
+  ['#fish-layer .log-tabs', (ctx, r, o) => { if (o.cs.position === 'sticky') { ctx.fillStyle = o.colors.paper; const up = o.el.parentElement.scrollTop > 30 ? 5 : 1; ctx.fillRect(r.left - 8, r.top - up, r.width + 16, r.height + up + 4); } }],
+  // 수첩의 닫기는 아래에 붙어 있다. 뒤의 카드가 비치지 않게 종이 띠를 먼저 깐다
   ['#fish-close', (ctx, r, o) => { if (o.cs.position === 'sticky') { ctx.fillStyle = o.colors.paper; ctx.fillRect(r.left - 20, r.top - 8, r.width + 40, 99); } button(ctx, r, o); }],
   ['button, a.back, .lobby-panel a', button],
   ['summary', (ctx, r, { cs, el }) => { const x = r.left + 4, y = r.top + r.height / 2; ctx.fillStyle = cs.color; ctx.beginPath(); if (el.parentElement.open) { ctx.moveTo(x - 4, y - 3); ctx.lineTo(x + 6, y - 3); ctx.lineTo(x + 1, y + 4); } else { ctx.moveTo(x - 2, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x - 2, y + 5); } ctx.fill(); }],

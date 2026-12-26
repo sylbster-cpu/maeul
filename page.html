@@ -551,7 +551,8 @@
   #account-home-copies button { text-align: left; }
   #account-home-confirmation { padding: 10px; border: 1px solid var(--tile-edge); border-radius: 10px; }
   /* 수첩(채집·낚시·곤충·농사·이웃·발자취 여섯 칸). 공유 창의 틀을 같이 쓴다 */
-  #fish-layer .share-panel { height: min(100%, 640px); display: flex; flex-direction: column; } #fish-layer .share-panel > * { flex: none; } #fish-layer #fish-close { margin-top: auto; } /* 칸을 바꿔도 창의 크기와 단추의 자리가 그대로다(2026-12-25) */
+  #fish-layer .share-panel { height: min(100%, 640px); display: flex; flex-direction: column; } #fish-layer .share-panel > * { flex: none; } #fish-layer #fish-close { margin-top: auto; position: sticky; bottom: 0; z-index: 1; } #fish-layer .log-tabs { position: sticky; top: -12px; z-index: 1; padding-top: 4px; } /* 칸을 바꿔도 창의 크기와 단추의 자리가 그대로다(2026-12-25) */
+  @media (max-height:520px) { #fish-layer .log-tabs { position: static; } } /* 길게 내려도 칸과 닫기가 보인다(2026-12-27). 낮은 화면에서는 닫기만 붙여 둔다 */
   @media (orientation:landscape) and (max-height:520px) { #fish-layer .share-panel { width: min(660px, 100%); } } /* 곤충 칸의 폭(insect-book-ui.js)과 같다 */
   .log-tabs { display: flex; gap: 4px; margin: 0 0 6px; }
   /* 칸이 여섯이라 좁은 화면(320px)에서도 글자가 꺾이거나 창 밖으로 나가지 않게 틈과 옆 여백을 줄이고, 아주 좁으면 세 칸씩 두 줄로 놓는다 */
@@ -761,8 +762,11 @@
         <dt>드나들기</dt><dd>집, 현관 깔개, 왼쪽 위 간판 누르기</dd>
         <dt>앉기</dt><dd>의자 누르기</dd>
         <dt>밭</dt><dd>칸 누르기</dd>
+        <dt>농원</dt><dd>나무, 벌통, 양 누르기</dd>
         <dt>곤충</dt><dd>천천히 다가가 누르기</dd>
         <dt>낚시</dt><dd>물 누르기. 찌가 쏙 잠기면 다시 누르기</dd>
+        <dt>작업대</dt><dd>광장에서 모은 것으로 만들기</dd>
+        <dt>장터</dt><dd>광장에서 팔고 사기</dd>
         <dt>수첩</dt><dd>모은 것과 만난 이웃 보기</dd>
         <dt>메뉴 ☰</dt><dd>공유, 마을 보관, 소리, 화면 크기</dd>
         <dt>꾸미기</dt><dd>골라서 놓고 완료. 돌리기와 되돌리기는 아래 막대<span class="keys"> (<kbd>B</kbd>)</span></dd>

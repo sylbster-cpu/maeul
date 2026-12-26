@@ -110,7 +110,7 @@ export const isleNeeds = (state, item) => Object.entries(ISLE_MAKES[item].cost).
 export function isleMakeCheck(state, item) {
   if (!knownIsleMake(item)) return no('만들 수 없는 것입니다');
   const lack = isleNeeds(state, item).find((n) => n.have < n.need);
-  return lack ? no(`${lack.label}${/[이가]$/.test(lack.label) || (lack.label.charCodeAt(lack.label.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} ${lack.need - lack.have}${FINDS[lack.id].unit} 모자랍니다`) : { ok: true };
+  return lack ? no(`${lack.label}${/[이가]$/.test(lack.label) || (lack.label.charCodeAt(lack.label.length - 1) - 0xac00) % 28 === 0 ? '가' : '이'} ${lack.need - lack.have}${FINDS[lack.id].unit} 모자랍니다 · 조개섬에서 찾습니다`) : { ok: true };
 }
 // 그 방에서 한 번에 얻는 수의 범위. 벽을 두드려 찾는 것은 잘 찾으면 둘이다
 export const YIELD = Object.freeze({ crystal: [1, 2], fossil: [1, 2], moss: [2, 2], pearl: [1, 1], star: [1, 1], shell: [1, 1] });
