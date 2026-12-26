@@ -64,14 +64,15 @@ export function preyOfDay(day) {
 // ---- 하루의 숲 ----
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), angle = (from, to) => Math.atan2(to.x - from.x, to.z - from.z), swing = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 export function startHunt({ day, gone = [], left = DAILY, random = Math.random }) {
-  const { list, wind } = preyOfDay(day), h = { day, time: 0, wind, random, left, self: { ...GATE, face: Math.PI, goal: null, pace: 'still', cover: false, loud: false }, prey: [], bags: [], prints: [], leaves: [], bow: null, watch: null, arrow: null, events: [] };
+  const { list, wind } = preyOfDay(day), h = { day, time: 0, wind, random, left, self: { x: GATE.x, z: GATE.z - 2.6, face: Math.PI, /* 문에 가리지 않는 자리 */ goal: null, pace: 'still', cover: false, loud: false }, prey: [], bags: [], prints: [], leaves: [], bow: null, watch: null, arrow: null, events: [] };
   list.forEach((p, no) => { if (gone.includes(no)) return; const a = { ...p, no, home: { x: p.x, z: p.z }, face: random() * 6.28, alarm: 0, act: 'graze', t: 0, long: 2 + random() * 3, to: null, spooks: 0, hurt: false, state: 'calm', step: 0 }; h.prey.push(a); if (p.who !== 'fawn') trailTo(h, a); });
+  const first = h.prey.filter((p) => p.who !== 'fawn').sort((a, b) => far(a, GATE) - far(b, GATE))[0]; if (first) trailTo(h, first, { x: 1.7, z: GATE.z - 2.4 }); // 들머리에서 보이는 발자국 하나가 가장 가까운 짐승에게 이어진다
   return h;
 }
 // 들어오는 쪽에서 있는 곳까지 이어지는 발자국. 가까울수록 새것이다
-function trailTo(h, p) {
-  const r = h.random, from = { x: p.x * 0.35 + (r() - 0.5) * 5, z: Math.min(FIELD - 5, p.z + 8 + r() * 4) }, bend = (r() - 0.5) * 5, n = Math.floor(far(from, p) / 0.95); let last = from;
-  for (let i = 1; i <= n; i++) { const k = i / n, x = from.x + (p.x - from.x) * k + Math.sin(k * Math.PI) * bend, z = from.z + (p.z - from.z) * k; if (open(x, z, 0.1)) print(h, p, x, z, angle(last, { x, z }), k * 0.7); last = { x, z }; }
+function trailTo(h, p, start = null) {
+  const r = h.random, from = start || { x: p.x * 0.35 + (r() - 0.5) * 5, z: Math.min(FIELD - 5, p.z + 8 + r() * 4) }, bend = (r() - 0.5) * 5, n = Math.floor(far(from, p) / 0.95); let last = from;
+  for (let i = 1; i <= n; i++) { const k = i / n, x = from.x + (p.x - from.x) * k + Math.sin(k * Math.PI) * bend, z = from.z + (p.z - from.z) * k; if (open(x, z, 0.1)) print(h, p, x, z, angle(last, { x, z }), start ? 0.75 : k * 0.7); last = { x, z }; }
 }
 function print(h, p, x, z, face, fresh = 1) { h.prints.push({ who: p.who, x, z, face, fresh }); if (h.prints.length > 320) h.prints.shift(); }
 
@@ -116,9 +117,9 @@ function nextAct(h, p) {
   if (act === 'drink') { const a = Math.atan2(p.x - POND.x, p.z - POND.z); Object.assign(p, { act: 'move', next: 'drink', to: { x: POND.x + Math.sin(a) * (POND.r + 0.55), z: POND.z + Math.cos(a) * (POND.r + 0.55) }, long: 9 }); }
 }
 export function scare(h, p) {
-  if (p.state === 'flee' || p.state === 'left') return; const s = h.self, r = h.random, k = PREY[p.id]; p.spooks++; p.alarm = 1; let best = null, score = -1e9;
+  if (p.state === 'flee' || p.state === 'left') return; const s = h.self, r = h.random, k = PREY[p.id]; p.spooks++; p.alarm = 1; const why = p.why || null; let best = null, score = -1e9;
   const quit = p.spooks >= k.flee; for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = quit ? FIELD + 1 : p.hurt ? 5 + r() * 3 : 8 + r() * 9, x = quit ? Math.sin(a) * d : p.x + Math.sin(a) * d, z = quit ? Math.cos(a) * d : p.z + Math.cos(a) * d; if (!quit && !open(x, z, 1)) continue; if (quit && best && swing(angle(p, { x, z }), angle(p, s)) < 1.3) continue; /* 숲을 떠날 때도 나를 지나쳐 뛰지 않는다 */ const v = Math.hypot(x - s.x, z - s.z) - swing(angle(p, { x, z }), angle(s, p)) * (quit ? 40 : 5) + r() * 3; if (v > score) { score = v; best = { x, z }; } }
-  Object.assign(p, { state: 'flee', act: 'flee', t: 0, to: best || { x: p.x, z: p.z }, quit, step: 0 }); h.events.push({ type: 'flee', no: p.no, quit });
+  Object.assign(p, { state: 'flee', act: 'flee', t: 0, to: best || { x: p.x, z: p.z }, quit, step: 0 }); h.events.push({ type: 'flee', no: p.no, quit, why });
   for (const q of h.prey) if (q !== p && q.herd === p.herd && far(q, p) < 7) scare(h, q); // 무리는 함께 달아난다
 }
 function moveFoe(h, p, v, dt) {
@@ -152,7 +153,7 @@ export function sway(h) {
 export function loose(h) {
   const b = h.bow; if (!b) return false; const p = h.prey.find((q) => q.no === b.no), off = sway(h); h.bow = null; if (off.draw < LEAST) { h.events.push({ type: 'rest' }); return false; }
   const s = h.self, d = far(s, p), reach = d / (ARROW * (0.55 + 0.45 * off.draw)), at = { x: p.x + off.x, z: p.z, y: PREY[p.id].high + off.y }, wood = trunkBetween(s.x, s.z, at.x, at.z, 0.02);
-  h.arrow = { no: b.no, from: { x: s.x, z: s.z, y: 1.1 }, to: wood ? { x: wood.x, z: wood.z, y: 1 } : at, t: 0, time: wood ? reach * Math.hypot(wood.x - s.x, wood.z - s.z) / (d || 1) : reach, wood: !!wood }; h.events.push({ type: 'loose', draw: off.draw }); return true;
+  h.arrow = { no: b.no, from: { x: s.x, z: s.z, y: 1.1 }, to: wood ? { x: wood.x, z: wood.z, y: 1 } : at, t: 0, draw: off.draw, tired: b.t > STEADY, time: wood ? reach * Math.hypot(wood.x - s.x, wood.z - s.z) / (d || 1) : reach, wood: !!wood }; h.events.push({ type: 'loose', draw: off.draw }); return true;
 }
 export function letGo(h) { if (h.bow) { h.bow = null; h.events.push({ type: 'rest' }); } }
 // 꾸러미는 걸어가 주울 수 있는 곳에 남는다. 못에 들었거나 숲 끝을 넘었으면 가까운 가장자리로 옮긴다
@@ -168,7 +169,7 @@ function land(h) {
     if (p.id === 'hare' || off < 0.5 || p.hurt) { h.prey.splice(h.prey.indexOf(p), 1); h.bags.push({ no: p.no, who: p.who, ...ashore(p) }); h.events.push({ type: 'hit', no: p.no, who: p.who, x: p.x, z: p.z, clean: off < 0.5 }); for (const q of [...h.prey]) if (far(q, p) < 9) scare(h, q); return; }
     p.hurt = true; h.events.push({ type: 'graze', no: p.no }); scare(h, p); return;
   }
-  h.events.push({ type: 'miss', x: w.to.x, z: w.to.z, wood: w.wood }); noise(h, w.to.x, w.to.z, 6, 1.1);
+  h.events.push({ type: 'miss', x: w.to.x, z: w.to.z, wood: w.wood, draw: w.draw, tired: w.tired }); noise(h, w.to.x, w.to.z, 6, 1.1);
 }
 
 // ---- 지켜보기 ----

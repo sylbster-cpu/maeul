@@ -32,13 +32,14 @@ const turn = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TA
 const inside = (o, r) => { const d = hyp(o.x, o.z), m = FIELD - r; if (d > m) { o.x *= m / d; o.z *= m / d; } };
 
 // 한 판을 연다. foes: 상대의 이름들. gear: { lamp, bell, shoes } 단계. flame: 남은 불씨. friend: 함께 온 주민이 돕는 법(PAL 의 하나. 없으면 null)
-export function startMeet({ foes, gear = {}, flame = FLAME, friend = null, random = Math.random }) {
+// ease: 처음 만나는 사람이 글을 읽을 수 있게 첫 그늘이 이만큼(초) 더 기다린다
+export function startMeet({ foes, gear = {}, flame = FLAME, friend = null, ease = 0, random = Math.random }) {
   const n = foes.length;
   return {
     time: 0, flame, over: null, gear: { lamp: gear.lamp || 0, bell: gear.bell || 0, shoes: gear.shoes || 0 }, hits: 0,
     self: { x: 0, z: 4.2, face: Math.PI, goal: null, dash: 0, dashDir: [0, 0], dashRest: 0, safe: 0, rest: 0, act: null, actAt: -9 },
     friend: friend ? { x: 1.3, z: 4.9, rest: friend === 'ember' ? 0 : 3, at: -9, to: null, help: friend, spare: 1 } : null,
-    foes: foes.map((id, i) => { const a = Math.PI + (i - (n - 1) / 2) * 0.9; return { id, no: i, x: Math.sin(a) * 3.2, z: Math.cos(a) * 3.2, face: a + Math.PI, state: 'roam', t: 0, wait: 1.1 + i * 0.9 + random() * 0.5, left: KINDS[id].need, calm: 0, form: null, aim: null, dir: [0, 1], from: null, veer: random() < 0.5 ? 1 : -1, feint: false, done: null }; }),
+    foes: foes.map((id, i) => { const a = Math.PI + (i - (n - 1) / 2) * 0.9; return { id, no: i, x: Math.sin(a) * 3.2, z: Math.cos(a) * 3.2, face: a + Math.PI, state: 'roam', t: 0, wait: 1.1 + ease + i * 0.9 + random() * 0.5, left: KINDS[id].need, calm: 0, form: null, aim: null, dir: [0, 1], from: null, veer: random() < 0.5 ? 1 : -1, feint: false, done: null }; }),
     events: [], random,
   };
 }
@@ -86,18 +87,20 @@ export function shine(m, to = null) {
 }
 const bellOpen = (m) => { const open = GEAR.bell.open[m.gear.bell]; return m.friend?.help === 'bell' ? Math.max(open, Math.min(PAL.bell.most, open + PAL.bell.open)) : open; };
 // 방울을 울릴 때인가: 덤비기 바로 전의 짧은 동안
+// 방울 소리가 닿는가
+export const bellReach = (m, f) => hyp(f.x - m.self.x, f.z - m.self.z) <= GEAR.bell.reach + KINDS[f.id].size + (f.id === 'owl' ? 1.5 : 0);
 export const ringTime = (m, f) => f.state === 'tell' && !f.feint && KINDS[f.id].tell - f.t <= bellOpen(m);
 export function ring(m) {
-  const s = m.self; if (m.over || s.rest > 0) return false; s.goal = null; s.rest = GEAR.bell.rest; s.act = 'ring'; s.actAt = m.time; let hit = 0, early = 0;
+  const s = m.self; if (m.over || s.rest > 0) return false; s.goal = null; s.rest = GEAR.bell.rest; s.act = 'ring'; s.actAt = m.time; let hit = 0, early = 0, far = 0;
   for (const f of m.foes.filter(awake)) {
-    const d = hyp(f.x - s.x, f.z - s.z); if (d > GEAR.bell.reach + KINDS[f.id].size + (f.id === 'owl' ? 1.5 : 0)) continue;
+    if (!bellReach(m, f)) { if (f.state === 'tell') far++; continue; }
     if (ringTime(m, f)) {
       hit++; f.calm += 1; const need = Math.ceil(KINDS[f.id].need / 2) + (f.id === 'stag' ? 0 : 1); Object.assign(f, { state: 'hush', t: 0, aim: null, form: null }); say(m, 'calm', { no: f.no, calm: f.calm, need });
       if (f.calm >= need) finish(m, f, 'friend');
     } else if (f.state === 'tell') early++;
   }
   if (hit && m.friend?.help === 'bell') { m.friend.at = m.time; m.friend.to = m.foes.find((f) => f.t === 0 && ['hush', 'friend'].includes(f.state))?.no ?? null; }
-  say(m, 'ring', { hit, early }); return true;
+  say(m, 'ring', { hit, early, far }); return true;
 }
 export const calmNeed = (id) => Math.ceil(KINDS[id].need / 2) + (id === 'stag' ? 0 : 1);
 // 불씨를 돌보는 주민이 꺼진 불씨 하나를 되살린다. 빈터마다 한 번이고, 기다리는 동안 빈터가 끝나면 그때 되살린다
@@ -118,8 +121,15 @@ function aimAt(m, f) {
   else if (form.shape === 'ring') f.aim = { shape: 'ring', x: f.x, z: f.z, r: form.r };
   else { const q = Math.min(d, form.reach); f.aim = { shape: 'spot', x: f.x + dx / d * q, z: f.z + dz / d * q, r: form.r }; }
 }
+// 맞은 뒤 밀려나는 자리. 그늘과 한자리에 겹치지 않는다: 달려든 것은 그 길의 옆으로, 덮친 것은 바깥으로 민다. 빈터의 끝이면 둘레로 돌려 민다
+function thrown(s, f) {
+  const need = KINDS[f.id].size + 0.75, fits = (p) => hyp(p.x, p.z) <= FIELD - SELF.size; let list;
+  if (f.aim?.shape === 'line') { const [u, v] = f.dir, a = f.aim, k = (s.x - a.x) * u + (s.z - a.z) * v, side = Math.sign((s.x - a.x) * v - (s.z - a.z) * u) || f.veer; list = [side, -side].map((q) => ({ x: a.x + u * k + v * need * q, z: a.z + v * k - u * need * q })); }
+  else { const d = hyp(s.x - f.x, s.z - f.z), base = d > 0.05 ? Math.atan2(s.x - f.x, s.z - f.z) : Math.atan2(f.dir[0], f.dir[1]), far = Math.max(need, d + 0.8); list = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, Math.PI].map((q) => ({ x: f.x + Math.sin(base + q) * far, z: f.z + Math.cos(base + q) * far })); }
+  const p = list.find(fits) || list[0]; inside(p, SELF.size); return p;
+}
 function touch(m, f) {
-  const s = m.self; if (s.safe > 0 || s.dash > 0) return; m.flame--; m.hits++; s.safe = SELF.safe; s.goal = null; const d = hyp(s.x - f.x, s.z - f.z) || 1; s.x += (s.x - f.x) / d * 0.8; s.z += (s.z - f.z) / d * 0.8; inside(s, SELF.size); if (m.friend?.help === 'ember' && m.friend.rest <= 0) m.friend.rest = PAL.ember.after; /* 기다리는 동안 또 맞아도 처음부터 다시 기다리지 않는다 */ say(m, 'hurt', { flame: m.flame });
+  const s = m.self; if (s.safe > 0 || s.dash > 0) return; m.flame--; m.hits++; s.safe = SELF.safe; s.goal = null; Object.assign(s, thrown(s, f)); if (m.friend?.help === 'ember' && m.friend.rest <= 0) m.friend.rest = PAL.ember.after; /* 기다리는 동안 또 맞아도 처음부터 다시 기다리지 않는다 */ say(m, 'hurt', { flame: m.flame });
   if (m.flame <= 0) { m.over = 'out'; say(m, 'out'); }
 }
 // 한 걸음 흐른다. dt 는 0.05 를 넘지 않게 부른다. 일어난 일(events)은 부른 쪽이 읽고 비운다

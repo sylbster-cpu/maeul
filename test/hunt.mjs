@@ -35,8 +35,12 @@ export default async function huntTour(page, { out, logs }) {
   say('누르고 있으면 손가락을 따라가고 떼면 멈춘다', held.goal && held.z < from.z - 0.8 && rested, { held, from: from.z });
   // 짐승을 조금 오래 눌러도 고르기만 한다. 걸어가면 달아난다(독립 검토)
   const longPress = await g(async () => {
-    const H = window.__hunt, h = H.hunt, s = h.self, p = h.prey[0], was = { x: p.x, z: p.z, state: p.state }, W = (ms) => new Promise((r) => setTimeout(r, ms)); s.goal = null; Object.assign(p, { x: s.x + 1, z: s.z - 7, state: 'calm', goal: null }); await W(300);
-    let hit = null; for (let y = 100; y < innerHeight - 90 && !hit; y += 6) for (let x = 10; x < innerWidth; x += 6) if (H.view.hit(x, y)?.no === 0) { hit = [x, y]; break; }
+    const H = window.__hunt, h = H.hunt, s = h.self, p = h.prey[0], was = { x: p.x, z: p.z, state: p.state }, W = (ms) => new Promise((r) => setTimeout(r, ms)); s.goal = null; Object.assign(p, { x: s.x + 1, z: s.z - 5, state: 'calm', goal: null }); await W(300);
+    // 가로 화면에서 7만큼 앞은 화면 맨 위라, 화면이 늦게 따라오는 기계에서는 찾지 못했다(2026-12-27 CI). 가까이 두고, 화면이 멎은 뒤 누를 수 있는 자리의 한가운데를 누른다
+    let hit = null, was2 = null; for (let n = 0; n < 40 && !hit; n++, await W(150)) {
+      const all = []; for (let y = 60; y < innerHeight - 90; y += 6) for (let x = 10; x < innerWidth; x += 6) if (H.view.hit(x, y)?.no === 0 && document.elementFromPoint(x, y)?.matches('canvas')) all.push([x, y]);
+      const mid = all.length ? [0, 1].map((k) => all.reduce((t, p) => t + p[k], 0) / all.length) : null; if (mid && was2 && Math.hypot(mid[0] - was2[0], mid[1] - was2[1]) < 3) hit = mid; was2 = mid;
+    }
     if (!hit) return null; const c = document.elementFromPoint(...hit); c.setPointerCapture = () => {}; const ev = (t) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: hit[0], clientY: hit[1], button: 0, bubbles: true }));
     ev('pointerdown'); await W(520); ev('pointerup'); await W(60); const goal = s.goal; s.goal = null; delete c.setPointerCapture; Object.assign(p, was); return { goal };
   });
@@ -51,7 +55,7 @@ export default async function huntTour(page, { out, logs }) {
   }, [no, d, act]);
   const still = (off) => g((off) => { const b = window.__hunt.hunt.bow; if (!b) return false; let best = [9, 0]; for (let i = 0; i < 6000; i++) { const f = i * 0.01, d = Math.abs(Math.hypot(Math.sin(2.7 + f), Math.sin(3.9 + f * 1.7) * 0.6) - off); if (d < best[0]) best = [d, f]; } b.phase = best[1]; Object.defineProperty(b, 't', { get: () => 1, set() {} }); return true; }, off);
   await stand(hare, 4.5); await until(() => !document.querySelector('#actions [data-go=bow]').disabled); await page.waitForTimeout(900); await shot('near'); const [bx, by] = await middle('#actions [data-go=bow]');
-  await down(bx, by); await page.waitForTimeout(60); const quick = await g(() => { const b = window.__hunt.hunt.bow; if (b) b.t = 0.1; return !!b; }); await up(); await page.waitForTimeout(80); say('살짝 눌렀다 떼면 화살이 나가지 않는다', quick && await g(() => !window.__hunt.hunt.arrow && !window.__hunt.hunt.bow), quick);
+  await down(bx, by); await page.waitForTimeout(60); const quick = await g(() => { const b = window.__hunt.hunt.bow; if (b) b.t = 0.1; return !!b; }); await up(); await page.waitForTimeout(80); say('살짝 눌렀다 떼면 화살이 나가지 않고 어떻게 쏘는지 알린다', quick && await g(() => !window.__hunt.hunt.arrow && !window.__hunt.hunt.bow) && /누르고 있다가 놓으면/.test(await text()), await text());
   await down(bx, by); await page.waitForTimeout(200); const aimed = await still(0.02); await page.waitForTimeout(150); const label = await page.locator('#actions [data-go=bow]').textContent(); await shot('aim'); await up(); const hit = await until(() => window.__hunt.hunt.bags.length === 1, null, 8000); await page.waitForTimeout(150); await shot('hit');
   say('누르고 있으면 당기고 떼면 쏜다. 맞으면 꾸러미가 남는다', aimed && label === '놓기' && hit && /꾸러미/.test(await text()), { aimed, label, hit, 말: await text() });
   say('줍기 전에는 적지 않는다', (await saved())?.taken?.length !== 1); const bag = await g(() => { const b = window.__hunt.hunt.bags[0]; return window.__hunt.view.point(b.x, 0, b.z); }); await page.touchscreen.tap(bag.x, bag.y); await until(() => window.__hunt.hunt.bags.length === 0, null, 12000); let log = await saved();
@@ -65,12 +69,16 @@ export default async function huntTour(page, { out, logs }) {
   const second = list.findIndex((p, i) => p.who === 'hare' && i !== hare); await stand(second, 6, 'wash'); await until(() => !document.querySelector('#actions [data-go=look]').disabled); await page.locator('#actions [data-go=look]').tap(); await page.waitForTimeout(300); const watching = await page.locator('#actions [data-go=look]').textContent();
   const noted = await until(() => /수첩에 적었습니다/.test(document.getElementById('message').textContent), null, (WATCH + 10) * 1000); log = await saved(); say('지켜보면 본 모습이 수첩에 남는다', watching === '그만 보기' && noted && log.seen.hare?.wash === day && log.taken.length === 1, { watching, noted, seen: log.seen }); await shot('watch');
 
+  // 4-1. 화면 밖의 짐승으로는 단추가 켜지지 않는다(지켜볼 수 있는 거리 안이라도)
+  await stand(second, 5); await until(() => !document.querySelector('#actions [data-go=look]').disabled); const outside = await g(async (no) => { const H = window.__hunt, h = H.hunt, p = h.prey.find((q) => q.no === no), x = p.x, z = p.z; /* 느린 기계에서는 단추가 늦게 따라온다. 시간이 아니라 바뀔 때까지 기다린다 */ const look = () => document.querySelector('#actions [data-go=look]').disabled, W = async (want) => { for (let i = 0; i < 160 && look() !== want; i++) await new Promise((r) => setTimeout(r, 50)); }; p.x = h.self.x + 6.2; p.z = h.self.z + 7.2; await W(true); const seen = H.view.sees(p), off = document.querySelector('#actions [data-go=look]').disabled; p.x = x; p.z = z; await W(false); return { seen, off, back: !document.querySelector('#actions [data-go=look]').disabled }; }, second);
+  say('화면 밖의 짐승으로는 지켜보기가 켜지지 않는다', !outside.seen && outside.off && outside.back, outside);
+
   // 5. 화면이 가려지면 멈추고 당긴 활은 내려놓는다
   await stand(second, 5); await page.waitForTimeout(200); const frozen = await g(async () => { const H = window.__hunt; H.act('pull'); const had = !!H.hunt.bow; H.pause(true); const t = H.hunt.time; await new Promise((r) => setTimeout(r, 400)); const same = H.hunt.time === t && !H.hunt.bow; H.pause(false); return { had, same }; }); say('화면이 가려지면 멈추고 활을 내려놓는다', frozen.had && frozen.same, frozen);
 
   // 5-1. 새끼 곁의 사슴을 골라 두어도 곁의 산토끼는 겨눈다. 손가락이 단추 밖으로 나가도 당김이 이어지고, 맞은 글을 함께 달아난 짐승의 글이 덮지 않는다
   await stand(second, 4.5); await g(([no]) => { const h = window.__hunt.hunt, p = h.prey.find((q) => q.no === no), w = h.prey.find((q) => q.no !== no); Object.assign(w, { who: 'doe', id: 'deer', safe: true, x: p.x + 2.5, z: p.z, home: { x: p.x + 2.5, z: p.z }, state: 'calm', act: 'graze', t: 0, long: 1e9, to: null, alarm: 0, face: Math.PI }); }, [second]); await page.waitForTimeout(500);
-  const doe = await g(([no]) => { const w = window.__hunt.hunt.prey.find((q) => q.no !== no && q.state !== 'left'); return window.__hunt.view.point(w.x, 0.5, w.z); }, [second]); await page.touchscreen.tap(doe.x, doe.y); await page.waitForTimeout(150); const named = await text(), lit = await g(() => !document.querySelector('#actions [data-go=bow]').disabled);
+  const doe = await g(([no]) => { const w = window.__hunt.hunt.prey.find((q) => q.no !== no && q.state !== 'left'); return window.__hunt.view.point(w.x, 0.5, w.z); }, [second]); await page.touchscreen.tap(doe.x, doe.y); await until(() => /사슴/.test(document.getElementById('message').textContent), null, 5000); const named = await text(), lit = await g(() => !document.querySelector('#actions [data-go=bow]').disabled);
   await down(bx, by); await page.waitForTimeout(150); await slide(bx, by - 160); const kept = await still(0.02); await page.waitForTimeout(120); const before = await g(() => window.__hunt.hunt.bow?.no); await up(); await until(() => window.__hunt.hunt.bags.length === 1, null, 8000); await page.waitForTimeout(500); const after = await text();
   say('겨눌 수 없는 짐승을 골라도 곁의 짐승을 겨누고, 손가락이 밖으로 나가도 떼면 쏜다', /사슴/.test(named) && lit && kept && before === second, { named, lit, before }); say('맞은 글을 달아난 짐승의 글이 덮지 않는다', /맞혔습니다/.test(after) && await g(() => window.__hunt.hunt.prey.some((p) => p.state === 'flee' || p.spooks > 0)), after);
   await g(() => { const h = window.__hunt.hunt; h.bags.length = 0; for (const p of h.prey) p.state = 'left'; });
@@ -84,7 +92,7 @@ export default async function huntTour(page, { out, logs }) {
 
   // 6. 하루 셋이 차면 활은 꺼지고 지켜보기는 된다. 새로 열어도 그대로다
   const full = serializeHunt({ ...createHuntState(), day, taken: list.map((p, i) => i).filter((i) => !list[i].safe).slice(0, DAILY), caught: { hare: { n: 5, first: '2026-12-20' }, deer: { n: 1, first: day } }, seen: { hare: { graze: '2026-12-20', wash: day } }, found: { game: 7, fur: 5, hide: 1, antler: 1 } });
-  await g(([k, v]) => window.localStorage.setItem(k, v), [HUNT_KEY, full]); await page.goto(url); await ready('__hunt'); const rest = await g(() => window.__hunt.hunt.prey.map((p) => p.no)); await stand(rest[0], 5); await page.waitForTimeout(250);
+  await g(([k, v]) => window.localStorage.setItem(k, v), [HUNT_KEY, full]); await page.goto(url); await ready('__hunt'); const rest = await g(() => window.__hunt.hunt.prey.map((p) => p.no)); await stand(rest[0], 5); await until(() => !document.querySelector('#actions [data-go=look]').disabled); /* 보는 곳이 먼 어귀에서 따라온다. 화면에 든 짐승만 지켜본다 */
   say('셋을 잡은 날에는 활이 꺼지고 지켜볼 수는 있다', await page.locator('#quota').textContent() === `${DAILY}/${DAILY}` && await g(() => document.querySelector('#actions [data-go=bow]').disabled && !document.querySelector('#actions [data-go=look]').disabled) && /그만 잡습니다/.test(await text()), await text());
 
   // 7. 수첩

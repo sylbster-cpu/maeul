@@ -115,13 +115,14 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   // 물건은 놓이는 자리에 따라 세 탭으로 나눈다
   const rows = {
     furniture: addGroup('가구', 'both', 'furniture'),
-    top: addGroup('올려놓는 소품', 'both', 'props'),
+    // 소품 탭은 줍거나 만들거나 얻은 것이 앞이다. 막 만든 것이 목록의 끝에 있어 찾지 못했다(2026-12-27)
     // 숲에서 주운 것 (4단계, 2026-11-25 사용자 결정). 가진 만큼만 놓는다. 이름 옆에 더 놓을 수 있는 수를 적는다(setFound)
     found: addGroup('숲에서 주운 것', 'both', 'props'),
     // 밭에서 거둔 것과 낚은 물고기로 만든 것 (11단계, 2026-12-16 사용자 결정. 12-22 부터 물고기만으로 만드는 것도 있어 칸 이름을 바꿨다). 만든 만큼만 놓는다(setMade)
     made: addGroup('작업대에서 만든 것', 'both', 'props'),
     // 장터에서 산 것과 주민이 준 것(2026-12-24). 가졌거나 놓여 있는 것만 보인다: 무엇을 받게 되는지 미리 알리지 않는다
     good: addGroup('장터와 이웃에게서', 'both', 'props'),
+    top: addGroup('올려놓는 소품', 'both', 'props'),
     wall: addGroup('벽에 거는 것', 'main', 'wall'),
   };
   for (const [id, part] of Object.entries(PARTS)) {

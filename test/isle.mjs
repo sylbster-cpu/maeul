@@ -35,13 +35,14 @@ export default async function isleTour(page, { out, logs }) {
   const at = await g(() => { const { view } = window.__isle, seen = [0, 1, 2].map((i) => { const [x, z] = view.places[`shell${i}`].hit, p = view.point(x, 0.15, z); return { ...p, i, hit: view.hit(p.x, p.y)?.key }; }), r = document.getElementById('isle-canvas').getBoundingClientRect(); return seen.find((p) => p.hit === `shell${p.i}` && p.x > 10 && p.x < window.innerWidth - 10 && p.y > r.top + 50 && p.y < r.bottom - 10) || null; });
   if (at) await page.touchscreen.tap(at.x, at.y); else await go('shell');
   say('소라 껍데기를 눌러 줍는다', !!at && await until(() => window.__isle.book.store.state.found.shell?.count === 1), at);
+  say('처음 얻은 것은 어디에 쓰는지 한마디 한다', await until(() => /작업대에서 재료로/.test(document.getElementById('message').textContent)), await page.locator('#message').textContent());
   for (const n of [2, 3]) { await until(() => !document.querySelector('[data-go=shell]').disabled); await go('shell'); await until((k) => window.__isle.book.store.state.found.shell?.count === k, n); }
   say('하루에 셋을 줍고 단추가 흐려진다', (await saved()).found.shell.count === 3 && await until(() => document.querySelector('[data-go=shell]').disabled), await page.locator('#message').textContent());
 
   // 3. 동굴. 바람을 따라 깊은 방까지 간다. 방마다 캔다
   const day = await g(() => window.__isle.day), cave = caveFor(caveOfDay(day)), calmRoom = (room) => until((r) => window.__isle.where === r && !window.__isle.busy && document.querySelectorAll('#actions button').length > 0, room);
   await go('mouth'); say('동굴 입구로 들어간다', await calmRoom('gate') && /등불 5\/5/.test(await page.locator('#lamp').textContent()));
-  const first = await page.locator('#message').textContent(); say('갈림길에서 두 길의 기척과 바람을 한 번에 읽는다', /^바람을 따라가면 가장 깊은 방이 나옵니다\.\n왼쪽에 .+\. 오른쪽에 .+\.$/.test(first) && first.split('\n').every((l) => l.length <= 34), first); await shot('gate');
+  const first = await page.locator('#message').textContent(); say('갈림길에서 두 길의 기척과 바람을 한 번에 읽는다', /^바람을 따라가면 가장 깊은 방이 나옵니다\.\n(왼쪽은 .+, 오른쪽은 .+입니다|두 길 모두 .+입니다)\.\n.*바람이 붑니다\.$/.test(first) && first.split('\n').every((l) => l.length <= 34), first); await shot('gate');
   let here = 'gate'; const path = [], got = {};
   const enter = async (to) => { const out_ = cave.exits[here], key = out_.length === 1 ? 'right' : out_[0] === to ? 'left' : 'right'; await go(key); const ok = await calmRoom(to); here = to; path.push(to); return ok; };
   // 벽의 구석을 먼저 두드린다. 숨은 자리는 가장자리에서 0.14 안에 없으므로(isle.js TAP.edge) 한 번에 드러나지 않는다. 가운데를 두드리면 열 번에 한 번쯤 바로 캐져 다음 순서가 막혔다(2026-12-24 main)
@@ -49,7 +50,7 @@ export default async function isleTour(page, { out, logs }) {
     const kind = cave.kinds[here], before = (await saved()).found[kind]?.count || 0; await go('vein');
     if (['crystal', 'fossil', 'star'].includes(kind)) {
       if (!await until(() => !!document.querySelector('#isle-panel[open] #tap-stage'))) return null;
-      if (mode === 'wall') { const box = await page.locator('#tap-stage').boundingBox(); await page.touchscreen.tap(box.x + box.width * 0.03, box.y + box.height * 0.03); await page.waitForTimeout(350); await shot('tap'); wall.hit = await page.locator('#tap-stage').getAttribute('data-taps');
+      if (mode === 'wall') { const box = await page.locator('#tap-stage').boundingBox(); await page.touchscreen.tap(box.x + box.width * 0.03, box.y + box.height * 0.03); await page.waitForTimeout(350); await shot('tap'); wall.hit = await page.locator('#tap-stage').getAttribute('data-taps'); wall.plain = await page.locator('#tap-assist').evaluate((b) => !b.matches('.cook-assist') && b.textContent === '대신 두드려 주기');
         await page.locator('#isle-panel .life-close').tap(); await until(() => !document.getElementById('isle-panel').open); await go('vein'); await until(() => !!document.querySelector('#isle-panel[open] #tap-stage')); wall.again = await page.locator('#tap-stage').getAttribute('data-taps'); }
       for (let i = 0; i < 9 && await page.locator('#tap-assist:not(:disabled)').count(); i++) await page.locator('#tap-assist').tap();
       await until(() => /캤습니다/.test(document.getElementById('tap-line')?.textContent || '')); if (kind === 'crystal' || mode === 'wall') { await page.waitForTimeout(400); await shot('found'); } await page.locator('#isle-panel .life-close').tap(); wall.focus = await until(() => !!document.activeElement?.closest('#actions'), null, 3000);
@@ -66,15 +67,20 @@ export default async function isleTour(page, { out, logs }) {
   while (here !== 'deep') { moved = await enter(cave.exits[here].find((r) => windy(cave, r))) && moved; const n = await dig(path.length === 1 ? 'wall' : ''); dug = n >= 1 && n <= 2 && dug; if (path.length === 2) await shot('room'); }
   await shot('deep');
   say('바람을 따라가면 네 번째에 깊은 방이고, 방마다 하나나 둘을 얻는다', moved && dug && path.length === 4 && got.star === 1, { path, got });
-  say('벽을 눌러 두드리고, 그만두었다 다시 열어도 두드린 수가 이어진다. 창을 닫으면 아래 단추로 초점이 돌아온다', wall.hit === '1' && wall.again === '1' && wall.focus, wall);
+  say('벽을 눌러 두드리고, 그만두었다 다시 열어도 두드린 수가 이어진다. 창을 닫으면 아래 단추로 초점이 돌아온다', wall.hit === '1' && wall.again === '1' && wall.focus && wall.plain, wall);
   say('등불이 하나 남고 캔 자리는 흐려진다', (await saved()).lit.length === 4 && /1\/5/.test(await page.locator('#lamp').textContent()) && await page.locator('[data-go=vein]').isDisabled());
 
   // 4. 지도로 앞의 방에 바로 가고, 남은 등불로 옆 방을 밝히면 새 방에는 더 못 간다
   await page.locator('#map-open').tap(); await until(() => document.getElementById('isle-panel').open); await page.waitForTimeout(400); await shot('map');
-  const map = await g(() => { const p = document.getElementById('isle-panel').getBoundingClientRect(); return { rooms: document.querySelectorAll('.isle-map button').length, on: document.querySelectorAll('.isle-map button:not(:disabled)').length, apart: [...document.querySelectorAll('.isle-map button')].every((b) => { const r = b.getBoundingClientRect(); return [[0.5, 0.12], [0.5, 0.5], [0.5, 0.88]].every(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) === b); }), fit: p.top >= 0 && p.bottom <= window.innerHeight && p.left >= 0 && p.right <= window.innerWidth, spill: [...document.querySelectorAll('.isle-map button, .isle-bag span, .life-close')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > p.bottom || r.right > p.right; }).length }; });
+  const map = await g(() => { const p = document.getElementById('isle-panel').getBoundingClientRect(); return { rooms: document.querySelectorAll('.isle-map button').length, on: document.querySelectorAll('.isle-map button:not(:disabled)').length, apart: [...document.querySelectorAll('.isle-map button')].every((b) => { const r = b.getBoundingClientRect(); return [[0.5, 0.12], [0.5, 0.5], [0.5, 0.88]].every(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) === b); }), fit: p.top >= 0 && p.bottom <= window.innerHeight && p.left >= 0 && p.right <= window.innerWidth, spill: [...document.querySelectorAll('.isle-map button, .isle-bag button, .life-close')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > p.bottom || r.right > p.right; }).length }; });
   say('지도에 가 본 방이 적히고 화면 안에 들고, 누르는 자리가 겹치지 않는다', map.rooms === 5 && map.on === 4 && map.apart && map.fit && !map.spill, map);
+  // 누르는 자리만 있고 그림과 수가 그려지지 않던 적이 있다(독립 검토). 칸마다 여러 빛깔이 보이고, 「닫기」에 덮이지 않는다
+  const bag = await g(() => { const lit = (n) => [...document.querySelectorAll('canvas.ui-canvas')].some((c) => { const base = c.getBoundingClientRect(), k = c.width / c.clientWidth; if (n.bottom > base.bottom || !n.width) return false; const d = c.getContext('2d').getImageData(Math.round(n.left * k), Math.round((n.top - base.top) * k), Math.max(1, Math.round(n.width * k)), Math.round(n.height * k)).data; let light = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 215 && d[i + 1] > 200 && d[i + 2] > 150) light++; return light > 4; }); return [...document.querySelectorAll('.isle-bag button')].map((b) => { const r = b.getBoundingClientRect(); return lit(b.querySelector('b').getBoundingClientRect()) && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === b; }); });
+  say('지도의 가진 것에 그림과 수가 그려지고 다른 단추에 덮이지 않는다', bag.length === 6 && bag.every(Boolean), bag);
+  await page.locator('.isle-bag [data-find=star]').tap(); const star = await page.locator('#isle-panel .market-board').textContent(); await page.waitForTimeout(250); await shot('bag'); await page.locator('.isle-bag [data-find=pearl]').tap(); const none = await page.locator('#isle-panel .market-board').textContent();
+  say('가진 것을 누르면 이름과 쓸 곳을 알리고, 찾지 못한 것은 이름을 말하지 않는다', /^별돌 · .*돌단/.test(star) && (got.pearl ? /^진주/.test(none) : none === '아직 찾지 못한 것입니다.'), { star, none });
   await page.locator('.isle-map [data-room=gate]').tap(); say('지도에서 누르면 그 방으로 바로 간다', await calmRoom('gate')); here = 'gate';
-  const other = cave.exits.gate.find((r) => r !== path[0]); const sub = await page.locator('#sub').textContent(); say('입구의 부제가 남은 등불의 수를 말한다', sub === '새 방 하나를 밝힐 수 있습니다', sub); say('등불을 다 쓴다', await enter(other) && (await saved()).lit.length === LIGHT);
+  const other = cave.exits.gate.find((r) => r !== path[0]); const sub = await page.locator('#sub').textContent(); say('입구의 부제가 남은 등불의 수를 말한다', sub === '새 방 하나를 밝힐 등불이 있습니다', sub); say('등불을 다 쓴다', await enter(other) && (await saved()).lit.length === LIGHT);
   const dark = cave.exits[other].filter((r) => !path.includes(r)), shut = await g(() => [...document.querySelectorAll('#actions [data-go=left], #actions [data-go=right]')].map((b) => b.disabled));
   say('등불이 없으면 밝히지 않은 길만 흐려지고 까닭을 알린다', shut.filter(Boolean).length === dark.length && /등불이 다/.test(await page.locator('#message').textContent()), { shut, dark });
   await go('back'); await calmRoom('gate'); const spent = await page.locator('#sub').textContent(); say('등불을 다 쓰면 입구에서도 그렇게 말한다', spent === '오늘은 새 방을 더 밝힐 수 없습니다', spent); await go('back'); say('돌아 나오면 바닷가다', await calmRoom('shore'));
@@ -93,7 +99,7 @@ export default async function isleTour(page, { out, logs }) {
   // 섬에 있는 사이 날이 바뀌면 지난 날로 적지 않고 새 날로 시작한다(다른 화면이 새 날에 쓴 등불이 지워지지 않는다)
   const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10), fresh = caveFor(caveOfDay(next));
   await go('mouth'); await calmRoom('gate'); const old = await saved(), other5 = { ...old, day: next, lit: ['a1', 'a2'], taken: ['a1'], cave: fresh.no, seen: ['a1', 'a2'] };
-  await g(([k, v, d]) => { window.localStorage.setItem(k, v); window.history.replaceState(null, '', `?day=${d}`); }, [ISLE_KEY, JSON.stringify(other5), next]); await go('left');
+  await g(([k, v, d]) => { window.localStorage.setItem(k, v); window.history.replaceState(null, '', `?day=${d}`); document.querySelector('#actions [data-go=left]').click(); }, [ISLE_KEY, JSON.stringify(other5), next]); // 섬이 20초마다 스스로 날을 맞추므로, 그것이 사이에 끼지 않게 바꾼 그 순간에 누른다
   say('섬에서 날이 바뀌면 바닷가에서 새 날로 시작하고 다른 화면의 기록을 지우지 않는다', await calmRoom('shore') && await g((d) => window.__isle.day === d, next) && JSON.stringify(await saved()) === JSON.stringify(other5) && await g(() => window.__isle.view.room.shells.every(Boolean)), await page.locator('#message').textContent());
 
   // 5. 마을로 돌아온다. 나루 앞에 서고, 돌단에 올리고, 수첩에 적힌다
@@ -111,8 +117,11 @@ export default async function isleTour(page, { out, logs }) {
   await page.reload(); await ready('__game');
   await g(async () => { const { FACILITIES } = await import('./src/village-life-rules.js'), s = FACILITIES.work.stand, G = window.__game; G.character.setPlace('yard', s.x, s.z, Math.PI); G.view.snapFocus(s.x, s.z); G.life.action('life:work'); });
   await page.waitForSelector('[data-make=crystal_lamp]'); await page.locator('[data-make=crystal_lamp]').scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await shot('bench');
+  const order = () => g(() => [...document.querySelectorAll('.bench-list button')].map((b) => [b.dataset.make || b.dataset.craft, b.getAttribute('aria-disabled') === 'false', !!b.querySelector('small')])), before = await order(), can = before.filter((b) => !b[2]).map((b) => b[1]);
+  say('지금 만들 수 있는 것이 앞에 있다', can[0] && can.lastIndexOf(true) < can.indexOf(false), before.slice(0, 6));
   const lack = await page.locator('[data-make=pearl_box]').getAttribute('aria-label'); await page.locator('[data-make=crystal_lamp]').tap();
   say('작업대에서 수정 등을 만들고, 모자라는 것은 까닭을 읽는다', await until(() => window.__game.dock.store.state.made.crystal_lamp === 1) && /진주가 2알 모자랍니다/.test(lack), lack);
+  say('만든 뒤에도 차례가 그대로이고 어디에 있는지 창에 적힌다', await until(() => /꾸미기의 소품/.test(document.getElementById('bench-note')?.textContent || '')) && (await order()).map((b) => b[0]).join() === before.map((b) => b[0]).join(), await page.locator('#bench-note').textContent()); await shot('made');
   const put = await g(() => { window.__game.life.closePanel(); const s = window.__game.store, b = document.getElementById('tool-crystal_lamp'), r = s.dispatch({ type: 'placeObject', space: 'yard', id: s.nextId(), part: 'crystal_lamp', x: 12, y: 15, rot: 0 }); return { ok: r.ok, shown: !b.hidden, other: document.getElementById('tool-shell_chime').hidden, count: b.querySelector('.tool-count').textContent }; });
   say('만든 것만 꾸미기 목록에 보이고 집에 놓인다', put.ok && put.shown && put.other && /다 놓음/.test(put.count), put);
   // 앞 탭의 집 저장(0.4초 뒤)을 먼저 끝낸다. 둘째 탭이 열린 뒤에 저장되면 둘째 탭은 집을 지키려고 잠겨 만들 수 없다(save-guard, 2026-12-24 PR #148 의 CI)

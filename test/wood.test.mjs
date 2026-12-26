@@ -93,6 +93,16 @@ test('마주하기: 함께 온 주민은 저마다 다르게 돕는다', () => {
   for (const bell of [0, 1, 2]) { const q = M.startMeet({ foes: ['hare'], gear: { bell }, friend: 'bell' }), h = q.foes[0], t = M.KINDS.hare.tell; h.state = 'tell'; h.feint = false; let open = 0; for (h.t = 0; h.t < t; h.t += 0.01) if (M.ringTime(q, h)) open += 0.01; assert.ok(open <= M.GEAR.bell.rest * 0.8 && open >= M.GEAR.bell.open[bell], `${bell}단 ${open}`); }
   for (const help of Object.keys(M.PAL)) for (const set of SETS) assert.ok(many(set, 'lamp', { friend: help }).won > 0.95, `${help} ${set}`);
 });
+test('마주하기: 선 자리로 곧장 덮쳐도 맞은 뒤 한자리에 겹치지 않는다', () => {
+  // 시작 자리와 빈터의 끝을 돌며 맞아 본다. 끝에서는 밖으로 밀 수 없어 둘레로 밀린다
+  for (const id of ['hare', 'owl', 'boar', 'fox', 'stag']) for (let i = 0; i < 40; i++) { const m = M.startMeet({ foes: [id], random: seededRandom(i + 1) }), f = m.foes[0]; if (i) { const a = i * 0.4, R = i % 2 ? 5.85 : 2; Object.assign(m.self, { x: Math.sin(a) * R, z: Math.cos(a) * R }); } while (!m.hits && m.time < 40) M.stepMeet(m, 0.033); while (f.state === 'strike') M.stepMeet(m, 0.033); assert.equal(m.hits, 1, id); assert.ok(Math.hypot(m.self.x - f.x, m.self.z - f.z) > M.KINDS[id].size + 0.5, `${id} ${i} ${Math.hypot(m.self.x - f.x, m.self.z - f.z)}`); assert.ok(Math.hypot(m.self.x, m.self.z) <= M.FIELD); }
+});
+test('마주하기: 닿지 않는 곳에서 울린 방울은 멀다고 알린다', () => {
+  const m = M.startMeet({ foes: ['boar'] }), f = m.foes[0]; Object.assign(m.self, { x: 0, z: 5 }); Object.assign(f, { x: 0, z: -0.4, state: 'tell', t: M.KINDS.boar.tell - 0.1 }); assert.ok(M.ringTime(m, f) && !M.bellReach(m, f)); M.ring(m); const e = m.events.find((q) => q.type === 'ring'); assert.deepEqual([e.hit, e.early, e.far], [0, 0, 1]);
+});
+test('마주하기: 처음 만나는 사람에게는 첫 그늘이 더 기다려 준다', () => {
+  const first = (ease) => { const m = M.startMeet({ foes: ['hare'], ease, random: seededRandom(4) }); while (!m.events.some((e) => e.type === 'tell')) M.stepMeet(m, 0.033); return m.time; }; assert.ok(first(2.4) - first(0) > 2);
+});
 test('마주하기: 누구도 빈터 밖으로 나가지 않고, 한꺼번에 덤비지 않는다', () => {
   const m = M.startMeet({ foes: ['fox', 'boar', 'owl'], friend: 'lamp', random: seededRandom(5) }), r = seededRandom(9);
   for (let i = 0; i < 1500; i++) { if (i % 11 === 0) M.walkTo(m, (r() - 0.5) * 20, (r() - 0.5) * 20); m.flame = 4; M.stepMeet(m, 0.033); for (const q of [m.self, ...m.foes]) assert.ok(Math.hypot(q.x, q.z) <= M.FIELD + 1e-6 && Number.isFinite(q.x)); assert.ok(m.foes.filter((f) => ['tell', 'strike'].includes(f.state)).length <= 1); }
