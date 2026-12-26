@@ -66,8 +66,8 @@ export default async function canvasUI(page, { logs }) {
     for (let i = 0; i < 30; i++) { await new Promise((r) => requestAnimationFrame(r)); if (t.hidden) break; await new Promise((r) => setTimeout(r)); const a = t.getBoundingClientRect(), b = c.getBoundingClientRect(); spots.add(Math.round(a.left)); off = Math.max(off, Math.abs(a.left - 16 - b.left), Math.abs(a.top - 16 - b.top)); } return { painted: T.painted - was, spots: spots.size, off: +off.toFixed(1) }; });
   say('걷는 동안 이름표는 다시 그리지 않고 자리만 따라간다', slide && slide.painted <= 1 && slide.spots > 3 && slide.off < 1, slide);
 
-  // 꾸미기 목록을 옆으로 넘기면 그림도 따라간다
-  await page.locator('#mode-build').tap(); await frames(6); const at = () => g(() => { const r = document.getElementById('tool-chair').getBoundingClientRect(); return r.left; });
+  // 꾸미기 목록을 옆으로 넘기면 그림도 따라간다. 먼 곳에서 누르면 마당으로 걸어간 뒤에 열리므로(2026-12-27) 마당에서 누른다
+  await g(() => { window.__game.character.stop(); window.__game.character.teleport(6, 18); }); await frames(4); await page.locator('#mode-build').tap(); await frames(6); const at = () => g(() => { const r = document.getElementById('tool-chair').getBoundingClientRect(); return r.left; });
   // 의자 단추의 그림을 떠 두고, 넘긴 뒤 옮겨 간 자리의 그림과 같은지 본다(다시 그리지 않으면 다르다)
   const snap = () => g(() => { const r = document.getElementById('tool-chair').getBoundingClientRect(), d = window.__ink(document.getElementById('tool-chair')).at(r.left + 8, r.top + 6, r.width - 16, r.height - 12); return Array.from(d); });
   const same = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) < 40) n++; return +(n / (a.length / 4)).toFixed(3); };
