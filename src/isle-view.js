@@ -9,6 +9,7 @@ import { seeded } from './nature-art.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 import { bake, solid, at, cyl, ball, box } from './market-model.js';
 import { TONES, rock, crystals, spiral, mossClump, openShell, starStone, conch, pine, buildBoat } from './isle-model.js';
+import { createShadowPace } from './shadow-pace.js';
 
 const CAVE = 8, SHORE = [12, 9];
 const PLACES = Object.freeze({
@@ -22,13 +23,14 @@ export function createIsleView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14100d);
+  const scene = new THREE.Scene(), shadow = createShadowPace(renderer, scene); // 누가 움직이거나 방이 바뀔 때만 그림자를 매 화면 다시 그린다. 물에 떠 까딱이는 배는 가끔만 따라간다
+  scene.background = new THREE.Color(0x14100d);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90), focus = new THREE.Vector3(4, 0.8, 4), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1), sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 45 });
   const lamp = new THREE.PointLight(0xffc27a, 0, 9.5, 1.5), shine = new THREE.PointLight(0xffffff, 0, 5.5, 1.6); scene.add(sky, sun, sun.target, lamp, shine);
   const dims = [CAVE, CAVE]; let walls = [];
-  const listeners = new Set(), character = createCharacter({ view: { scene }, store: stubStore(listeners), assets, start: { x: 6, z: 6 }, place: 'main', roomDimensions: dims, solids: () => walls, rodHands: false });
+  const listeners = new Set(), character = createCharacter({ view: { scene, trackShadow: shadow.track }, store: stubStore(listeners), assets, start: { x: 6, z: 6 }, place: 'main', roomDimensions: dims, solids: () => walls, rodHands: false });
 
   let place = new THREE.Group(), desc = null, movers = [], targets = [], loot = null, boat = null, foam = null; const old = []; scene.add(place);
   const clear = (g) => { g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) o.material.dispose(); }); g.removeFromParent(); };
@@ -129,13 +131,13 @@ export function createIsleView({ canvas, assets, calm = false }) {
   // d: { id, kind, seed, taken, exits: [{ kind, wind }], shells: [남아 있는가] }. from: 어느 자리에서 나타나는가(PLACES 의 이름)
   function setRoom(d, from = null) {
     // 앞의 방은 새 방을 한 번 그린 뒤에 버린다. 먼저 버리면 같은 재질의 셰이더를 방마다 다시 만들어 멈칫한다
-    place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); movers = []; targets = []; boat = foam = loot = null; desc = d;
+    shadow.force(); place.removeFromParent(); old.push(place); place = new THREE.Group(); scene.add(place); movers = []; targets = []; boat = foam = loot = null; desc = d;
     if (d.id === 'shore') buildShore(d); else buildCave(d);
     // 카메라도 바로 옮긴다. 다음 장을 그릴 때까지 두면 그 사이의 누름이 앞 방의 카메라로 재어져 엉뚱한 자리로 간다
     if (from) { const [x, z] = PLACES[from].stand, inward = { left: Math.PI / 2, right: 0, back: Math.PI * 1.25, mouth: 0, boat: Math.PI * 0.9 }[from] ?? 0; character.setPlace('main', x, z, inward); focusOn(true); aimCamera(); } else for (const fn of listeners) fn();
   }
   // 캔 뒤의 모습만 바꾼다
-  function setTaken() { if (!loot || desc.taken) return; desc = { ...desc, taken: true }; clear(loot); loot = vein(desc.kind, true, seeded(desc.seed)); place.add(loot); shine.intensity = desc.kind === 'star' ? 8 : 3; }
+  function setTaken() { if (!loot || desc.taken) return; desc = { ...desc, taken: true }; shadow.force(); clear(loot); loot = vein(desc.kind, true, seeded(desc.seed)); place.add(loot); shine.intensity = desc.kind === 'star' ? 8 : 3; }
   function dropShell(i) { desc.shells[i] = false; setRoom(desc); }
 
   // ---- 카메라 ----
@@ -189,10 +191,10 @@ export function createIsleView({ canvas, assets, calm = false }) {
       focus.lerp(aim, calm ? 1 : 1 - Math.exp(-5 * dt)); aimCamera(); for (const move of movers) move(time);
       if (foam && !calm) foam.scale.setScalar(1 + Math.sin(time * 1.4) * 0.012);
       const p = character.figure.position; lamp.position.set(p.x + 0.7, 2.7, p.z + 0.7); if (!calm && desc.id !== 'shore') lamp.intensity = 17 + Math.sin(time * 9) * 0.5 + Math.sin(time * 23) * 0.35;
-      for (const fn of onFrame) fn(dt); renderer.render(scene, camera); while (old.length) clear(old.pop());
+      for (const fn of onFrame) fn(dt); scene.updateMatrixWorld(); shadow.frame(dt, !!sailing); renderer.render(scene, camera); while (old.length) clear(old.pop());
     }
     raf = requestAnimationFrame(draw);
   }
   resize(); raf = requestAnimationFrame(draw);
-  return { character, setRoom, setTaken, dropShell, hit, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
+  return { character, setRoom, setTaken, dropShell, hit, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
 }
