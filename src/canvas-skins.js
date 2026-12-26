@@ -179,7 +179,7 @@ const SKINS = [
     button(ctx, r, o); const grown = Math.max(0, Math.min(100, px(o.cs.getPropertyValue('--grown')))) / 100, x = r.left + 11, w = r.width - 22, y = r.bottom - 14;
     box(ctx, x, y, w, 5, 3); ctx.fillStyle = '#5a3820'; ctx.fill(); if (grown > 0) { box(ctx, x, y, w * grown, 5, 3); ctx.fillStyle = HONEY; ctx.fill(); }
   }],
-  ['button[data-crop]', (ctx, r, o) => { button(ctx, r, o); ctx.save(); box(ctx, r.left, r.top, r.width, r.height - 3, 12); ctx.clip(); ctx.fillStyle = o.cs.borderTopColor; ctx.fillRect(r.left, r.top, r.width, 5); ctx.restore(); }],
+  ['button[data-crop]:not([data-solo])', (ctx, r, o) => { button(ctx, r, o); ctx.save(); box(ctx, r.left, r.top, r.width, r.height - 3, 12); ctx.clip(); ctx.fillStyle = o.cs.borderTopColor; ctx.fillRect(r.left, r.top, r.width, 5); ctx.restore(); }],
   ['.menu > button', (ctx, r, o) => {
     button(ctx, r, o); const p = art.get(o.el.dataset.art || o.el.id); if (!p) return;
     ctx.save(); ctx.translate(r.left + r.width / 2 - 14, r.top + 9); ctx.scale(28 / 24, 28 / 24); ctx.lineWidth = 1.8; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = o.cs.color; ctx.stroke(p); ctx.restore();

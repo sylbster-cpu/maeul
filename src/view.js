@@ -1121,6 +1121,7 @@ export function createView({ canvas, assets, store }) {
     outside, // 마당 장면. 연못(fishing-view.js)이 여기에 붙는다
     trackShadow, // 움직이며 그림자를 드리우는 것을 알린다(캐릭터, 낚싯대 등). 그것이 움직이는 화면에만 그림자를 다시 그린다
     clearGhosts: () => emptyGroup(ghostGroup),
+    get ghostCount() { return ghostGroup.children.length; }, // 미리 보기로 떠 있는 것의 수(자동 시험이 읽는다)
     // 세계 좌표가 화면의 어디인지 (자동 확인 스크립트가 쓴다)
     screenRight(){const d=new THREE.Vector3().setFromMatrixColumn(active().matrixWorld,0);return {x:d.x,z:d.z};},
     screenPoint(x, z, y = 0) {

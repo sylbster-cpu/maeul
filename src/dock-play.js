@@ -9,7 +9,7 @@ import { givenOf, soldOf } from './goods-ledger.js';
 import { josa } from './neighbor-talk.js';
 
 const BERTH = 1.5; // 나루의 널판과 배 앞의 너비(반). 그 앞 어디에 서도 배를 탈 수 있다
-const REACH = 1.2, LEAVE = 1.7, GUARD = 350, SHOWN = 3; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 하나를 한 뒤 손가락을 받지 않는 시간(밀리초), 돌단 단추의 수
+const REACH = 1.2, LEAVE = 1.7, GUARD = 800, SHOWN = 3; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 하나를 한 뒤 손가락을 받지 않는 시간(밀리초. 같은 자리가 다음 물건의 올리기로 바뀐다), 돌단 단추의 수
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function createDock({ character, view, input, ui, art, storage, guest = false, canUse = () => true, idle = () => true, sail = () => {}, sound = null, haptics = null, now = () => new Date() }) {

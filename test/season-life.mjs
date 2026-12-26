@@ -135,7 +135,7 @@ export default async function seasonLife(page, { out, logs }) {
   v = await panel();
   say('겨울 낮: 네발나비를 알린다', v.now === '지금은 낮입니다. 네발나비, 아직 만나지 못한 곤충 3종이 더 자주 보입니다.', v.now);
   // 낚시 칸: 맑은 밤의 바다는 계절이 없으면 더 자주 낚이는 물고기가 없다(메기만 있는 연못 문장뿐). 겨울에는 감성돔이 있어 바다 문장이 생긴다.
-  // 낮에는 계절이 있든 없든 글이 같아(둘 다 "아직 잡아 보지 못한 물고기") 계절을 넘기는 배선을 지키지 못한다(독립 검토 2026-12-24)
+  // 낮에는 계절이 있든 없든 글이 같아(둘 다 "?") 계절을 넘기는 배선을 지키지 못한다(독립 검토 2026-12-24)
   await close();
   const fishNote = async (query) => { await at(query); await open('log-tab-fish'); const t = await g(() => document.getElementById('fish-now')?.textContent ?? ''); return t; };
   const winterFish = await fishNote('?season=winter&hour=22&weather=clear');
@@ -143,7 +143,7 @@ export default async function seasonLife(page, { out, logs }) {
   await page.screenshot({ path: `${out}-6-fish-winter.png` });
   await close();
   say('낚시의 "지금은 …" 글이 생물의 계절을 따른다(겨울 밤: 바다에도 더 자주 낚이는 물고기가 있다)', whenWinter.season === 'winter' && whenWinter.sky === 'winter' && whenWinter.phase === 'night'
-    && winterFish === '지금은 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.', { when: whenWinter, 글: winterFish });
+    && winterFish === '지금(밤) 자주 낚이는 물고기: 연못 ? · 바다 ? (?는 아직 못 잡은 것)', { when: whenWinter, 글: winterFish });
   // 겨울에 고른 곤충의 고리: 눈 위에서 보이는 짙은 빛깔(경계가 낮을 때). 꽃밭의 곤충 곁에 서서 고른다
   await at('?season=winter&hour=12&weather=clear');
   // 풍경은 게임 시계로 5초마다 계절을 본다. 느린 검사 기계에서는 그 전에 골라 가을의 빛깔을 보았다(2026-12-26 CI 의 wild)

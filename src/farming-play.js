@@ -107,6 +107,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     } else ui.toast(r.reason, 'error');
     sync(true);
   }
+  const solo = (seeds, backs) => seeds.length === 1 && !backs.length;
   // 수확 단추가 사라진 자리를 연달아 건드려 바로 심거나 씨앗으로 돌리거나 다음 칸으로 가지 않게 한다. 씨앗을 받은 직후에도 같다.
   let guardUntil = 0;
   // 거둔 작물 하나를 씨앗으로 돌린다(farming.js saveSeed). 씨앗 주머니를 기다리지 않고 밭을 이어 갈 수 있다
@@ -132,7 +133,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     const r = await record({ type: 'harvest', plot: index, at: ms(), day: kstSlot(now()).day });
     busy = false;
     if (r.ok) {
-      guardUntil = performance.now() + 350;
+      guardUntil = performance.now() + 800; // 같은 자리의 단추가 심기나 씨앗 받기로 바뀐다. 거두던 손가락이 이어서 쓰지 않게 한다
       const { label, unit } = CROPS[plot.crop];
       character.bow?.(); sound?.(was ? 'pick' : 'find'); haptics?.pulse(12);
       art.celebrate?.(index, plot.crop);
@@ -272,7 +273,8 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
         const detail = document.createElement('small');
         detail.textContent = `씨앗 ${seedCount(store.state, id)}개 · ${leftText(CROPS[id].minutes * 60000)}`;
         b.append(detail);
-        b.dataset.crop = id; b.disabled = locked; actions.append(b);
+        // 심을 것이 하나뿐이면 견줄 것이 없으므로 다른 할 일과 같은 자리에 둔다
+        b.dataset.crop = id; if (solo(seeds, backs)) b.dataset.solo = ''; b.disabled = locked; actions.append(b);
       }
       // 심기 단추는 한 줄에 나란히 두고(village-style.css), 씨앗 받기는 다음 줄로 내린다. 한 줄에 섞이면 심기 단추가 눌리지 않을 만큼 좁아진다.
       // 이동 단추는 스타일(next-harvest 의 flex-basis)이 아랫줄로 내린다

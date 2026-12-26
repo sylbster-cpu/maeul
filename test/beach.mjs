@@ -160,7 +160,7 @@ export default async function beachTour(page, { out, logs }) {
   }));
   say('기록 창에 바다 물고기가 바다라는 표시와 함께 나온다', panel.rows.some((r) => r.includes('망둥어') && r.includes('바다 ·')), JSON.stringify(panel.rows));
   say('못 잡은 물고기가 몇 종인지는 알리지 않는다', !/종 더|모두 잡아/.test(panel.text), panel.text);
-  say('기록 창에 연못과 바다의 오늘 잘 잡히는 물고기가 모두 나온다', panel.today.startsWith('오늘 잘 잡히는 물고기는 연못에서 ') && panel.today.includes(', 바다에서 ') && panel.today.includes('한국 날짜로 날마다 바뀝니다'), panel.today);
+  say('기록 창에 연못과 바다의 오늘 잘 잡히는 물고기가 모두 나온다', /^오늘 잘 잡히는 물고기: 연못 \S.* · 바다 \S/.test(panel.today), panel.today);
   await page.screenshot({ path: `${out}-4-log.png` });
   await page.click('#fish-close');
 

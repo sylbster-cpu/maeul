@@ -4,6 +4,9 @@
 // 집 저장·낚시 기록·채집 기록과 섞지 않는 화면 설정이다. 잃어도 안내가 다시 뜰 뿐이라 판 번호를 두지 않는다
 // (이슈 #4 글 147, GPT 글 7210344502). 저장소를 쓸 수 없으면 접속할 때마다 처음처럼 보인다.
 // 규칙 코드처럼 three.js 를 불러오지 않는다
+// 알림이 보이는 시간(밀리초). 글이 길면 읽을 만큼 더 보인다. 짧은 글은 전과 같이 2.6초다
+export const toastMs = (text) => Math.min(6000, Math.max(2600, 1200 + 70 * String(text).length));
+
 export const HINT_KEY = 'maeul.hints';
 export const HINT_LIMIT = 3;
 

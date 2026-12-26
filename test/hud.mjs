@@ -101,7 +101,7 @@ export default async function hud(page, { out, logs }) {
   // 5) 수첩: 걷기에서 한 번에 연다. 처음에는 채집 칸(가진 것 칸을 합침, 2026-11-27 사용자 결정)
   await page.click('#fish-log');
   const j1 = await g(() => ({ open: !document.getElementById('fish-layer').hidden, title: document.getElementById('fish-title').textContent, gather: !document.getElementById('log-gather').hidden, summary: document.getElementById('gather-summary').textContent }));
-  say('걷기에서 수첩을 한 번 누르면 열리고 채집 칸이 먼저 보인다', j1.open && j1.title === '수첩' && j1.gather && j1.summary.includes('아직 주운 것이 없습니다'), JSON.stringify(j1));
+  say('걷기에서 수첩을 한 번 누르면 열리고 채집 칸이 먼저 보인다', j1.open && j1.title === '수첩' && j1.gather && j1.summary.includes('숲에서 주운 것은 아직 없습니다'), JSON.stringify(j1));
   await page.click('#fish-close');
 
   // 6) 꾸미기에서도 연다. 닫으면 고른 도구와 모드가 그대로다

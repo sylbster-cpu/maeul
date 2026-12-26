@@ -42,16 +42,16 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       list.append(row);
     }
     // 아직 잡아 보지 못한 물고기가 몇 종인지는 알리지 않는다. 종류가 모두 몇 가지인지 드러나기 때문이다
-    // (2026-11-26 사용자 결정 "①만 빼기". 오늘 잘 잡히는 물고기는 그대로 둔다. 못 잡은 것은 이름 대신 "아직 잡아 보지 못한 물고기")
+    // (2026-11-26 사용자 결정 "①만 빼기". 오늘 잘 잡히는 물고기는 그대로 둔다. 못 잡은 것은 이름 대신 "?")
     const summary = $('fish-summary');
     summary.textContent = caught.length ? '' : '아직 잡은 물고기가 없습니다. 연못이나 바다를 눌러 보세요.';
     summary.hidden = caught.length > 0;
     // 한 마리도 잡지 않았으면 "아직 잡아 보지 못한 물고기"만 되풀이되므로 두 줄을 감춘다(2026-12-25)
     $('fish-today').hidden = !caught.length;
-    $('fish-today').textContent = `오늘 잘 잡히는 물고기는 ${WATER_ORDER.map((w) => `${WATERS[w].label}에서 ${fishing.todayLabel(w)}`).join(', ')}입니다. 한국 날짜로 날마다 바뀝니다.`;
+    $('fish-today').textContent = `오늘 잘 잡히는 물고기: ${WATER_ORDER.map((w) => `${WATERS[w].label} ${fishing.todayName(w)}`).join(' · ')}`;
     // 옛 쪽(page.html)이 남아 있는 동안 새 코드만 받은 경우에는 이 칸이 없다(독립 검토 2026-12-23)
     const nowLine = $('fish-now');
-    if (nowLine) { nowLine.hidden = !caught.length; nowLine.textContent = fishing.nowText(); }
+    if (nowLine) { nowLine.hidden = !caught.length; const text = fishing.nowText(); nowLine.textContent = `${text}${(text + $('fish-today').textContent).includes('?') ? ' (?는 아직 못 잡은 것)' : ''}`; }
   }
   // 채집 칸. 주워 본 것(또는 집에 놓여 있는 것)마다 가진 수, 집에 놓은 수와 더 놓을 수 있는 수,
   // 가장 큰 것과 처음 주운 날을 한 줄에 모아 적는다. 가진 수는 채집 기록의 주운 수에서 만드는 데 쓴 수를 뺀 것이다(gathering.js ownedFound).
@@ -91,7 +91,7 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
       glist.append(row);
     }
     // 화환은 주운 수와 상관없이 재료를 고른다(5단계, 소모하지 않음). 그래서 여기서는 화환을 말하지 않는다(GPT 검토 PR #49)
-    $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '아직 주운 것이 없습니다. 숲에서 주워 보세요.';
+    $('gather-summary').textContent = shown.length ? '숲에서 주운 것은 꾸미기의 소품 칸에서 놓을 수 있습니다.' : '숲에서 주운 것은 아직 없습니다.';
     drawers.gather?.($('log-gather')); // 조개섬에서 찾은 것을 아래에 이어 적는다(dock-play.js)
   }
   // 처음에는 채집 칸을 열고, 그 뒤로는 마지막에 본 칸을 연다(이 접속 동안)
@@ -107,6 +107,8 @@ export function createFishingUI({ fishing, gathering = null, store = null, guest
     }
     panel.dataset.tab = tab; // 곤충 칸은 길어서 닫기를 아래에 붙여 둔다(insect-book-ui.js)
     panel.scrollTop = 0;
+    // 어디에 저장되는지는 모은 것을 한눈에 보는 발자취 칸에서만 알린다(전에는 칸마다 되풀이했다)
+    if ($('log-keep')) $('log-keep').hidden = tab !== 'prints';
     if (tab === 'gather') renderGather(); else if (tab === 'fish') render(); else drawers[tab]?.($(`log-${tab}`));
   }
   for (const name of TABS) $(`log-tab-${name}`).addEventListener('click', () => showTab(name));

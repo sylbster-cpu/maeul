@@ -2,6 +2,7 @@
 import { PARTS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, LEVELS, MAX_LEVEL } from './parts.js';
 import { foundShort } from './gathering.js';
 import { madeShort } from './farm-goods.js';
+import { toastMs } from './hint-memory.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
@@ -275,14 +276,22 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   const top = document.querySelector('.top');
   new ResizeObserver(() => on.topInset?.(top.getBoundingClientRect().bottom)).observe(top);
 
-  let toastTimer = 0;
+  let toastTimer = 0, toastUntil = 0;
   function showToast(text, kind = 'info') {
     const el = $('toast');
     el.textContent = text;
     el.dataset.kind = kind;
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+    const ms = toastMs(text); toastUntil = Math.max(toastUntil, performance.now() + ms);
+    toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  }
+  // 지금 떠 있는 알림과 먼저 맡긴 알림이 지나간 뒤에 보인다
+  function toastNext(text) {
+    const wait = toastUntil - performance.now();
+    if (wait <= 0) { showToast(text); return; }
+    toastUntil += 600 + toastMs(text);
+    setTimeout(() => showToast(text), wait + 600);
   }
 
   const shareLayer = $('share-layer');
@@ -421,7 +430,9 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
       $('save-chip').textContent = short;
       $('save-chip').dataset.kind = kind;
     },
-    toast: showToast,
+    toast: showToast, toastNext,
+    // 꾸미기로 바꾼 뒤 목록을 연다(마당까지 걸어온 뒤, main.js)
+    openCatalog: () => setSheet(true),
     openShare(link, options = {}) {
       $('share-title').textContent = options.title || '내 집 보여 주기';
       $('share-description').textContent = options.description ||
