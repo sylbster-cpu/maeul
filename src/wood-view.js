@@ -4,7 +4,7 @@ import * as THREE from './three.js';
 import { createCharacter } from './character.js';
 import { applyVillagerMotion } from './villager-motion.js';
 import { createNeighborFigure } from './neighbors-view.js';
-import { pixelRatio, browserQuality } from './village-life-rules.js';
+import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { surfaceMap } from './art-style.js';
 import { seeded } from './nature-art.js';
 import { bake } from './market-model.js';
@@ -27,6 +27,7 @@ const flatMat = (color, opacity, opts = {}) => new THREE.MeshBasicMaterial({ col
 
 export function createWoodView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80), focus = new THREE.Vector3(0, 0.6, 0), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.2), sun = new THREE.DirectionalLight(0xe6ecff, 1.4); sun.castShadow = true; sun.position.set(-7, 15, 6); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;

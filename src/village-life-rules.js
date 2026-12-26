@@ -286,6 +286,10 @@ export function nextQuality(now,deviceRatio){
   const q=qualityOf(now);
   return q==='light'?'standard':q==='standard'&&pixelRatio(deviceRatio,'sharp')>pixelRatio(deviceRatio,'standard')?'sharp':'light';
 }
+// 「선명」으로 그리다 그래픽이 끊기면(메모리가 모자란 기기) 기본으로 되돌려 적는다. 다시 열면 기본으로 그린다. 고른 값이 남아 열 때마다 끊기는 것을 막는다
+export function guardSharp(canvas){
+  canvas.addEventListener('webglcontextlost',()=>{try{if(browserQuality()==='sharp')window.localStorage.setItem(QUALITY_KEY,'standard');}catch{}});
+}
 export function browserQuality(){try{return qualityOf(window.localStorage.getItem(QUALITY_KEY));}catch{return 'standard';}}
 
 // ---- 연못가 개구리 (14단계 동물과 생태, 2026-12-23) ----

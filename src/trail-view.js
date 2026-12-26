@@ -134,6 +134,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   // 빽빽한 나무 (forest.js trailTrees). 마당의 나무와 같은 모양이고, 숲 깊이 들어갈수록 조금 크다
   const spots = trailTrees();
   const leafGeo = canopyGeometry(1.5,{dense:true}), topGeo = canopyGeometry(1.5,{single:true});
+  // 잎은 위가 밝고 아래가 어두우므로 세로축으로만 돌린다. 옆으로 굴리면 위아래가 뒤집힌 나무가 생긴다
   // 줄기의 무늬는 결이 세로로 서게 돌린다(무늬의 결은 가로다)
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.6, 9, 1, true), bark = trunkGeo.attributes.uv;
   for (let i = 0; i < bark.count; i++) bark.setXY(i, bark.getY(i) * 0.7, bark.getX(i));
@@ -152,9 +153,9 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
     { geometry: trunkGeo, material: windy(new THREE.MeshStandardMaterial({ color: 0x8c5b3b, roughness: 1, map: surfaceMap('wood') }), { from: 1, amount: 0.03, key: 'trail-tree' }), shadow: true,
       place: (t, i, mesh) => { part.position.set(0, 1.25, 0); part.rotation.set(0, 0, 0); part.scale.set(1, 1.55, 1); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); } },
     { geometry: leafGeo, material: leafMat, shadow: true,
-      place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(t.turn, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); }, kind: 'leaf', tone: (t) => greens[t.tone] },
+      place: (t, i, mesh) => { part.position.set(0, 3.1, 0); part.rotation.set(0, t.turn * 2.1, 0); part.scale.setScalar(1.12); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[t.tone])); }, kind: 'leaf', tone: (t) => greens[t.tone] },
     { geometry: topGeo, material: leafMat, shadow: true,
-      place: (t, i, mesh) => { part.position.set(0.3, 4.55, -0.2); part.rotation.set(t.turn * 1.3, t.turn, 0); part.scale.setScalar(0.7); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length])); }, kind: 'leaf', tone: (t) => greens[(t.tone + 2) % greens.length] },
+      place: (t, i, mesh) => { part.position.set(0.3, 4.55, -0.2); part.rotation.set(0, t.turn, 0); part.scale.setScalar(0.62); part.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(treeBase(t), part.matrix)); mesh.setColorAt(i, color.setHex(greens[(t.tone + 2) % greens.length])); }, kind: 'leaf', tone: (t) => greens[(t.tone + 2) % greens.length] },
   ]);
 
   // 길가의 덤불과 고사리. 걷는 띠 가장자리 바깥에 낮게 깔린다
@@ -167,7 +168,7 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
   const bushMat = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true, map: surfaceMap('leaf') }), { from: 0, amount: 0.12, key: 'trail-bush' });
   chunked(bushes, [{ geometry: canopyGeometry(0.55, { single: true }), material: bushMat,
     place: (b, i, mesh) => {
-      base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(b.turn, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
+      base.position.set(b.x, 0.22 * b.size, b.z); base.rotation.set(0, b.turn, 0); base.scale.set(b.size, b.size * 0.7, b.size); base.updateMatrix();
       mesh.setMatrixAt(i, base.matrix); mesh.setColorAt(i, color.setHex([0x4c8a48, 0x5e9a4a, 0x3d7a44][b.tone]));
     } }]);
 

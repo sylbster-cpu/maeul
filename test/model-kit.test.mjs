@@ -47,9 +47,13 @@ test('지붕 한 쪽은 세 번에 그리고, 면마다 재질이 전과 같다'
   slab.userData.temp = true; assert.equal(box.userData.temp, undefined); // 단 표시가 본래 기하로 새면 집의 상자를 하나도 묶지 못한다
 });
 test('줍는 것은 하나에 그리기 명령 하나다', () => { for (const kind of ['pinecone', 'mushroom', 'feather']) assert.equal(meshes(buildFound(kind)).length, 1, kind); });
-test('꼭짓점 색을 쓰는 조각은 잇지 않는다(색을 옮기지 않으므로)', () => {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true }), g = new THREE.Group(); for (const x of [0, 2]) { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = x; g.add(o); }
-  fuse(g); assert.equal(meshes(g).length, 2);
+test('꼭짓점 색(셋짜리)은 옮겨 잇고, 색이 없거나 비침이 든 넷짜리는 그대로 둔다', () => {
+  const make = (size) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true }), g = new THREE.Group();
+    for (const x of [0, 2]) { const geo = new THREE.BoxGeometry(1, 1, 1); if (size) geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count * size }, () => 0.25 + x / 4), size)); const o = new THREE.Mesh(geo, m); o.position.x = x; g.add(o); }
+    return fuse(g); };
+  const [one, ...rest] = meshes(make(3)), P = one.geometry.attributes.position, C = one.geometry.attributes.color; assert.equal(rest.length, 0); assert.equal(C.count, P.count);
+  for (let i = 0; i < P.count; i++) for (const k of [0, 1, 2]) assert.equal(C.getComponent(i, k), P.getX(i) < 1 ? 0.25 : 0.75);
+  assert.equal(meshes(make(4)).length, 2); assert.equal(meshes(make(0)).length, 2);
 });
 test('화환은 고리, 잎 두 빛깔, 리본, 누름 원판에 꽂은 것을 더한 만큼만 그린다', () => {
   const g = buildWreath({ slots: ['pinecone', 'mushroom', 'feather', null, null, null], ribbon: 'red' }), list = meshes(g);

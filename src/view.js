@@ -11,7 +11,7 @@ import { createBeachView } from './beach-view.js';
 import { createForestView } from './forest-view.js';
 import { createTrailView } from './trail-view.js';
 import { createCommonsView } from './commons-view.js';
-import { pixelRatio, browserQuality, qualityOf } from './village-life-rules.js';
+import { pixelRatio, browserQuality, guardSharp, qualityOf } from './village-life-rules.js';
 import { createBirds } from './birds.js';
 import { windAt } from './wind.js';
 import { windUniforms } from './wind-shader.js';
@@ -96,6 +96,7 @@ function wallTexture(def) {
 
 export function createView({ canvas, assets, store }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  guardSharp(canvas);
   let quality=browserQuality();
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,quality));
   renderer.shadowMap.enabled = true;

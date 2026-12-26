@@ -2,10 +2,13 @@
 // 작은 반복 무늬와 묶어 그리는 장식으로 휴대폰의 그리기 부담을 줄인다.
 import * as THREE from './three.js';
 import { natureBatches, compactVisibleDecoration } from './nature-art.js';
+import { browserQuality } from './village-life-rules.js';
 // 화면은 한 칸을 100화소쯤으로 그린다. 잔디는 한 장이 8칸이라 256이면 두 배로 늘어나 흐렸다(2026-12-26)
 const SIZE=256,FINE={grass:2};
 const UNIT={leaf:1.7,grass:8,roof:2.4,stone:3,sand:6,water:6,wood:2,fabric:1.4};
 const SEED=['grass','roof','stone','sand','water','wood','fabric','leaf']; // 무늬마다 정해 둔 난수의 차례. 새 무늬는 뒤에 더한다
+// 바닥처럼 비스듬히 보는 무늬가 덜 흐려진다. 「가볍게」로 연 기기에서는 쓰지 않는다
+const slant=browserQuality()==='light'?1:4;
 const bases=new Map(),firsts=new Map(),maps=new Map(),canopies=new Map(),blossoms=new Map(),roofs=new WeakMap();
 function rng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 function rounded(g,x,y,w,h,r){
@@ -91,7 +94,7 @@ export function surfaceMap(kind,w=UNIT[kind],d=UNIT[kind]){
   if(!bases.has(kind))bases.set(kind,baseCanvas(kind));
   // 크기마다 되풀이하는 수만 다르다. 사본은 그림(Source)을 함께 써서 그래픽 메모리에 한 번만 올라간다
   const first=firsts.get(kind),tex=first?first.clone():new THREE.CanvasTexture(bases.get(kind));if(first)tex.needsUpdate=true;else firsts.set(kind,tex);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=slant;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/UNIT[kind],d/UNIT[kind]);
   maps.set(key,tex);return tex;
 }
 export function worldUV(geo,unit=6){

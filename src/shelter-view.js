@@ -7,7 +7,7 @@ import { buildCrafted } from './craft-model.js';
 import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
 import { fuse } from './model-kit.js';
-import { pixelRatio, browserQuality } from './village-life-rules.js';
+import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
 import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
@@ -19,6 +19,7 @@ const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
 export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;

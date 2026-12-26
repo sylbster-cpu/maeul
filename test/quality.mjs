@@ -20,6 +20,10 @@ export default async function quality(page, { logs }) {
   await open(); await menu();
   const again = await look();
   say('다시 열어도 선명이 남는다', again.quality === 'sharp' && again.ratio === 3 && again.text === '품질 선명', again);
+  // 그래픽이 끊긴 기기: 적힌 값이 기본으로 돌아간다(열 때마다 끊기지 않게)
+  const lost = await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => c.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))); return localStorage.getItem('maeul:quality'); });
+  say('선명으로 그리다 그래픽이 끊기면 다음에는 기본으로 연다', lost === 'standard', { lost });
+  await page.evaluate(() => localStorage.setItem('maeul:quality', 'sharp')); await open(); await menu();
   const light = await turn(), back = await turn();
   say('다음은 가볍게, 그다음은 기본이다', light.quality === 'light' && light.ratio === 1 && back.quality === 'standard' && back.ratio === 2 && back.kept === 'standard', { light, back });
   await ratio(2); await menu();
