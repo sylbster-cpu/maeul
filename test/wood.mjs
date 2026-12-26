@@ -20,6 +20,9 @@ export default async function woodTour(page, { out, logs }) {
   await g(() => { window.localStorage.removeItem('maeul:wood'); window.localStorage.setItem('maeul:neighbors', JSON.stringify({ version: 1, met: { dani: { first: '2026-12-20', last: '2026-12-23', days: 2 } } })); const G = window.__game; G.character.setPlace('yard', -7, -11.5, 0); G.view.snapFocus(-7, -12.5); });
   const seen = await until(() => window.__game.view.outside.getObjectByName('Thicket')?.visible); await g(() => window.__game.travel.lifeAction('life:thicket'));
   const enter = '.thicket-actions:not([hidden]) [data-act=enter]'; say('어귀를 누르면 그 앞으로 걸어가 들어가는 단추가 나온다', seen && await until((s) => !!document.querySelector(s), enter));
+  // 문에 바짝 서도 단추가 나온다(2026-12-26 사용자 "그늘숲 입장이 안 돼요")
+  await g(() => { window.__game.character.setPlace('yard', -7, -12, 0); }); await until((s) => !document.querySelector(s), enter); const sill = await g(() => window.__game.view.screenPoint(-7, -15, 0)); await page.touchscreen.tap(sill.x, sill.y);
+  say('문 바로 앞의 땅을 눌러도 들어가는 단추가 나온다', await until((s) => !!document.querySelector(s), enter), await g(() => ({ ...window.__game.character.pos })));
   await page.waitForTimeout(500); await shot('mouth'); await page.locator(enter).tap(); await page.waitForURL(/wood\.html/, { timeout: 20000 }); await ready('__wood');
   say('그늘숲의 어귀에 선다', await still() && await g(() => window.__wood.where === -1 && document.querySelectorAll('#actions button').length === 3));
   const calmShade = await shadowsWhile(page, 'window.__wood.view'); say('어귀에 가만히 서 있으면 그림자를 쉰다', rested(calmShade), calmShade);

@@ -8,7 +8,7 @@ import { kstSlot } from './gathering.js';
 import { givenOf, soldOf } from './goods-ledger.js';
 import { josa } from './neighbor-talk.js';
 
-const REACH = 0.9, LEAVE = 1.6, GUARD = 350, SHOWN = 3; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 하나를 한 뒤 손가락을 받지 않는 시간(밀리초), 돌단 단추의 수
+const REACH = 1.2, LEAVE = 1.7, GUARD = 350, SHOWN = 3; // 서는 자리에 닿은 거리, 고른 것을 푸는 거리, 하나를 한 뒤 손가락을 받지 않는 시간(밀리초), 돌단 단추의 수
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function createDock({ character, view, input, ui, art, storage, guest = false, canUse = () => true, idle = () => true, sail = () => {}, sound = null, haptics = null, now = () => new Date() }) {
