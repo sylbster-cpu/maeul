@@ -23,7 +23,7 @@ export function createIsleView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const scene = new THREE.Scene(), shadow = createShadowPace(renderer, scene); // 누가 움직이거나 방이 바뀔 때만 그림자를 매 화면 다시 그린다
+  const scene = new THREE.Scene(), shadow = createShadowPace(renderer, scene); // 누가 움직이거나 방이 바뀔 때만 그림자를 매 화면 다시 그린다. 물에 떠 까딱이는 배는 가끔만 따라간다
   scene.background = new THREE.Color(0x14100d);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90), focus = new THREE.Vector3(4, 0.8, 4), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1), sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
@@ -191,10 +191,10 @@ export function createIsleView({ canvas, assets, calm = false }) {
       focus.lerp(aim, calm ? 1 : 1 - Math.exp(-5 * dt)); aimCamera(); for (const move of movers) move(time);
       if (foam && !calm) foam.scale.setScalar(1 + Math.sin(time * 1.4) * 0.012);
       const p = character.figure.position; lamp.position.set(p.x + 0.7, 2.7, p.z + 0.7); if (!calm && desc.id !== 'shore') lamp.intensity = 17 + Math.sin(time * 9) * 0.5 + Math.sin(time * 23) * 0.35;
-      for (const fn of onFrame) fn(dt); scene.updateMatrixWorld(); shadow.frame(dt, !!sailing); renderer.render(scene, camera); // 물에 떠 까딱이는 배는 가끔만 따라간다 while (old.length) clear(old.pop());
+      for (const fn of onFrame) fn(dt); scene.updateMatrixWorld(); shadow.frame(dt, !!sailing); renderer.render(scene, camera); while (old.length) clear(old.pop());
     }
     raf = requestAnimationFrame(draw);
   }
   resize(); raf = requestAnimationFrame(draw);
-  return { character, setRoom, setTaken, dropShell, hit, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
+  return { character, setRoom, setTaken, dropShell, hit, walkTo, gap, face, sail, point, places: PLACES, onFrame: (fn) => onFrame.add(fn), get room() { return desc; }, get sailing() { return !!sailing; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); } };
 }

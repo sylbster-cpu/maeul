@@ -1,7 +1,7 @@
 // 조개섬과 등불 동굴(17단계): 나루에서 배를 타고 가서 소라를 줍고, 갈림길을 골라 캐고, 지도로 돌아오고, 등불을 다 쓰고, 마을에서 돌단에 올리고 만들어 놓는다.
 //   TOUCH=1 node tools/shot.mjs / shots/isle 390 844 test/isle.mjs
 import { caveFor, caveOfDay, createIsleState, serializeIsle, backOf, windy, ISLE_KEY, LIGHT, ROOMS } from '../src/isle.js';
-import { shadowsWhile, rested } from './shadow-rest.mjs';
+import { shadowsWhile, rested, kept, moveAround, tidy } from './shadow-rest.mjs';
 
 export default async function isleTour(page, { out, logs }) {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -23,7 +23,7 @@ export default async function isleTour(page, { out, logs }) {
   say('배를 타면 조개섬에 닿는다', await until(() => !window.__isle.busy && !window.__isle.view.sailing && document.querySelectorAll('#actions button').length === 3) && await g(() => window.__isle.where === 'shore'));
   const quiet = await shadowsWhile(page, 'window.__isle.view'); say('가만히 서 있으면 그림자를 쉰다', rested(quiet), quiet);
   const step = shadowsWhile(page, 'window.__isle.view', 6); await g(() => { const c = window.__isle.view.character; c.goTo(c.pos.x > 6 ? 4 : 8, 5); }); const walked = await step;
-  say('걸으면 그림자가 화면마다 따라간다', walked.drew >= walked.of - 2, walked); await until(() => !window.__isle.view.character.walking);
+  say('걸으면 그림자가 화면마다 따라간다', kept(walked, 2), walked); await until(() => !window.__isle.view.character.walking);
   await shot('shore');
 
   // 여기부터는 날을 정해 두고 본다(동굴의 길이 주마다 달라 벽을 두드리지 않는 주가 있다)
@@ -94,6 +94,7 @@ export default async function isleTour(page, { out, logs }) {
   say('섬에서 날이 바뀌면 바닷가에서 새 날로 시작하고 다른 화면의 기록을 지우지 않는다', await calmRoom('shore') && await g((d) => window.__isle.day === d, next) && JSON.stringify(await saved()) === JSON.stringify(other5) && await g(() => window.__isle.view.room.shells.every(Boolean)), await page.locator('#message').textContent());
 
   // 5. 마을로 돌아온다. 나루 앞에 서고, 돌단에 올리고, 수첩에 적힌다
+  const moves = await moveAround(page, '__isle', [['gate', 'back'], ['shore', 'mouth']]); say('방을 여러 번 옮겨도 버린 것이 쌓이지 않고 그림자를 바로 다시 그린다', tidy(moves), moves);
   await go('boat'); await page.waitForURL((u) => !/island/.test(String(u)), { timeout: 25000 }); await ready('__game');
   say('배를 타면 나루 앞으로 돌아온다', await until((s) => !!document.querySelector(s), act('sail')), await g(() => window.__game.character.pos));
   await g(() => window.__game.travel.lifeAction('life:dock:shelf')); const up = await until((s) => !!document.querySelector(s), act('leave')), id = up && await page.locator(act('leave')).first().getAttribute('data-find');

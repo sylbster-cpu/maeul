@@ -2,7 +2,7 @@
 //   TOUCH=1 node tools/shot.mjs / shots/wood 390 844 test/wood.mjs
 import { WOOD_KEY, createWoodState, serializeWood, woodOfDay } from '../src/wood.js';
 import { FLAME, KINDS } from '../src/shade.js';
-import { shadowsWhile, rested, kept as followed } from './shadow-rest.mjs';
+import { shadowsWhile, rested, kept as followed, moveAround, tidy } from './shadow-rest.mjs';
 
 export default async function woodTour(page, { out, logs }) {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -23,6 +23,8 @@ export default async function woodTour(page, { out, logs }) {
   await page.waitForTimeout(500); await shot('mouth'); await page.locator(enter).tap(); await page.waitForURL(/wood\.html/, { timeout: 20000 }); await ready('__wood');
   say('그늘숲의 어귀에 선다', await still() && await g(() => window.__wood.where === -1 && document.querySelectorAll('#actions button').length === 3));
   const calmShade = await shadowsWhile(page, 'window.__wood.view'); say('어귀에 가만히 서 있으면 그림자를 쉰다', rested(calmShade), calmShade);
+  const stepping = shadowsWhile(page, 'window.__wood.view', 6); await g(() => { const s = window.__wood.meet.self; s.goal = { x: 0, z: s.z > 0 ? -2 : 3 }; }); const stepped = await stepping; await g(() => { window.__wood.meet.self.goal = null; });
+  say('어귀에서 걸으면 그림자가 화면마다 따라간다', followed(stepped, 2), stepped);
 
   // 날을 정해 두고 본다(그늘이 날마다 다르다)
   const day = '2026-12-24', wood = woodOfDay(day); await page.goto(new URL(`/wood.html?day=${day}`, page.url()).href); await ready('__wood'); await still();
@@ -101,6 +103,7 @@ export default async function woodTour(page, { out, logs }) {
   say('처음 보는 그늘이 있으면 방울 이야기를 하지 않는다', !/방울로 달래면/.test(fresh) && /그늘이 있습니다/.test(fresh), fresh);
   await g(([k, v]) => window.localStorage.setItem(k, v), [WOOD_KEY, rich]); await page.reload(); await ready('__wood'); await still();
 
+  const moves = await moveAround(page, '__wood', [[0], [-1]]); say('여러 번 오가도 버린 것이 쌓이지 않고 그림자를 바로 다시 그린다', tidy(moves), moves); await still();
   // 8. 마을로 돌아와 작업대에서 만들고 집에 놓는다. 수첩의 발자취에도 적힌다
   await page.locator('#home').tap(); await page.waitForURL((u) => !/wood\.html/.test(u.href), { timeout: 20000 }); await ready('__game');
   const made = await g(() => window.__game.thicket.goods.make('moon_mobile')); say('작업대에서 달빛 모빌을 만든다', made.ok && /달빛 모빌/.test(made.text) && (await saved()).made.moon_mobile === 1, made);

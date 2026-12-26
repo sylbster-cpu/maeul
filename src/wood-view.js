@@ -174,6 +174,6 @@ export function createWoodView({ canvas, assets, calm = false }) {
   resize(); raf = requestAnimationFrame(draw);
   return {
     character, setPlace, setFriend, setLantern, hit, point, burst, shineAt, ringAt, hurt() { hurtK = 1; shakeK = 1; }, bump(k = 0.4) { shakeK = Math.max(shakeK, k); }, flash(no) { const f = foes.find((q) => q.no === no); if (f) f.flash = 1; }, topOf: (no) => foes.find((q) => q.no === no)?.model.top || 1,
-    setMeet(m) { meet = m; me.x = m.self.x; me.z = m.self.z; me.face = m.self.face; if (pal && m.friend) { pal.x = m.friend.x; pal.z = m.friend.z; } setFoes(m); focusOn(true); aimCamera(); }, onFrame: (fn) => onFrame.add(fn), get exits() { return exits; }, get where() { return where; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); },
+    setMeet(m) { meet = m; me.x = m.self.x; me.z = m.self.z; me.face = m.self.face; if (pal && m.friend) { pal.x = m.friend.x; pal.z = m.friend.z; } setFoes(m); focusOn(true); aimCamera(); }, onFrame: (fn) => onFrame.add(fn), get exits() { return exits; }, get where() { return where; }, get calls() { return renderer.info.render; }, get shadows() { return shadow.counts; }, get geometries() { return renderer.info.memory.geometries; }, dispose() { cancelAnimationFrame(raf); observer.disconnect(); renderer.dispose(); },
   };
 }
