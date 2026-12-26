@@ -56,8 +56,10 @@ export default async function leadTour(page, { out, logs }) {
   const b0 = await page.locator('#shelter-canvas').boundingBox(), sx = b0.x + b0.width / 2, sy = b0.y + b0.height / 2; await send('touchStart', [sx, sy]); await send('touchMove', [sx + 60, sy - 40]);
   const hw = await until((q) => { const p = window.__shelterPreview.view.character.pos; return Math.hypot(p.x - q.x, p.z - q.z) > 1; }, h0); await page.waitForTimeout(600); const told = await g(() => window.__told);
   // 손가락을 옮기고 가만히 있어도 마지막에 바뀐 곳은 친구에게 알린다(이미 다 왔으면 선 자리를 알린다)
-  await g(() => { window.__last = null; }); await send('touchMove', [sx - 60, sy + 30]); await page.waitForTimeout(400); const meant = await g(() => { const c = window.__shelterPreview.view.character; return c.destination || { x: c.pos.x, z: c.pos.z }; });
-  const heard = await until((q) => window.__last && Math.hypot(window.__last.x - q.x, window.__last.z - q.z) < 0.6, { x: meant.x, z: meant.z }, 15000), sum = await g(() => window.__told); await send('touchEnd');
+  const old = await g(() => { window.__last = null; const c = window.__shelterPreview.view.character; return { ...(c.destination || c.pos) }; }); await send('touchMove', [sx - 60, sy + 30]);
+  await until((q) => { const d = window.__shelterPreview.view.character.destination; return d && Math.hypot(d.x - q.x, d.z - q.z) > 0.5; }, { x: old.x, z: old.z }); await page.waitForTimeout(400); // 느린 기계에서도 새로 바뀐 곳을 본다
+  const meant = await g(() => { const c = window.__shelterPreview.view.character; return c.destination || { x: c.pos.x, z: c.pos.z }; });
+  const heard = await until((q) => window.__last && Math.hypot(window.__last.x - q.x, window.__last.z - q.z) < 0.6, { x: meant.x, z: meant.z }, 45000), sum = await g(() => window.__told); await send('touchEnd');
   say('쉼터에서도 끌면 따라 걷고, 친구에게는 드물게 알린다', hw && told >= 1 && told <= 3 && await until(() => !window.__shelterPreview.view.character.walking), { told }); await page.screenshot({ path: `${out}-shelter.png` });
   // 멀리 끌다가 내 몸 위로 되가져와 서도, 선 자리를 손을 떼기 전에 알린다(독립 검토)
   await until(() => !window.__shelterPreview.view.character.walking); const spot = await page.evaluate(() => { const v = window.__shelterPreview.view, c = v.character; return { x: c.pos.x, z: c.pos.z }; });

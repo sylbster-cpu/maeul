@@ -30,11 +30,11 @@ export default async function sitTour(page, { out, logs }) {
   };
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${extra}`);
   const waitPlace = (place) => page.waitForFunction((p) => window.__game.character.place === p, place, { timeout: 8000 }).then(() => page.waitForTimeout(350)).catch(() => {});
-  // 다 앉았는지(true), 다 일어났는지(false) 기다린다
+  // 다 앉았는지(true), 다 일어났는지(false) 기다린다. 게임 시간은 화면마다 0.05초까지만 흐르므로 느린 검사 기계(1초에 서너 화면)에서도 스무 화면이 지날 만큼 둔다
   const waitSit = (want) => page.waitForFunction((w) => {
     const c = window.__game.character;
     return w ? !!c.seated && c.sitAmount === 1 : !c.seated && c.sitAmount === 0 && !c.walking;
-  }, want, { timeout: 7000 }).then(() => true).catch(() => false);
+  }, want, { timeout: 25000 }).then(() => true).catch(() => false);
   const who = () => g(() => {
     const c = window.__game.character;
     const occ = window.__game.store.derived.occ[c.place].furniture;
@@ -150,7 +150,7 @@ export default async function sitTour(page, { out, logs }) {
   await tapSeat(14.5, 11.5);
   ok = await waitSit(true);
   w = await who();
-  say('마당의 스툴에 앉기', ok && w.seat?.id === yardStool, JSON.stringify(w.fig.map((n) => +n.toFixed(2))));
+  say('마당의 스툴에 앉기', ok && w.seat?.id === yardStool, JSON.stringify({ 몸: w.fig.map((n) => +n.toFixed(2)), 다앉음: ok, 의자: w.seat?.id, 놓은것: yardStool }));
   await page.screenshot({ path: `${out}-3-yard.png` });
   await g(() => window.__game.saveNow());
   await page.reload();

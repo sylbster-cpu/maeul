@@ -18,7 +18,7 @@ const FRIEND_COATS={tree:0x6fae5c,wind:0x5fb4dc,star:0xf2cf4a,moon:0x9a8fd8};
 const POP_TIME=0.22; // 친구가 나타나고 사라지는 데 걸리는 시간(초)
 
 // tags: 친구 머리 위 표식 이름을 둘 요소(없으면 이름을 달지 않는다). onWalkEnd: 내 걸음이 멈춘 화면에 한 번 부른다
-export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {}, onFrame = () => {} }) {
+export function createShelterView({ canvas, assets, initial, onUnseenChanges, tags = null, sayTop = () => 0, onWalkEnd = () => {}, onFrame = () => {}, onDrawn = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio,browserQuality()));
@@ -562,7 +562,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       }
     }
     scene.updateMatrixWorld();shadow.frame(dt);
-    renderer.render(scene,camera);frame=requestAnimationFrame(draw);
+    renderer.render(scene,camera);onDrawn();frame=requestAnimationFrame(draw);
   }
   frame=requestAnimationFrame(draw);
   return { sync, hit, pan, groundPoint, setHighlights, addHighlights, revealFriendChange, character, walkTo, setShareMarks,
