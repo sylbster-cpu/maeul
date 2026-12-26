@@ -14,16 +14,18 @@ export const ALARM_GAP = 0.16; // 한 마리가 놀란 뒤 다음 새가 따라 
 const pond = (a, out) => [POND.x + (POND.rx + out) * Math.cos(a), POND.z + (POND.rz + out) * Math.sin(a)];
 const bird = (id, label, count, wet, flee, sites) => Object.freeze({ id, label, count: Object.freeze(count), wet, ways: Object.freeze({ flee, back: flee + 4.5, rest: 14, jump: FLY_TIME }),
   sites: Object.freeze(sites.map((site) => Object.freeze(site.map(([x, z]) => Object.freeze({ x, z }))))) });
+// 광장의 자리. 주민이 서는 곳과 잔치 때 걷는 길에서 비켜 있다
+const PLAZA_SITE = [[14.2, -19.8], [14.9, -20.4], [13.9, -20.7]];
 // count: 때마다 오는 수(적지 않은 때에는 없다). wet: 비나 눈이 올 때 오는 수. sites: 하루에 하나씩 돌아가는 두 곳
 export const FLOCKS = Object.freeze({
   // 제비는 물가에서 집 지을 진흙을 문다
-  spring: bird('swallow', '제비', { dawn: 2, day: 3, dusk: 2 }, 0, 2.3, [[pond(2.75, 0.75), pond(3.05, 1.05), pond(3.6, 0.8)], [[9.4, -24.2], [9, -23.2], [10, -23.4]]]),
+  spring: bird('swallow', '제비', { dawn: 2, day: 3, dusk: 2 }, 0, 2.3, [[pond(2.75, 0.75), pond(3.05, 1.05), pond(3.6, 0.8)], PLAZA_SITE]),
   // 백로는 얕은 물에 홀로 서 있다. 비가 와도 그대로다
   summer: bird('egret', '백로', { dawn: 1, day: 1, dusk: 1 }, 1, 3.4, [[pond(4.55, -0.35)], [[15.5, shoreZ(15.5) + 0.75]]]),
   // 기러기는 초원에 내려앉아 풀을 뜯는다
   autumn: bird('goose', '기러기', { dawn: 3, day: 3, dusk: 2 }, 0, 3, [[[43.5, -20.2], [44.4, -21], [42.6, -21]], [[61, -20.6], [61.8, -21.4], [60.4, -21.7]]]),
   // 박새는 눈 위를 콩콩 뛰며 씨앗을 찾는다. 눈이 와도 온다
-  winter: bird('tit', '박새', { dawn: 2, day: 3, dusk: 2 }, 2, 1.9, [[[-4.3, -3.3], [-3.6, -3.7], [-4.9, -3]], [[14.6, -23.4], [15.3, -24.1], [14.1, -24.3]]]),
+  winter: bird('tit', '박새', { dawn: 2, day: 3, dusk: 2 }, 2, 1.9, [[[-4.3, -3.3], [-3.6, -3.7], [-4.9, -3]], PLAZA_SITE]),
 });
 export const flockOf = (season) => (own(FLOCKS, season) ? FLOCKS[season] : null);
 export function flockCount(season, phase, weather = 'clear') {

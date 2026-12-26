@@ -9,6 +9,9 @@ import { SEED_SPOTS, PLOTS } from '../src/farming.js';
 import { GATHER_SPOTS, FOREST_SITES } from '../src/forest.js';
 import { nearCommonSolid } from '../src/commons.js';
 import { POND, TREES } from '../src/parts.js';
+import { NEIGHBORS } from '../src/neighbors.js';
+import { FEST_SPOTS } from '../src/festival.js';
+import { dayLines, LINES } from '../src/neighbor-talk.js';
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'], FAR = { x: 12, z: 8 }, gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const seeded = () => { let s = 99; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -28,7 +31,11 @@ test('철새: 철마다 다른 새가 오고 밤에는 없다', () => {
 });
 test('철새: 내려앉는 자리가 다른 것과 겹치지 않는다', () => {
   const taken = [...Object.values(BUG_SPOTS).flat(), ...SEED_SPOTS, ...PLOTS, ...GATHER_SPOTS, ...FOREST_SITES].map((p) => ({ x: p.x ?? p[0], z: p.z ?? p[1] }));
+  // 주민이 오가는 줄(때마다의 두 자리, 잔치 때 걸어오는 길)도 비킨다. 주민은 새를 놀라게 하지 않으므로 겹치면 새를 뚫고 지나간다
+  const walks = [...Object.values(NEIGHBORS).flatMap((n) => Object.values(n.spots).map((l) => [l[0], l.at(-1)])), ...Object.values(FEST_SPOTS).map((f) => [f.from, f])];
+  const off = (p, [a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l)) : 0; return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
   for (const s of SEASONS) for (const site of FLOCKS[s].sites) {
+    assert.ok(site.every((p) => walks.every((w) => off(p, w) > 1)), `${s} 주민의 길`);
     assert.ok(site.length >= Math.max(...Object.values(FLOCKS[s].count)) && site.length <= FLOCK_MAX);
     for (const [i, p] of site.entries()) {
       assert.ok(taken.every((q) => gap(p, q) > 1.2), `${s} ${p.x} ${p.z}`); assert.ok(!nearCommonSolid(p.x, p.z, 0.4)); assert.ok(TREES.every((t) => Math.hypot((t.x ?? t[0]) - p.x, (t.z ?? t[1]) - p.z) > 1));
@@ -67,4 +74,25 @@ test('철새: 곁에서 열면 비어 있고, 집 안에서는 그대로 앉아 
 });
 test('겨울: 다람쥐와 달팽이는 없고, 눈이 와도 토끼는 나온다', () => {
   for (const p of ['dawn', 'day', 'dusk']) { assert.equal(squirrelCount(p, 'clear', 'winter'), 0); assert.equal(snailCount(p, 'rain', 'winter'), 0); assert.equal(rabbitCount(p, 'rain', 'winter'), rabbitCount(p)); assert.equal(rabbitCount(p, 'rain', 'spring'), 0); assert.equal(snailCount(p, 'rain', 'autumn'), 2); }
+});
+test('철새: 내려앉거나 날아오르는 동안 화면 사이에서 튀지 않는다', () => {
+  for (const season of SEASONS) {
+    const w = world({ season }), at = FLOCKS[season].sites[0][0], dt = 1 / 60; let top = 0;
+    for (let turn = 0; turn < 12; turn++) {
+      // 짝수 번에는 내려앉는 도중에 다시 놀라게 한다
+      const rush = turn % 2 === 0; let prev = null, landing = 0; w.character.pos = { x: at.x + 0.5, z: at.z }; w.run(3 + turn * 0.37, dt); w.character.pos = { ...FAR };
+      for (let i = 0; i < 1300; i++) {
+        w.flock.update(dt); const now = w.flock.roots.map((r) => ({ v: r.visible, p: r.position.clone() }));
+        if (prev) now.forEach((n, k) => { if (n.v && prev[k].v) top = Math.max(top, n.p.distanceTo(prev[k].p)); }); prev = now;
+        if (rush && w.states().includes('sit') && ++landing === 25) w.character.pos = { x: at.x + 0.5, z: at.z };
+        if (rush && landing > 25 && w.states().every((s) => s === 'away')) break;
+      }
+    }
+    assert.ok(top > 0.02 && top < 0.3, `${season} 한 화면에 ${top.toFixed(2)}칸`);
+  }
+});
+test('보름은 새가 와 있을 때만 새 이야기를 한다', () => {
+  const told = (now) => dayLines('boreum', '2026-12-28', now).some((t) => Object.values(LINES.boreum.birds).includes(t));
+  assert.ok(told({ season: 'spring', phase: 'day', weather: 'clear' })); assert.ok(told({ season: 'winter', phase: 'day', weather: 'rain' }));
+  assert.ok(!told({ season: 'spring', phase: 'day', weather: 'rain' })); assert.ok(!told({ season: 'summer', phase: 'night', weather: 'clear' })); assert.ok(!told({}));
 });

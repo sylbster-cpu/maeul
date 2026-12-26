@@ -50,7 +50,7 @@ export function createFlock({ view, character, calm = false, random = Math.rando
   const birds = Array.from({ length: FLOCK_MAX }, () => {
     const root = new THREE.Group(), part = () => { const m = new THREE.Mesh(empty, material); m.visible = false; m.castShadow = false; root.add(m); return m; };
     root.rotation.order = 'YXZ'; root.visible = false; view.outside.add(root);
-    return { ...newBird(), root, perch: part(), body: part(), left: part(), right: part(), seed: random() * 6, face: 0, out: 0, x: 0, z: 0, hopT: random() * 3, hop: 0, dx: 0, dz: 0, fx: 0, fz: 0 };
+    return { ...newBird(), root, perch: part(), body: part(), left: part(), right: part(), seed: random() * 6, face: 0, out: 0, x: 0, z: 0, hopT: random() * 3, hop: 0, dx: 0, dz: 0, fx: 0, fz: 0, from: new THREE.Vector3() };
   });
   const flock = { birds, alarm: null }; let now = null, count = 0, whenWait = 0, time = 0, flights = 0;
   const who = () => (character.place === 'yard' ? character.pos : null);
@@ -77,8 +77,8 @@ export function createFlock({ view, character, calm = false, random = Math.rando
     if (b.state === 'jump') {
       if (calm) { b.root.visible = false; return; }
       // 주민의 반대쪽으로 비스듬히 치솟아 멀어지며 작아진다
-      const t = Math.min(1, b.t / FLY_TIME), far = 8.5 * t * (0.45 + 0.55 * t), high = 5.2 * t * (1.25 - 0.25 * t) + 0.1;
-      show(b, true); b.root.position.set(x + Math.sin(b.out) * far, high, z + Math.cos(b.out) * far); b.root.rotation.set(-0.5 * (1 - t), b.out, 0); b.root.scale.setScalar(k.size * (1 - 0.75 * Math.max(0, (t - 0.65) / 0.35)));
+      const t = Math.min(1, b.t / FLY_TIME), far = 8.5 * t * (0.45 + 0.55 * t), high = 5.2 * t * (1.25 - 0.25 * t);
+      show(b, true); b.root.position.set(b.from.x + Math.sin(b.out) * far, b.from.y + high, b.from.z + Math.cos(b.out) * far); b.root.rotation.set(-0.5 * (1 - t), b.out, 0); b.root.scale.setScalar(k.size * (1 - 0.75 * Math.max(0, (t - 0.65) / 0.35)));
       wings(b, k, Math.sin(b.t * k.beat * 2 + b.seed) * 0.95 + 0.15); return;
     }
     b.root.scale.setScalar(k.size);
@@ -95,7 +95,7 @@ export function createFlock({ view, character, calm = false, random = Math.rando
     b.root.rotation.set(dip * (k.hop ? 0.75 : 0.16), b.face, 0);
   }
   function wander(b, step) {
-    const k = BIRDS[now.id]; if (b.state !== 'sit' || calm) return;
+    const k = BIRDS[now.id]; if (b.state !== 'sit' || calm || b.t < LAND_TIME) return; // 내려앉는 동안 보는 쪽을 바꾸면 공중에서 자리가 튄다
     b.hop = Math.max(0, b.hop - step); b.hopT -= step; if (b.hopT > 0) return;
     b.hopT = (k.hop ? 0.9 : 4) + random() * (k.hop ? 2.2 : 5);
     if (!k.hop) { if (now.id === 'goose') b.face += (random() - 0.5) * 0.7; return; }
@@ -112,7 +112,8 @@ export function createFlock({ view, character, calm = false, random = Math.rando
     if (!now) return;
     const f = flockOf(now.season), p = who(), gap = (list) => (p && list.length ? Math.min(...list.map((s) => Math.hypot(s.x - p.x, s.z - p.z))) : null);
     for (const i of flockStep(flock, step, count, gap(birds.filter((b) => b.state === 'sit')), gap(f.sites[now.site]), f.ways)) {
-      const b = birds[i]; flights++; b.out = (p ? Math.atan2(b.x + b.dx - p.x, b.z + b.dz - p.z) : b.face) + (random() - 0.5) * 0.6;
+      const b = birds[i]; flights++; b.from.copy(b.root.position); // 내려앉다가 놀라면 있던 자리에서 다시 솟는다
+       b.out = (p ? Math.atan2(b.x + b.dx - p.x, b.z + b.dz - p.z) : b.face) + (random() - 0.5) * 0.6;
     }
     birds.forEach((b, i) => { wander(b, step); pose(b, i); });
   }

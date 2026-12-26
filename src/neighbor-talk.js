@@ -3,6 +3,7 @@
 // 가까워지면(가까운 이웃, 친구, 오랜 친구) 그 주민의 이야기를 하나씩 듣고, 들은 것은 수첩에서 다시 읽는다(STORIES)
 import { NEIGHBOR_IDS, knownNeighbor } from './gifts.js';
 import { giftInfo, loves } from './neighbors.js';
+import { flockCount } from './flock.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const LINES = Object.freeze({
@@ -102,7 +103,8 @@ export function dayLines(who, day, now = {}, seen = {}, news = '', invite = '') 
   const at = own(L.phase, now.phase) ? now.phase : 'day', cold = now.season === 'winter' && L.winter?.[at];
   const phase = cold || (sky && L.dry?.includes(at) ? null : L.phase[at]), season = own(L.season, now.season) ? L.season[now.season] : null;
   const life = Object.entries(L.seen).filter(([k]) => seen[k]).map(([, text]) => text);
-  const birds = L.birds && own(L.birds, now.season) ? L.birds[now.season] : null;
+  // 새 이야기는 지금 새가 와 있을 때만 한다(듣고 찾아 나서면 있어야 한다)
+  const birds = L.birds && own(L.birds, now.season) && flockCount(now.season, at, now.weather) > 0 ? L.birds[now.season] : null;
   const chat = L.chat.map((_, i) => L.chat[(i + turn) % L.chat.length]).slice(0, 3);
   // 날마다 첫 말이 시간대와 계절로 번갈아 바뀐다. 비나 눈이 오면 그것이 먼저다
   const open = turn % 2 && season ? [season, phase] : [phase, season];
