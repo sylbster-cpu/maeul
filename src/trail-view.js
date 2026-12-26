@@ -4,6 +4,7 @@
 import { fuse } from './model-kit.js';
 import * as THREE from './three.js';
 import { surfaceMap, roofFaces, roofSlab, canopyGeometry, worldUV } from './art-style.js';
+import { softRibbon } from './nature-art.js';
 import { TRAIL, SHELTER_HOUSE } from './parts.js';
 import { trailPoint, trailTrees, trailNearest, TRAIL_LENGTH, TRAIL_CHASE_S, seededRandom, FOREST_SEED, TRAIL_GATHER_SPOTS } from './forest.js';
 import { flatBlossom } from './forest-view.js';
@@ -11,24 +12,12 @@ import { addWind } from './wind-shader.js';
 import { PRESETS } from './particles.js';
 import { seasonColor, seasonTint, seasonGround } from './season.js';
 
+// 가장자리가 옅어지는 땅과 길의 재질(commons-view.js 와 같다)
+const SOFT = { vertexColors: true, transparent: true, depthWrite: false };
 // 중심선을 따라 폭 2×half 인 띠. s0 부터 s1 까지 step 마다 자른다(끝을 넘으면 곧게 늘인다)
-function ribbon(s0, s1, half, step = 0.5) {
-  const pos = [], idx = [];
+function ribbon(s0, s1, half, step = 0.5, soft = {}) {
   const n = Math.max(1, Math.ceil((s1 - s0) / step));
-  for (let i = 0; i <= n; i++) {
-    const p = trailPoint(s0 + (s1 - s0) * (i / n));
-    const nx = -p.tz, nz = p.tx; // 길의 왼쪽
-    pos.push(p.x + nx * half, 0, p.z + nz * half, p.x - nx * half, 0, p.z - nz * half);
-    if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // 감는 방향과 상관없이 위를 보게 한다
-  const normals = geo.attributes.normal;
-  for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
-  return geo;
+  return softRibbon(THREE, Array.from({ length: n + 1 }, (_, i) => trailPoint(s0 + (s1 - s0) * (i / n))), half, soft);
 }
 
 // 숲길 끝의 공동 쉼터 집. 문은 동쪽 벽(숲길 쪽)에 있다. 집 어디를 눌러도 쉼터로 가는 뜻으로 받는다(special 'shelter')
@@ -91,9 +80,10 @@ export function createTrailView(parent, { calm = false, fx = null } = {}) {
 
   // 숲 바닥(나무 사이의 그늘진 땅)과 흙길. 색 하나로 칠해 굽은 곳에서 띠가 겹쳐도 티가 나지 않게 한다
   const FLOOR = 0x5c8250;
-  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9),8), new THREE.MeshStandardMaterial({ color: FLOOR,map:surfaceMap('grass'),roughness: 1 }));
+  // 굽이가 완만해 성기게 나눈다. 둘 다 한 덩이라 집 앞에서 끝만 보여도 모두 그려진다(test/render-budget.mjs)
+  const floor = new THREE.Mesh(worldUV(ribbon(TRAIL_CHASE_S - 1.5, TRAIL_LENGTH + 11, 9, 1.5, { fade: 1.6, wild: 0.3, ends: 2 }),8), new THREE.MeshStandardMaterial({ color: FLOOR,map:surfaceMap('grass'),roughness: 1, ...SOFT })); floor.renderOrder = -2;
   floor.position.y = -0.05; floor.receiveShadow = true; group.add(floor);
-  const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.4)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1 }));
+  const path = new THREE.Mesh(worldUV(ribbon(0, TRAIL_LENGTH + 0.4, TRAIL.half, 0.8)), new THREE.MeshStandardMaterial({ color: 0xc5ab7e,map:surfaceMap('sand'), roughness: 1, ...SOFT })); path.renderOrder = -1;
   path.position.y = 0.006; path.receiveShadow = true; group.add(path);
 
   // 같은 모양을 많이 그리는 것(나무·덤불·꽃)은 숲길을 따라 몇 토막으로 나눠 한 번에 그린다(InstancedMesh).

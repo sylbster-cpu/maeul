@@ -3,7 +3,8 @@
 // 나무 가림은 view.setWatch 가 맡는다(main.js).
 import { SIGN_FONT } from './sign-font.js';
 import * as THREE from './three.js';
-import { surfaceMap, blossomGeometry } from './art-style.js';
+import { surfaceMap, blossomGeometry, worldUV } from './art-style.js';
+import { straightPath } from './nature-art.js';
 import { wobble, squash } from './fx.js';
 import { FOREST_PATHS, forestFloorLayout, seededRandom, FOREST_SEED } from './forest.js';
 import { GATHER, SPECIAL_ID, findsForDay, kstSlot } from './gathering.js';
@@ -95,6 +96,7 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   parent.add(group);
   const earth = new THREE.MeshStandardMaterial({ color: 0xffffff, map: floorTexture(FOREST_SEED), roughness: 1 });
   const trail = new THREE.MeshStandardMaterial({ color: 0xc5ab7e, map:surfaceMap('sand'),roughness: 1 });
+  const pathMat = trail.clone(); Object.assign(pathMat, { vertexColors: true, transparent: true, depthWrite: false }); // 가장자리가 옅어지는 흙길
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x735139, roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x477f49, roughness: 1, flatShading: true });
   // 모서리가 반듯한 판 대신 둥글고 약간 불규칙한 숲 바닥
@@ -110,8 +112,8 @@ export function createForestView(parent, { fx = null, calm = false } = {}) {
   // 숲으로 이어지는 길: 집 왼편에서 숲 안쪽 공터까지 이어진다.
   // 두 입구: 동쪽의 짧은 길과 남쪽에서 돌아가는 길. 두 길 모두 기존 나무줄기를 피한다.
   for (const [x,z,w,d] of FOREST_PATHS) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w,d), trail);
-    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.005, z); m.receiveShadow = true; group.add(m);
+    const geo = worldUV(straightPath(THREE,x,z,w,d,{ends:.5}));
+    const m = new THREE.Mesh(geo, pathMat); m.position.y = 0.005; m.renderOrder = -1; m.receiveShadow = true; group.add(m);
   }
   // 기존 나무는 character.js와 충돌 판정을 공유한다. 여기에 별도 나무를
   // 그리면 보이기만 하고 통과하는 문제가 생기므로 새 줄기는 만들지 않는다.
