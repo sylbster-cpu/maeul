@@ -2,7 +2,7 @@
 import { PARTS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, LEVELS, MAX_LEVEL } from './parts.js';
 import { foundShort } from './gathering.js';
 import { madeShort } from './farm-goods.js';
-import { toastMs } from './hint-memory.js';
+import { toastMs } from './toast-time.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
