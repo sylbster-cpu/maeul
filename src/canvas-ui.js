@@ -180,7 +180,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   }
 
   let failed = false, shown = '';
-  const EDGE = 32, STEP = 32, SLACK = 200, REST = 1500; // 그림자와 움직임의 여유, 높이를 맞추는 칸, 이만큼 남을 때만 줄인다, 줄이기 전에 기다리는 때(밀리초)
+  const EDGE = 32, STEP = 32, SLACK = 96, REST = 1500; // 그림자와 움직임의 여유, 높이를 맞추는 칸, 이만큼 남을 때만 줄인다, 줄이기 전에 기다리는 때(밀리초)
   function wanted() {
     const full = win.innerHeight; if (lo > hi) return { top: 0, bottom: STEP };
     return { top: Math.max(0, Math.floor((lo - EDGE) / STEP) * STEP), bottom: Math.min(full, Math.ceil((hi + EDGE) / STEP) * STEP) };

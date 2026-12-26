@@ -58,7 +58,7 @@ export default async function canvasUI(page, { logs }) {
 
   // 캔버스는 조금만 바뀌어도 통째로 넘겨진다. 놀 때 화면을 다 덮는 캔버스가 없어야 하고, 걷는 동안 이름표는 자리만 옮긴다(2026-12-26 사용자 보고 "언제든 끊김")
   await page.waitForTimeout(2200); await frames(4);
-  const cover = await g(() => ['ui-canvas', 'top-canvas'].reduce((s, id) => s + document.getElementById(id).getBoundingClientRect().height, 0) / innerHeight); say('놀 때는 단추가 있는 높이만큼만 캔버스를 둔다', cover < 0.75, cover.toFixed(2));
+  const cover = await g(() => ['ui-canvas', 'top-canvas'].reduce((s, id) => s + document.getElementById(id).getBoundingClientRect().height, 0)); say('놀 때는 단추가 있는 높이만큼만 캔버스를 둔다', cover < 480, `${cover}px`);
   const slide = await g(async () => { const T = window.__game.canvases.tags, t = [...document.querySelectorAll('#friend-tags > *')].find((e) => !e.hidden); if (!t) return null; const was = T.painted, c = T.canvasOf(t), spots = new Set(); let off = 0; window.__game.character.goTo(window.__game.character.pos.x + 1.5, window.__game.character.pos.z);
     for (let i = 0; i < 30; i++) { await new Promise((r) => requestAnimationFrame(r)); if (t.hidden) break; await new Promise((r) => setTimeout(r)); const a = t.getBoundingClientRect(), b = c.getBoundingClientRect(); spots.add(Math.round(a.left)); off = Math.max(off, Math.abs(a.left - 16 - b.left), Math.abs(a.top - 16 - b.top)); } return { painted: T.painted - was, spots: spots.size, off: +off.toFixed(1) }; });
   say('걷는 동안 이름표는 다시 그리지 않고 자리만 따라간다', slide && slide.painted <= 1 && slide.spots > 3 && slide.off < 1, slide);
