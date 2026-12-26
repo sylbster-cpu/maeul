@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.min.js';
 import {buildVillager} from '../src/villager-art.js';
-import {applyVillagerMotion,expressionPose,gaitPose,ROD_GRIPS} from '../src/villager-motion.js';
+import {applyVillagerMotion,expressionPose,gaitPose,GAIT_RATE,ROD_GRIPS} from '../src/villager-motion.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 test('거리 보행: 반대쪽 발, 부드러운 정지, 움직임 줄이기',()=>{
  const l=gaitPose(Math.PI/2,1,-1),r=gaitPose(Math.PI/2,1,1);
@@ -10,6 +10,23 @@ test('거리 보행: 반대쪽 발, 부드러운 정지, 움직임 줄이기',()
  assert.ok(Math.abs(gaitPose(Math.PI/2,.25,1).leg)<Math.abs(r.leg));
  near(gaitPose(1,0,1).leg,0);near(gaitPose(1,1,1,true).bob,0);
  for(let i=0;i<128;i++)for(const s of [-1,1])assert.ok(Object.values(gaitPose(i/10,.9,s)).every(Number.isFinite));
+});
+// 2026-12-26: 전에는 발을 드는 때가 거꾸로라 디딘 발이 한 바퀴의 87%를 미끄러졌다(사용자 "걷기나 움직임 등도 부탁하고 싶어요")
+test('걸을 때 디딘 발은 땅에 붙고, 든 발이 앞으로 나간다',()=>{
+ const art=buildVillager(T,{rodHands:false}),P=art.mesh.geometry.attributes.position,J=art.mesh.geometry.attributes.skinIndex,v=new T.Vector3(),N=48;
+ const ids=[...Array(P.count).keys()].filter(i=>(J.getX(i)===art.ids.footL||J.getX(i)===art.ids.footR)&&P.getY(i)<.03);
+ let was=null,slide=0,clear=0;
+ for(let f=0;f<=N;f++){
+  const phase=f/N*Math.PI*2;applyVillagerMotion(T,art,{moving:true,walkBlend:1,phase,time:0});art.root.updateMatrixWorld(true);
+  const now=ids.map(i=>{art.mesh.getVertexPosition(i,v);return [v.y,v.z+phase/GAIT_RATE,J.getX(i)];}),low=now.reduce((a,b,i)=>b[0]<now[a][0]?i:a,0);
+  assert.ok(Math.abs(now[low][0])<.012,`땅과의 틈 ${now[low][0]}`);
+  if(was)slide+=Math.abs(now[low][1]-was[low][1]);
+  clear=Math.max(clear,Math.min(...now.filter(q=>q[2]!==now[low][2]).map(q=>q[0])));was=now;
+ }
+ assert.ok(slide<Math.PI*2/GAIT_RATE*.4,`미끄러짐 ${slide}`);assert.ok(clear>.04,`든 발 ${clear}`);
+ // 왼발이 뜬 때(위상 0) 왼 무릎이 굽고 앞으로 나간다
+ const a=gaitPose(-.2,1,-1),b=gaitPose(.2,1,-1);assert.ok(a.knee>.8&&b.leg<a.leg);assert.ok(gaitPose(0,1,1).knee<.15);
+ art.dispose();
 });
 test('표정: 눈 깜빡임, 표정 변화, 움직임 줄이기',()=>{
  assert.ok(expressionPose('idle',4.62).eye<.1);

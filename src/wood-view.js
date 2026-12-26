@@ -2,7 +2,7 @@
 // 가운데가 0,0 이고 깊은 쪽이 -Z(화면 위)다. 바닥에 드러나는 자리(tell)가 이 놀이의 말이므로 다른 것보다 밝고 또렷하게 그린다
 import * as THREE from './three.js';
 import { createCharacter } from './character.js';
-import { applyVillagerMotion } from './villager-motion.js';
+import { applyVillagerMotion, GAIT_RATE } from './villager-motion.js';
 import { createNeighborFigure } from './neighbors-view.js';
 import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { surfaceMap } from './art-style.js';
@@ -44,8 +44,8 @@ export function createWoodView({ canvas, assets, calm = false }) {
   const me = actor(character.figure); let pal = null, palWho = null;
   // 규칙이 정한 자리에 사람을 옮기고, 옮긴 거리만큼 걷는 모습을 낸다. hold: 등불을 앞으로 내민 정도
   function pose(a, x, z, face, dt, { hold = 0, light = false, hurt = 0 } = {}) {
-    const d = Math.hypot(x - a.x, z - a.z), moving = d > 0.004 && dt > 0; a.x = x; a.z = z; a.phase = (a.phase + Math.min(d, 0.5) * 4.2) % (Math.PI * 2); a.blend += (Number(moving) - a.blend) * (1 - Math.exp(-dt * (moving ? 14 : 19))); a.hold += (hold - a.hold) * (calm ? 1 : 1 - Math.exp(-dt * 22));
-    const turn = Math.atan2(Math.sin(face - a.face), Math.cos(face - a.face)); a.face += turn * Math.min(1, dt * 18); a.figure.position.set(x, calm ? 0 : Math.abs(Math.sin(a.phase)) * 0.05 * a.blend, z); a.figure.rotation.set(calm ? 0 : a.blend * 0.06 - a.hold * 0.05, a.face, hurt && !calm ? Math.sin(hurt * 40) * 0.12 * hurt : 0);
+    const d = Math.hypot(x - a.x, z - a.z), moving = d > 0.004 && dt > 0; a.x = x; a.z = z; a.phase = (a.phase + Math.min(d, 0.5) * GAIT_RATE) % (Math.PI * 2); a.blend += (Number(moving) - a.blend) * (1 - Math.exp(-dt * (moving ? 14 : 19))); a.hold += (hold - a.hold) * (calm ? 1 : 1 - Math.exp(-dt * 22));
+    const turn = Math.atan2(Math.sin(face - a.face), Math.cos(face - a.face)); a.face += turn * Math.min(1, dt * 18); a.figure.position.set(x, 0, z); a.figure.rotation.set(calm ? 0 : a.blend * 0.06 - a.hold * 0.05, a.face, hurt && !calm ? Math.sin(hurt * 40) * 0.12 * hurt : 0);
     const grip = new THREE.Vector3(0.36 - a.hold * 0.12, 0.98 + a.hold * 0.36, 0.36 + a.hold * 0.3); if (light) lantern.position.copy(grip).add(new THREE.Vector3(0, 0.02, 0.03));
     if (a.art) applyVillagerMotion(THREE, a.art, { moving, phase: a.phase, walkBlend: a.blend, time: performance.now() / 1000, calm, carry: { right: light ? grip : null, left: null, weight: 1 }, mood: hurt > 0.2 ? 'surprise' : a.hold > 0.4 ? 'focus' : null });
   }

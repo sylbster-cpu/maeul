@@ -26,7 +26,7 @@ const HATS = {
   straw: () => ['head', [
     mesh(new THREE.CylinderGeometry(0.31, 0.6, 0.09, 24, 1, true), 0xe6c06a, 1.76, HEAD_Y, { z: -0.02, rx: -0.08 }),
     mesh(new THREE.SphereGeometry(0.36, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xecca7c, 1.76, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.08 }),
-    mesh(new THREE.CylinderGeometry(0.352, 0.362, 0.075, 24, 1, true), 0xb8523a, 1.8, HEAD_Y, { z: -0.03, rx: -0.08 }),
+    mesh(new THREE.CylinderGeometry(0.364, 0.376, 0.075, 24, 1, true), 0xb8523a, 1.8, HEAD_Y, { z: -0.03, rx: -0.08 }),
   ]],
   cap: () => ['head', [
     mesh(new THREE.SphereGeometry(0.425, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xf3ead2, 1.6, HEAD_Y, { z: -0.03, sy: 0.82, rx: -0.12 }),
@@ -59,7 +59,7 @@ export function createNeighborFigure({ view, store, assets, who, at }) {
   const n = NEIGHBORS[who];
   // 그림자를 다시 그릴 때는 몸 전체의 움직임만 본다(손과 머리까지 보면 화면 밖의 손짓에도 그림자를 다시 그린다)
   let whole = null;
-  const character = createCharacter({ view: { scene: view.outside, trackShadow: (obj) => { if (!whole) { whole = obj; view.trackShadow?.(obj); } }, fx: view.fx }, store, assets, start: { x: at.x, z: at.z }, place: 'yard', rodHands: false, coat: n.coat });
+  const character = createCharacter({ view: { scene: view.outside, trackShadow: (obj) => { if (!whole) { whole = obj; view.trackShadow?.(obj); } }, fx: view.fx }, store, assets, start: { x: at.x, z: at.z }, place: 'yard', rodHands: false, hat: n.hat !== 'scarf', coat: n.coat });
   const art = character.figure.userData.villager; // 예전 외형(?villager=0)에는 없다. 그때는 쓰는 것 없이 옷 빛깔로만 가린다
   if (art) {
     art.setHair(n.hair);

@@ -8,7 +8,7 @@ import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
 import { buildVillager } from './villager-art.js';
-import { applyVillagerMotion, gaitPose } from './villager-motion.js';
+import { applyVillagerMotion, GAIT_RATE } from './villager-motion.js';
 import { readLook, LOOK_KEY, COATS, HAIRS, changeLook } from './village-life-rules.js';
 
 const SPEED = 5.2;
@@ -63,7 +63,7 @@ export function villagerPreview() {
 }
 
 // coat: 옷 색. 쉼터에서 친구를 표식 색으로 가려 보이게 할 때만 넘긴다
-export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodHands = true } = {}) {
+export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodHands = true, hat = false } = {}) {
   const group = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf4cfa4, roughness: 0.9 });
@@ -126,7 +126,7 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodH
   if (villager) {
     // 기존 조각은 몸짓 계산용으로 남기고 그리지 않는다. 새 모델 생성에 실패하면 그대로 보인다.
     try {
-      const art = buildVillager(THREE, { coat: coatColor, rodHands });
+      const art = buildVillager(THREE, { coat: coatColor, rodHands, hat });
       const legacy = new THREE.Group();
       legacy.name = 'LegacyFigureMotion';
       for (const child of [...group.children]) legacy.add(child);
@@ -140,10 +140,10 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodH
   return group;
 }
 
-export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat, rodHands = true }) {
+export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat, rodHands = true, hat = false }) {
   let ownLook=readLook(null);
   if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
-  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview(), rodHands });
+  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview(), rodHands, hat });
   if(coat===undefined)figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
   view.scene.add(figure);
   view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(shadow-pace.js)
@@ -510,11 +510,11 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     // 새 주민은 실제 걸은 거리로 발걸음의 주기를 정하고 멈춰도 진폭을 바로 0으로 자르지 않는다.
     if(art){
       const distance=Math.hypot(pos.x-beforeX,pos.z-beforeZ);
-      walkPhase=(walkPhase+distance*4.2)%(Math.PI*2);
+      walkPhase=(walkPhase+distance*GAIT_RATE)%(Math.PI*2);
       walkBlend+=(Number(moved)-walkBlend)*(1-Math.exp(-dt*(moved?14:19)));
       if(walkBlend<.001)walkBlend=0;
     }
-    const bob = art ? gaitPose(walkPhase,walkBlend*(1-k),1,calm).bob : moved ? Math.abs(swing) * 0.07 : 0;
+    const bob = art ? 0 : moved ? Math.abs(swing) * 0.07 : 0;
     if (a) {
       // 선 자리에서 의자 위로 살짝 뛰어 옮겨 앉는다. 발은 앉는 면 높이에서 앞으로 뻗는다
       const hop = Math.sin(Math.PI * k) * (a.ground ? 0.06 : 0.16);
