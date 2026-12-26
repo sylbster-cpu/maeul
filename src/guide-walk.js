@@ -104,8 +104,6 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     } else if (d.id === 'plaza') {
       for (const dest of stops)
         choices.push(offer(dest.label + ' 가기', () => begin(dest)));
-    } else if (d.id === 'shelter') {
-      choices.push(offer('쉼터 들어가기', () => travel.walkToShelter()));
     } else if (d.id === 'pond' || d.id === 'beach') {
       const point = d.id === 'pond' ? POND : {x:d.x, z:shoreZ(d.x)+1.5};
       choices.push(offer(d.id === 'pond' ? '민물낚시 시작' : '바다낚시 시작', () => fishing.start(point)));
@@ -118,9 +116,10 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       return true;
     }
     clear();
-    // 작업대·연주대·장터·초원에는 가까이 가면 기존 활동 단추가 뜬다.
+    // 작업대·연주대·장터·초원·쉼터 문에는 가까이 가면 기존 활동 단추가 뜬다.
     if (d.id === 'forest') { ui.toast('숲 공터에 도착했습니다. 버섯과 솔방울을 주워 보세요'); return true; }
     if (d.id === 'orchard') { ui.toast('농원에 도착했습니다. 나무나 벌통, 양을 눌러 보세요'); return true; }
+    if (d.id === 'shelter') { ui.toast('쉼터 앞에 도착했습니다'); return true; }
     if (d.id === 'wood') { ui.toast('숲 어귀에 도착했습니다. 들어가면 그늘숲입니다'); return true; }
     if (d.id === 'dock') { ui.toast('나루에 도착했습니다. 배를 타면 조개섬으로 갑니다'); return true; }
     return false;
@@ -142,7 +141,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       paint(trip.done);
       return;
     }
-    if (trip.arrived) { box.hidden = !canUse(); return; }
+    // 밭에 닿은 뒤 곁의 칸이 단추를 보이면 안내의 단추는 거둔다(같은 일을 하는 단추가 두 벌이 되지 않게)
+    if (trip.arrived) { if (trip.d.id === 'farm' && farmFocus()) { clear(); return; } box.hidden = !canUse(); return; }
     if (!canUse()) return;
     const {d} = trip;
     // 길을 다 걸었는데 목적지에서 멀다(길 찾기가 가까운 칸에서 끝났다)

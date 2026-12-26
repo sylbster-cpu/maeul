@@ -56,7 +56,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   }
 
   let { day, slot } = kstSlot(now());
-  let time = 0, checkT = 9, drawT = 9, selected = null, beside = null, intent = false, busy = false, sign = '', actionSign = null; // beside: 고르지 않고 곁에 선 칸
+  let time = 0, checkT = 9, drawT = 9, selected = null, beside = null, intent = false, dest = null, busy = false, sign = '', actionSign = null; // beside: 고르지 않고 곁에 선 칸
   const pending = new Set(), failed = new Set();
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) fn(); };
@@ -223,7 +223,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     input?.setMode?.('walk');
     const moved = character.goTo(stand.x, stand.z);
     if (character.routeBlocked) { selected = null; art.select(null); ui.toast('밭까지 이어진 길을 찾지 못했습니다', 'error'); return; }
-    intent = true;
+    intent = true; dest = character.destination || null;
     if (moved) view.showMarker?.(stand.x, stand.z);
   }
 
@@ -244,13 +244,13 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
   // 단추를 쓰면 그 칸을 고른 것이 된다(칸을 눌러 고른 때와 같이 이어 간다)
   const take = (index) => { if (selected === null) { selected = index; intent = false; character.face?.(PLOTS[index].x, PLOTS[index].z); art.select(index); actionSign = null; } };
   function drawActions(active) {
-    const was = beside; beside = active && selected === null && !character.walking && !hunting() ? besidePlot() : null; if (was !== beside) art.select(selected ?? beside);
+    const was = beside; beside = active && selected === null && !character.walking && !hunting() ? besidePlot() : null; if (was !== beside) { art.select(selected ?? beside); if (beside !== null) guardUntil = Math.max(guardUntil, performance.now() + 350); } // 막 나타난 단추: 같은 자리의 곤충 단추를 연달아 누르던 손가락을 잠깐 받지 않는다
     const at = selected ?? beside; focused = active && at !== null && !character.walking && plotGap(at, character.pos) < REACH;
     const g = focused ? growth()[at] : null;
     const seeds = focused && !g ? CROP_ORDER.filter((id) => seedCount(store.state, id)) : [];
     // 씨앗이 떨어진 작물 가운데 거둔 것을 가진 것. 하나를 씨앗으로 돌릴 수 있다
     const backs = focused && !g ? CROP_ORDER.filter((id) => !seedCount(store.state, id) && cropLeft(store.state, id) >= 1) : [];
-    const locked = busy || (!g && performance.now() < guardUntil);
+    const locked = busy || ((!g || selected === null) && performance.now() < guardUntil);
     const next = !focused ? '' : [at, locked, g ? `${g.crop}${g.ripe}${leftText(g.left)}`
       : `${seeds.map((id) => id + seedCount(store.state, id)).join(',')}/${backs.map((id) => id + cropLeft(store.state, id)).join(',')}`].join('|');
     if (next === actionSign) return;
@@ -287,7 +287,7 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
     }
     else if (g.ripe) {
       const b = el(`${CROPS[g.crop].label} 거두기`, () => { take(index); harvest(index); });
-      b.dataset.act = 'harvest'; b.disabled = busy; actions.append(b);
+      b.dataset.act = 'harvest'; b.disabled = locked; actions.append(b);
     } else {
       const b = el(`${CROPS[g.crop].label} · ${leftText(g.left)} 남음`, () => ui.toast('게임을 닫아도 자랍니다. 다 자라면 황금빛 고리가 생겨요.'));
       b.dataset.act = 'wait';
@@ -317,9 +317,10 @@ export function createFarming({ character, view, input, ui, art, storage, fishin
       }
     }
     if (selected !== null) {
-      // 걸어가는 중이면 기다린다. 멈췄는데 그 칸 앞이 아니면(다른 곳을 눌렀다) 고른 것을 푼다. 닿은 뒤에는 멀어지면 푼다
-      const d = plotGap(selected, p);
-      const drop = !active || (intent ? !character.walking && d >= REACH : d > LEAVE);
+      // 걸어가는 중이면 기다린다. 다른 곳을 눌러 길이 바뀌었거나 멈췄는데 그 칸 앞이 아니면 고른 것을 푼다.
+      // 닿은 뒤에는 걷기 시작하면 푼다. 풀지 않으면 옆 칸 앞에 서도 그 칸의 단추가 나오지 않는다(농원과 같다, care-play.js)
+      const d = plotGap(selected, p), to = character.destination, turned = intent && character.walking && dest && to && dist(to, dest) > 0.05;
+      const drop = !active || turned || (intent ? !character.walking && d >= REACH : character.walking || d > LEAVE);
       if (drop) { selected = null; intent = false; art.select(null); actionSign = null; }
       else if (intent && !character.walking) arrive();
     }

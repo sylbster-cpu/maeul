@@ -33,6 +33,25 @@ export default async function run(page, { logs, out }) {
   await page.getByRole('button', { name: /순무 거두기/ }).first().click(); await page.waitForTimeout(700);
   const cut = await page.evaluate(() => ({ plots: window.__game.farm.store.state.plots.map((v) => !!v), at: window.__game.farm.selected }));
   ok('곁에 서서 거두면 그 칸 하나만 비고 그 칸을 이어 쓴다', cut.plots.filter((v) => !v).length === 1 && !cut.plots[1] && cut.at === 1, JSON.stringify(cut));
+  // 차례로 거두기: 단추로 거둔 뒤 땅을 눌러 옆 칸 앞까지 걸어가면 옆 칸의 단추가 나온다(독립 검토가 찾은 것: 앞 칸을 고른 채로 남아 나오지 않았다)
+  const walkTo = async (x, z) => { await page.evaluate(([x, z]) => window.__game.character.goTo(x, z), [x, z]); await page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 20000 }).catch(() => {}); await page.waitForTimeout(700); };
+  const harvest = page.locator('.farm-actions [data-act="harvest"]'), left = () => page.evaluate(() => window.__game.farm.store.state.plots.map((v) => +!!v).join(''));
+  await walkTo(spots.plots[2].x, spots.plots[2].z + 1.15); let words = await deeds();
+  ok('거둔 뒤 옆 칸 앞으로 걸어가면 그 칸을 거둘 수 있다', words.some((t) => /순무 거두기/.test(t)), words.join('/'));
+  await harvest.click(); await page.waitForTimeout(700); ok('누르면 옆 칸이 거두어진다', await left() === '100111', await left());
+  // 심기도 같다
+  await page.evaluate(async (p) => { const F = await import('/src/farming.js'), g = window.__game, st = F.createFarmState(); st.seeds.turnip = 3; F.createFarmSaver(localStorage).save(st); g.character.teleport(p.x, p.z + 1.15); g.farm.store.replace(st); }, spots.plots[0]); await page.waitForTimeout(700);
+  const sow = page.locator('.farm-actions [data-crop="turnip"]'); await sow.click(); await page.waitForTimeout(700);
+  await walkTo(spots.plots[1].x, spots.plots[1].z + 1.15); const again = await sow.count(); if (again) await sow.click(); await page.waitForTimeout(700);
+  ok('심은 뒤 옆 빈칸으로 걸어가 이어 심는다', again === 1 && await left() === '110000', await left());
+  // 칸을 누르고 걸어가다 마음을 바꿔 곁의 땅을 누르면 거두지 않는다
+  const ripen = () => page.evaluate(async () => { const F = await import('/src/farming.js'), g = window.__game, st = F.createFarmState(); st.plots = F.PLOTS.map(() => ({ crop: 'turnip', at: 1 })); F.createFarmSaver(localStorage).save(st); g.farm.store.replace(st); });
+  await page.evaluate((p) => window.__game.character.teleport(p.x - 7, p.z + 3), spots.plots[0]); await ripen(); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__game.travel.lifeAction('life:plot:0')); await page.waitForTimeout(250); await walkTo(spots.plots[0].x - 1.3, spots.plots[0].z);
+  ok('가다가 다른 땅을 누르면 저절로 거두지 않는다', await left() === '111111', await left());
+  // 막 나타난 거두기는 잠깐 잠긴다. 곤충 단추를 연달아 누르던 손가락이 작물을 거두지 않게
+  const fresh = await page.evaluate(async (p) => { const c = window.__game.character, frame = () => new Promise(requestAnimationFrame); c.teleport(p.x - 7, p.z + 3); for (let i = 0; i < 4; i++) await frame(); c.teleport(p.x - 0.2, p.z + 1.15); let b = null; for (let i = 0; i < 30 && !b; i++) { await frame(); b = document.querySelector('.farm-actions:not([hidden]) [data-act="harvest"]'); } const first = b?.disabled; b?.click(); await new Promise((r) => setTimeout(r, 900)); return { first, later: document.querySelector('.farm-actions [data-act="harvest"]')?.disabled }; }, spots.plots[0]);
+  ok('막 나타난 거두기 단추는 잠깐 받지 않다가 곧 받는다', fresh.first === true && fresh.later === false && await left() === '111111', JSON.stringify(fresh));
   // 자라는 칸 곁에서는 곤충 단추를 가리지 않는다
   await page.evaluate(async (p) => { const F = await import('/src/farming.js'), g = window.__game, c = g.character; c.teleport(p.x - 8, p.z + 3); g.farm.store.replace({ ...g.farm.store.state, plots: F.PLOTS.map(() => ({ crop: 'turnip', at: Date.now() })) }); }, plot); await page.waitForTimeout(300);
   await page.evaluate((p) => window.__game.character.teleport(p.x, p.z + 1.15), plot); await page.waitForTimeout(500);
