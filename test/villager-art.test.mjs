@@ -74,8 +74,10 @@ test('낚시하지 않는 사람은 낚싯대 쥔 손을 그리지 않고, 나�
       for(let i=0;i<I.count;i+=3){const name=names[J.getX(I.getX(i))];if(name.startsWith('rodHand'))continue;out.push(name+[0,1,2].map(k=>{const v=I.getX(i+k);return [P.getX(v),P.getY(v),P.getZ(v)];}).join());}return out;};
     assert.deepEqual(shapes(light),shapes(full));
     assert.equal(light.stats.triangles,shapes(full).length);
-    assert.ok(light.stats.triangles<=full.stats.triangles*.76&&light.stats.triangles<6600,`${light.stats.triangles}`);
+    assert.ok(light.stats.triangles<=full.stats.triangles*.76&&light.stats.triangles<7000,`${light.stats.triangles}`);
     assert.deepEqual(light.bones.map(b=>b.name),full.bones.map(b=>b.name));
+    const drawn=art=>art.mesh.geometry.groups.reduce((n,q)=>n+q.count,0)/3;assert.equal(drawn(full),light.stats.triangles,'쥐지 않은 동안에는 쥔 손을 그리지 않는다');
+    full.setRodGrip('R',true);assert.equal(drawn(full),full.stats.triangles);full.resetPose();assert.equal(drawn(full),light.stats.triangles);
     light.setRodGrip('R',true);assert.equal(light.bones[light.ids.openHandR].scale.x,1,'쥔 손이 없으면 편 손이 남는다');
   }finally{full.dispose();light.dispose();}
 });

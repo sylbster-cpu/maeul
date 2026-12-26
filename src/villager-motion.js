@@ -46,7 +46,7 @@ function facePose(art,mood,time,calm,strength){
   if(art.ids.eyeL===undefined)return;
   const B=n=>art.bones[art.ids[n]],p=expressionPose(mood,time,calm,strength);
   for(const [s,n] of [[-1,'L'],[1,'R']]){
-    B('eye'+n).scale.y=p.eye;
+    B('eye'+n).scale.y=art.smiling?1:p.eye; // 웃느라 감은 눈은 깜빡이지 않는다
     B('brow'+n).position.y+=p.raise;B('brow'+n).rotation.z=s*p.tilt;
   }
   B('mouth').scale.x=p.width;
@@ -105,7 +105,7 @@ function gripRod(T,art,rod,side,strength){
   if(full)art.setRodGrip?.(side,true);
 }
 // 기존 움직임에만 반응한다. 별도의 보행 시계나 저장 상태를 만들지 않는다.
-export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,rodWatch=0}={}){
+export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkBlend=moving?1:0,seat=0,ground=false,seatLift=0,bow=0,breath=0,wave=0,waveSway=0,clap=0,clapOpen=1,rod=null,carry=null,mood=null,moodStrength=1,time=art.motionTime??0,calm=art.motionCalm??false,notePulse=0,rodBrace=0,rodEffort=0,rodWatch=0,lean=art.root.parent?.rotation.x??0}={}){
   const B=n=>art.bones[art.ids[n]];
   const k=clamp(seat),blend=clamp(walkBlend)*(1-k),angle=phase??Math.asin(clamp(swing,-1,1));
   const w=Math.sin(angle)*blend*(calm?.55:1);
@@ -117,6 +117,8 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   // 걸을 때 몸이 오르내린다. 윗몸은 조금 앞으로 기울고, 머리는 몸보다 조금 늦게 따라온다
   const bounce=calm?0:Math.cos(2*angle-.9)*blend;
   B('hips').position.y+=gaitPose(angle,blend,1,calm).bob-.36*k;
+  // 몸 전체가 기운 만큼 다리는 되세운다. 그러지 않으면 디딘 발이 땅에 묻히고 미끄러진다(lean: 부르는 쪽이 기울인 각도)
+  const tilt=clamp(lean,-.35,.35)*(1-k);B('hips').position.y+=.53*(1/Math.cos(tilt)-1);
   if(!calm)B('hips').position.x+=Math.cos(angle)*.020*blend;
   B('chest').position.y+=.006*clamp(breath,-1,1)*(1-k);
   B('chest').rotation.x=.48*clamp(bow)+(calm?.03:.075)*blend;
@@ -129,7 +131,7 @@ export function applyVillagerMotion(T,art,{moving=false,swing=0,phase=null,walkB
   B('head').rotation.x+=calm?0:.025*clamp(notePulse);
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const g=gaitPose(angle,blend,s,calm);
-    B('leg'+n).rotation.x=(g.leg+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
+    B('leg'+n).rotation.x=(g.leg-tilt+(ground?-1.55:-1.45)*k)||0; // 멈췄을 때 -0 이 남지 않게 한다
     B('knee'+n).rotation.x=g.knee+(ground?.08:1.35)*k;
     B('foot'+n).rotation.x=g.foot+(ground?1.47:.10)*k;
     B('arm'+n).rotation.x=g.arm-.26*k;

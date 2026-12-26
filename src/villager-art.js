@@ -97,10 +97,11 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
   for(const [s,n] of [[-1,'L'],[1,'R']]){
     const {l,k,f,a,e,h,open,closed}=limb[n];
     sleeve([[s*.118,.60,0,.05],[s*.119,.585,0,.105],[s*.121,.52,0,.121],[s*.124,.42,0,.116],[s*.127,.33,.003,.108],[s*.129,.25,.010,.107],[s*.130,.190,.020,.112],[s*.130,.183,.020,.095]],l,k,.375,.255,PA.pants,0,12,(x,y,z,c)=>c.multiplyScalar(.90+.24*(y-.18)/.4));
+    ell(f,0x47453a,s*.13,.172,.022,.091,.086,.093,0,0,0,0,8,5); // 발목. 무릎을 굽혀 바지 밑단이 들려도 속이 비지 않는다
     add(rings([[.002,.10,.144,.055],[.026,.121,.168,.062],[.062,.124,.173,.063],[.086,.117,.158,.058]],14,s*.13),f,PA.sole);
     add(rings([[.055,.121,.165,.061],[.095,.122,.170,.066],[.135,.112,.150,.056],[.170,.101,.119,.038],[.205,.092,.094,.024],[.215,.060,.064,.022]],14,s*.13),f,PA.shoe,0,null,(x,y,z,c)=>c.multiplyScalar(.86+.30*(y-.055)/.18));
     // 소매: 어깨에서 손목까지 하나로 이어지고, 끝을 접어 올렸다
-    sleeve([[s*.140,1.075,0,.030],[s*.165,1.040,0,.075],[s*.205,.985,.001,.102],[s*.252,.925,.003,.108],[s*.295,.865,.005,.105],[s*.327,.805,.008,.101],[s*.350,.745,.011,.096],[s*.356,.715,.013,.094]],a,e,.855,.735,0xf6f6f6,1,12,(x,y,z,c)=>c.multiplyScalar(.90+.12*(y-.7)/.38));
+    sleeve([[s*.134,1.084,0,.003],[s*.140,1.075,0,.030],[s*.165,1.040,0,.075],[s*.205,.985,.001,.102],[s*.252,.925,.003,.108],[s*.295,.865,.005,.105],[s*.327,.805,.008,.101],[s*.350,.745,.011,.096],[s*.356,.715,.013,.094]],a,e,.855,.735,0xf6f6f6,1,12,(x,y,z,c)=>c.multiplyScalar(.90+.12*(y-.7)/.38));
     sleeve([[s*.355,.735,.012,.084],[s*.355,.741,.012,.102],[s*.359,.722,.013,.109],[s*.367,.682,.015,.108],[s*.371,.662,.017,.101],[s*.371,.662,.017,.062]],e,e,2,1,0xefcb88,0,12);
     ell(open,PA.skin,s*.382,.591,.025,.071,.101,.065,0,0,s*.05,0,12,8);
     ell(open,PA.skin,s*.344,.607,.061,.036,.052,.037,0,0,0,0,10,6);
@@ -174,8 +175,8 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
       ell(eye,0xfff7df,s*.141-.010,look==='curls'?1.476:1.494,.356,.010,.012,.006,0,0,0,0,8,5);
       if(look==='curls'){
         // 반쯤 내려온 눈꺼풀
-        ell(eye,0xefbd95,s*.141,1.516,.333,.058,.030,.034,0,0,s*-.10,0,12,8);
-        tube(eye,PA.eye,[[s*.086,1.489,.350],[s*.141,1.494,.364],[s*.200,1.482,.336]],.0085,5);
+        ell(eye,0xe9bb93,s*.139,1.514,.334,.050,.027,.025,0,0,s*-.10,0,12,8);
+        tube(eye,PA.eye,[[s*.090,1.490,.349],[s*.139,1.495,.360],[s*.190,1.484,.337]],.0085,5);
       }
     }
     tube(brow,0x67402b,[[s*.098,1.559,.339],[s*.139,1.57,.342],[s*.185,1.555,.322]],.011,5);
@@ -210,6 +211,9 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
     for(let i=1;i<seg-1;i++)ix.push(0,i,i+1);
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);
     add(soften(g,.35),head,PA.hair,0,null,strand);
+    // 뒤로 내려온 아래쪽은 안쪽 면도 있다. 비스듬히 보면 귀 뒤로 안쪽이 보인다
+    const inner=[];for(let j=6;j<rows;j++)for(let i=8;i<seg-8;i++){const a=j*(seg+1)+i,b=a+1,c=a+seg+1,d=c+1;inner.push(a,b,c,b,d,c);}
+    const lining=new T.BufferGeometry();lining.setAttribute('position',new T.Float32BufferAttribute(p,3));lining.setIndex(inner);add(soften(lining,0),head,PA.hair,0,null,(x,y,z,c)=>c.multiplyScalar(.62));
   }
   // 가닥 하나: 지나는 자리, 너비의 반, 두께의 비. 뿌리는 바탕 속에 묻고 끝만 솟는다
   const SHAPE=[[0,.72],[.22,1],[.45,1],[.66,.80],[.84,.46],[.95,.20],[1,.05]];
@@ -304,7 +308,10 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
   }
   const hairEnd=pos.length/3;
   // 스킨 메시 하나와 두 재질. 재질 0은 고정 색, 재질 1은 표식별 상의.
-  const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geom.setAttribute('color',new T.Float32BufferAttribute(col,3));geom.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));geom.setAttribute('skinWeight',new T.Float32BufferAttribute(jw,4));geom.setIndex(idx.flat());geom.addGroup(0,idx[0].length,0);geom.addGroup(idx[0].length,idx[1].length,1);geom.computeBoundingSphere();
+  const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute('normal',new T.Float32BufferAttribute(nor,3));geom.setAttribute('color',new T.Float32BufferAttribute(col,3));geom.setAttribute('skinIndex',new T.Uint16BufferAttribute(ji,4));geom.setAttribute('skinWeight',new T.Float32BufferAttribute(jw,4));
+  // 낚싯대 쥔 손의 삼각형을 맨 뒤에 모아, 쥐지 않은 동안에는 그리지 않는다(전에는 작게 줄여 두고도 늘 그렸다)
+  const gripped=new Set([ids.rodHandL,ids.rodHandR]),plain=[],fists=[];for(let i=0;i<idx[0].length;i+=3)(gripped.has(ji[idx[0][i]*4])?fists:plain).push(idx[0][i],idx[0][i+1],idx[0][i+2]);
+  geom.setIndex([...idx[1],...plain,...fists]);geom.addGroup(idx[1].length,plain.length,0);geom.addGroup(0,idx[1].length,1);const fixed=geom.groups[0];geom.computeBoundingSphere();
   const mats=[new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.88}),new T.MeshStandardMaterial({color:coat,vertexColors:true,roughness:.93})];for(const m of mats)faceFill(m);mats[0].name='villager-fixed';mats[1].name='villager-coat';
   const mesh=new T.SkinnedMesh(geom,mats);mesh.name='VillagerMesh';mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.add(bones[hip]);root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));
   const bind=bones.map(b=>b.position.clone());
@@ -314,10 +321,11 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
     // 0 스케일은 법선과 역행렬을 불안정하게 하므로 보이지 않을 만큼만 줄인다.
     bones[ids['openHand'+side]].scale.setScalar(on?.0001:1);
     bones[ids['rodHand'+side]].scale.setScalar(on?1:.0001);
+    if(on)fixed.count=plain.length+fists.length;
   }
   function resetPose(){
     for(let i=0;i<bones.length;i++){bones[i].position.copy(bind[i]);bones[i].rotation.set(0,0,0);bones[i].scale.set(1,1,1);}
-    setRodGrip('L',false);setRodGrip('R',false);
+    setRodGrip('L',false);setRodGrip('R',false);fixed.count=plain.length;
   }
   resetPose();
   function pose(name='idle',t=0){
@@ -347,5 +355,5 @@ export function buildVillager(T, {coat=0xe5ad45,rodHands=true,look=null}={}) {
     const a=geom.attributes.color;for(let i=hairStart*3;i<hairEnd*3;i++)a.array[i]=Math.min(1,hairBase[i-hairStart*3]*tint[i%3]);a.needsUpdate=true;
   }
   function dispose(){geom.dispose();for(const m of mats)m.dispose();mesh.skeleton.dispose();root.removeFromParent();}
-  return {root,mesh,bones,ids,pose,resetPose,setRodGrip,setCoat,setHair,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
+  return {root,mesh,bones,ids,smiling:look==='braids',pose,resetPose,setRodGrip,setCoat,setHair,dispose,grip:bones[grip],gripL:bones[gripL],nameAnchor:bones[tag],stats:{triangles:(idx[0].length+idx[1].length)/3,vertices:pos.length/3,materialGroups:2,bones:bones.length}};
 }
