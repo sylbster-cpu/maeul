@@ -40,7 +40,7 @@ export default async function fishOnlyTour(page, { out, logs }) {
     new MutationObserver(() => { if (!toast.hidden && toast.textContent) window.__toasts.push(toast.textContent); }).observe(toast, { childList: true, characterData: true, subtree: true, attributes: true });
   });
   const toasts = () => g(() => window.__toasts.join(' / '));
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const stored = (key) => g((k) => localStorage.getItem(k), key);
 
   // 농사 기록은 없고, 송사리 두 마리와 망둥어만 낚은 낚시 기록으로 시작한다

@@ -57,7 +57,7 @@ export default async function trailTour(page, { out, logs }) {
   const toastsSeen = () => g(() => window.__toasts.join(' / '));
   const shot = name => settledRender(page, name, () =>
     page.screenshot({ path: `${out}-${name}.png`, timeout: 15000 }));
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const untilStopped = () => page.waitForFunction(() => !window.__game.character.walking, null, { timeout: 90000 });
   const state = () => g(() => ({ on: window.__game.trail.on, dir: window.__game.trail.dir, chasing: window.__game.view.chasing, pos: { ...window.__game.character.pos } }));
   const onVillage = () => new URL(page.url()).pathname === '/';

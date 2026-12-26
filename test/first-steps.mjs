@@ -6,7 +6,7 @@ export default async function firstSteps(page, { out, logs }) {
   const g = (fn, arg) => page.evaluate(fn, arg), shot = (name) => page.screenshot({ path: `${out}-${name}.png` });
   const say = (label, ok, extra = '') => logs.push(`${ok ? '통과' : '실패'}  ${label} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`);
   const until = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
-  const put = async (x, z) => { await g(([a, b]) => { const G = window.__game; G.character.setPlace('yard', a, b, 0); G.view.snapFocus(a, b); }, [x, z]); await page.waitForTimeout(300); };
+  const put = async (x, z) => { await g(([a, b]) => { const G = window.__game; G.character.setPlace('yard', a, b, 0); G.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]); await page.waitForTimeout(300); };
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 
   // 1) 첫 알림과 쟁반의 안내

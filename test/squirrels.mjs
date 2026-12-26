@@ -19,7 +19,7 @@ export default async function squirrelTour(page, { out, logs }) {
   };
   const at = (hour, weather) => g(([h, w]) => history.replaceState(null, '', `?hour=${h}&weather=${w}`), [hour, weather]);
   const look = () => g(() => window.__game.squirrels.state);
-  const put = (x, z) => g(([px, pz]) => { window.__game.character.teleport(px, pz); window.__game.view.snapFocus(px, pz); }, [x, z]);
+  const put = (x, z) => g(([px, pz]) => { window.__game.character.teleport(px, pz); window.__game.view.snapFocus(px, pz); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   // 나와 있어야 하는 수가 n 이고, 차례가 n 보다 작은 자리에만 앉아 있고, 드나드는 중인 다람쥐가 없을 때까지 기다린다
   const waitFor = (n, timeout = 150000) => page.waitForFunction((k) => { const s = window.__game.squirrels.state; return s.want === k && s.squirrels.every((c, i) => c.state === (s.ranks[i] < k ? 'sit' : 'away')); }, n, { timeout }).then(() => true, () => false);
 

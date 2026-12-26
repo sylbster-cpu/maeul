@@ -9,7 +9,7 @@ export default async function livingCalm(page, { out, logs }) {
   const g = (fn, arg) => page.evaluate(fn, arg);
   const frames = (n) => g((k) => new Promise((done) => { let i = 0; const step = () => (++i >= k ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); }), n);
   const origin = new URL(page.url()).origin;
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   await page.goto(origin + '/?hour=22');
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
   const reduced = await g(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);

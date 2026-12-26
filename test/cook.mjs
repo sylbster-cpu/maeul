@@ -25,7 +25,7 @@ export default async function cookTour(page, { out, logs }) {
     new MutationObserver(() => { if (!toast.hidden && toast.textContent) window.__toasts.push(toast.textContent); }).observe(toast, { childList: true, characterData: true, subtree: true, attributes: true });
   });
   const toasts = () => g(() => window.__toasts.join(' / '));
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   const stored = (key) => g((k) => localStorage.getItem(k), key);
   const made = () => g(() => ({ ...window.__game.farm.store.state.made }));
 

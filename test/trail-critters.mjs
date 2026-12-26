@@ -22,7 +22,7 @@ export default async function trailCritterTour(page, { out, logs }) {
   };
   const at = (hour, weather) => g(([h, w]) => history.replaceState(null, '', `?hour=${h}&weather=${w}`), [hour, weather]);
   const look = () => g(() => window.__game.trailCritters.state);
-  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]);
+  const place = (x, z) => g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, [x, z]);
   // 숲길의 s 자리(중심선 위)에 세우고 뒤따르는 카메라가 자리 잡기를 기다린다
   const onTrailAt = async (s) => {
     const p = trailPoint(s); await place(p.x, p.z); await frames(5);
