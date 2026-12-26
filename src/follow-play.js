@@ -40,7 +40,7 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
   function stop(text = '따라 치기를 그만두었습니다') { begun++; if (!run) return; leave(); message(text); focus($('follow')); }
   const cancel = () => { begun++; }; // 소리를 여는 동안 다른 일을 고르면 시작하지 않는다
   async function begin(next) {
-    if (!validNotes(next?.notes) || !before()) return false;
+    if (!validNotes(next?.notes)) return false; const free = before(); if (free !== true && !(await free)) return false;
     const ticket = ++begun; await Promise.race([audio.unlock(), new Promise((r) => { setTimeout(r, 500); })]); if (ticket !== begun || document.hidden) return false; // 소리가 열리지 않아도 칠 수는 있다
     song = next; layer.hidden = result.hidden = true; run = createRun(song.notes, mode); glow = new Map(); press = []; queue = [];
     $('app').classList.add('following'); lanes.hidden = $('follow-stop').hidden = false; onChange(); measure();
@@ -61,13 +61,13 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
   }
   // 기운이 다하면 거기서 끝난다. 끝까지 치지 못한 것은 기록하지 않는다
   function fail() {
-    const { score, longest, chart, lit, missed } = run, of = chart.length, got = lit.size + missed.size; leave(); audio.play([[0, 2], [170, 1], [340, 0]]);
-    showResult({ title: `「${song.title}」`, grade: null, text: got < of ? '연주가 끊겼습니다' : '기운이 다했습니다', count: `${got < of ? `${of}음 가운데 ${got}음까지 왔습니다` : `${of}음 가운데 ${lit.size}음을 맞혔습니다`}\n${points(score)} · 가장 긴 연속 ${longest}`, best: '' });
+    const { score, longest, chart, lit, missed, wild } = run, had = bestOf(book.state, songKey(song.notes), mode), of = chart.length, got = lit.size + missed.size; leave(); audio.play([[0, 2], [170, 1], [340, 0]]);
+    showResult({ title: `「${song.title}」`, grade: null, text: got < of ? '연주가 끊겼습니다' : '기운이 다했습니다', count: `${got < of ? `${of}음 가운데 ${got}음까지 왔습니다` : `${of}음 가운데 ${lit.size}음을 맞혔습니다`}\n${points(score)} · 가장 긴 연속 ${longest}`, best: `${wild ? '헛누르면' : '놓치면'} 기운이 줄어듭니다${had?.score ? `\n가장 좋은 점수 ${points(had.score)}` : ''}` });
   }
   function open() {
     cancel(); layer.hidden = false; result.hidden = true;
     for (const id of Object.keys(MODES)) $(`mode-${id}`).setAttribute('aria-pressed', String(id === mode));
-    $('follow-help').textContent = mode === 'easy' ? '박자에 맞춰 아무 데나 누릅니다. 많이 놓치면 끝납니다.' : '내려오는 자리의 건반을 누릅니다. 많이 놓치면 끝납니다.';
+    $('follow-help').textContent = mode === 'easy' ? '박자에 맞춰 아무 데나 누릅니다. 놓치거나 헛누르면 기운이 줄어듭니다.' : '내려오는 자리의 건반을 누릅니다. 놓치거나 헛누르면 기운이 줄어듭니다.';
     const rows = [...Object.values(VILLAGE_TUNES), ...songs()].map((s) => {
       const row = document.createElement('div'); row.className = 'tune';
       const name = document.createElement('div'), title = document.createElement('strong'), sub = document.createElement('span'), best = bestOf(book.state, songKey(s.notes), mode);
@@ -90,7 +90,7 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
   lanes.addEventListener('keydown', (event) => { if (!run || (event.key !== ' ' && event.key !== 'Enter')) return; event.preventDefault(); if (!event.repeat) play(0, event); });
   lanes.addEventListener('click', (event) => { if (run && event.detail === 0 && event.pointerType !== 'touch' && event.pointerType !== 'pen') play(0, event); }); // 화면을 읽어 주는 기능이 누른 것
   lanes.addEventListener('contextmenu', (event) => event.preventDefault());
-  $('follow').addEventListener('click', () => { if (before()) { open(); focus($('close-follow')); } });
+  $('follow').addEventListener('click', async () => { if (await before()) { open(); focus($('close-follow')); } });
   $('close-follow').addEventListener('click', close);
   for (const id of Object.keys(MODES)) $(`mode-${id}`).addEventListener('click', () => { mode = id; open(); });
   $('follow-stop').addEventListener('click', () => stop());
@@ -125,7 +125,7 @@ export function createFollow({ storage, audio, keys, sound, show, songs, before,
       ctx.globalAlpha = 1;
     }
     // 기운
-    const gx = r.left + 12, gw = r.width - 24, full = run.gauge / GAUGE; ctx.beginPath(); ctx.roundRect(gx, r.top + 10, gw, 14, 7); ctx.fillStyle = '#5a3820'; ctx.fill(); if (full > 0) { ctx.beginPath(); ctx.roundRect(gx + 2.5, r.top + 12.5, Math.max(9, (gw - 5) * full), 9, 4.5); ctx.fillStyle = full < 0.3 ? '#d9683a' : '#f4b740'; ctx.fill(); }
+    ctx.textAlign = 'left'; outlined('기운', r.left + 12, r.top + 18, 14); outlined(`${run.lit.size + run.missed.size}/${run.chart.length}음`, r.left + 14, r.top + 42, 16); ctx.textAlign = 'center'; const gx = r.left + 46, gw = r.width - 58, full = run.gauge / GAUGE; ctx.beginPath(); ctx.roundRect(gx, r.top + 10, gw, 14, 7); ctx.fillStyle = '#5a3820'; ctx.fill(); if (full > 0) { ctx.beginPath(); ctx.roundRect(gx + 2.5, r.top + 12.5, Math.max(9, (gw - 5) * full), 9, 4.5); ctx.fillStyle = full < 0.3 ? '#d9683a' : '#f4b740'; ctx.fill(); }
     // 첫 음을 기다리는 동안 셋을 센다
     const left = LEAD - t; if (left > 300) { const n = Math.ceil((left - 300) / 700); ctx.font = "54px 'Village Round',system-ui,sans-serif"; ctx.lineWidth = 8; ctx.strokeStyle = '#fffaec'; const y = r.top + r.height * 0.42, x = r.left + r.width / 2; ctx.strokeText(String(n), x, y); ctx.fillStyle = INK; ctx.fillText(String(n), x, y); }
     ctx.restore(); return { own: true, live: true };

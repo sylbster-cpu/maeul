@@ -112,7 +112,8 @@ export const careCostText = (item) => Object.entries(CARE_MAKES[item].cost).map(
 const no = (reason, more) => ({ ok: false, reason, ...more });
 export function careMakeCheck(state, item) {
   if (!knownCareMake(item)) return no('만들 수 없는 것입니다');
-  const lack = careNeeds(state, item).find((n) => n.have < n.need);
+  const all = careNeeds(state, item).filter((n) => n.have < n.need), lack = all[0], word = (n) => `${YIELDS[n.id].label} ${n.need}${YIELDS[n.id].unit}`;
+  if (all.length > 1) return no(`${all.map(word).join(', ')}${all.at(-1).id === 'honey' ? '이' : '가'} 필요합니다 · 농원에서 거둡니다`); // 모자란 것을 모두 말한다
   return lack ? no(`${YIELDS[lack.id].label} ${lack.need}${YIELDS[lack.id].unit}${lack.id === 'honey' ? '이' : '가'} 필요합니다 (가진 것 ${lack.have}${YIELDS[lack.id].unit}) · 농원에서 거둡니다`) : { ok: true };
 }
 function giveCheck(state, who, id, day) {

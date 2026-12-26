@@ -138,7 +138,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   // 물건이 놓일 자리: 벽에 거는 것은 벽과 벽 칸, 나머지는 칸과 방향. 가리키는 곳이 없으면 null
   function targetFor(partId, rot, at) {
     if (layerOf(partId) === 'wall') return view.wallPoint(at.clientX, at.clientY, PARTS[partId].span);
-    return { ...objectOrigin(partId, rot, at.u, at.v), rot };
+    // 올려놓을 수 있는 것은 누른 가구의 윗면을 본다. 바닥으로 셈하면 탁자 뒤에 놓인다
+    const top = layerOf(partId) === 'top' || PARTS[partId].sits ? view.topPoint(at.clientX, at.clientY) : null;
+    return { ...objectOrigin(partId, rot, top ? top.x : at.u, top ? top.z : at.v), rot };
   }
   function objectAt(at) {
     const hit = view.pick(at.clientX, at.clientY);

@@ -5,7 +5,7 @@ import { el } from './shelf-ui.js';
 // only: 놓는 곳이 정해진 것이면 그 글(예: 쉼터에만)
 // items: [{ id, name, needs: [{ id, need, have }], made, ok, say, reason, attr, make }]. 재료가 모자란 것도 눌러서 까닭을 볼 수 있다
 export function drawBench({ body, items, choice = '', artOf, onPick = () => {}, note = '' }) {
-  const board = el('p', choice || '재료가 모이면 눌러서 만듭니다.'), list = el('div'), status = el('p', note);
+  const board = el('p', choice || '눌러서 만듭니다. 만든 것은 꾸미기에서 놓습니다.'), list = el('div'), status = el('p', note);
   body.className = 'market-body'; board.className = 'market-board'; board.id = choice ? 'farm-make-choice' : 'bench-board'; list.className = 'market-list bench-list'; status.className = 'market-note'; status.id = 'bench-note'; status.setAttribute('role', 'status');
   for (const item of items) {
     const b = el('button', null, 'market-crate'), needs = el('span', null, 'bench-needs'); b.type = 'button';

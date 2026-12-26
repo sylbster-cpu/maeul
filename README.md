@@ -112,6 +112,8 @@ npm test
 
 처음 온 사람이 길을 찾는 것들(첫 알림, 쟁반의 안내, 다가가기, 수첩의 크기, 작업대의 차례, 주민의 권하는 말, 동굴의 바람. 2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/first-steps 390 844 test/first-steps.mjs` 로, 가로 화면은 `844 390` 으로 돌립니다.
 
+만든 음식을 탁자에 올리기와 길게 내린 수첩, 막 깎은 양(2026-12-27)은 `TOUCH=1 node tools/shot.mjs / shots/on-table 390 844 test/on-table.mjs` 로, 가로 화면은 `844 390` 으로 돌립니다.
+
 여는 속도에 드는 것 둘(2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/thumbs 390 844 test/thumbs.mjs`(목록의 그림을 볼 때 그리는지)와 `TOUCH=1 node tools/shot.mjs / shots/load-fail 390 844 test/load-fail.mjs`(파일 하나를 받지 못하면 알리고 다시 여는지)로 봅니다.
 
 마을 보관(파일과 글로 담기, 다른 브라우저에서 열기, 바꾸기 전으로 되돌리기, 바꾸다 끊긴 것. 2026-12-25)은 `TOUCH=1 node tools/shot.mjs / shots/keep 390 844 test/keep.mjs` 로, 가로 화면은 `844 390`, 작은 화면은 `360 640` 으로 돌립니다. 규칙은 `test/keep.test.mjs`(단위)가 봅니다.

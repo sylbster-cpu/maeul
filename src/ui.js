@@ -3,6 +3,7 @@ import { PARTS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS, LEVELS, MAX_LEVEL } f
 import { foundShort } from './gathering.js';
 import { madeShort } from './farm-goods.js';
 import { toastMs } from './toast-time.js';
+import { ask } from './ask.js';
 
 const ICONS = {
   select: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9l19 13-9 2 6 11-5 3-6-11-6 7z" fill="currentColor"/></svg>',
@@ -181,14 +182,14 @@ export function createUI({ thumbs, on, guest = false, canImport = false }) {
   $('rotate-part').addEventListener('click', () => on.rotate());
   // 가구 치우기·처음 배치로는 누르는 즉시 저장되고, 되돌리기 기록은 이번 접속에만 있어 새로 고친 뒤에는 되살릴 수 없다.
   // 그래서 한 번 묻는다. 취소하면 아무것도 바꾸지 않는다(GPT 글 7211523731, 6단계 HUD B)
-  $('clear-all').addEventListener('click', () => {
+  $('clear-all').addEventListener('click', async () => {
     const where = lastPlace === 'yard' ? '마당' : '방';
-    if (window.confirm(`${where}의 가구를 모두 치울까요? 새로 고치기 전에는 되돌리기로 되살릴 수 있습니다.`)) on.clear();
+    if (await ask(`${where}의 가구를 모두 치울까요? 새로 고치기 전에는 되돌릴 수 있습니다.`, { ok: '치우기' })) on.clear();
   });
   $('undo').addEventListener('click', () => on.undo());
   $('redo').addEventListener('click', () => on.redo());
-  $('sample').addEventListener('click', () => {
-    if (window.confirm('마당과 방의 가구를 모두 치우고 처음 배치로 바꿀까요? 새로 고치기 전에는 되돌리기로 돌아갈 수 있습니다.')) on.sample();
+  $('sample').addEventListener('click', async () => {
+    if (await ask('마당과 방의 가구를 모두 치우고 처음 배치로 바꿀까요? 새로 고치기 전에는 되돌릴 수 있습니다.', { ok: '바꾸기' })) on.sample();
   });
   $('cancel-carry').addEventListener('click', () => on.cancelCarry());
   $('wreath-edit').addEventListener('click', () => on.editWreath?.());

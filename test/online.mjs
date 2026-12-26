@@ -26,7 +26,6 @@ export default async function onlineTour(page, { out, logs }) {
       });
     }
   `;
-  page.on('dialog', (dialog) => dialog.accept()); // 공개 중지를 묻는 창에는 예로 답한다
   await page.route('**/src/online.js', (route) => route.fulfill({
     body: mock, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' },
   }));
@@ -62,6 +61,7 @@ export default async function onlineTour(page, { out, logs }) {
   await page.waitForFunction(() => document.getElementById('online-state').dataset.state === 'public');
   say('게시한 뒤 창을 열면 공개 중이라고 알려 준다', /지금 공개 중입니다.*마지막 게시 11\. 20\./.test(await stateText()));
   await page.click('#online-unpublish');
+  await page.click('.ask-yes');
   await page.waitForFunction(() => document.getElementById('online-state').dataset.state === 'private');
   say('공개 중지를 누르면 중지됐다고 바로 알려 준다', (await stateText()).includes('공개가 중지되어 있습니다'));
   await page.click('#online-close');

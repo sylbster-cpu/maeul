@@ -49,12 +49,18 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     });
   }
   // 수첩의 농사 칸 아래에 이어 적는다. 거두어 본 것만 적는다(종류가 몇인지, 벌이 어디를 좋아하는지는 알리지 않는다)
+  // 지금 거둘 것과 다음에 거둘 때까지 남은 시간. 농원까지 가 보지 않아도 알 수 있게 한다(2026-12-27)
+  function soonText(s, id) {
+    const at = ms(), rows = id === 'apple' ? TREE_SPOTS.map((_, i) => { const g = treeGrowth(s, i, at); return { n: g.count, left: g.left }; }) : id === 'honey' ? [hiveGrowth(s, at, season())].map((g) => ({ n: g.count, left: g.left })) : SHEEP.map((_, i) => { const g = sheepGrowth(s, i, at, today()); return { n: g.ready ? g.count : 0, left: g.left }; });
+    const n = rows.reduce((sum, r) => sum + r.n, 0), wait = rows.filter((r) => !r.n).map((r) => r.left);
+    return n ? `지금 ${n}${YIELDS[id].unit} 거둘 수 있습니다` : `${leftText(Math.min(...wait))} 뒤에 거둡니다`;
+  }
   function bookTab(body) {
     const latest = saver.load(), s = latest?.ok ? latest.state : store.state, seen = YIELD_ORDER.filter((id) => gotCount(s, id)); if (!seen.length) return;
     const title = el('p', '농원 · 광장 북쪽에 있습니다'), list = el('ul', null, 'log-list'); title.id = 'care-title'; list.id = 'care-list'; list.setAttribute('aria-labelledby', title.id);
     for (const id of seen) {
       const { label, unit } = YIELDS[id], li = el('li'), used = careSpend(s.made)[id] || 0, given = giftCount(s.gifts, id), sold = careSold(s, id); li.dataset.kind = id;
-      li.append(el('strong', label), el('span', `가진 것 ${careLeft(s, id)}${unit}`), el('small', [`거둔 것 ${gotCount(s, id)}${unit}`, used && `만드는 데 쓴 것 ${used}${unit}`, given && `건넨 것 ${given}${unit}`, sold && `판 것 ${sold}${unit}`].filter(Boolean).join(' · '))); list.append(li);
+      li.append(el('strong', label), el('span', `가진 것 ${careLeft(s, id)}${unit}`), el('small', soonText(s, id)), el('small', [`거둔 것 ${gotCount(s, id)}${unit}`, used && `만드는 데 쓴 것 ${used}${unit}`, given && `건넨 것 ${given}${unit}`, sold && `판 것 ${sold}${unit}`].filter(Boolean).join(' · '))); list.append(li);
     }
     for (const id of CARE_MAKE_ORDER.filter((x) => careMade(s, x))) { const li = el('li'); li.dataset.made = id; li.append(el('strong', CARE_MAKES[id].label), el('span', `만든 것 ${careMade(s, id)}개`)); list.append(li); }
     body.append(title, list);
@@ -93,7 +99,7 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     if (busy || !canUse() || performance.now() < guard) return;
     const name = SHEEP[sheep].label, full = store.state.sheep[sheep].brushed >= WOOL.brushMax, body = panel(`${name} 빗기`, '', 'brush', '나가기'); if (!body) return;
     brushing = true; sign = null;
-    openBrush({ body, name, tone: tones[sheep], calm, sound, haptics, onDone: async () => {
+    openBrush({ body, name, tone: tones[sheep], short: !sheepGrowth(store.state, sheep, ms(), today()).ready, calm, sound, haptics, onDone: async () => {
       const r = await record({ type: 'brush', sheep, day: today() }); redraw();
       setTimeout(() => { if (body.isConnected) closePanel(); ui.toast(r.ok ? `${full ? `${name}, 기분이 좋아 보입니다.` : `${name}의 털이 더 풍성해집니다.`}${unsaved(r)}` : r.reason, r.ok ? undefined : 'error'); }, calm ? 200 : 800);
     } });
@@ -130,17 +136,17 @@ export function createCare({ character, view, input, ui, art, storage, guest = f
     const [kind, id] = key.split(':'), s = store.state;
     if (kind === 'tree') {
       const g = treeGrowth(s, Number(id), ms());
-      return [g.count ? button(`사과 ${g.count}개 따기`, g.stage === 3 ? '단물이 들었습니다' : s.trees[Number(id)] === 0 ? '첫 사과입니다' : '더 두면 더 달립니다', 'harvest', () => pick(Number(id))) : waiting(g.stage ? '풋사과' : '열매가 맺히는 중', g.left, APPLE.red, '게임을 닫아도 익습니다. 익은 사과는 떨어지지 않습니다.')];
+      return [g.count ? button(`사과 ${g.count}개 따기`, g.stage === 3 ? '단물이 들었습니다' : s.trees[Number(id)] === 0 ? '이 나무의 첫 사과입니다' : '더 두면 더 달립니다', 'harvest', () => pick(Number(id))) : waiting(g.stage ? '풋사과' : '열매가 맺히는 중', g.left, APPLE.red, '게임을 닫아도 익습니다. 익은 사과는 떨어지지 않습니다.')];
     }
     if (kind === 'hive') {
       const g = hiveGrowth(s, ms(), season());
-      if (g.spot !== id) return [button('벌통을 여기로 옮기기', g.ready ? '꿀을 먼저 떠야 합니다' : '꿀은 처음부터 모입니다', 'move', () => move(id))];
+      if (g.spot !== id) return [button('벌통을 여기로 옮기기', g.ready ? `${HIVE_SPOTS[g.spot].label}의 꿀을 먼저 뜹니다` : `지금은 ${HIVE_SPOTS[g.spot].label}에 있습니다`, 'move', () => move(id))];
       return [g.ready ? button(`꿀 ${g.count}병 뜨기`, g.count === HONEY.many ? '벌이 많이 모였습니다' : '벌이 적게 모였습니다', 'harvest', honey) : waiting('꿀이 모이는 중', g.left, HONEY.full, '벌이 많이 모이는 자리에 두면 꿀이 더 찹니다.')];
     }
     const i = Number(id), g = sheepGrowth(s, i, ms(), today()), out = [];
-    const comb = g.brushedToday ? null : button('빗어 주기', SHEEP[i].label, 'brush', () => brush(i));
+    const comb = g.brushedToday ? null : button('빗어 주기', g.ready && g.brushed < WOOL.brushMax ? '깎기 전에 빗으면 더 많이 나옵니다' : SHEEP[i].label, 'brush', () => brush(i));
     const wool = g.ready ? button(`양털 ${g.count}뭉치 깎기`, g.brushed >= WOOL.brushMax ? '아주 풍성합니다' : g.brushed ? `${g.brushedToday ? '내일' : '지금'} 한 번 더 빗으면 훨씬 늘어납니다` : '빗어 줄수록 늘어납니다', 'harvest', () => shear(i)) : waiting('털이 자라는 중', g.left, WOOL.full, '하루 한 번 빗어 주면 털이 더 풍성해집니다.');
-    out.push(...(g.ready ? [comb, wool] : [wool, comb]).filter(Boolean)); // 줄의 끝이 지금 할 수 있는 일이다
+    out.push(...(g.ready && g.brushed >= WOOL.brushMax ? [comb, wool] : [wool, comb]).filter(Boolean)); // 줄의 끝이 먼저 할 일이다. 더 빗을 수 있으면 깎기보다 빗기가 먼저다
     return out;
   }
   // 단추 줄이 달라졌는지 견줄 짧은 글. 달라졌을 때만 요소를 새로 만든다

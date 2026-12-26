@@ -133,7 +133,7 @@ test('그늘숲: 저장된 것을 읽지 못하면 덮어쓰지 않고, 알리�
 
 test('모자란 까닭의 조사가 단위에 맞다', () => {
   const s = W.createWoodState(), why = (item) => W.woodMakeCheck(s, item).reason;
-  for (const item of W.WOOD_MAKE_ORDER) assert.match(why(item), /(개가|가닥이) 필요합니다$/, why(item));
+  for (const item of W.WOOD_MAKE_ORDER) assert.match(why(item), /(개가|가닥이) 필요합니다 · 그늘숲에서 얻습니다$/, why(item));
   assert.match(W.gearCheck(s, 'lamp').reason, /(개가|가닥이) 필요합니다$/);
 });
 test('함께 갈 수 있는 주민마다 돕는 법과 말이 있다', () => { for (const who of NEIGHBOR_IDS) { assert.ok(M.PAL[PALS[who]?.help], who); assert.ok(PALS[who].word, who); } assert.equal(new Set(NEIGHBOR_IDS.map((w) => PALS[w].help)).size, NEIGHBOR_IDS.length); });

@@ -15,10 +15,10 @@ export const DRUM_STYLE = `
   @media(max-height:480px) and (orientation:landscape){.life-panel #fest-drum{height:128px}#fest-line{bottom:10px}}
 `;
 
-// beats: [{ at, n }]. now(): 잔치가 시작된 뒤 흐른 시간. onHit(): 쳤을 때 부른다
-export function createDrum({ beats, now, onHit, calm = false }) {
+// beats: [{ at, n }]. now(): 잔치가 시작된 뒤 흐른 시간. onHit(): 쳤을 때 부른다. lamps(): 지금까지 켠 광장의 등불
+export function createDrum({ beats, now, onHit, lamps = () => 0, calm = false }) {
   const el = document.createElement('button'); el.type = 'button'; el.id = 'fest-drum'; el.setAttribute('aria-label', '북 치기'); el.setAttribute('aria-describedby', 'fest-line');
-  const lit = new Map(); let struck = -9999; // lit: 켠 자리 → 켠 때
+  const lit = new Map(); let struck = -9999, told = null; // lit: 켠 자리 → 켠 때
   const strike = () => { struck = now(); onHit(struck); };
   el.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); el.focus({ preventScroll: true }); strike(); });
   el.addEventListener('keydown', (e) => { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); if (!e.repeat) strike(); });
@@ -48,9 +48,12 @@ export function createDrum({ beats, now, onHit, calm = false }) {
       if (k < -0.32) continue;
       lamp(ctx, x0 + k * span, y, 1, false, k < 0 ? 1 + k / 0.32 : 1);
     }
+    // 켠 수와, 박자를 벗어났을 때의 한마디
+    ctx.font = "15px 'Village Round',system-ui,sans-serif"; ctx.textBaseline = 'middle'; ctx.fillStyle = INK; ctx.textAlign = 'right'; ctx.fillText(`등불 ${lamps()}/${LAMPS}`, r.right - 20, r.top + 24);
+    if (told && t - told.at < 700) { ctx.textAlign = 'left'; ctx.globalAlpha = Math.min(1, (700 - (t - told.at)) / 200); ctx.fillText(told.text, x0 + 48, y - 32); }
     ctx.restore(); return { own: true, live: true };
   };
-  return { el, light(i) { lit.set(i, now()); }, get lit() { return new Set(lit.keys()); } };
+  return { el, strike, tell(way) { told = way ? { text: way < 0 ? '빨라요' : '늦어요', at: now() } : null; }, light(i) { told = null; lit.set(i, now()); }, get lit() { return new Set(lit.keys()); } };
 }
 // 켜진 등불을 한 줄로 보이는 그림(마친 뒤의 창, 잔치를 고르는 창)
 export function paintLamps(lamps) {

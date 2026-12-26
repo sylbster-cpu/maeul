@@ -83,7 +83,7 @@ const metOne = (e) => plain(e) && tally(e.gone) && tally(e.friend) && e.gone + e
 const weekFits = (w) => w === null || Number.isSafeInteger(w), holds = (s) => FIND_ORDER.every((id) => woodLeft(s, id) >= 0);
 const short = (miss) => `${miss}${miss.endsWith('가닥') ? '이' : '가'} 필요합니다`;
 export function gearCheck(s, id) { if (!own(GEARS, id)) return no('모르는 도구입니다'); const cost = GEARS[id].steps[gearOf(s, id)]; if (!cost) return no('더 고칠 곳이 없습니다'); const miss = lacks(s, cost); return miss ? no(short(miss)) : { ok: true }; }
-export function woodMakeCheck(s, item) { if (!own(WOOD_MAKES, item)) return no('모르는 물건입니다'); const miss = lacks(s, WOOD_MAKES[item].cost); return miss ? no(short(miss)) : { ok: true }; }
+export function woodMakeCheck(s, item) { if (!own(WOOD_MAKES, item)) return no('모르는 물건입니다'); const miss = lacks(s, WOOD_MAKES[item].cost); return miss ? no(`${short(miss)} · 그늘숲에서 얻습니다`) : { ok: true }; }
 export function validate(s, cmd) {
   if (!plain(cmd)) return no('모르는 명령입니다');
   if (isLedgerStep(cmd.type)) return ledgerCheck(s, cmd, FINDS, (id) => woodLeft(s, id));

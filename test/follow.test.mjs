@@ -92,3 +92,7 @@ test('1판의 기록(맞힌 수와 모두)을 그대로 읽고, 다시 치면 �
   assert.deepEqual(JSON.parse(old.getItem(F.FOLLOW_KEY)).best['v:spring'], { easy: mark(0, 12, 0, 20), full: mark(8000, 27, 11, 27) });
 });
 test('규칙과 화면 파일은 three.js 를 부르지 않는다', () => { for (const f of ['follow.js', 'follow-play.js', 'kalimba-keys.js']) assert.doesNotMatch(fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), /from '[^']*three/); });
+test('끝난 까닭: 헛누른 것이 기운을 더 줄였는가', () => {
+  const notes = Array.from({ length: 40 }, (_, i) => [i * 1000, 0]), wild = F.createRun(notes, 'easy'); for (let i = 0; i < 40; i++) wild.press(0, F.LEAD + 400 + i);
+  assert.equal(wild.failed, true); assert.equal(wild.wild, true); const idle = F.createRun(notes, 'easy'); idle.advance(1e6); assert.equal(idle.failed, true); assert.equal(idle.wild, false);
+});

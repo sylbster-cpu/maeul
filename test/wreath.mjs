@@ -102,7 +102,7 @@ export default async function wreathTour(page, { out, logs }) {
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
   await page.waitForTimeout(400);
   const kept = await wreaths();
-  say('저장은 3판이고, 새로 열어도 화환의 모양이 그대로다', saved.version === 3 && kept.length === 1 && JSON.stringify(kept[0].look) === JSON.stringify(want), JSON.stringify({ version: saved.version, kept }));
+  say('저장은 4판이고, 새로 열어도 화환의 모양이 그대로다', saved.version === 4 && kept.length === 1 && JSON.stringify(kept[0].look) === JSON.stringify(want), JSON.stringify({ version: saved.version, kept }));
 
   // 5. 집어서 모양 고치기
   if ((await g(() => window.__game.character.place)) !== 'main') {

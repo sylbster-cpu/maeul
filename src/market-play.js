@@ -77,7 +77,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, doc
     function sellTab(focus) {
       const day = today(), wanted = wantedOn(day), rows = sellables();
       const kids = rows.map(({ id, have, price }) => {
-        const info = giftInfo(id), hot = wanted.includes(id), b = crate({ art: artOf(id), price, name: info.label, small: `${have}${info.unit}`, hot, say: `${info.label}, 하나에 ${COIN} ${price}개, 가진 것 ${have}${info.unit}${hot ? `, 오늘 ${WANTED_TIMES}배` : ''}` }, () => sellOne(id, day)); b.dataset.sell = id; return b;
+        const info = giftInfo(id), hot = wanted.includes(id), b = crate({ art: artOf(id), price, name: info.label, small: hot ? `${WANTED_TIMES}배 값 · ${have}${info.unit}` : `${have}${info.unit}`, hot, say: `${info.label}, 하나에 ${COIN} ${price}개, 가진 것 ${have}${info.unit}${hot ? `, 오늘 ${WANTED_TIMES}배` : ''}` }, () => sellOne(id, day)); b.dataset.sell = id; return b;
       });
       show(`오늘은 ${WANTED_TIMES}배! ${wanted.map((id) => giftInfo(id).label).join(', ')}`, kids.length ? kids : [el('p', '팔 것이 없습니다. 거두고 줍고 낚아 오세요.')], focus, 'market-shelf');
     }
@@ -96,7 +96,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, doc
       const day = today();
       const kids = (big ? BIG_IDS : stallOn(day)).map((item) => {
         const check = buyCheck(farmState(), item, day, purse()), have = goodCount(farmState(), item), label = PARTS[item].label;
-        const b = crate({ art: artOf(item), price: costOf(item), name: label, small: check.ok ? (have ? `가진 것 ${have}개` : '새 물건') : `${check.short || 0}개 모자람`, say: `${label}, ${COIN} ${costOf(item)}개, 가진 것 ${have}개${check.ok ? '' : `, ${check.reason}`}` }, () => buyOne(item, day)); b.disabled = !check.ok; b.dataset.buy = item; return b;
+        const b = crate({ art: artOf(item), price: costOf(item), name: label, small: check.ok ? (have ? `가진 것 ${have}개` : '새 물건') : `${COIN} ${check.short || 0}개 모자람`, say: `${label}, ${COIN} ${costOf(item)}개, 가진 것 ${have}개${check.ok ? '' : `, ${check.reason}`}` }, () => buyOne(item, day)); b.disabled = !check.ok; b.dataset.buy = item; return b;
       });
       show(big ? '큰 물건. 늘 여기 있습니다.' : '오늘의 물건. 날마다 바뀝니다.', kids, focus, big ? 'market-shelf' : 'market-big');
     }

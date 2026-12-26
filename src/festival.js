@@ -49,9 +49,17 @@ export function beatAt(beats, at, lit = new Set()) {
   beats.forEach((b, i) => { const d = Math.abs(b.at - at); if (d < gap && !lit.has(i)) { best = i; gap = d; } });
   return best;
 }
+// 박자를 벗어난 북이 빨랐는지(-1) 늦었는지(1). 가까운 등불이 없으면 0
+export function offBeat(beats, at, lit = new Set()) {
+  let best = 0, gap = HIT * 2 + 1;
+  beats.forEach((b, i) => { const d = Math.abs(b.at - at); if (d < gap && !lit.has(i)) { best = at < b.at ? -1 : 1; gap = d; } });
+  return best;
+}
 // 켠 자리의 수(lit)를 광장에 거는 등불의 수로. 잔치를 끝내면 하나도 못 맞혀도 셋은 켜져 있다
 export const LAMPS_MIN = 3;
 export const lampsLit = (lit, of) => (of > 0 ? Math.min(LAMPS, Math.round(LAMPS * lit / of)) : 0);
+// 잔치의 마지막 날인가(다음 날은 다른 계절이다)
+export const lastDayOf = (day) => festOfDay(new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) !== festOfDay(day);
 export const lampsFor = (lit, of) => Math.max(LAMPS_MIN, lampsLit(lit, of));
 
 // ---- 모이는 주민 ----

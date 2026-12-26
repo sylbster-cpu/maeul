@@ -2,11 +2,11 @@
 import { uiClick } from './helpers/menu.mjs';
 export default async function touchTour(page, { out, logs }) {
   const cdp = await page.context().newCDPSession(page);
-  const at = (x, z) => page.evaluate(([a, b]) => window.__game.view.screenPoint(a, b), [x, z]);
+  const at = (x, z, y = 0) => page.evaluate(([a, b, h]) => window.__game.view.screenPoint(a, b, h), [x, z, y]);
   const pts = (list) => list.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1 }));
   const touch = (type, list) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts(list) });
   const tapXY = async (p) => { await touch('touchStart', [p]); await touch('touchEnd', []); await page.waitForTimeout(70); };
-  const tap = async (x, z) => tapXY(await at(x, z));
+  const tap = async (x, z, y) => tapXY(await at(x, z, y));
   const tapRaw = async (sel) => {
     await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'nearest', inline: 'center' }), sel);
     await page.waitForTimeout(40);
@@ -72,7 +72,7 @@ export default async function touchTour(page, { out, logs }) {
   await tapEl('#tab-props');
   await page.waitForTimeout(80);
   await tapEl('#tool-table_lamp');
-  await tap(3.5, 2.5);
+  await tap(3.5, 2.5, 0.92); // 탁자의 윗면(2026-12-27)
   // 방향은 앞에서 돌리기 버튼으로 바꾼 값이 이어지므로 자리만 본다
   say('탁자 위를 눌러 소품 놓기', (await parts('main', 'table_lamp')).startsWith('[[3,2,'), await parts('main', 'table_lamp'));
   // 2-2) 벽걸이: 벽을 눌러 건다

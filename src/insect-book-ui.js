@@ -20,7 +20,6 @@ function style() {
   .bug-book dt{color:var(--ink-soft,#6b5a48);white-space:nowrap}.bug-book dd{margin:0}
   .bug-book .bug-back{min-height:44px;padding:0 14px}
   .bug-book .bug-now{padding:8px 10px;border-radius:10px;background:#eef3df;border:1px solid #c9d6a8;color:#3f4a2c}
-  .share-panel[data-tab=insect] #fish-close{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 10px 2px var(--panel),0 18px 0 6px var(--panel)}
   @media (orientation:landscape) and (max-height:520px){
     .share-panel[data-tab=insect]{width:min(660px,100%)}
     .bug-book .bug-groups{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}

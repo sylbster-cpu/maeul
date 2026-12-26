@@ -50,6 +50,8 @@ const SOUNDS = {
 
 export function createAudio() {
   let ctx = null;
+  // 멈춘 소리 상자를 다시 켠다. 화면이 숨어 있을 때는 켜지 않는다(돌아오면 아래 visibilitychange 가 켠다)
+  const wake = () => { if (ctx.state === 'suspended' && !globalThis.document?.hidden) ctx.resume().catch(() => {}); };
   let noise = null;
   let muted = false;
   // 바탕 물소리: 낮게 거른 잡음을 이어 틀고, 천천히 크기를 출렁이게 한다.
@@ -98,7 +100,7 @@ export function createAudio() {
       const target = muted ? 0 : level * loud * (ducked ? 0.3 : 1);
       if (Math.abs(target - bed.target) < 0.0005) return;
       bed.target = target;
-      if (target > 0 && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (target > 0) wake();
       if (!bed.ensure()) return;
       const now = ctx.currentTime;
       bed.node.gain.gain.setTargetAtTime(target, now, quick ? 0.06 : 0.35);
@@ -173,7 +175,7 @@ export function createAudio() {
     // pitch: 높이를 곱한다(1 보다 작으면 낮게). gain: 크기를 곱한다
     play(name, { pitch = 1, gain = 1 } = {}) {
       if (muted || !ctx || !SOUNDS[name]) return;
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      wake();
       const now = ctx.currentTime;
       for (const p of SOUNDS[name]) part(p, now, pitch, gain);
     },
