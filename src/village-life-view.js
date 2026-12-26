@@ -53,7 +53,7 @@ export function createLifeView(parent,calm=false){
   function buildBug(slot){
     const g=new THREE.Group();g.userData.special='life:bug:'+slot;root.add(g);
     const hit=part(g,sphere,hitMat,0,0,0,.60,.5,.60,false);
-    const ring=part(g,ringGeo,new THREE.MeshBasicMaterial({color:BUG_RING,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}),0,-.01,0,1,1,1,false);
+    const ring=part(g,ringGeo,new THREE.MeshBasicMaterial({color:BUG_RING,transparent:true,opacity:.9,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false}),0,-.01,0,1,1,1,false);
     ring.visible=false;insects.push({g,hit,ring,model:null,species:null,models:new Map()});
   }
   for(let i=0;i<4;i++)buildBug(i);

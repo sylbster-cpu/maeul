@@ -686,6 +686,8 @@ jobs:
           # 처음 온 사람이 길을 찾는 것들(2026-12-25)
           run_tour first-steps 390 844 test/first-steps.mjs / 300
           run_tour first-steps-landscape 844 390 test/first-steps.mjs / 300
+          # 처음 누를 때와 처음 보는 곳에서 끊기지 않게 미리 해 두는 일(2026-12-26)
+          run_tour warm-up 390 844 test/warm-up.mjs / 300
 
       - name: 그늘숲 시험 로그·화면 보관
         if: always()

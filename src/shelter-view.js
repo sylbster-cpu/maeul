@@ -125,9 +125,9 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   // 새로 놓인 물건은 바닥의 넓은 고리와 위쪽의 작은 빛으로 잠깐 알아볼 수 있게 한다.
   const highlightGeo=new THREE.RingGeometry(0.44,0.58,32);
   const glintGeo=new THREE.OctahedronGeometry(0.13,0);
-  const highlightMat=new THREE.MeshBasicMaterial({color:0xffcf78,transparent:true,opacity:0.78,depthWrite:false,side:THREE.DoubleSide});
+  const highlightMat=new THREE.MeshBasicMaterial({color:0xffcf78,transparent:true,opacity:0.78,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});
   const glintMat=new THREE.MeshBasicMaterial({color:0xffe2a2,transparent:true,opacity:0.92,depthWrite:false});
-  const selectedMat=new THREE.MeshBasicMaterial({color:0xfff8da,transparent:true,opacity:0.9,depthWrite:false,side:THREE.DoubleSide});
+  const selectedMat=new THREE.MeshBasicMaterial({color:0xfff8da,transparent:true,opacity:0.9,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});
   const selectedRing=new THREE.Mesh(ringGeo,selectedMat);selectedRing.rotation.x=-Math.PI/2;selectedRing.visible=false;scene.add(selectedRing);
   let projection=shelterProjection(initial),current=initial;
   const listeners=new Set();

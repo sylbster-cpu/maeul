@@ -139,6 +139,7 @@ export function createFx({ scene, calm }) {
       rot.setX(i, p.rot);
     }
     batch.geo.instanceCount = n;
+    batch.mesh.visible = n > 0; // 한 알도 없으면 그리는 차례에서 뺀다
     pos.needsUpdate = size.needsUpdate = col.needsUpdate = rot.needsUpdate = true;
     batch.list.length = 0;
   }
@@ -149,7 +150,7 @@ export function createFx({ scene, calm }) {
   leafGeo.setIndex([0, 1, 2, 0, 2, 3]);
   leafGeo.computeVertexNormals();
   const leaves = [];
-  const newLeaf = () => new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, transparent: true }));
+  const newLeaf = () => new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })); // 납작한 한 장이라 앞뒤를 나눠 두 번 그리지 않는다(나누면 화면마다 재질을 다시 확인한다)
 
   const live = []; // 살아 있는 알갱이 { ...particles.js 의 알갱이, parent, obj(잎) }
   // update 가 도는 동안 새로 뿜은 알갱이(사라질 때의 다음 기계). 그 화면에 바로 그리도록 모아 둔다
@@ -188,6 +189,12 @@ export function createFx({ scene, calm }) {
   }
 
   return {
+    // 알갱이의 묶음과 잎 한 장을 미리 만들어 둔다(보이지 않는다). 나무 곁을 처음 지날 때 만들면 그 화면이 끊긴다(warm-up.js)
+    prepare(parent) {
+      if (calm) return;
+      for (const look of ['dust', 'star', 'spark']) batchFor(parent, look);
+      if (!leaves.length) { const m = newLeaf(); m.visible = false; leaves.push(m); parent.add(m); }
+    },
     get count() { return live.length; },
     get decor() { return decorLive; }, // 장식 입자 수(자동 시험이 읽는다)
     countOf(look) { return live.reduce((n, p) => n + (p.look === look), 0); }, // 그 모양으로 살아 있는 알갱이 수(자동 시험이 읽는다)

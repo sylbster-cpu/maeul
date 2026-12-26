@@ -1,7 +1,8 @@
 // 캐릭터. 걷기, 가구와 집에 대한 충돌, 누른 곳까지 길 찾기, 의자에 앉기. 마당과 방을 오간다.
 import * as THREE from './three.js';
-import { partOf, OUTDOOR, TREES, TREE_RADIUS, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
+import { partOf, OUTDOOR, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
+import { RADIUS, cellId, groundOpen, edgeBlocked, inSolid, lineBlocked, nearTrunk } from './walk-map.js';
 import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
@@ -10,8 +11,8 @@ import { buildVillager } from './villager-art.js';
 import { applyVillagerMotion, gaitPose } from './villager-motion.js';
 import { readLook, LOOK_KEY, COATS, HAIRS, changeLook } from './village-life-rules.js';
 
-const RADIUS = 0.34;
 const SPEED = 5.2;
+const NEAR_RINGS = 12; // 누른 곳에서 가장 가까운 빈 칸을 이만큼까지 찾는다. 더 멀면 전처럼 닿는 칸을 모두 훑는다
 const SIT_TIME = 0.26; // 올라앉고 일어나는 데 걸리는 시간 (초)
 const SIT_SINK = 0.2; // 앉으면 몸의 아랫부분이 앉는 면 아래로 이만큼 내려간다
 // 주울 때 몸 숙이기(2026-12-04 정돈 셋째 묶음, 사용자 결정). 허리(HIP)를 축으로 몸통과 머리·눈이 함께 숙였다 일어난다
@@ -139,9 +140,6 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodH
   return group;
 }
 
-// 바뀌지 않는 지형의 셈(아래 terrainSolid 들). 나와 친구, 마을 주민이 같은 땅을 걸으므로 함께 쓴다(주민마다 따로 셈하면 첫 걸음이 끊긴다. 2026-12-24)
-const terrain = new Map(), terrainEdges = new Map(), terrainNear = new Map();
-
 export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat, rodHands = true }) {
   let ownLook=readLook(null);
   if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
@@ -230,9 +228,6 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     }
   });
 
-  // 나무줄기에 r 만큼 가까운지 (마당에서만)
-  const nearTrunk = (x, z, r) => TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < TREE_RADIUS + r);
-
   function blocked(x, z, r = RADIUS) {
     if (place === 'yard') {
       // 마당과 그 둘레(나무 곁까지), 남쪽 바닷가까지 걸을 수 있다(parts.js OUTDOOR).
@@ -266,61 +261,14 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     return true;
   }
 
-  // 마당의 바뀌지 않는 지형(숲길 밖의 서쪽, 쉼터 집, 물, 나무줄기, 광장·초원에 놓인 것)이 차지한 칸인지. 칸마다 한 번만 셈해 적어 둔다.
-  // 길찾기는 누를 때마다 닿는 칸을 모두 훑는데, 10단계에 광장과 초원을 더하며 칸이 늘어 한 번에 드는 시간이 두 배를 넘었다
-  // (이 컨테이너에서 7ms → 17ms). 가구와 집 크기는 바뀌므로 적어 두지 않는다
-  function terrainSolid(cx, cy) {
-    const key = cellKey(cx, cy);
-    let solid = terrain.get(key);
-    if (solid === undefined) {
-      const x = cx + 0.5, z = cy + 0.5;
-      solid = (cx < OUTDOOR.x0 && !onTrail(x, z, RADIUS)) // 걷는 범위 밖(서쪽)은 숲길 띠만
-        || inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
-      terrain.set(key, solid);
-    }
-    return solid;
-  }
-  // 이웃한 두 칸의 가운데를 잇는 직선이 고정 지형에 걸리는지. 두 칸 가운데가 모두 열려 있어도 그 사이가 둥근 것의 막힌 둘레에 걸릴 수 있다
-  // (2026-12-16 사용자 보고: 광장 벤치 앞의 두 설 칸 사이. 길은 찾았는데 걷지 못해 제자리에서 걸었다). 이음마다 한 번만 셈해 적어 둔다
-  const terrainAt = (x, z) => inShelterHouse(x, z, RADIUS) || inWater(x, z, RADIUS) || nearTrunk(x, z, RADIUS) || nearCommonSolid(x, z, RADIUS);
-  function terrainClose(cx, cy) {
-    const key = cellKey(cx, cy);
-    let near = terrainNear.get(key);
-    if (near === undefined) {
-      const x = cx + 0.5, z = cy + 0.5, r = RADIUS + 0.5;
-      near = inShelterHouse(x, z, r) || inWater(x, z, r) || nearTrunk(x, z, r) || nearCommonSolid(x, z, r);
-      terrainNear.set(key, near);
-    }
-    return near;
-  }
-  function terrainEdgeBlocked(cx, cy, dx, dy) {
-    const ax = dx < 0 ? cx - 1 : cx, ay = dy < 0 ? cy - 1 : cy; // 두 방향이 같은 열쇠를 쓰게 작은 쪽 칸에서 센다
-    const key = cellKey(ax, ay) + (dx ? 'x' : 'z');
-    let hit = terrainEdges.get(key);
-    if (hit === undefined) {
-      hit = false;
-      // 두 칸 가운데 어느 쪽에서도 반 칸 안에 막힌 것이 없으면 그 사이도 열려 있다(대부분의 이음은 여기서 끝난다)
-      const close = terrainClose(ax, ay) || terrainClose(ax + (dx ? 1 : 0), ay + (dy ? 1 : 0));
-      for (let i = 1; close && i < 12 && !hit; i++) {
-        const x = ax + 0.5 + (dx ? i / 12 : 0), z = ay + 0.5 + (dy ? i / 12 : 0);
-        hit = terrainAt(x, z);
-      }
-      terrainEdges.set(key, hit);
-    }
-    return hit;
-  }
-  // 선 자리에서 (bx, bz) 까지의 직선이 고정 지형에 걸리는지(길 찾기의 첫 걸음에 쓴다. 선 자리는 칸 가운데가 아닐 수 있다)
-  function terrainLineBlocked(ax, az, bx, bz) {
-    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.09);
-    for (let i = 1; i <= steps; i++) if (terrainAt(ax + (bx - ax) * i / steps, az + (bz - az) * i / steps)) return true;
-    return false;
-  }
+  // 마당의 바뀌지 않는 땅(물, 나무줄기, 광장·초원에 놓인 것)은 walk-map.js 가 셈해 둔다
   // 가구나 집, 물, 나무줄기가 차지해 걸을 수 없는 칸인지. 물과 줄기는 칸 가운데에 설 수 없으면 걸을 수 없는 칸이다
   function solidCell(cx, cy) {
-    if (store.derived.occ[place].furniture.has(cellKey(cx, cy))) return true;
+    const placed = store.derived.occ[place].furniture;
+    if (placed.size && placed.has(cellKey(cx, cy))) return true;
     if (solids?.().some(([x0, z0, x1, z1]) => cx + 0.5 > x0 - RADIUS && cx + 0.5 < x1 + RADIUS && cy + 0.5 > z0 - RADIUS && cy + 0.5 < z1 + RADIUS)) return true;
     if (place !== 'yard') return false;
-    if (terrainSolid(cx, cy)) return true;
+    if (!groundOpen(cx, cy)) return true;
     const house = houseRect(store.state.house.level);
     return cx >= house.x0 && cx < house.x0 + house.w && cy >= house.z0 && cy < house.z0 + house.d;
   }
@@ -333,29 +281,29 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 걸을 수 있는 범위 안에서 가구나 집, 물이 차지하지 않은 칸인지.
   // 마당에서는 기존 바깥의 칸(위 상자)이거나, 칸 가운데가 광장·초원·잇는 길 안이어야 한다(commons.js)
   function openCell(cx, cy) {
-    const [x0, z0, x1, z1] = cellBounds();
-    const within = cx >= x0 && cy >= z0 && cx < x1 && cy < z1;
-    if (!within && !(place === 'yard' && inCommons(cx + 0.5, cy + 0.5))) return false;
-    return !solidCell(cx, cy);
+    if (place !== 'yard') { const [x0, z0, x1, z1] = cellBounds(); if (!(cx >= x0 && cy >= z0 && cx < x1 && cy < z1)) return false; }
+    return !solidCell(cx, cy); // 마당에서는 walk-map.js 의 groundOpen 이 범위까지 본다
   }
-  // 지금 선 칸에서 걸어서 닿는 칸들을 가까운 순서로 훑는다. 칸마다 바로 앞 칸을 적어 돌려준다
-  function flood(visit) {
+  // 지금 선 칸에서 걸어서 닿는 칸들을 가까운 순서로 훑는다. 칸마다 바로 앞 칸을 적어 돌려준다.
+  // found(칸을 새로 찾을 때 부른다)가 참을 돌려주면 거기서 멈춘다. 찾은 칸까지의 길은 끝까지 훑었을 때와 같다
+  function flood(found) {
     const z1 = cellBounds()[3];
     const sx = Math.floor(pos.x), sy = Math.min(Math.floor(pos.z), z1 - 1);
-    const prev = new Map([[cellKey(sx, sy), null]]);
+    const prev = new Map([[cellId(sx, sy), null]]);
     const queue = [[sx, sy]];
+    if (found?.(sx, sy)) return prev;
     // 첫 걸음은 칸 가운데가 아니라 실제 선 자리에서 잰다(물가처럼 선 칸의 가운데는 막혀 있어도 선 자리는 열려 있을 수 있다).
     // 막힌 곳 안에서 시작하면(예전 저장 자리가 나무 자리가 된 경우 등) 첫 걸음은 따지지 않는다. 빠져나올 때까지는 충돌도 끈다(update)
-    const trapped = place === 'yard' && terrainAt(pos.x, pos.z);
+    const trapped = place === 'yard' && inSolid(pos.x, pos.z);
     for (let head = 0; head < queue.length; head++) {
       const [cx, cy] = queue[head];
-      visit?.(cx, cy);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-        const nx = cx + dx, ny = cy + dy, nk = cellKey(nx, ny);
+        const nx = cx + dx, ny = cy + dy, nk = cellId(nx, ny);
         if (prev.has(nk) || !openCell(nx, ny)) continue;
-        if (place === 'yard' && (head === 0 ? !trapped && terrainLineBlocked(pos.x, pos.z, nx + 0.5, ny + 0.5) : terrainEdgeBlocked(cx, cy, dx, dy))) continue;
+        if (place === 'yard' && (head === 0 ? !trapped && lineBlocked(pos.x, pos.z, nx + 0.5, ny + 0.5) : edgeBlocked(cx, cy, dx, dy))) continue;
         prev.set(nk, [cx, cy]);
         queue.push([nx, ny]);
+        if (found?.(nx, ny)) return prev;
       }
     }
     return prev;
@@ -363,16 +311,16 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 닿는 칸까지 거쳐 갈 칸들의 가운데. 지금 서 있는 칸은 뺀다
   function trace(prev, cell) {
     const points = [];
-    for (let cur = cell; cur; cur = prev.get(cellKey(cur[0], cur[1]))) points.unshift([cur[0] + 0.5, cur[1] + 0.5]);
+    for (let cur = cell; cur; cur = prev.get(cellId(cur[0], cur[1]))) points.unshift([cur[0] + 0.5, cur[1] + 0.5]);
     points.shift();
     return points;
   }
 
   // 걷다가 걸렸을 때 가던 곳까지 길을 다시 찾아 걸린 곳을 지날 때까지 질러가지 않고 걷는다. 길 객체는 바꾸지 않는다(trackWalk 가 다른 길로 읽어 마을 안내가 사라진다)
   function detour() {
-    const last = path.at(-1), cell = [Math.floor(last[0]), Math.floor(last[1])], prev = flood();
+    const last = path.at(-1), cell = [Math.floor(last[0]), Math.floor(last[1])], prev = flood((cx, cy) => cx === cell[0] && cy === cell[1]);
     stuck = 0; careful = 3; detours++;
-    if (!prev.has(cellKey(cell[0], cell[1]))) return;
+    if (!prev.has(cellId(cell[0], cell[1]))) return;
     path.splice(0, path.length, ...trace(prev, cell));
     if (!path.length || path.at(-1)[0] !== last[0] || path.at(-1)[1] !== last[1]) path.push(last);
   }
@@ -380,17 +328,24 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   // 누른 곳까지 칸 단위로 길을 찾는다. 막힌 칸을 눌렀으면 가장 가까운 빈 칸으로 간다. 앉아 있었으면 일어난다
   function goTo(x, z) {
     goal = null; seat = null;
-    let best = null, bestDist = Infinity;
+    const tx = Math.floor(x), tz = Math.floor(z), away = (cx, cy) => Math.hypot(cx + 0.5 - x, cy + 0.5 - z), open = openCell(tx, tz);
+    // 누른 곳에서 가장 가까운 빈 칸까지의 거리. 그 칸에 닿으면 더 가까운 칸은 없으므로 훑기를 멈춘다(누를 때마다 마을 전체를 훑느라 끊기지 않게. 2026-12-26)
+    let near = Infinity;
+    for (let ring = 0; ring <= NEAR_RINGS && near > ring - 0.5; ring++) {
+      for (let cy = tz - ring; cy <= tz + ring; cy++) for (let cx = tx - ring; cx <= tx + ring; cx += Math.abs(cy - tz) === ring ? 1 : Math.max(1, ring * 2)) if (openCell(cx, cy)) near = Math.min(near, away(cx, cy));
+    }
+    let best = null, bestDist = Infinity, reached = false;
     const prev = flood((cx, cy) => {
-      const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - z);
+      const d = away(cx, cy);
       if (d < bestDist) { bestDist = d; best = [cx, cy]; }
+      if (cx === tx && cy === tz) reached = true;
+      return near < Infinity && bestDist <= near && (reached || !open);
     });
     // 기존 집에서 가구가 길을 막더라도 저장된 배치를 함부로 바꾸지 않는다.
     // 가장 가까이 걸을 수는 있지만, 목적지까지 이어지지 않는 사실은 조작 화면에 알린다.
     // 막혔다고 알리는 것은 누른 칸이 걸을 수 있는 빈 칸인데 닿지 못할 때뿐이다.
     // 가구나 벽, 바닥 바깥을 누른 것은 그 근처로 가려는 뜻이므로 예전처럼 가장 가까운 칸으로 조용히 간다
-    const tx = Math.floor(x), tz = Math.floor(z);
-    routeBlocked = openCell(tx, tz) && !prev.has(cellKey(tx, tz));
+    routeBlocked = open && !reached;
     const points = trace(prev, best);
     if (Math.floor(x) === best[0] && Math.floor(z) === best[1] && !blocked(x, z)) points.push([x, z]);
     path = points;
@@ -404,7 +359,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     const target = seatOf(id, index);
     if (!target) return false;
     const prev = flood();
-    const steps = (cx, cy) => (prev.has(cellKey(cx, cy)) && !solidCell(cx, cy) ? trace(prev, [cx, cy]).length : null);
+    const steps = (cx, cy) => (prev.has(cellId(cx, cy)) && !solidCell(cx, cy) ? trace(prev, [cx, cy]).length : null);
     const cell = chooseSeatApproach(store.state.spaces[place].objects[id], target, steps);
     if (!cell) return false;
     const stand = { x: cell[0] + 0.5, z: cell[1] + 0.5 };
@@ -424,7 +379,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
     let best = null, bestSteps = Infinity;
     for (const stand of spot.stands) {
       const cell = [Math.floor(stand.x), Math.floor(stand.z)];
-      if (!prev.has(cellKey(cell[0], cell[1])) || solidCell(cell[0], cell[1]) || blocked(stand.x, stand.z)) continue;
+      if (!prev.has(cellId(cell[0], cell[1])) || solidCell(cell[0], cell[1]) || blocked(stand.x, stand.z)) continue;
       const steps = trace(prev, cell).length;
       if (steps < bestSteps) { bestSteps = steps; best = { stand, cell }; }
     }
