@@ -3,7 +3,7 @@ import * as THREE from './three.js';
 import { partOf, OUTDOOR, HOUSE_CENTER_X, MAT_X, LEVELS } from './parts.js';
 import { onTrail, inShelterHouse, TRAIL_WEST } from './forest.js';
 import { RADIUS, cellId, groundOpen, edgeBlocked, inSolid, lineBlocked, nearTrunk } from './walk-map.js';
-import { footprint, cellKey, layerOf, houseRect, seatSpots, chooseSeatApproach } from './state.js';
+import { footprint, cellKey, layerIn, houseRect, seatSpots, chooseSeatApproach } from './state.js';
 import { inWater } from './fishing.js';
 import { inCommons, nearCommonSolid } from './commons.js';
 import { wobble, squash } from './fx.js';
@@ -188,7 +188,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
       boxes.push([r.x0, r.z0, r.x0 + r.w, r.z0 + r.d]);
     }
     for (const obj of Object.values(store.state.spaces[place].objects)) {
-      if (layerOf(obj.part) !== 'furniture') continue;
+      if (layerIn(obj) !== 'furniture') continue; // 탁자 위에 올린 것은 길을 막지 않는다
       const part = partOf(obj.part);
       const model = part.model ? assets.models[part.model] : part.bounds; // 주운 것은 모델이 없어 bounds 를 쓴다
       const s = part.scale || 1, o = part.offset || [0, 0, 0];

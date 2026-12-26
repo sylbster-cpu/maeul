@@ -81,6 +81,8 @@ export function blockedWall(wall) {
 
 // 쉼터에서 만든 가구(parts.js SHELTER_PARTS)도 읽는다. 쉼터의 걷기 충돌이 이 둘을 쓴다. 집에 놓기는 checkObjectFits 가 PARTS 만 받는다
 export const layerOf = (partId) => partOf(partId).layer || 'furniture';
+// 놓인 물건이 지금 차지한 층. 작은 물건(parts.js 의 sits)은 가구 위에 올라가 있으면(on) 소품과 같은 층이다
+export const layerIn = (obj) => (obj.on && partOf(obj.part).sits ? 'top' : layerOf(obj.part));
 
 // 물건이 차지하는 칸. rot 은 90도 단위 (0~3). 벽에 거는 것에는 쓰지 않는다
 export function footprint(obj) {
@@ -154,7 +156,7 @@ export function derive(state) {
   for (const space of SPACES) {
     occ[space] = { furniture: new Map(), rug: new Map(), top: new Map(), wall: new Map() };
     for (const obj of Object.values(state.spaces[space].objects)) {
-      const layer = layerOf(obj.part);
+      const layer = layerIn(obj);
       if (layer === 'wall') for (const k of wallCells(obj)) occ[space].wall.set(`${obj.wall}:${k}`, obj.id);
       else for (const [x, y] of footprint(obj).cells) occ[space][layer].set(cellKey(x, y), obj.id);
     }
@@ -179,7 +181,7 @@ function inPlace(space, level, obj) {
     return ok;
   }
   const [w, h] = spaceSize(space, level);
-  const blocked = layerOf(obj.part) === 'top' ? new Set() : blockedCells(space, level);
+  const blocked = layerIn(obj) === 'top' ? new Set() : blockedCells(space, level);
   for (const [x, y] of footprint(obj).cells) {
     if (x < 0 || y < 0 || x >= w || y >= h) return no(space === 'yard' ? '마당 밖에는 놓을 수 없습니다' : '방 밖에는 놓을 수 없습니다');
     if (blocked.has(cellKey(x, y))) return no(space === 'yard' ? '집과 문 앞에는 놓을 수 없습니다' : '현관에는 놓을 수 없습니다');
@@ -195,7 +197,8 @@ function supportAt(state, derived, space, x, y) {
 
 function checkObjectFits(state, derived, space, obj, ignoreId) {
   if (!hasOwn(PARTS, obj.part)) return no('놓을 수 없는 부품입니다');
-  const layer = layerOf(obj.part);
+  // 작은 물건은 그 칸에 윗면이 있는 가구가 있으면 그 위에, 없으면 바닥에 놓인다
+  const on = PARTS[obj.part].sits ? supportAt(state, derived, space, obj.x, obj.y) : null, layer = on ? 'top' : layerOf(obj.part);
   if (layer === 'wall') {
     if (!WALLS.includes(obj.wall) || !Number.isInteger(obj.i)) return no('벽의 자리가 잘못되었습니다');
     const place = inPlace(space, state.house.level, obj);
@@ -207,7 +210,7 @@ function checkObjectFits(state, derived, space, obj, ignoreId) {
     return ok;
   }
   if (![0, 1, 2, 3].includes(obj.rot) || !Number.isInteger(obj.x) || !Number.isInteger(obj.y)) return no('자리가 잘못되었습니다');
-  const place = inPlace(space, state.house.level, obj);
+  const place = inPlace(space, state.house.level, on ? { ...obj, on } : obj);
   if (!place.ok) return place;
   for (const [x, y] of footprint(obj).cells) {
     if (layer === 'top' && !supportAt(state, derived, space, x, y)) return no('탁자나 수납장 위에만 놓을 수 있습니다');
@@ -298,12 +301,17 @@ function carried(child, before, after) {
   };
 }
 
+// 받치는 가구를 적는다. 소품은 늘, 작은 물건은 올라가 있을 때만 갖는다
+function rest(obj, support) {
+  if (layerOf(obj.part) === 'top' || (support && partOf(obj.part).sits)) obj.on = support; else delete obj.on;
+}
+
 // 검증을 통과한 명령을 상태에 반영한다
 export function apply(state, derived, cmd) {
   switch (cmd.type) {
     case 'placeObject': {
       const obj = { id: cmd.id, part: cmd.part, ...spot(cmd.part, cmd), by: cmd.by };
-      if (layerOf(cmd.part) === 'top') obj.on = supportAt(state, derived, cmd.space, cmd.x, cmd.y);
+      rest(obj, supportAt(state, derived, cmd.space, cmd.x, cmd.y));
       if (isWreath(cmd.part)) obj.look = copyLook(cmd.look);
       state.spaces[cmd.space].objects[cmd.id] = obj;
       break;
@@ -319,7 +327,7 @@ export function apply(state, derived, cmd) {
         for (const child of Object.values(objects)) if (child.on === obj.id) Object.assign(child, carried(child, before, { part: obj.part, ...next }));
       }
       Object.assign(obj, next);
-      if (layerOf(obj.part) === 'top') obj.on = supportAt(state, derived, cmd.space, cmd.x, cmd.y);
+      rest(obj, supportAt(state, derived, cmd.space, cmd.x, cmd.y));
       break;
     }
     case 'removeObject': {
@@ -367,7 +375,7 @@ export function inverseOf(state, derived, cmd) {
 // 한 곳의 물건을 모두 치우는 명령들. 소품을 먼저 치운다. 명령으로 치우므로 되돌릴 수 있다
 export function clearCommands(state, space) {
   const objects = Object.values(state.spaces[space].objects);
-  const order = (o) => (layerOf(o.part) === 'top' ? 0 : 1);
+  const order = (o) => (layerIn(o) === 'top' ? 0 : 1);
   return objects.sort((a, b) => order(a) - order(b)).map((o) => ({ type: 'removeObject', space, id: o.id }));
 }
 

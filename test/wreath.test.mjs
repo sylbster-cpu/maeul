@@ -96,8 +96,8 @@ test('저장은 3판이고, 새로 읽어도 모양이 그대로다. 2판의 집
   const { store, history } = setup();
   const { id } = hang(history, store);
   const text = serialize(store.state);
-  assert.equal(JSON.parse(text).version, 3);
-  assert.equal(SAVE_VERSION, 3);
+  assert.equal(JSON.parse(text).version, SAVE_VERSION);
+  assert.ok(SAVE_VERSION >= 3);
   const back = parse(text);
   assert.ok(back.ok && back.dropped === 0 && back.unknown === 0, JSON.stringify(back));
   assert.deepEqual(back.state.spaces.main.objects[id].look, LOOK);

@@ -12,7 +12,7 @@ import { PARTS, LEVELS } from './parts.js';
 import { createState, createStore, SPACES, layerOf, hasOwn, validLook } from './state.js';
 
 export const SAVE_KEY = 'house-lab-web:save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // 저장 형식을 바꾸면 SAVE_VERSION 을 올리고 여기에 변환 함수를 더한다.
 // MIGRATIONS[2] 는 버전 2 자료를 버전 3 으로 바꾸는 함수다.
@@ -20,6 +20,8 @@ export const SAVE_VERSION = 3;
 const MIGRATIONS = {
   // 2 → 3 (2026-11-27, 5단계 화환): 물건에 모양(look)이 생겼다. 2판의 집에는 화환이 없으므로 바꿀 것이 없다
   2: (data) => data,
+  // 3 → 4 (2026-12-27): 작은 물건(parts.js 의 sits)이 탁자 위에도 놓인다. 3판의 집은 바꿀 것이 없다. 판을 올린 것은 옛 화면이 탁자 위의 음식을 겹친 물건으로 보고 빼지 않게 하려는 것이다
+  3: (data) => data,
 };
 // 화환인데 모양이 맞지 않는 물건. 더 새로운 판(새 재료나 새 리본)에서 만든 것일 수 있어, 빼고 쓰지 않고 그 집 위에 쓰기를 멈춘다(GPT 검토)
 const badWreath = (o) => !!o && hasOwn(PARTS, o.part) && !!PARTS[o.part].wreath && !validLook(o.look);
@@ -69,7 +71,8 @@ export function parse(text) {
       if (o && hasOwn(PARTS, o.part)) known.push(o); else { dropped++; if (o && typeof o.part === 'string') unknown++; }
     }
     // 소품은 받치는 가구가 놓인 뒤에 놓는다
-    known.sort((a, b) => (layerOf(a.part) === 'top') - (layerOf(b.part) === 'top'));
+    const later = (o) => layerOf(o.part) === 'top' || !!PARTS[o.part].sits;
+    known.sort((a, b) => later(a) - later(b));
     for (const o of known) {
       const where = layerOf(o.part) === 'wall' ? { wall: o.wall, i: o.i } : { x: o.x, y: o.y, rot: o.rot };
       // 화환은 모양도 함께 다시 세운다(GPT 검토: 전에는 자리와 종류만 옮겨 모양이 사라질 뻔했다)

@@ -33,7 +33,7 @@ import { buildCareGood } from './care-model.js';
 import { buildIsleGood } from './isle-model.js';
 import { buildWoodGood } from './wood-model.js';
 import { PARTS, WALL_HEIGHT, YARD, TREES, HOUSE_CENTER_X, MAT_X, WINDOW_X, LEVELS, FLOORS, WALLPAPERS, ROOFS, SIDINGS, DOORS } from './parts.js';
-import { footprint, layerOf, houseRect, cellKey } from './state.js';
+import { footprint, layerOf, layerIn, houseRect, cellKey } from './state.js';
 
 const ELEVATION = THREE.MathUtils.degToRad(36);
 // 낚시로 가까이 볼 때는 더 낮게 내려 본다. 원근은 넣지 않는다(직교 그대로).
@@ -524,7 +524,7 @@ export function createView({ canvas, assets, store }) {
     }
     const { fw, fh } = footprint(obj);
     let y = 0;
-    if (layer === 'top') {
+    if (layer === 'top' || PARTS[obj.part].sits) {
       // 받치는 가구의 윗면 높이에 올린다
       const under = store.state.spaces[place].objects[store.derived.occ[place].furniture.get(cellKey(obj.x, obj.y))];
       const base = under && PARTS[under.part];
@@ -727,7 +727,7 @@ export function createView({ canvas, assets, store }) {
         placeObjectNode(node, item);
         ghostGroup.add(node);
         // 차지하는 칸도 바닥에 표시한다
-        const cells = ['furniture', 'rug'].includes(layerOf(item.part)) ? footprint(item).cells : [];
+        const cells = ['furniture', 'rug'].includes(layerOf(item.part)) && !node.position.y ? footprint(item).cells : [];
         for (const [x, y] of cells) {
           const tile = new THREE.Mesh(boxGeo, mat);
           tile.scale.set(0.94, 0.04, 0.94);
@@ -872,6 +872,13 @@ export function createView({ canvas, assets, store }) {
       if (o) return o.userData.ref;
     }
     return null;
+  }
+  // 윗면이 있는 가구를 눌렀으면 그 윗면에서 가리키는 곳. 아니면 null. 바닥으로 셈하면 탁자 뒤의 칸이 된다.
+  function topPoint(clientX, clientY) {
+    const objects = store.state.spaces[place].objects, hit = objects[pick(clientX, clientY)?.id], base = hit && (hit.on ? objects[hit.on] : hit), part = base && PARTS[base.part];
+    if (!part?.surface) return null;
+    const { origin, direction } = raycaster.ray, t = (part.surface * (part.scale || 1) - origin.y) / direction.y, x = origin.x + direction.x * t, z = origin.z + direction.z * t, { fw, fh } = footprint(base);
+    return t > 0 && x >= base.x && z >= base.y && x < base.x + fw && z < base.y + fh ? { x, z } : null;
   }
   // 방에서 포인터가 가리키는 벽과 벽 칸. 보이는(뒤쪽) 두 벽만 가리킬 수 있다
   function wallPoint(clientX, clientY, span) {
@@ -1067,7 +1074,7 @@ export function createView({ canvas, assets, store }) {
   resize();
 
   return {
-    scene, camera, renderer, rebuild, showGhosts, pop, vanish, celebrate, groundPoint, wallPoint, pick, pickFront, thumbnails,
+    scene, camera, renderer, rebuild, showGhosts, pop, vanish, celebrate, groundPoint, wallPoint, topPoint, pick, pickFront, thumbnails,
     outside, // 마당 장면. 마을에 온 친구의 캐릭터를 여기에 넣는다(src/village-friends.js)
     fx, // 공통 연출 (src/fx.js). 캐릭터와 낚시도 쓴다
     forest, // 숲의 발견 연출과 숲 쪽 단서 (src/forest-view.js)
@@ -1265,7 +1272,7 @@ export function createView({ canvas, assets, store }) {
         const obj = store.state.spaces[place].objects[id];
         if (!p.base) {
           p.base = { y: node.position.y, rotY: node.rotation.y, rotZ: node.rotation.z };
-          p.layer = obj ? layerOf(obj.part) : 'furniture';
+          p.layer = obj ? layerIn(obj) : 'furniture';
           p.soft = obj && SOFT.has(obj.part);
           p.area = obj && p.layer !== 'wall' ? footprint(obj).cells.length || 1 : 1; // 벽걸이에는 바닥 칸이 없다
         }

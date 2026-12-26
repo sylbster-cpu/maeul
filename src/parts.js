@@ -69,6 +69,7 @@ export const MAX_LEVEL = 3;
 //   'rug'   가구 아래에 깔리는 것
 //   'top'   탁자나 수납장 위에 올려놓는 소품. 받치는 가구에는 surface (윗면 높이) 가 있어야 한다
 //   'wall'  방의 벽에 거는 것.  span 은 벽을 따라 차지하는 칸 수, hang 은 거는 높이
+// sits 는 바닥에도, 탁자나 수납장 위에도 놓이는 작은 물건(2026-12-27. 만든 음식을 탁자에 놓으면 탁자 뒤 바닥에 놓였다). 놓은 자리에 윗면이 있는 가구가 있으면 그 위에 올라간다
 // offset 은 모델을 옮기는 값 [x, y, z], scale 은 크기 배율
 // seat 가 있는 가구에는 앉을 수 있다. h 는 앉는 면의 높이, z 는 앉는 자리가 가운데에서 앞으로 나온 거리,
 //   x 는 앉는 자리들의 좌우 위치 (없으면 가운데 한 자리). 모두 모델 단위다
@@ -108,22 +109,22 @@ export const PARTS = {
   // found 는 채집 기록의 종류, bounds 는 모델이 없을 때 쓰는 걷기 충돌 크기(모델 단위).
   // 가진 수만큼만 놓을 수 있다. 그 제한은 집 규칙(state.js)이 아니라 놓는 사람의 조작(history.js guard, gathering.js)에서 본다.
   // 집 규칙에 두면 불러오기·공유 링크·친구 집 구경에서 놓인 것이 지워지기 때문이다
-  found_pinecone: { label: '솔방울', size: [1, 1], found: 'pinecone', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.7, 0.24] } },
-  found_mushroom: { label: '작은 버섯', size: [1, 1], found: 'mushroom', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.55, 0.24] } },
-  found_feather: { label: '새 깃털', size: [1, 1], found: 'feather', bounds: { min: [-0.45, 0, -0.12], max: [0.45, 0.2, 0.12] } },
+  found_pinecone: { label: '솔방울', size: [1, 1], sits: true, found: 'pinecone', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.7, 0.24] } },
+  found_mushroom: { label: '작은 버섯', size: [1, 1], sits: true, found: 'mushroom', bounds: { min: [-0.24, 0, -0.24], max: [0.24, 0.55, 0.24] } },
+  found_feather: { label: '새 깃털', size: [1, 1], sits: true, found: 'feather', bounds: { min: [-0.45, 0, -0.12], max: [0.45, 0.2, 0.12] } },
   // 밭에서 거둔 것으로 만든 것 (11단계, 2026-12-16 사용자 결정 "집과 공동 쉼터 둘 다에 놓기"). 바닥 한 칸에 놓는다. 코드로 그린다(farm-model.js).
   // made 는 농사 기록의 만든 것(farming.js MAKES 의 이름, 부품 이름과 같다). 만든 수만큼만 놓는다. 주운 것처럼 그 제한은 놓는 사람의 조작에서만 본다(farm-goods.js).
   // 같은 이름이 공동 쉼터의 가구 종류이기도 하다(shelter-state.js SHELTER_KINDS). scale 은 그릴 때의 배율
-  turnip_basket: { label: '순무 바구니', size: [1, 1], made: 'turnip_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
-  berry_basket: { label: '딸기 바구니', size: [1, 1], made: 'berry_basket', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.5, 0.3] } },
-  sunflower_vase: { label: '해바라기 화병', size: [1, 1], made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
+  turnip_basket: { label: '순무 바구니', size: [1, 1], sits: true, made: 'turnip_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
+  berry_basket: { label: '딸기 바구니', size: [1, 1], sits: true, made: 'berry_basket', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.5, 0.3] } },
+  sunflower_vase: { label: '해바라기 화병', size: [1, 1], sits: true, made: 'sunflower_vase', scale: 1.6, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1.4, 0.25] } },
   // 낚은 고등어와 거둔 순무로 만든다(2026-12-17 사용자 결정 "낚시와 농사 잇기"). 12-19 부터 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다. farming.js MAKES 의 noShare)
-  mackerel_stew: { label: '고등어 조림', size: [1, 1], made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  mackerel_stew: { label: '고등어 조림', size: [1, 1], sits: true, made: 'mackerel_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
   // 연못에서 낚은 붕어와 거둔 순무로 만든다(2026-12-22 사용자 결정 "붕어찜 추가"). 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다)
-  crucian_stew: { label: '붕어찜', size: [1, 1], made: 'crucian_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  crucian_stew: { label: '붕어찜', size: [1, 1], sits: true, made: 'crucian_stew', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
   // 낚은 물고기만으로 만든다(2026-12-22 사용자 결정 "요리 추가"). 공동 쉼터에도 놓는다(씨앗은 나눠 주지 않는다)
-  porgy_grill: { label: '감성돔 구이', size: [1, 1], made: 'porgy_grill', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
-  medaka_bowl: { label: '송사리 어항', size: [1, 1], made: 'medaka_bowl', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.62, 0.3] } },
+  porgy_grill: { label: '감성돔 구이', size: [1, 1], sits: true, made: 'porgy_grill', scale: 1.5, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.5, 0.34] } },
+  medaka_bowl: { label: '송사리 어항', size: [1, 1], sits: true, made: 'medaka_bowl', scale: 1.5, bounds: { min: [-0.3, 0, -0.3], max: [0.3, 0.62, 0.3] } },
   // 장터에서 산 것과 친구가 된 주민이 준 것(2026-12-24, 15단계). good 은 농사 기록의 goods 이름(market.js GOODS, 부품 이름과 같다). 가진 수만큼만 놓는다(farm-goods.js).
   // 집에만 놓는다. 코드로 그린다(market-model.js)
   pinwheel: { label: '바람개비', size: [1, 1], good: 'pinwheel', scale: 1.4, bounds: { min: [-0.28, 0, -0.2], max: [0.28, 1.21, 0.2] } },
@@ -133,7 +134,7 @@ export const PARTS = {
   lantern: { label: '청사초롱', size: [1, 1], good: 'lantern', scale: 1.3, bounds: { min: [-0.19, 0, -0.19], max: [0.37, 1.2, 0.19] } },
   low_bench: { label: '평상', size: [2, 1], good: 'low_bench', bounds: { min: [-0.92, 0, -0.42], max: [0.92, 0.4, 0.42] }, seat: { h: 0.4, z: 0.1, x: [-0.48, 0.42] } },
   scarecrow: { label: '허수아비', size: [1, 1], good: 'scarecrow', scale: 1.15, bounds: { min: [-0.42, 0, -0.25], max: [0.42, 1.2, 0.25] } },
-  shell_lamp: { label: '조개등', size: [1, 1], good: 'shell_lamp', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.5, 0.26] } },
+  shell_lamp: { label: '조개등', size: [1, 1], sits: true, good: 'shell_lamp', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.5, 0.26] } },
   telescope: { label: '망원경', size: [1, 1], good: 'telescope', scale: 1.3, bounds: { min: [-0.28, -0.01, -0.37], max: [0.28, 1.1, 0.3] } },
   // 장터의 큰 물건(2026-12-25, market.js BIG). 코드로 그린다(big-model.js)
   stone_lantern: { label: '석등', size: [1, 1], good: 'stone_lantern', scale: 1.25, bounds: { min: [-0.38, -0.03, -0.38], max: [0.38, 1.37, 0.38] } },
@@ -144,21 +145,21 @@ export const PARTS = {
   vine_pavilion: { label: '덩굴 정자', size: [3, 3], good: 'vine_pavilion', bounds: { min: [-1.44, 0, -1.44], max: [1.44, 2.58, 1.44] }, seat: { h: 0.58, z: 0.78, x: [-0.7, 0, 0.7] } },
   // 농원에서 거둔 것으로 만든 것(2026-12-24, 16단계). care 는 농원 기록의 만든 것(care.js CARE_MAKES, 부품 이름과 같다). 만든 수만큼만 놓는다(farm-goods.js).
   // 집에만 놓는다(공동 쉼터의 가구 종류는 운영 규칙에 있다). 코드로 그린다(care-model.js)
-  apple_basket: { label: '사과 바구니', size: [1, 1], care: 'apple_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
-  honey_pot: { label: '꿀단지', size: [1, 1], care: 'honey_pot', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.66, 0.26] } },
-  apple_pie: { label: '꿀사과 파이', size: [1, 1], care: 'apple_pie', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.4, 0.32] } },
+  apple_basket: { label: '사과 바구니', size: [1, 1], sits: true, care: 'apple_basket', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.6, 0.32] } },
+  honey_pot: { label: '꿀단지', size: [1, 1], sits: true, care: 'honey_pot', scale: 1.5, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 0.66, 0.26] } },
+  apple_pie: { label: '꿀사과 파이', size: [1, 1], sits: true, care: 'apple_pie', scale: 1.5, bounds: { min: [-0.32, 0, -0.32], max: [0.32, 0.4, 0.32] } },
   wool_cushion: { label: '양털 방석', size: [1, 1], care: 'wool_cushion', scale: 1.4, bounds: { min: [-0.34, 0, -0.34], max: [0.34, 0.24, 0.34] } },
   wool_rug: { label: '양털 깔개', size: [2, 2], care: 'wool_rug', layer: 'rug', bounds: { min: [-0.95, 0, -0.95], max: [0.95, 0.06, 0.95] } },
   // 조개섬에서 찾은 것으로 만든 것(2026-12-24, 17단계). isle 은 섬 기록의 만든 것(isle.js ISLE_MAKES, 부품 이름과 같다). 만든 수만큼만, 집에만 놓는다. 코드로 그린다(isle-model.js)
-  shell_chime: { label: '소라 풍경', size: [1, 1], isle: 'shell_chime', scale: 1.4, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1, 0.25] } },
-  moss_jar: { label: '이끼 유리병', size: [1, 1], isle: 'moss_jar', scale: 1.5, bounds: { min: [-0.22, 0, -0.22], max: [0.22, 0.56, 0.22] } },
-  fossil_slab: { label: '화석 돌판', size: [1, 1], isle: 'fossil_slab', scale: 1.2, bounds: { min: [-0.38, 0, -0.2], max: [0.36, 0.82, 0.22] } },
-  crystal_lamp: { label: '수정 등', size: [1, 1], isle: 'crystal_lamp', scale: 1.3, bounds: { min: [-0.34, 0, -0.32], max: [0.34, 0.78, 0.32] } },
-  pearl_box: { label: '진주 보석함', size: [1, 1], isle: 'pearl_box', scale: 1.5, bounds: { min: [-0.25, 0, -0.3], max: [0.25, 0.48, 0.18] } },
+  shell_chime: { label: '소라 풍경', size: [1, 1], sits: true, isle: 'shell_chime', scale: 1.4, bounds: { min: [-0.25, 0, -0.25], max: [0.25, 1, 0.25] } },
+  moss_jar: { label: '이끼 유리병', size: [1, 1], sits: true, isle: 'moss_jar', scale: 1.5, bounds: { min: [-0.22, 0, -0.22], max: [0.22, 0.56, 0.22] } },
+  fossil_slab: { label: '화석 돌판', size: [1, 1], sits: true, isle: 'fossil_slab', scale: 1.2, bounds: { min: [-0.38, 0, -0.2], max: [0.36, 0.82, 0.22] } },
+  crystal_lamp: { label: '수정 등', size: [1, 1], sits: true, isle: 'crystal_lamp', scale: 1.3, bounds: { min: [-0.34, 0, -0.32], max: [0.34, 0.78, 0.32] } },
+  pearl_box: { label: '진주 보석함', size: [1, 1], sits: true, isle: 'pearl_box', scale: 1.5, bounds: { min: [-0.25, 0, -0.3], max: [0.25, 0.48, 0.18] } },
   // 그늘숲에서 얻은 것으로 만든 것(2026-12-24, 18단계). wood 는 그늘숲 기록의 만든 것(wood.js WOOD_MAKES, 부품 이름과 같다). 코드로 그린다(wood-model.js)
-  shade_lantern: { label: '그늘 등롱', size: [1, 1], wood: 'shade_lantern', scale: 1.4, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 1, 0.26] } },
-  moon_mobile: { label: '달빛 모빌', size: [1, 1], wood: 'moon_mobile', scale: 1.4, bounds: { min: [-0.34, 0, -0.24], max: [0.3, 1, 0.24] } },
-  horn_stand: { label: '별뿔 장식', size: [1, 1], wood: 'horn_stand', scale: 1.2, bounds: { min: [-0.4, 0, -0.16], max: [0.4, 0.9, 0.16] } },
+  shade_lantern: { label: '그늘 등롱', size: [1, 1], sits: true, wood: 'shade_lantern', scale: 1.4, bounds: { min: [-0.26, 0, -0.26], max: [0.26, 1, 0.26] } },
+  moon_mobile: { label: '달빛 모빌', size: [1, 1], sits: true, wood: 'moon_mobile', scale: 1.4, bounds: { min: [-0.34, 0, -0.24], max: [0.3, 1, 0.24] } },
+  horn_stand: { label: '별뿔 장식', size: [1, 1], sits: true, wood: 'horn_stand', scale: 1.2, bounds: { min: [-0.4, 0, -0.16], max: [0.4, 0.9, 0.16] } },
 };
 export const EXTRA_MODELS = [];
 // 공동 쉼터에서만 놓는, 주운 것으로 만든 가구(2026-12-06 사용자 결정 "재료를 써서 만듦". 드는 수는 gathering.js CRAFT).
