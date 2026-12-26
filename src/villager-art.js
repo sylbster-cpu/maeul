@@ -6,7 +6,9 @@ function faceFill(material){
   material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*${FACE_FILL.toFixed(3)};`);};
   material.customProgramCacheKey=()=>'villager-fill';
 }
-export function buildVillager(T, {coat=0xe5ad45}={}) {
+// rodHands: 낚싯대를 감싸 쥐는 손을 함께 만들지. 평소에는 보이지 않게 줄여 두지만 늘 그려져 한 사람 삼각형의 30%(7,522 가운데 2,280)였다.
+// 낚시하지 않는 사람(친구, 주민, 쉼터·섬·그늘숲의 나)은 만들지 않는다(2026-12-26)
+export function buildVillager(T, {coat=0xe5ad45,rodHands=true}={}) {
   const root=new T.Group(); root.name='VillagerArt';
   const bones=[], rest=[], ids={};
   function joint(name,x,y,z,parent=null){
@@ -88,6 +90,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
     between(e,0xe5e5e5,[s*.377,.679,.015],[s*.382,.635,.018],.079,.075,1);
     ell(open,PA.skin,s*.382,.591,.025,.071,.101,.065,0,0,s*.05,0,12,8);
     ell(open,PA.skin,s*.344,.607,.061,.036,.052,.037,0,0,0,0,10,6);
+    if(!rodHands)continue;
     // 손잡이 축은 손의 로컬 +z. grip 관절을 중심으로 굽힌 손가락과 엄지를 둘러 놓는다.
     // 바깥 반지름 약 .080, 안쪽 약 .043: 지름 .09~.10인 손잡이를 감싼다.
     const gx=s*.382,gy=.567,gz=.076;
@@ -158,6 +161,7 @@ export function buildVillager(T, {coat=0xe5ad45}={}) {
   const bind=bones.map(b=>b.position.clone());
   // 게임이 위치/방향을 관리하고 이 함수는 주민의 관절만 움직인다. 초 단위 t.
   function setRodGrip(side,on){
+    if(!rodHands)on=false;
     // 0 스케일은 법선과 역행렬을 불안정하게 하므로 보이지 않을 만큼만 줄인다.
     bones[ids['openHand'+side]].scale.setScalar(on?.0001:1);
     bones[ids['rodHand'+side]].scale.setScalar(on?1:.0001);

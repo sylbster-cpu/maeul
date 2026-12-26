@@ -31,7 +31,7 @@ export function createMusicView(canvas){
   for(const [x,z] of [[1.4,.6],[-1.45,.65],[.9,-1.55]])mesh(scene,new THREE.DodecahedronGeometry(.18,0),stone,x,.08,z).scale.y=.6;
   addGroundBlooms(scene,[[-1.25,1.4,.38,9],[1.2,1.45,.4,9],[-1.8,-.3,.35,8],[1.65,-.5,.35,8]],{y:.004});
   let look=readLook(null);try{look=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
-  const figure=buildFigure({villager:villagerPreview(),coat:COATS[look.coat].color});scene.add(figure);figure.rotation.y=.24;
+  const figure=buildFigure({villager:villagerPreview(),rodHands:false,coat:COATS[look.coat].color});scene.add(figure);figure.rotation.y=.24;
   const art=figure.userData.villager;art?.setHair(HAIRS[look.hair].tint);
   const instrument=new THREE.Group();instrument.position.set(0,.94,art?.34:.46);instrument.rotation.x=-.18;if(art)instrument.scale.setScalar(.85);figure.add(instrument);
   mesh(instrument,new THREE.BoxGeometry(.59,.5,.13),edge,0,0,0);

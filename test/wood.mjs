@@ -11,7 +11,8 @@ export default async function woodTour(page, { out, logs }) {
   const ready = (kind) => page.waitForFunction((k) => window.__ready === true && !!window[k], kind, { timeout: 60000 });
   const saved = async () => { await page.waitForTimeout(250); return g((k) => JSON.parse(window.localStorage.getItem(k)), WOOD_KEY); }, text = () => page.locator('#message').textContent();
   const still = () => until(() => !window.__wood.busy && document.querySelectorAll('#actions button:not(:disabled)').length > 0);
-  const go = (key) => page.locator(`#actions [data-go=${key}]:not(:disabled)`).tap();
+  // 단추가 바뀐 뒤 0.4초는 잇달아 누르던 손을 막느라 누름을 받지 않는다(wood-play.js 의 press.until). 새 단추가 나온 다음 그만큼 지나고 누른다
+  const go = async (key) => { const b = page.locator(`#actions [data-go=${key}]:not(:disabled)`); await b.waitFor(); if (['deep', 'again', 'back'].includes(key)) await page.waitForTimeout(450); await b.tap(); };
   await ready('__game');
 
   // 1. 어귀를 누르면 그 앞으로 걸어가고, 단추로 들어간다

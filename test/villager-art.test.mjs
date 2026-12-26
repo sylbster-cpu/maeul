@@ -67,3 +67,15 @@ test('낚싯대 손잡이를 향해 손이 옮겨지고 낚싯대 좌표는 바�
     assert.deepEqual(rod.position.toArray(),before.toArray());assert.deepEqual(rod.quaternion.toArray(),q.toArray());
   }finally{art.dispose()}
 });
+test('낚시하지 않는 사람은 낚싯대 쥔 손을 그리지 않고, 나머지 모습은 그대로다',()=>{
+  const full=buildVillager(THREE),light=buildVillager(THREE,{rodHands:false});
+  try{
+    const shapes=art=>{const g=art.mesh.geometry,P=g.attributes.position,J=g.attributes.skinIndex,I=g.index,names=art.bones.map(b=>b.name),out=[];
+      for(let i=0;i<I.count;i+=3){const name=names[J.getX(I.getX(i))];if(name.startsWith('rodHand'))continue;out.push(name+[0,1,2].map(k=>{const v=I.getX(i+k);return [P.getX(v),P.getY(v),P.getZ(v)];}).join());}return out;};
+    assert.deepEqual(shapes(light),shapes(full));
+    assert.equal(light.stats.triangles,shapes(full).length);
+    assert.ok(light.stats.triangles<=full.stats.triangles*.71,`${light.stats.triangles}`);
+    assert.deepEqual(light.bones.map(b=>b.name),full.bones.map(b=>b.name));
+    light.setRodGrip('R',true);assert.equal(light.bones[light.ids.openHandR].scale.x,1,'쥔 손이 없으면 편 손이 남는다');
+  }finally{full.dispose();light.dispose();}
+});

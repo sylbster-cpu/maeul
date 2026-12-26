@@ -62,7 +62,7 @@ export function villagerPreview() {
 }
 
 // coat: 옷 색. 쉼터에서 친구를 표식 색으로 가려 보이게 할 때만 넘긴다
-export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {}) {
+export function buildFigure({ coat: coatColor = 0xf0a030, villager = false, rodHands = true } = {}) {
   const group = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf4cfa4, roughness: 0.9 });
@@ -125,7 +125,7 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {
   if (villager) {
     // 기존 조각은 몸짓 계산용으로 남기고 그리지 않는다. 새 모델 생성에 실패하면 그대로 보인다.
     try {
-      const art = buildVillager(THREE, { coat: coatColor });
+      const art = buildVillager(THREE, { coat: coatColor, rodHands });
       const legacy = new THREE.Group();
       legacy.name = 'LegacyFigureMotion';
       for (const child of [...group.children]) legacy.add(child);
@@ -142,13 +142,13 @@ export function buildFigure({ coat: coatColor = 0xf0a030, villager = false } = {
 // 바뀌지 않는 지형의 셈(아래 terrainSolid 들). 나와 친구, 마을 주민이 같은 땅을 걸으므로 함께 쓴다(주민마다 따로 셈하면 첫 걸음이 끊긴다. 2026-12-24)
 const terrain = new Map(), terrainEdges = new Map(), terrainNear = new Map();
 
-export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat }) {
+export function createCharacter({ view, store, assets, start, place: startPlace = 'yard', roomDimensions, solids = null, coat, rodHands = true }) {
   let ownLook=readLook(null);
   if(coat===undefined)try{ownLook=readLook(window.localStorage.getItem(LOOK_KEY));}catch{}
-  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview() });
+  const figure = buildFigure({ coat:coat===undefined?COATS[ownLook.coat].color:coat, villager: villagerPreview(), rodHands });
   if(coat===undefined)figure.userData.villager?.setHair(HAIRS[ownLook.hair].tint);
   view.scene.add(figure);
-  view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(view.js)
+  view.trackShadow?.(figure); // 걷거나 돌아설 때만 그림자를 매 화면 다시 그린다(shadow-pace.js)
   const pos = { x: start.x, z: start.z };
   let place = startPlace;
   let facing = Math.PI; // 처음에는 북쪽(집 쪽)을 본다
@@ -174,7 +174,7 @@ export function createCharacter({ view, store, assets, start, place: startPlace 
   let bowT = 9, bowK = 0; // 숙이기 시작한 뒤 흐른 시간, 지금 숙인 정도
   let waveT = 9, waveK = 0; // 손인사를 시작한 뒤 흐른 시간, 지금 손을 든 정도
   let clapT = 9, clapK = 0, claps = 0, clapOpen = 1; // 박수를 시작한 뒤 흐른 시간, 손을 올린 정도, 마주친 횟수(자동 시험이 읽는다), 손이 벌어진 정도
-  // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(view.js trackShadow).
+  // 숙일 때는 발이 아니라 몸통·머리가 움직이므로, 머리의 움직임으로 그림자를 다시 그릴 때를 알린다(shadow-pace.js).
   // 숨쉬기의 작은 오르내림은 문턱(0.015칸)을 넘지 않아 그림자를 더 그리게 하지 않는다
   view.trackShadow?.(figure.userData.upper[0]);
   const art = figure.userData.villager;
