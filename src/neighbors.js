@@ -15,12 +15,12 @@ import { FINDS as HUNT_FINDS, FIND_ORDER as HUNT_ORDER } from './hunt.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const spot = (x, z, place) => Object.freeze({ x, z, place });
-// coat: 상의 빛깔(내 상의, 친구 표식의 빛깔과 겹치지 않게), hair: 머리 빛깔의 배율(villager-art.js setHair), hat: 쓰는 것(neighbors-view.js)
+// coat: 상의 빛깔(내 상의, 친구 표식의 빛깔과 겹치지 않게), hair: 머리 빛깔의 배율(villager-art.js setHair), hat: 쓰는 것(neighbors-view.js), look: 머리 모양과 눈매(villager-art.js)
 // likes: 좋아하는 것(하나에 더 가까워진다). 처음부터 알려 주지 않고, 건네 본 뒤에 수첩에 적힌다
 // spots: 때마다 나와 있는 두 자리. 그 사이를 이따금 오간다. 자리의 조건은 test/neighbors.test.mjs 가 지킨다
 export const NEIGHBORS = Object.freeze({
   dani: Object.freeze({
-    label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.3, 1.12, 0.9]), hat: 'straw',
+    label: '단이', about: '밭과 부엌을 좋아하는 주민', coat: 0xd9764f, hair: Object.freeze([1.3, 1.12, 0.9]), hat: 'straw', look: 'braids',
     likes: Object.freeze(['strawberry', 'mushroom', 'goby', 'honey', 'moss']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(49.5, -32.5, '초원의 밭 옆'), spot(42.5, -33.5, '초원의 밭 옆')]),
@@ -30,7 +30,7 @@ export const NEIGHBORS = Object.freeze({
     }),
   }),
   haesol: Object.freeze({
-    label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.5, 0.56, 0.66]), hat: 'cap',
+    label: '해솔', about: '바다와 물고기를 좋아하는 주민', coat: 0x2f6f8f, hair: Object.freeze([0.5, 0.56, 0.66]), hat: 'cap', look: 'short',
     likes: Object.freeze(['mackerel', 'pinecone', 'turnip', 'apple', 'pearl']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(16.5, 28.5, '바닷가'), spot(19.5, 28.5, '바닷가')]),
@@ -40,7 +40,7 @@ export const NEIGHBORS = Object.freeze({
     }),
   }),
   boreum: Object.freeze({
-    label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.55, 1.75, 1.9]), hat: 'scarf',
+    label: '보름', about: '풀숲과 밤하늘을 좋아하는 주민', coat: 0x7a5c9e, hair: Object.freeze([1.55, 1.75, 1.9]), hat: 'scarf', look: 'curls',
     likes: Object.freeze(['sunflower', 'feather', 'medaka', 'wool', 'thread']),
     spots: Object.freeze({
       dawn: Object.freeze([spot(31.5, -28.5, '초원 어귀'), spot(33.5, -29.5, '초원 어귀')]),

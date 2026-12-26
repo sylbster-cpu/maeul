@@ -79,3 +79,16 @@ test('낚시하지 않는 사람은 낚싯대 쥔 손을 그리지 않고, 나�
     light.setRodGrip('R',true);assert.equal(light.bones[light.ids.openHandR].scale.x,1,'쥔 손이 없으면 편 손이 남는다');
   }finally{full.dispose();light.dispose();}
 });
+
+test('주민 셋은 머리와 눈매가 저마다 다르고 모양이 온전하다', async () => {
+  const { NEIGHBORS } = await import('../src/neighbors.js'), seen = new Set();
+  for (const who of Object.keys(NEIGHBORS)) {
+    const { look } = NEIGHBORS[who]; assert.ok(['braids', 'short', 'curls'].includes(look), who); seen.add(look);
+    const art = buildVillager(THREE, { rodHands: false, look }), p = art.mesh.geometry.attributes.position.array, n = art.mesh.geometry.attributes.normal.array;
+    assert.ok(p.every(Number.isFinite) && n.every(Number.isFinite), `${who} 의 좌표`);
+    assert.ok(art.stats.triangles < 8600, `${who} ${art.stats.triangles}`);
+    for (const id of ['eyeL', 'eyeR', 'mouth', 'browL']) assert.ok(art.bones[art.ids[id]], id);
+    art.dispose();
+  }
+  assert.equal(seen.size, 3);
+});
