@@ -7,6 +7,7 @@ import { ORCHARD, LINKS } from './commons.js';
 import { solid, at, box, cyl, ball, bake } from './market-model.js';
 import { apple, buildSheep, buildHive } from './care-model.js';
 import { surfaceMap, canopyGeometry, blossomGeometry } from './art-style.js';
+import { lawnGeometry } from './nature-art.js';
 import { seededRandom } from './forest.js';
 import { seasonColor, seasonTint, seasonGround, seasonMark } from './season.js';
 
@@ -21,8 +22,8 @@ export function createCareView(parent, calm = false) {
   const near = new THREE.Group(); root.add(near);
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, ...extra });
   const rand = seededRandom(20261224), w = ORCHARD.x1 - ORCHARD.x0, d = ORCHARD.z1 - ORCHARD.z0, cx = (ORCHARD.x0 + ORCHARD.x1) / 2, cz = (ORCHARD.z0 + ORCHARD.z1) / 2;
-  const groundMat = mat(GROUND, { map: surfaceMap('grass', w + 1.4, d + 1.4) });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.4, d + 1.4), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.047, cz); ground.receiveShadow = true; root.add(ground);
+  const groundMat = mat(GROUND, { map: surfaceMap('grass', w + 1.4, d + 1.4), vertexColors: true, transparent: true, depthWrite: false });
+  const ground = new THREE.Mesh(lawnGeometry(THREE, w + 1.4, d + 1.4), groundMat); ground.renderOrder = -2; ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.047, cz); ground.receiveShadow = true; root.add(ground);
 
   // ---- 움직이지 않는 것: 울타리, 나무 밑동, 벌통 받침, 양의 물통과 건초 ----
   const fixed = new THREE.Group();

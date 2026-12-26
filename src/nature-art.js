@@ -56,6 +56,27 @@ export function lawnGeometry(T,w,d,{round=3,fade=1.1}={}){
  }
  return geometry(T,pos,idx,col,uv);
 }
+// 흙길과 숲 바닥의 띠. 가운데는 또렷하고 양옆과 두 끝이 옅어진다(2026-12-26. 전에는 칼로 자른 띠였다).
+// line: [{x,z,tx,tz}] 가운데 선의 점과 나아가는 방향(길이 1). 위를 보게 감는다. 비치는 재질에 vertexColors 와 depthWrite:false 로 쓴다
+export function softRibbon(T,line,half,{fade=.3,wild=.12,ends=.9}={}){
+ const pos=[],col=[],idx=[],first=line[0],last=line.at(-1),rows=line.map((p,i)=>({...p,k:1,a:1,i}));
+ // 두 끝: 조금 더 나아가며 좁아지고 사라진다
+ const cap=(p,way,i)=>[[.45,.86,.62],[1,.5,0]].map(([d,k,a],n)=>({...p,x:p.x+p.tx*way*ends*d,z:p.z+p.tz*way*ends*d,k,a,i:i+way*(n+1)}));
+ const all=[...cap(first,-1,0).reverse(),...rows,...cap(last,1,rows.length-1)];
+ all.forEach(({x,z,tx,tz,k,a,i},row)=>{
+   for(const [side,out] of [[1,1],[1,0],[-1,0],[-1,1]]){
+     const rough=wild*(Math.sin(i*1.7+side*2)+.7*Math.cos(i*4.1+side)),w=side*k*(half+(out?fade+rough:rough*.5));
+     pos.push(x-tz*w,0,z+tx*w);col.push(1,1,1,out?0:a);
+   }
+   if(row)for(let c=0;c<3;c++){const q=(row-1)*4+c;idx.push(q,q+4,q+1,q+1,q+4,q+5);}
+ });
+ return geometry(T,pos,idx,col);
+}
+// 네모(가운데 x, z 와 크기 w, d)를 긴 쪽으로 지나는 곧은 흙길
+export function straightPath(T,x,z,w,d,soft){
+ const along=w>=d,len=along?w:d,n=Math.max(2,Math.ceil(len/.5));
+ return softRibbon(T,Array.from({length:n+1},(_,i)=>{const k=len*(i/n-.5);return along?{x:x+k,z,tx:1,tz:0}:{x,z:z+k,tx:0,tz:1};}),Math.min(w,d)/2,soft);
+}
 // 강돌과 바위는 같은 낮은 기하를 쓰되 표면의 둥근 윤곽과 아래쪽 음영을 만든다.
 export function roundedRockGeometry(T,radius=1){
  const g=new T.IcosahedronGeometry(radius,1),p=g.attributes.position,colors=[];

@@ -2,7 +2,7 @@
 // 걷기와 카메라는 이 파일이 아니라 character.js 와 view.js 가 맡는다. 여기 있는 것은 누르는 대상이 아니다.
 import * as THREE from './three.js';
 import { surfaceMap, canopyGeometry, blossomGeometry, worldUV } from './art-style.js';
-import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration } from './nature-art.js';
+import { roundedRockGeometry,treeTrunkGeometry,compactVisibleDecoration,lawnGeometry,softRibbon } from './nature-art.js';
 import { lowDetail } from './render-detail.js';
 import { FARM } from './farming.js';
 import { SIGN_FONT, whenFont } from './sign-font.js';
@@ -12,23 +12,14 @@ import { addWind } from './wind-shader.js';
 import { seasonColor, seasonTint, seasonGround } from './season.js';
 
 const SEED = 20261209;
+// 가장자리가 옅어지는 땅과 길의 재질. 땅(-2), 길(-1), 다른 비치는 것(0)의 차례로 그린다
+const SOFT = { vertexColors: true, transparent: true, depthWrite: false };
 
 // 꺾이는 점들을 부드럽게 이은 폭 2×half 의 띠
 function ribbon(points, half, step = 0.5) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'catmullrom', 0.5);
   const n = Math.max(2, Math.ceil(curve.getLength() / step));
-  const pos = [], idx = [];
-  for (let i = 0; i <= n; i++) {
-    const p = curve.getPointAt(i / n), t = curve.getTangentAt(i / n);
-    const nx = -t.z, nz = t.x;
-    pos.push(p.x + nx * half, 0, p.z + nz * half, p.x - nx * half, 0, p.z - nz * half);
-    if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
-  return geo;
+  return softRibbon(THREE, Array.from({ length: n + 1 }, (_, i) => { const p = curve.getPointAt(i / n), t = curve.getTangentAt(i / n); return { x: p.x, z: p.z, tx: t.x, tz: t.z }; }), half);
 }
 
 // 팻말의 글씨. 화살표는 글꼴에 기대지 않고 세모로 그린다. 모든 팻말의 앞뒤를 그림 한 장에 이어 그려 한 번에 그리게 한다(광장의 그리기 수. test/render-budget.mjs)
@@ -107,8 +98,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
   const inLink = (x, z, pad = 0.9) => LINKS.some((l) => x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad);
 
   // ---- 흙길 ----
-  const pathMat = mat(0xc5ab7e,{map:surfaceMap('sand')});
-  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(worldUV(ribbon(line, COMMON_PATH_HALF)), pathMat); m.position.y = -0.033; m.receiveShadow = true; group.add(m); }
+  const pathMat = mat(0xc5ab7e,{map:surfaceMap('sand'),...SOFT});
+  for (const line of COMMON_PATHS) { const m = new THREE.Mesh(worldUV(ribbon(line, COMMON_PATH_HALF)), pathMat); m.position.y = -0.033; m.renderOrder = -1; m.receiveShadow = true; group.add(m); }
 
   // ---- 광장: 돌바닥, 낮은 울타리 나무, 분수, 벤치, 화단 ----
   const pw = PLAZA.x1 - PLAZA.x0, pd = PLAZA.z1 - PLAZA.z0, pcx = (PLAZA.x0 + PLAZA.x1) / 2, pcz = (PLAZA.z0 + PLAZA.z1) / 2;
@@ -178,8 +169,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
 
   // ---- 초원: 밝은 풀밭, 둘레의 덤불, 네 서식처 ----
   const mw = MEADOW.x1 - MEADOW.x0, md = MEADOW.z1 - MEADOW.z0, mcx = (MEADOW.x0 + MEADOW.x1) / 2, mcz = (MEADOW.z0 + MEADOW.z1) / 2;
-  const meadowMat = mat(MEADOW_GROUND,{map:surfaceMap('grass',mw+1.4,md+1.4)});
-  flatOn(new THREE.PlaneGeometry(mw + 1.4, md + 1.4), meadowMat, mcx, -0.048, mcz);
+  const meadowMat = mat(MEADOW_GROUND,{map:surfaceMap('grass',mw+1.4,md+1.4),...SOFT});
+  flatOn(lawnGeometry(THREE, mw + 1.4, md + 1.4), meadowMat, mcx, -0.048, mcz).renderOrder = -2;
   // 둘레의 덤불(걷는 범위 바로 밖). 길이 드나드는 곳은 비운다
   const bushes = [];
   const BUSH = [0x4c8a48, 0x5e9a4a, 0x3d7a44];
