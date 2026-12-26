@@ -24,7 +24,7 @@ const MOODS = [
   { leaf: 0x53609c, floor: 0x5a6a9e, sky: 0xc2ccff, ground: 0x44507a, back: 0x141a36, sun: 1.5 },
 ];
 const WARN = 0xf4b740, HOT = 0xf0703a, GOLD = 0xfff0a0;
-const flatMat = (color, opacity, opts = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, ...opts });
+const flatMat = (color, opacity, opts = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...opts });
 
 export function createWoodView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

@@ -82,6 +82,7 @@ export default async function upkeepTour(page, { out, logs }) {
       await frames(3);
     }
   };
+  await page.waitForFunction(() => window.__game.warmUp.state.left === 0, null, { timeout: 120000 }); // 미리 올려 두는 무늬(src/warm-up.js)가 다 올라간 다음부터 센다
   await cycle(); // 벽지·바닥 무늬를 한 번씩 만들어 둔다 (이것들은 다시 쓰려고 남긴다)
   const before = await memory();
   for (let k = 0; k < 4; k++) await cycle();

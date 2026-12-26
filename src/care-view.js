@@ -53,7 +53,7 @@ export function createCareView(parent, calm = false) {
   const hidden = new THREE.MeshBasicMaterial({ visible: false }), targets = {};
   const target = (key, geo, y, x, z) => { const g = new THREE.Group(); g.name = 'CareTarget'; g.userData.special = `life:${key}`; g.position.set(x, 0, z); const m = new THREE.Mesh(geo, hidden); m.position.y = y; g.add(m); near.add(g); targets[key] = g; return g; };
   const ringGeo = new THREE.RingGeometry(0.86, 0.96, 28); ringGeo.rotateX(-Math.PI / 2);
-  const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
   const ready = new THREE.InstancedMesh(ringGeo, ringMat(READY), TREE_SPOTS.length + HIVE_ORDER.length + SHEEP.length); ready.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0, cz), Math.hypot(w, d) / 2 + 1); ready.count = 0; near.add(ready); // 자리가 매 화면 바뀌므로 경계는 농원 전체로 정해 둔다
   const chosen = new THREE.Mesh(ringGeo, ringMat(PICK)); chosen.visible = false; near.add(chosen);
 
