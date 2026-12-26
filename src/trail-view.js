@@ -62,8 +62,6 @@ function buildShelterHouse() {
   // 박공 가운데의 둥근 창
   add(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 16).rotateZ(Math.PI / 2), glow, front + 0.03, WALL + 0.62, 0);
   add(new THREE.BoxGeometry(0.75, 0.12, 1.5), stoneMat, front + 0.42, 0.05, 0);
-  add(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), trimMat, front + 0.75, 0.75, 1.05);
-  add(new THREE.SphereGeometry(0.15, 10, 8), glow, front + 0.75, 1.58, 1.05);
   fuse(g); g.traverse((o) => { o.userData.special = 'shelter'; });
   return g;
 }

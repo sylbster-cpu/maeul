@@ -692,6 +692,7 @@ jobs:
           # 끌어서 걷기와 할 일 단추의 자리, 왼손(2026-12-26)
           run_tour lead 390 844 test/lead.mjs / 300
           run_tour lead-landscape 844 390 test/lead.mjs / 300
+          run_tour gates 390 844 test/gates.mjs / 200
           run_tour deeds 390 844 test/deeds.mjs / 300
           run_tour deeds-landscape 844 390 test/deeds.mjs / 300
           # 깊은 숲(사냥, 2026-12-26)

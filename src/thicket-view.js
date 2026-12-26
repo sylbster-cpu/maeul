@@ -9,13 +9,26 @@ import { buildGate } from './wood-model.js';
 import { seasonColor, seasonMark } from './season.js';
 
 const PICK = 0xfff2c4;
+// 문 안으로 엿보이는 곳(2026-12-26). 그늘숲은 보랏빛 어둠과 푸른 반딧불, 깊은 숲은 나무 사이로 드는 햇살이다
+function inside(dusk) {
+  const c = document.createElement('canvas'), w = c.width = 128, h = c.height = 256, x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, h);
+  for (const [at, color] of dusk ? [[0, '#241b45'], [0.5, '#54418f'], [0.72, '#3a2f6b'], [1, '#1b1a33']] : [[0, '#7fa04c'], [0.42, '#fbf0b0'], [0.66, '#cfd67e'], [1, '#6d8a45']]) g.addColorStop(at, color); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  if (!dusk) { x.fillStyle = 'rgba(255,252,214,0.55)'; for (const [a, b] of [[14, 20], [50, 16], [84, 22]]) { x.beginPath(); x.moveTo(a + 26, 0); x.lineTo(a + 26 + b, 0); x.lineTo(a + b * 0.8 - 8, h); x.lineTo(a - 26, h); x.fill(); } }
+  x.fillStyle = dusk ? '#8a78c9' : '#d9b983'; x.beginPath(); x.moveTo(24, h); x.quadraticCurveTo(70, 205, 58, 158); x.lineTo(68, 158); x.quadraticCurveTo(92, 205, 106, h); x.fill(); // 안쪽으로 굽어 드는 길
+  for (const [a, b, far] of [[6, 13, 0], [30, 8, 1], [92, 8, 1], [108, 15, 0]]) { x.fillStyle = dusk ? (far ? '#3b2f6e' : '#1d1838') : far ? '#93a35c' : '#5d6b3a'; x.fillRect(a, 0, b, h * (far ? 0.66 : 0.86)); }
+  if (dusk) for (const [a, b, r] of [[46, 96, 4], [78, 74, 3], [60, 132, 3], [84, 150, 4], [40, 158, 3], [70, 108, 2]]) { const f = x.createRadialGradient(a, b, 0, a, b, r * 3.4); f.addColorStop(0, '#e6fbff'); f.addColorStop(0.35, '#7fd8ff'); f.addColorStop(1, 'rgba(110,190,255,0)'); x.fillStyle = f; x.fillRect(a - r * 4, b - r * 4, r * 8, r * 8); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export const createThicketView = (parent, calm = false) => createGateView(parent, calm, { spot: THICKET, name: 'Thicket', key: 'life:thicket', leaf: 0x4d7a58, dusk: true });
 export const createDeepwoodView = (parent, calm = false) => createGateView(parent, calm, { spot: DEEPWOOD, name: 'Deepwood', key: 'life:deepwood', leaf: 0x6f9f52 });
 // dusk: 버섯이 빛나고 안쪽에서 눈이 깜박인다(그늘숲)
 function createGateView(parent, calm, { spot, name, key, leaf, dusk = false }) {
   const root = new THREE.Group(); root.name = name; root.visible = false; root.position.set(spot.x, 0, spot.z); parent.add(root);
-  let gate = null; const stones = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = rock(0.27, 0xb9b29c, 1.25, 0.16, 0.85, i); m.position.set((i % 2 - 0.5) * 0.45, 0.01, 2.9 - i * 0.55); stones.add(m); } root.add(bake(stones)); stones.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-  const dark = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: dusk ? 0x14241f : 0x2f4a2c, transparent: true, opacity: dusk ? 0.86 : 0.7 })); dark.scale.set(0.98, 1.9, 1); dark.position.set(0, 0.25, -0.12); root.add(dark);
+  let gate = null; const stones = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = rock(0.27, 0xb9b29c, 1.25, 0.16, 0.85, i); m.position.set((i % 2 - 0.5) * 0.45, 0.01, 2.9 - i * 0.55); stones.add(m); }
+  // 깊은 숲 앞에는 짐승이 드나든 발자국이 있다(갈라진 두 발굽)
+  if (!dusk) for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.075, 8), new THREE.MeshStandardMaterial({ color: 0x5b452c, roughness: 1 })); m.scale.set(0.62, 1.25, 1); m.rotation.set(-Math.PI / 2, 0, s * 0.16); m.position.set(0.78 + (i % 2 ? 0.17 : -0.17) + s * 0.055 - i * 0.03, 0.018, 0.75 + i * 0.36); stones.add(m); }
+  root.add(bake(stones)); stones.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ map: inside(dusk), transparent: true })); dark.scale.set(0.98, 1.9, 1); dark.position.set(0, 0.25, -0.12); root.add(dark);
   // 안쪽에서 깜박이는 눈 둘. 무섭지 않게 이따금만 보인다
   const eyes = new THREE.Group(); for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0a8 })); m.scale.y = 1.3; m.position.set(s * 0.1, 0.85, -0.02); eyes.add(m); } eyes.visible = dusk && calm; root.add(eyes);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.76, 28), new THREE.MeshBasicMaterial({ color: PICK, transparent: true, opacity: 0.9, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(spot.stand.x - spot.x, 0.02, spot.stand.z - spot.z); ring.visible = false; root.add(ring);
