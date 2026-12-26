@@ -56,6 +56,18 @@ export default async function shadowTour(page, { out, logs }) {
   const plain = await cover(SPOTS, 1), wide = await cover(SPOTS, 9);
   say('화면에 보이는 땅을 그림자의 범위가 덮는다(집 앞에서 초원까지)', plain.every(([, far]) => far > 0.3 && far < 1.12), JSON.stringify(plain));
   say('벌려서 가장 넓게 보아도 그림자의 범위가 화면을 덮는다', wide.every(([, far]) => far > 0.3 && far < 1.12), JSON.stringify(wide));
+  // 먼 곳에서 「집 안으로」를 눌러 들어가도 방이 그림자의 범위 안이다(방의 네 구석을 본다). 나오면 다시 마당을 덮는다
+  const rooms = [];
+  for (const [name, x, z] of [['나루', 22.5, 29.5], ['연못가', 24.6, 18], ['초원', 46, -28]]) {
+    await g(([a, b]) => { window.__game.character.setPlace('yard', a, b, 0); window.__game.view.snapFocus(a, b); }, [x, z]); await frames(4);
+    await g(() => window.__game.travel.toggle()); await page.waitForFunction(() => window.__game.view.place === 'main', null, { timeout: 10000 }); await frames(4);
+    rooms.push([name, await g(async () => {
+      const THREE = await import('./src/three.js'), { LEVELS } = await import('./src/parts.js'), { view, store } = window.__game, [w, h] = LEVELS[store.state.house.level].room; let sun = null; view.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sun = o; });
+      sun.shadow.camera.updateMatrixWorld(); return +Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([a, b]) => { const p = new THREE.Vector3(a, 0, b).project(sun.shadow.camera); return Math.max(Math.abs(p.x), Math.abs(p.y)); })).toFixed(2);
+    })]);
+    await g(() => window.__game.travel.toggle()); await page.waitForFunction(() => window.__game.view.place === 'yard', null, { timeout: 10000 });
+  }
+  say('먼 곳에서 단추로 집에 들어가도 방이 그림자의 범위 안이다', rooms.every(([, far]) => far > 0 && far < 0.9), JSON.stringify(rooms));
   await g(() => { window.__game.character.setPlace('yard', 6, 18, 0); window.__game.view.snapFocus(6, 18); }); await frames(20);
 
   // 2. 장면이 바뀌면 곧 다시 그린다(장면이 바뀐 다음 화면에 일부러 다시 그린 횟수가 는다)

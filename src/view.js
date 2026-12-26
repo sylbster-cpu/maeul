@@ -1284,11 +1284,13 @@ export function createView({ canvas, assets, store }) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
         if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
       }
-      // 내려다보는 카메라에서는 그림자의 범위가 화면의 가운데를 따라간다(4칸 넘게 움직였을 때만 옮긴다. 꾸미는 동안에는 화면이 주인공에게서 떨어진다). 전에는 마당 가운데에서 20칸 안이면 마당에 두었는데,
+      // 내려다보는 카메라에서는 그림자의 범위가 화면의 가운데를 따라간다(4칸 넘게 움직였을 때만 옮긴다. 낚시의 가까이 보기처럼 화면이 주인공에게서 떨어질 때가 있다). 전에는 마당 가운데에서 20칸 안이면 마당에 두었는데,
       // 숲과 숲 어귀에서 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸으며, 문턱을 넘을 때 한꺼번에 나타났다(2026-12-26)
-      if (!chase.on && place === 'yard') {
+      // 집 안에서도 방의 가운데로 옮긴다. 옮기지 않으면 먼 곳에서 단추로 들어왔을 때 방에 그림자가 없다(독립 검토)
+      if (place !== 'yard') chase.shadowAt = null;
+      if (!chase.on || place !== 'yard') {
         const cx = Math.round(cam.focus.x / 4) * 4, cz = Math.round(cam.focus.z / 4) * 4;
-        const wide = Math.max(1, Math.ceil(cam.sizes.yard / BASE_SIZE * 4) / 4); // 두 손가락으로 벌려 넓게 보면 범위도 넓힌다
+        const wide = place === 'yard' ? Math.max(1, Math.ceil((cam.sizes.yard / BASE_SIZE - 0.05) * 4) / 4) : 1; // 두 손가락으로 벌려 넓게 보면 범위도 넓힌다. 조금 벌린 것(5%)은 그대로 둔다
         if (roam.x !== cx || roam.z !== cz || roam.wide !== wide) { Object.assign(roam, { x: cx, z: cz, wide }); shadowAround(cx, cz, reach * wide); }
       }
       if (markerLife > 0) {
