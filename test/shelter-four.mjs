@@ -58,12 +58,14 @@ export default async function (page, { out, logs }) {
   const spots = { wind: { x: 4.5, z: 6.5 }, star: { x: 6.5, z: 6.5 }, moon: { x: 5.5, z: 8.5 } };
   for (const m of FRIENDS) await say(m, spots[m], spots[m]);
   await page.waitForFunction(() => window.__shelter.together.present.length === 3);
-  await page.waitForTimeout(1500);
+  // 들어온 직후 열두 화면쯤은 친구들이 자리를 잡느라 그림자를 화면마다 그린다. 느린 기기에서는 몇 초이므로 시간이 아니라 화면 수로 기다린다
+  const drawn = (n) => page.evaluate((n) => { const v = window.__shelter.view, from = v.shadows.shadowFrames; return new Promise((done) => { const look = () => (v.shadows.shadowFrames >= from + n ? done() : requestAnimationFrame(look)); look(); }); }, n);
+  await drawn(24);
   const tags = () => page.evaluate(() => [...document.querySelectorAll('#friend-tags .friend-tag')].map((el) => { const b = el.getBoundingClientRect(); return { mark: el.dataset.mark, hidden: el.hidden, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));
   const inside = (list) => list.every((t) => t.l >= 0 && t.r <= page.viewportSize().width && t.t >= 0 && t.b <= page.viewportSize().height);
   const shown = (await tags()).filter((t) => !t.hidden);
   ok('친구 셋이 이름표와 함께 화면 안에 보인다', shown.length === 3 && inside(shown), JSON.stringify(shown));
-  await page.evaluate(() => { window.__gl.length = 0; }); await page.waitForFunction(() => window.__gl.length >= 5);
+  await page.evaluate(() => { window.__gl.length = 0; }); await page.waitForFunction(() => window.__gl.length >= 15);
   const [calls, triangles] = await page.evaluate(() => [...window.__gl].sort((a, b) => a[0] - b[0])[window.__gl.length >> 1]);
   ok(`그리는 양이 한도 안이다(명령 ${calls}, 삼각형 ${triangles})`, calls <= BUDGET.calls && triangles <= BUDGET.triangles);
   // 아무도 움직이지 않으면 그림자를 가끔만 다시 그린다(src/shadow-pace.js)
