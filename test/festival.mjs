@@ -52,25 +52,32 @@ export default async function festivalTour(page, { out, logs }) {
       b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); b.click(); taps++;
     }, 60); setTimeout(() => { clearInterval(id); done({ kept: false, taps, slow }); }, 40000);
   }); });
+  // 그림과 첫 음과 제목도 쪽 안에서 미리 지켜본다. 곡은 5초 남짓이라, 느린 기계에서는 시험이 물으러 오가는 사이에 지나간다(2026-12-26 CI)
+  // 캔버스에 그려지는 것: 북 가죽, 북통, 길, 등불의 종이, 켜진 등불
+  await g((title) => { window.__watch = new Promise((done) => {
+    const c = document.getElementById('ui-canvas'), found = new Set(), from = performance.now(); let gap = null, titled = false, looked = 0;
+    const look = () => { const el = document.getElementById('fest-drum'); if (!el) return; const k = c.width / c.getBoundingClientRect().width, o = c.getBoundingClientRect(), r = el.getBoundingClientRect(), d = c.getContext('2d').getImageData((r.left - o.left) * k, (r.top - o.top) * k, r.width * k, r.height * k).data;
+      for (let i = 0; i < d.length; i += 4) { const h = (d[i] << 16 | d[i + 1] << 8 | d[i + 2]).toString(16); if (['f7ead0', 'a8562f', 'dfc79b', 'fffdf4', 'ffd980'].includes(h)) found.add(h); } };
+    const id = setInterval(() => { const f = window.__game.festival, s = f.show, at = performance.now();
+      if (s?.song === 0) { if (f.music.startsIn !== null) gap = Math.round(s.at + f.music.startsIn - s.beats[0]); titled ||= document.querySelector('.life-panel h2')?.textContent === `♪ ${title}`; }
+      if (s && found.size < 5 && at - looked > 120) { look(); looked = performance.now(); }
+      if (!s || at - from > 40000) { clearInterval(id); done({ found: [...found], gap, titled }); } }, 30);
+  }); }, MINE.title);
   // 첫 등불이 닿기 한참 전에 친 북. 쪽 안에서 때를 보고 바로 친다(기다렸다 치면 느린 기계에서 박자에 걸린다)
   const early = await g(() => { const s = window.__game.festival.show; document.getElementById('fest-drum').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })); return { at: s.at, first: s.beats[0], hits: window.__game.festival.show.hits }; });
   say('박자에서 벗어난 북은 등불을 켜지 않는다', early.at < early.first - 300 && early.hits === 0, early);
   // 진짜 손가락으로 친다(누르는 자리가 막히면 닿지 않는다). 북을 치면 캔버스의 북 가죽이 밝아진다
   const drumAt = await boxOf('#fest-drum'), strikes = () => g(() => window.__game.festival.show.strikes), was = await strikes(); await page.touchscreen.tap(drumAt.x + drumAt.w / 2, drumAt.y + drumAt.h * 0.7);
   say('손가락으로 띠를 누르면 북을 친다', await until((n) => window.__game.festival.show?.strikes === n, was + 1, 15000));
-  // 캔버스에 북과 다가오는 등불이 그려진다: 북 가죽, 북통, 길, 등불의 종이
-  const seen = await g(() => new Promise((done) => { const c = document.getElementById('ui-canvas'), k = c.width / c.getBoundingClientRect().width, o = c.getBoundingClientRect(), r = document.getElementById('fest-drum').getBoundingClientRect(), found = new Set(), from = performance.now();
-    const look = () => { const d = c.getContext('2d').getImageData((r.left - o.left) * k, (r.top - o.top) * k, r.width * k, r.height * k).data; for (let i = 0; i < d.length; i += 4) { const h = (d[i] << 16 | d[i + 1] << 8 | d[i + 2]).toString(16); if (['f7ead0', 'a8562f', 'dfc79b', 'fffdf4', 'ffd980'].includes(h)) found.add(h); } if (found.size === 5 || performance.now() - from > 9000) done([...found]); else setTimeout(look, 120); }; look(); }));
-  say('북과 다가오는 등불과 켜진 등불이 그려진다', seen.length === 5, seen);
-  await until(() => window.__game.festival.show?.song === 0);
-  const gap = await g(() => { const s = window.__game.festival.show, m = window.__game.festival.music; return m.startsIn === null ? null : Math.round(s.at + m.startsIn - s.beats[0]); });
-  say('곡의 첫 음과 첫 등불이 같은 때다', gap !== null && Math.abs(gap) < 40, gap);
-  say('곡이 시작되면 제목이 보인다', await until((t) => document.querySelector('.life-panel h2').textContent === `♪ ${t}`, MINE.title));
   await until(() => window.__game.festival.show?.hits >= 2); await shot('drum');
   const me = await g(() => ({ ...window.__game.character.pos })); say('남쪽에서 열어도 연주대 앞 자리로 와서 북을 친다', Math.hypot(me.x - FEST_STAGE.x, me.z - FEST_STAGE.z) < 0.6, me);
   const spots = await g(() => window.__game.neighbors.people.map((p) => ({ who: p.who, shown: p.shown, x: p.pos.x, z: p.pos.z })));
   say('주민 셋이 모두 와 있거나 걸어오고 있다', spots.length === 3 && spots.every((p) => p.shown && Math.hypot(p.x - FEST_SPOTS[p.who].x, p.z - FEST_SPOTS[p.who].z) < 14), spots);
   // 곡이 끝난 줄 모르고 이어 치는 손가락. 마친 창이 뜨는 바로 그때부터 「한 번 더」 자리를 1.2초 동안 누른다(쪽 안에서 센다)
+  const watch = await g(() => window.__watch);
+  say('북과 다가오는 등불과 켜진 등불이 그려진다', watch.found.length === 5, watch.found);
+  say('곡의 첫 음과 첫 등불이 같은 때다', watch.gap !== null && Math.abs(watch.gap) < 40, watch.gap);
+  say('곡이 시작되면 제목이 보인다', watch.titled);
   const through = await g(() => window.__through);
   say('북을 이어 치던 손가락이 마친 창의 단추를 누르지 않는다', through.kept && through.taps >= 3, through); await page.waitForTimeout(700); await shot('end');
   const one = (await saved()).held[no];
