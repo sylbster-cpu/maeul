@@ -1,8 +1,10 @@
 // 흙길과 땅의 옅어지는 가장자리 (2026-12-26)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { softRibbon, straightPath } from '../src/nature-art.js';
+import { trailPoint, FOREST_PATHS, TRAIL_LENGTH } from '../src/forest.js';
 
 const line = Array.from({ length: 11 }, (_, i) => ({ x: i, z: 0, tx: 1, tz: 0 }));
 
@@ -34,4 +36,38 @@ test('숲의 네모 길도 같은 띠로 그려 뒤집힌 면이 없고 네모�
     g.computeBoundingBox(); const { min, max } = g.boundingBox;
     assert.ok(min.x <= 3 - w / 2 && max.x >= 3 + w / 2 && min.z <= -4 - d / 2 && max.z >= -4 + d / 2);
   }
+});
+
+// 위에서 본 자리 (x, z) 를 덮는 가장 또렷한 정도. 덮는 면이 없으면 0
+const cover = (g, x, z) => {
+  const P = g.attributes.position, C = g.attributes.color, I = g.index; let best = 0;
+  for (let i = 0; i < I.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => I.getX(i + k)), ax = P.getX(a), az = P.getZ(a), bx = P.getX(b) - ax, bz = P.getZ(b) - az, cx = P.getX(c) - ax, cz = P.getZ(c) - az, det = bx * cz - cx * bz;
+    if (Math.abs(det) < 1e-9) continue;
+    const u = ((x - ax) * cz - cx * (z - az)) / det, v = (bx * (z - az) - (x - ax) * bz) / det;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) best = Math.max(best, (1 - u - v) * C.getW(a) + u * C.getW(b) + v * C.getW(c));
+  }
+  return best;
+};
+const along = (from, to, step) => Array.from({ length: Math.ceil((to - from) / step) + 1 }, (_, i) => trailPoint(from + (to - from) * i / Math.ceil((to - from) / step)));
+
+test('굽은 길과 넓은 숲 바닥도 법선이 모두 위를 본다', () => {
+  const floor = softRibbon(THREE, along(-4, TRAIL_LENGTH + 11, 0.5), 9, { fade: 1.6, wild: 0.3, ends: 2 }), N = floor.attributes.normal;
+  for (let i = 0; i < N.count; i++) assert.deepEqual([N.getX(i), N.getY(i), N.getZ(i)], [0, 1, 0]);
+});
+
+test('숲길은 처음부터 끝까지 가운데와 옆이 또렷하다', () => {
+  const g = softRibbon(THREE, along(0, TRAIL_LENGTH, 0.4), 1);
+  for (let s = 0; s <= TRAIL_LENGTH; s += 0.17) { const p = trailPoint(s); for (const k of [-0.8, 0, 0.8]) assert.ok(cover(g, p.x - p.tz * k, p.z + p.tx * k) > 0.75, `${s.toFixed(1)}칸 ${k}`); }
+});
+
+test('숲의 네모 길은 안쪽이 또렷하게 덮인다', () => {
+  for (const [x, z, w, d] of FOREST_PATHS) { const g = straightPath(THREE, x, z, w, d, { ends: 0.5 }); for (const i of [-0.42, 0, 0.42]) for (const k of [-0.42, 0, 0.42]) assert.ok(cover(g, x + w * i, z + d * k) > 0.9, `${x},${z}`); }
+});
+
+test('땅과 길의 재질은 비치고 깊이를 쓰지 않으며, 땅 다음에 길을 그린다', () => {
+  const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  for (const f of ['commons-view.js', 'trail-view.js']) { assert.match(read(f), /const SOFT = \{ vertexColors: true, transparent: true, depthWrite: false \}/); assert.match(read(f), /renderOrder = -1/); assert.match(read(f), /renderOrder = -2/); }
+  assert.match(read('forest-view.js'), /Object\.assign\(pathMat, \{ vertexColors: true, transparent: true, depthWrite: false \}\)/); assert.match(read('forest-view.js'), /renderOrder = -1/);
+  assert.match(read('care-view.js'), /vertexColors: true, transparent: true, depthWrite: false/); assert.match(read('care-view.js'), /ground\.renderOrder = -2/);
 });

@@ -70,7 +70,8 @@ export function softRibbon(T,line,half,{fade=.3,wild=.12,ends=.9}={}){
    }
    if(row)for(let c=0;c<3;c++){const q=(row-1)*4+c;idx.push(q,q+4,q+1,q+1,q+4,q+5);}
  });
- return geometry(T,pos,idx,col);
+ // 넓은 띠는 굽은 안쪽에서 접힌다. 접힌 면도 위를 보게 법선을 못박는다(그대로 셈하면 짙은 줄이 생긴다)
+ const g=geometry(T,pos,idx,col);g.attributes.normal.array.forEach((_,i,n)=>{n[i]=i%3===1?1:0;});return g;
 }
 // 네모(가운데 x, z 와 크기 w, d)를 긴 쪽으로 지나는 곧은 흙길
 export function straightPath(T,x,z,w,d,soft){
