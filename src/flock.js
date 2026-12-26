@@ -14,8 +14,8 @@ export const ALARM_GAP = 0.16; // 한 마리가 놀란 뒤 다음 새가 따라 
 const pond = (a, out) => [POND.x + (POND.rx + out) * Math.cos(a), POND.z + (POND.rz + out) * Math.sin(a)];
 const bird = (id, label, count, wet, flee, sites) => Object.freeze({ id, label, count: Object.freeze(count), wet, ways: Object.freeze({ flee, back: flee + 4.5, rest: 14, jump: FLY_TIME }),
   sites: Object.freeze(sites.map((site) => Object.freeze(site.map(([x, z]) => Object.freeze({ x, z }))))) });
-// 광장의 자리. 주민이 서는 곳과 잔치 때 걷는 길에서 비켜 있다
-const PLAZA_SITE = [[14.2, -19.8], [14.9, -20.4], [13.9, -20.7]];
+// 광장의 자리. 주민이 서는 곳과 잔치 때 걷는 길, 어귀에서 분수로 가는 길에서 비켜 있다
+const PLAZA_SITE = [[14.9, -19.4], [15.6, -20], [14.8, -20.4]];
 // count: 때마다 오는 수(적지 않은 때에는 없다). wet: 비나 눈이 올 때 오는 수. sites: 하루에 하나씩 돌아가는 두 곳
 export const FLOCKS = Object.freeze({
   // 제비는 물가에서 집 지을 진흙을 문다

@@ -113,7 +113,7 @@ export function createFlock({ view, character, calm = false, random = Math.rando
     const f = flockOf(now.season), p = who(), gap = (list) => (p && list.length ? Math.min(...list.map((s) => Math.hypot(s.x - p.x, s.z - p.z))) : null);
     for (const i of flockStep(flock, step, count, gap(birds.filter((b) => b.state === 'sit')), gap(f.sites[now.site]), f.ways)) {
       const b = birds[i]; flights++; b.from.copy(b.root.position); // 내려앉다가 놀라면 있던 자리에서 다시 솟는다
-       b.out = (p ? Math.atan2(b.x + b.dx - p.x, b.z + b.dz - p.z) : b.face) + (random() - 0.5) * 0.6;
+      b.hop = 0; b.fx = b.dx; b.fz = b.dz; b.out = (p ? Math.atan2(b.x + b.dx - p.x, b.z + b.dz - p.z) : b.face) + (random() - 0.5) * 0.6;
     }
     birds.forEach((b, i) => { wander(b, step); pose(b, i); });
   }

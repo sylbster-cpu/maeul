@@ -35,6 +35,7 @@ test('철새: 내려앉는 자리가 다른 것과 겹치지 않는다', () => {
   const walks = [...Object.values(NEIGHBORS).flatMap((n) => Object.values(n.spots).map((l) => [l[0], l.at(-1)])), ...Object.values(FEST_SPOTS).map((f) => [f.from, f])];
   const off = (p, [a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l)) : 0; return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
   for (const s of SEASONS) for (const site of FLOCKS[s].sites) {
+    if (site[0].z < -16 && site[0].z > -24 && site[0].x < 20) assert.ok(site.every((p) => off(p, [{ x: 12, z: -13 }, { x: 12, z: -23.5 }]) > FLOCKS[s].ways.flee), `${s} 분수로 가는 길을 지나가기만 해서는 날아가지 않는다`);
     assert.ok(site.every((p) => walks.every((w) => off(p, w) > 1)), `${s} 주민의 길`);
     assert.ok(site.length >= Math.max(...Object.values(FLOCKS[s].count)) && site.length <= FLOCK_MAX);
     for (const [i, p] of site.entries()) {
