@@ -51,7 +51,7 @@ test('마을 안내는 도착 전에는 낚시를 시작하지 않고, 경로 �
     addEventListener(event,run){ if (event==='click') this.click=run; }
   });
   const root = element();
-  globalThis.document = { createElement:element, querySelector:()=>root };
+  globalThis.document = { createElement:element, querySelector:()=>root, getElementById:()=>null };
   t.after(() => { if (previous===undefined) delete globalThis.document; else globalThis.document=previous; });
   const casts=[];
   const guide=createGuideWalk({character,canUse:()=>true,go:d=>character.goTo(d.x,d.z),
@@ -89,7 +89,7 @@ test('이미 그곳에 서 있으면 걷지 않고 할 일을 바로 보이고, 
     addEventListener(event,run){ if (event==='click') this.click=run; }
   });
   const root = element();
-  globalThis.document = { createElement:element, querySelector:()=>root };
+  globalThis.document = { createElement:element, querySelector:()=>root, getElementById:()=>null };
   t.after(() => { if (previous===undefined) delete globalThis.document; else globalThis.document=previous; });
   const casts=[], told=[];
   const guide=createGuideWalk({character,canUse:()=>true,go:d=>character.goTo(d.x,d.z),ui:{toast:m=>told.push(m)},

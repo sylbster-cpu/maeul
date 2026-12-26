@@ -115,13 +115,11 @@ export default async function villageGuide(page, { out, logs }) {
     await open();
     w = await shape();
     await page.screenshot({ path: `${out}-inside.png` });
-    const before = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking }));
-    await page.locator('[data-destination=plaza]').tap({ force: true }).catch(() => {});
-    await frames(4);
-    const after = await g(() => ({ place: window.__game.character.place, walking: window.__game.character.walking, open: !!document.querySelector('dialog[open]') }));
-    say('집 안에서 열면 밖으로 나가라고 알리고, 열세 단추가 모두 꺼져 눌러도 아무 일도 없다',
-      w.text === '집 밖으로 나가면 길을 안내받을 수 있습니다.' && w.disabled === 13 && w.current === null && after.place === before.place && !after.walking && after.open, { 글: w.text, 꺼진단추: w.disabled, 전: before, 후: after });
-    await page.tap('.life-close');
+    say('집 안에서 열어도 열세 곳을 모두 고를 수 있다', w.text === '갈 곳을 누르면 그곳까지 걸어갑니다.' && w.disabled === 0 && w.current === null, { 글: w.text, 꺼진단추: w.disabled });
+    await page.locator('[data-destination=plaza]').tap({ force: true });
+    await page.waitForFunction(() => window.__game.character.place === 'yard' && window.__game.character.walking, null, { timeout: 9000 }).catch(() => {});
+    const after = await g(() => ({ place: window.__game.character.place, to: window.__game.character.destination, open: !!document.querySelector('dialog[open]'), title: document.querySelector('.guide-walk strong')?.textContent }));
+    say('고르면 밖으로 나가 그곳으로 걸어간다', after.place === 'yard' && !after.open && after.title === '마을 광장 가는 길' && !!after.to && Math.hypot(after.to.x - 12.5, after.to.z + 21.5) < 1.5, after);
   } else say('집 안으로 들어가 안내를 열어 본다', false, '집 안으로 들어가지 못했습니다');
   say('쪽 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

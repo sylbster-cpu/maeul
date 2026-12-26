@@ -120,7 +120,7 @@ export default async function seasonTour(page, { out, logs }) {
   await page.setViewportSize(start); await frames(4);
   const insect = await g(async () => { document.getElementById('log-tab-insect').click(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.querySelector('#log-insect .bug-now')?.textContent || ''; });
   const fish = await g(async () => { document.getElementById('log-tab-fish').click(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.getElementById('fish-now')?.textContent || ''; });
-  say('수첩의 곤충 칸과 낚시 칸도 눈이 온다고 적는다', insect.startsWith('지금은 눈 오는 낮입니다.') && fish.startsWith('지금은 눈 오는 낮입니다.'), { insect: insect.slice(0, 24), fish: fish.slice(0, 24) });
+  say('수첩의 곤충 칸과 낚시 칸도 눈이 온다고 적는다', insect.startsWith('지금은 눈 오는 낮입니다.') && fish.startsWith('지금(눈 오는 낮)'), { insect: insect.slice(0, 24), fish: fish.slice(0, 24) });
   await close();
 
   // 4. 봄: 꽃나무가 섞이고, 비는 다시 빗줄기다

@@ -1,7 +1,7 @@
 // 조작. 포인터와 키 입력을 명령으로 바꿔 store 에 보낸다.
 // 꾸미기 모드에서 놓는 것은 가구뿐이다. 바닥재, 벽지, 집의 겉모습, 집 키우기는 버튼으로 고른다.
 import { PARTS, LEVELS, MAX_LEVEL, DEFAULT_WREATH } from './parts.js';
-import { cellKey, clearCommands, layerOf, seatSpots } from './state.js';
+import { cellKey, clearCommands, layerOf, seatSpots, spaceSize } from './state.js';
 import { sampleCommands } from './sample.js';
 import { foundCounts, foundHint } from './gathering.js';
 import { madeCounts, madeHint } from './farm-goods.js';
@@ -82,6 +82,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   }
 
   function cancel() {
+    if (missUntil > performance.now()) { missUntil = 0; s.pointer = null; } // 빨갛게 남겨 둔 자리도 거둔다
     s.drag = null;
     history.end();
     if (s.carry) { s.carry = null; view.setHidden(null); }
@@ -128,7 +129,11 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   function objectOrigin(partId, rot, u, v) {
     const [sw, sh] = PARTS[partId].size;
     const [fw, fh] = rot % 2 === 0 ? [sw, sh] : [sh, sw];
-    return { x: Math.round(u - fw / 2), y: Math.round(v - fh / 2) };
+    let x = Math.round(u - fw / 2), y = Math.round(v - fh / 2);
+    // 안쪽 칸을 눌렀는데 큰 가구의 끝이 벽 밖으로 나가면 안으로 밀어 넣는다(벽 곁을 눌러도 벽에 붙는다)
+    const [w, h] = spaceSize(here(), store.state.house.level);
+    if (u >= 0 && v >= 0 && u < w && v < h) { x = Math.max(0, Math.min(w - fw, x)); y = Math.max(0, Math.min(h - fh, y)); }
+    return { x, y };
   }
   // 물건이 놓일 자리: 벽에 거는 것은 벽과 벽 칸, 나머지는 칸과 방향. 가리키는 곳이 없으면 null
   function targetFor(partId, rot, at) {
@@ -173,10 +178,12 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     view.showGhosts(ghosts);
   }
 
+  // 놓지 못한 자리는 손가락을 떼어도 잠깐 빨갛게 남긴다. 어느 칸이 걸렸는지 보인다
+  let missUntil = 0, missTimer = 0;
   function fail(result) {
     ui.toast(result.reason, 'error');
     audio.play('error');
-    if (s.mode === 'build') { view.nope(); haptics?.pulse([10, 50, 10], { ticks: 2 }); } // 미리보기가 고개를 젓듯 흔들린다
+    if (s.mode === 'build') { missUntil = performance.now() + 900; view.nope(); haptics?.pulse([10, 50, 10], { ticks: 2 }); } // 미리보기가 고개를 젓듯 흔들린다
   }
 
   // ---- 포인터 ----
@@ -267,6 +274,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       return;
     }
     const at = locate(e);
+    missUntil = 0;
     s.pointer = at;
     s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading'), at };
     if (s.mode === 'walk') {
@@ -305,6 +313,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       pinch.dist = dist;
       return;
     }
+    clearTimeout(missTimer); // 놓지 못한 뒤 나갔던 마우스가 돌아왔다
     if (locked) return;
     lead.move(e.pointerId, e.clientX, e.clientY);
     const at = locate(e);
@@ -389,7 +398,11 @@ export function createInput({ canvas, view, store, history, character, ui, audio
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS 에서 화면 전체가 확대되지 않게
-  canvas.addEventListener('pointerleave', () => { if (!s.drag) { s.pointer = null; refresh(); } });
+  canvas.addEventListener('pointerleave', () => {
+    if (s.drag) return;
+    const left = missUntil - performance.now(); clearTimeout(missTimer);
+    if (left > 0) missTimer = setTimeout(() => { if (!s.drag && !touches.size) { s.pointer = null; refresh(); } }, left); else { s.pointer = null; refresh(); }
+  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomBy(e.deltaY > 0 ? 1.1 : 1 / 1.1); }, { passive: false });
 
@@ -438,7 +451,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     if (MOVE_KEYS[e.code]) { keys.add(MOVE_KEYS[e.code]); e.preventDefault(); return; }
     if (e.repeat) return;
     switch (e.code) {
-      case 'KeyB': case 'Tab': setMode(s.mode === 'build' ? 'walk' : 'build'); e.preventDefault(); break;
+      case 'KeyB': case 'Tab': if (s.mode === 'build') setMode('walk'); else travel.build(); e.preventDefault(); break;
       case 'KeyR': if (!readOnly) rotate(); break;
       case 'KeyQ': travel.camera(-1); break; // 화면의 카메라 돌리기 버튼과 같다(숲길에서는 앞뒤 바꾸기)
       case 'KeyE': travel.camera(1); break;

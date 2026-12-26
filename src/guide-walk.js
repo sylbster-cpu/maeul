@@ -43,6 +43,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     if (trip && !trip.arrived && trip.remaining() > 0) return;
     clear();
   }
+  // 마당에 닿아 메뉴가 닫히기를 기다리는 동안 메뉴에서 다른 것을 골랐으면 꾸미기를 열지 않는다
+  document.getElementById('menu')?.addEventListener('click', (e) => { if (trip?.d.then && trip.remaining() === 0 && e.target.closest('button, a')) clear(); }, true);
   function paint(done) {
     const percent = Math.round(done * 100);
     if (percent === trip.percent) return;
@@ -52,7 +54,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
   }
   function begin(d) {
     clear();
-    if (!go(d)) return;
+    if (!go(d)) return false;
     const remaining = character.trackWalk();
     // 막대는 걸어온 거리 ÷ (걸어온 거리 + 남은 길의 길이)로 잰다. 남은 지점의 수로 재면 트인 곳에서 멀리 보이는 지점까지 한꺼번에 지워져
     // 막대가 바로 차 버리고, 처음 잰 길이에 견주면 걷기 시작하며 길이 곧게 펴질 때(처음 길은 칸을 따라 꺾여 있다) 껑충 뛴다
@@ -67,6 +69,7 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     }));
     box.hidden = false;
     live.textContent = d.label + ' 쪽으로 걸어갑니다';
+    return true;
   }
   // 이미 그곳에 서 있을 때(안내 목록의 "현재 위치"를 눌렀다): 걷지 않고 거기서 할 수 있는 일을 바로 보인다.
   // 단추를 보였거나 할 일을 알렸으면 true. 그곳에 따로 보일 것이 없으면 false
@@ -89,6 +92,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       action();
     });
     const choices = [];
+    // 꾸미러 온 길(main.js). 도착하면 꾸미기가 열린다. 걷는 동안 「멈추기」를 누르거나 다른 곳으로 가면 열리지 않는다
+    if (d.then) { clear(); d.then(); return true; }
     if (d.id === 'farm') {
       // 칸 앞에 서서 그 칸의 단추 줄(심기, 거두기)을 쓰는 중이면 단추를 겹쳐 띄우지 않는다
       if (farmFocus()) { clear(); return false; }
@@ -154,6 +159,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
       ui.toast('그곳까지 이어진 길을 찾지 못했습니다', 'error');
       return;
     }
+    // 수첩이나 메뉴를 열어 둔 채 닿았으면 닫을 때까지 기다린다. 창 뒤에서 꾸미기가 열리지 않게 한다
+    if (d.then && document.querySelector('dialog[open], .share-layer:not([hidden]), .online-layer:not([hidden]), #menu:not([hidden])')) return;
     arrive(trip);
   }
   return {begin, here, update, clear, cancel, get visible() { return !box.hidden; }};

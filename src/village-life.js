@@ -129,7 +129,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   }
   // 안내를 쓸 수 있는 때인지 보고, 하던 걷기와 낚시를 그만두고 걷기 방식으로 돌린다
   function ready(){
-    if(!canUse()||character.place!=='yard'){ui.toast('집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
+    if(!canUse()||character.place!=='yard'){ui.toast(character.place==='yard'?'잠시 뒤에 다시 눌러 주세요':'집 밖으로 나와 마을 안내를 이용해 주세요');return false;}
     travel.cancel();fishing.cancel();input.setMode('walk');character.stop();return true;
   }
   function walk(p){
@@ -158,19 +158,21 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   function guide(){
     const outside=character.place==='yard';
     const nearPlace=outside&&DESTINATIONS.find(d=>distance(character.pos,d)<2.1);
-    const body=panel('마을 안내',outside?'갈 곳을 누르면 그곳까지 걸어갑니다.':'집 밖으로 나가면 길을 안내받을 수 있습니다.','guide');if(!body)return;
+    const body=panel('마을 안내','갈 곳을 누르면 그곳까지 걸어갑니다.','guide');if(!body)return;
     body.className='guide-places';
     for(const d of DESTINATIONS){
       // 목적지를 더하고 그림을 아직 안 넣었어도 안내가 멈추지 않게 한다(그림 없이 설명만 보인다)
       const [note,tint,path]=signs[d.id]||[d.about,'#eee9da','M12 4v16M4 12h16'];
       const b=btn('',()=>{
-        if(character.place!=='yard')return;
+        // 집 안에서 골랐으면 밖으로 나간 뒤 걸어간다
+        if(!canUse())return;
         close();
+        if(character.place!=='yard'){travel.outThen(()=>guideWalk.begin(d));return;}
         // 창을 연 뒤로 걷지 않았으니 표시는 그대로 맞다. 이미 그곳이면 걷지 않고, 거기서 할 수 있는 일을 바로 보인다(없으면 이미 그곳이라고만 알린다)
         if(d===nearPlace){if(ready()&&!guideWalk.here(d))ui.toast('이미 '+d.label+' 앞에 있습니다');return;}
         guideWalk.begin(d);
       });
-      b.dataset.destination=d.id;b.disabled=!outside;
+      b.dataset.destination=d.id;
       const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
       icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
       const line=document.createElementNS(icon.namespaceURI,'path');
@@ -395,7 +397,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     drawActions(area,active&&!guideWalk.visible);
   }
   let huntNear=false; // 고른 곤충이 가까운가. 6칸 언저리에서 단추가 바뀌었다 돌아왔다 하지 않게 나갈 때는 7.5칸에서 푼다
-  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get hunting(){return huntNear=!!selected&&distance(selected,character.pos)<(huntNear?7.5:6);},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
+  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,walkTo:guideWalk.begin,cancel(){selected=null;},get hunting(){return huntNear=!!selected&&distance(selected,character.pos)<(huntNear?7.5:6);},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

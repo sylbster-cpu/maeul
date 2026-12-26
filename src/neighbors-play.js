@@ -27,7 +27,7 @@ const GREET = 5, TAG = 10; // 손을 흔드는 거리, 이름표가 보이는 �
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
-export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, dock = null, thicket = null, deepwood = null, storage, market = () => null, guest = false, canUse = () => true, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
+export function createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care = null, dock = null, thicket = null, deepwood = null, storage, market = () => null, guest = false, canUse = () => true, outThen = () => {}, begin = () => {}, idle = () => true, songs = () => false, unseen = () => ({}), sound = null, haptics = null, tags = null, now: clock = () => new Date() }) {
   let now = clock;
   const book = createNeighborBook({ storage });
   const gifts = () => [farm?.store?.state?.gifts, gathering?.store?.state?.gifts, care?.store?.state?.gifts, dock?.store?.state?.gifts, thicket?.state?.gifts, deepwood?.state?.gifts];
@@ -107,7 +107,9 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   function visit(who) {
     const p = people[who];
     if (!p) return;
-    if (!usable()) { if (character.place !== 'yard') ui.toast('집 밖으로 나가면 찾아갈 수 있습니다'); return; }
+    // 집 안에서 골랐으면 밖으로 나간 뒤 찾아간다(마을 안내와 같다)
+    if (character.place !== 'yard' && canUse()) { outThen(() => visit(who)); return; }
+    if (!usable()) return;
     const here = dist(character.pos, where(p)) < TALK_RADIUS && !character.walking;
     begin();
     if (here) { open(who); return; }
@@ -337,7 +339,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
     bookTab(body, close) {
       if (!talking) book.load();
       const places = Object.fromEntries(NEIGHBOR_IDS.map((who) => [who, neighborPlace(who, phase)]));
-      drawNeighborTab(body, { state: book.state, gifts: gifts(), places: character.place === 'yard' ? places : null, visit: (who) => { close?.(); visit(who); }, problem: book.problem });
+      drawNeighborTab(body, { state: book.state, gifts: gifts(), places: guest && character.place !== 'yard' ? null : places, visit: (who) => { close?.(); visit(who); }, problem: book.problem });
     },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // 자동 시험이 읽고 옮긴다

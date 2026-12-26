@@ -68,26 +68,27 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
     const id = todaysFish(kstDay(now()), w);
     return store.state.log[id] ? FISH[id].label : '아직 잡아 보지 못한 물고기';
   }
+  // 수첩에 적는 짧은 이름. 아직 잡아 보지 못한 것은 곤충 칸처럼 "?" 로 적는다
+  const todayName = (w = 'pond') => { const id = todaysFish(kstDay(now()), w); return store.state.log[id] ? FISH[id].label : '?'; };
   // 지금의 시간대와 날씨, 계절(한국 시각. 확인용 주소 ?hour=, ?weather=, ?season= 을 따른다). 물고기가 나오는 몫이 달라진다(fishing.js FISH_TIMES, FISH_RAIN, FISH_SEASONS)
   function when() {
     const search = globalThis.location?.search || '', date = new Date(now());
     // season 은 물고기가 따르는 계절(season.js lifeSeasonNow), sky 는 화면의 계절(눈이 오는지를 가린다)
     return { phase: phaseNow(search, date), weather: weatherNow(search, date), season: lifeSeasonNow(search, date), sky: seasonNow(search, date) };
   }
-  // 지금 더 자주 낚이는 물고기를 알리는 글(수첩 낚시 칸). 아직 잡아 보지 못한 물고기는 이름을 밝히지 않고 물마다 한 번만 적는다
+  // 지금 더 자주 낚이는 물고기를 알리는 글(수첩 낚시 칸). 아직 잡아 보지 못한 물고기는 "?" 로 물마다 한 번만 적는다
   function nowText() {
     const { phase: p, weather, season, sky } = when();
-    const head = `지금은 ${skyWord(weather, sky)}${PHASE_LABELS[p]}입니다.`;
-    // 물마다 한 문장으로 적는다(한 문장에 이으면 물 사이와 이름 사이의 쉼표가 헷갈린다. 독립 검토 2026-12-23)
+    const time = `지금(${skyWord(weather, sky)}${PHASE_LABELS[p]})`;
     const parts = [];
     for (const w of WATER_ORDER) {
       const ids = fishNow(w, p, weather, season);
       if (!ids.length) continue;
       const names = ids.filter((id) => store.state.log[id]).map((id) => FISH[id].label);
-      if (names.length < ids.length) names.push('아직 잡아 보지 못한 물고기');
-      parts.push(`${WATERS[w].label}에서는 ${names.join(', ')}${subjectParticle(names[names.length - 1])} 더 자주 낚입니다.`);
+      if (names.length < ids.length) names.push('?');
+      parts.push(`${WATERS[w].label} ${names.join(', ')}`);
     }
-    return parts.length ? `${head} ${parts.join(' ')}` : `${head} 물고기는 여느 때처럼 낚입니다.`;
+    return parts.length ? `${time} 자주 낚이는 물고기: ${parts.join(' · ')}` : `${time}은 여느 때처럼 낚입니다.`;
   }
   function todayText(w = 'pond') {
     const label = todayLabel(w);
@@ -230,7 +231,7 @@ export function createFishing({ character, pondView, ui, audio, haptics = null, 
   return {
     store,
     todayText,
-    todayLabel,
+    todayLabel, todayName,
     nowText,
     get when() { return when(); },
     loadProblem,

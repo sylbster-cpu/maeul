@@ -1,7 +1,7 @@
 // 시작점. 자료를 불러오고, 규칙(store)과 화면(view)과 조작(input)을 잇는다.
 import { createCanvasUI, createTagsUI } from './canvas-ui.js';
 import { loadAssets } from './assets.js';
-import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE } from './parts.js';
+import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE, YARD } from './parts.js';
 import { inWater } from './fishing.js';
 import { inCommons, areaAt, AREA_LABELS } from './commons.js';
 import { todaysDiscoverySite, koreaDay, forestCue, onTrail, trailNearest, trailPoint, TRAIL_CHASE_S, TRAIL_LENGTH } from './forest.js';
@@ -186,7 +186,8 @@ async function start(saved = {}) {
   let busy = false;
   let switchingHouse = !!transferError; // 교체·복구 중에는 예전 화면이 저장 내용을 덮지 않는다
   let pending = null; // 문이나 깔개를 눌러 걸어가는 중이면 'door', 숲길 끝의 쉼터 집 문으로 걸어가는 중이면 'shelter'
-  function go(place) {
+  // then: 옮겨 간 뒤에 할 일(집 안에서 안내를 골랐을 때)
+  function go(place, then = null) {
     if (busy || character.place === place) return;
     // 드나들어 보았으므로 이번 접속에서는 떠나는 곳의 걷기 안내를 접는다. 문·깔개로 걸어가기, 걸어 들어가기,
     // 왼쪽 위 있는 곳 버튼이 모두 여기를 지난다(GPT 검토 PR #49 97c4210, src/hint-memory.js done)
@@ -201,6 +202,7 @@ async function start(saved = {}) {
       saveSoon();
       canvas.classList.remove('fading');
       busy = false;
+      then?.();
     };
     pending = null;
     busy = true;
@@ -208,6 +210,7 @@ async function start(saved = {}) {
     canvas.classList.add('fading');
     setTimeout(arrive, 170);
   }
+  const farFromYard = () => { const { x, z } = character.pos; return character.place === 'yard' && (x < -4 || z < -4 || x > YARD.w + 4 || z > YARD.h + 6); };
   const toMusic=()=>leaveTo('./music.html');
   function leaveTo(page){
     if(guest||switchingHouse)return;
@@ -215,7 +218,16 @@ async function start(saved = {}) {
     window.location.assign(page);
   }
   const travel = {
+    // 꾸미기를 연다(단추와 B 키). 마당에서 멀리 있으면 마당으로 걸어가서 연다. 먼 곳에서는 놓을 수 있는 자리가 화면에 없다
+    build() {
+      if (guest || !farFromYard()) { input.setMode('build'); return; }
+      if (switchingHouse) { ui.toast('새로 고친 뒤 다시 해 주세요', 'error'); return; }
+      const d = doorFront();
+      if (life?.walkTo({ id: 'yard', label: '마당', x: d.x, z: d.z, then: () => { input.setMode('build'); ui.openCatalog(); } })) ui.toast('마당에서 꾸밉니다');
+    },
     toggle: () => go(character.place === 'yard' ? 'main' : 'yard'),
+    // 집 밖으로 나간 뒤 할 일을 한다. 이미 밖이면 바로 한다
+    outThen(then) { if (character.place === 'yard') then(); else go('yard', then); },
     // 문이나 깔개로 걸어가던 것을 그만둔다 (다른 곳을 눌렀을 때)
     // 땅을 눌러 걸을 때 선택한 곤충은 유지한다. 장소/활동이 바뀌면 life.update가 해제한다.
     cancel() { pending = null; life?.cancelGuide?.(); },
@@ -441,7 +453,7 @@ async function start(saved = {}) {
         window.location.assign(url.href);
       },
       tool: (id) => input.setTool(id),
-      mode: (mode) => input.setMode(mode),
+      mode: (mode) => (mode === 'build' ? travel.build() : input.setMode(mode)),
       camera: (step) => travel.camera(step),
       zoom: (factor) => view.zoomBy(factor),
       rotate: () => input.rotate(),
@@ -696,7 +708,7 @@ async function start(saved = {}) {
     year?.bookTab(body, () => fishingUI.close());
   });
   // 마을 주민 셋(15단계, src/neighbors-play.js). 이야기한 기록은 maeul:neighbors, 건넨 것은 농사·채집 기록에 적는다
-  neighbors = createNeighbors({ character, view, store, assets, ui, life, farm, gathering, fishing, care, dock, thicket, deepwood, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
+  neighbors = createNeighbors({ character, view, store, outThen: (then) => travel.outThen(then), assets, ui, life, farm, gathering, fishing, care, dock, thicket, deepwood, storage, market: () => market, guest, haptics, sound: (name, options) => audio.play(name, options),
     // 아직 가 보지 않은 곳. 주민이 한 곳씩 일러 준다(neighbor-talk.js inviteLine)
     unseen: () => { const none = (map) => !Object.keys(map || {}).length, m = market; return { orchard: none(care?.store?.state?.got), isle: none(dock?.store?.state?.found), wood: none(thicket?.state?.met), deepwood: none(deepwood?.state?.caught) && none(deepwood?.state?.seen), market: !!m && !m.used, stage: !festival?.used }; },
     tags: document.getElementById('friend-tags'), canUse: () => !switchingHouse && !busy && !trail.fading,
@@ -817,10 +829,10 @@ async function start(saved = {}) {
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
       const news = keepUndone ? '마을을 바꾸다 끊겨 바꾸기 전으로 돌려놓았어요' : keepUI?.told;
       // 기록을 읽지 못했다는 말 등이 떠 있으면 그것이 지나간 뒤에 알린다. 첫 안내는 다음에 열 때 한다
-      if (news) { if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(news), 3200); else ui.toast(news); } else firstHint();
+      if (news) ui.toastNext(news); else firstHint();
       firstHint = null; firstDrawn = true;
-      // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다(알림은 2.6초 동안 보인다)
-      if (seasonNews) { const text = seasonNews; seasonNews = null; if (document.getElementById('toast')?.hidden === false) setTimeout(() => ui.toast(text), news ? 6400 : 3200); else ui.toast(text); }
+      // 열 때 맞은 새 계절. 첫 안내나 오류 알림이 떠 있으면 그것이 지나간 뒤에 알린다
+      if (seasonNews) { const text = seasonNews; seasonNews = null; ui.toastNext(text); }
     }
     requestAnimationFrame(frame);
   }

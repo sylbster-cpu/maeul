@@ -89,6 +89,7 @@ img { max-width: 100%; }
 <link rel="modulepreload" href="src/lead.js">
 <link rel="modulepreload" href="src/history.js">
 <link rel="modulepreload" href="src/ui.js">
+<link rel="modulepreload" href="src/toast-time.js">
 <link rel="modulepreload" href="src/hand.js">
 <link rel="modulepreload" href="src/audio.js">
 <link rel="modulepreload" href="src/trail-music.js">
@@ -434,15 +435,15 @@ img { max-width: 100%; }
   .deeds { position: absolute; right: 0; bottom: 0; width: calc(100% - 214px); max-width: 300px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   .deeds .life-actions { gap: 8px; }
   .deeds button { min-height: 52px; min-width: 96px; font-size: 14px; word-break: keep-all; }
-  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: min(144px, calc(100vw - 246px)); min-height: 66px; padding-inline: 8px; font-size: 15px; }
-  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop], [data-act=wait], [data-act=seed], [data-act=none], :disabled) { background: var(--accent); color: var(--accent-ink); border-color: #5a3820; }
+  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]:not([data-solo])) { width: min(144px, calc(100vw - 246px)); min-height: 66px; padding-inline: 8px; font-size: 15px; }
+  .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]:not([data-solo]), [data-act=wait], [data-act=seed], [data-act=none], :disabled) { background: var(--accent); color: var(--accent-ink); border-color: #5a3820; }
   /* 왼손(src/hand.js): 막대와 할 일 단추의 자리를 바꾼다. 줄의 끝(노란 단추)이 왼쪽 아래 구석이다 */
   html[data-hand=left] body:not([data-mode="build"]) .dock { align-self: flex-end; }
   html[data-hand=left] .deeds { left: 0; right: auto; align-items: flex-start; }
   html[data-hand=left] .deeds .life-actions { flex-direction: row-reverse; justify-content: flex-end; }
   /* 씨앗 고르기는 셋을 견주므로 막대 위에 한 줄로 둔다. 아주 좁은 화면도 막대 위다 */
-  .deeds:has(.life-actions:not([hidden]) [data-crop]) { width: 100%; max-width: 390px; bottom: calc(100% + 8px); }
-  @media (max-width: 349px) { .deeds { width: 100%; bottom: calc(100% + 8px); } .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]) { width: 144px; } }
+  .deeds:has(.life-actions:not([hidden]) [data-crop]:not([data-solo])) { width: 100%; max-width: 390px; bottom: calc(100% + 8px); }
+  @media (max-width: 349px) { .deeds { width: 100%; bottom: calc(100% + 8px); } .deeds > :not([hidden]):not(:has(~ :not([hidden]))) > button:last-of-type:not([data-crop]:not([data-solo])) { width: 144px; } }
   .bar-btn {
     flex: none; width: 76px; height: 54px; padding: 3px 2px; box-sizing: border-box; min-width: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -770,15 +771,16 @@ img { max-width: 100%; }
         <dt>안내</dt><dd>갈 곳을 골라 걸어가기</dd>
         <dt>드나들기</dt><dd>집, 현관 깔개, 왼쪽 위 간판 누르기</dd>
         <dt>앉기</dt><dd>의자 누르기</dd>
+        <dt>밭</dt><dd>칸 누르기</dd>
+        <dt>곤충</dt><dd>천천히 다가가 누르기</dd>
         <dt>낚시</dt><dd>물 누르기. 찌가 쏙 잠기면 다시 누르기</dd>
         <dt>수첩</dt><dd>모은 것과 만난 이웃 보기</dd>
         <dt>메뉴 ☰</dt><dd>공유, 마을 보관, 소리, 화면 크기</dd>
-        <dt>꾸미기</dt><dd>골라서 놓고 완료<span class="keys"> (<kbd>B</kbd>)</span></dd>
-        <dt>돌리기</dt><dd>돌리기 버튼<span class="keys"> (<kbd>R</kbd>)</span></dd>
+        <dt>꾸미기</dt><dd>골라서 놓고 완료. 돌리기와 되돌리기는 아래 막대<span class="keys"> (<kbd>B</kbd>)</span></dd>
+        <dt class="keys">돌리기</dt><dd class="keys"><kbd>R</kbd></dd>
         <dt>카메라</dt><dd>화살표 버튼<span class="keys"> (<kbd>Q</kbd> <kbd>E</kbd>)</span>. 두 손가락으로 확대</dd>
-        <dt>그만두기</dt><dd>그만두기 버튼<span class="keys"> (<kbd>Esc</kbd>)</span></dd>
-        <dt>되돌리기</dt><dd>되돌리기 버튼<span class="keys"> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>)</span></dd>
-        <dt>다시 하기</dt><dd>꾸미는 중 메뉴 ☰</dd>
+        <dt class="keys">그만두기</dt><dd class="keys"><kbd>Esc</kbd></dd>
+        <dt class="keys">되돌리기</dt><dd class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd></dd>
       </dl>
       <div class="help-actions">
         <button type="button" id="hints-again">처음 안내 다시 보기</button>
@@ -995,7 +997,7 @@ img { max-width: 100%; }
       <div id="log-farm" hidden></div>
       <div id="log-people" hidden></div>
       <div id="log-prints" hidden></div>
-      <p>이 브라우저에만 저장돼요. 메뉴의 「마을 보관」으로 옮길 수 있어요.</p>
+      <p id="log-keep" hidden>이 브라우저에만 저장됩니다. 메뉴의 「마을 보관」으로 옮깁니다.</p>
       <button type="button" id="fish-close">닫기</button>
     </section>
   </div>

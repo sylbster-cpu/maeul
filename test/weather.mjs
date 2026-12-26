@@ -105,13 +105,13 @@ export default async function weatherTour(page, { out, logs }) {
   });
   await openFish();
   let v = await fishLook();
-  say('빈 기록, 비 오는 밤: 잡아 보지 못한 물고기의 이름을 적지 않는다', v.now === '지금은 비 오는 밤입니다. 연못에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.' && NAMES.every((n) => !v.text.includes(n)), v.now);
+  say('빈 기록, 비 오는 밤: 잡아 보지 못한 물고기의 이름을 적지 않는다', v.now === '지금(비 오는 밤) 자주 낚이는 물고기: 연못 ? · 바다 ? (?는 아직 못 잡은 것)' && NAMES.every((n) => !v.text.includes(n)), v.now);
   say('한 마리도 잡지 않았으면 그 글을 감춘다(이름을 모르는 물고기 이야기만 되풀이된다)', !v.shown, v.now);
   await close();
   await visit(22, 'clear', LOG);
   await openFish();
   v = await fishLook();
-  say('잡아 본 메기는 이름으로 알린다(맑은 밤에는 바다에 더 자주 낚이는 물고기가 없다)', v.now === '지금은 밤입니다. 연못에서는 메기가 더 자주 낚입니다.', v.now);
+  say('잡아 본 메기는 이름으로 알린다(맑은 밤에는 바다에 더 자주 낚이는 물고기가 없다)', v.now === '지금(밤) 자주 낚이는 물고기: 연못 메기', v.now);
   say('알림 글이 보이고 창이 화면 안에 있으며 가로로 넘치지 않는다', v.shown && v.font >= 13 && v.inside && !v.sideways, { 글자: v.font, 안: v.inside, 넘침: v.sideways });
   say('잡아 본 물고기의 줄에 더 자주 낚이는 때가 적힌다', v.rows.length === 3 && v.rows.some((t) => t.includes('저녁과 밤, 그리고 비나 눈이 올 때 더 자주 낚입니다')) && v.rows.some((t) => t.includes('낮에 더 자주 낚입니다')) && v.rows.some((t) => t.includes('새벽과 저녁, 그리고 비나 눈이 올 때 더 자주 낚입니다')), v.rows);
   await page.screenshot({ path: `${out}-3-fish-night.png` });
@@ -119,12 +119,12 @@ export default async function weatherTour(page, { out, logs }) {
   await at(6.5, 'rain');
   await openFish();
   v = await fishLook();
-  say('비 오는 새벽: 연못과 바다를 함께 알린다', v.now === '지금은 비 오는 새벽입니다. 연못에서는 메기, 아직 잡아 보지 못한 물고기가 더 자주 낚입니다. 바다에서는 감성돔이 더 자주 낚입니다.', v.now);
+  say('비 오는 새벽: 연못과 바다를 함께 알린다', v.now === '지금(비 오는 새벽) 자주 낚이는 물고기: 연못 메기, ? · 바다 감성돔 (?는 아직 못 잡은 것)', v.now);
   await close();
   await at(12, 'clear');
   await openFish();
   v = await fishLook();
-  say('맑은 낮: 송사리와 잡아 보지 못한 바다 물고기를 알린다', v.now === '지금은 낮입니다. 연못에서는 송사리가 더 자주 낚입니다. 바다에서는 아직 잡아 보지 못한 물고기가 더 자주 낚입니다.', v.now);
+  say('맑은 낮: 송사리와 잡아 보지 못한 바다 물고기를 알린다', v.now === '지금(낮) 자주 낚이는 물고기: 연못 송사리 · 바다 ? (?는 아직 못 잡은 것)', v.now);
   await close();
   say('수첩을 보는 것으로 낚시 기록이 바뀌지 않는다', (await g((k) => localStorage.getItem(k), FISH_KEY)) === LOG);
 
