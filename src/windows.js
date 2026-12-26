@@ -5,7 +5,8 @@
 //    「닫기」를 두 번 누르면 드러난 땅으로 걸어가고, 장터에서는 판 자리에 온 다음 물건이 눌렸다
 //    누른 때(event.timeStamp)로 센다. 처리한 때로 세면 느린 기기에서 창을 여느라 밀린 만큼 벌어져 되풀이를 놓친다
 export const FRESH = 400, NEAR = 24; // 되풀이로 보는 사이(밀리초)와 거리(픽셀)
-const LAYERS = '#menu:not([hidden]), #sheet:not([hidden]), .layer:not([hidden]), #invite-layer:not([hidden]), .share-layer:not([hidden]), .online-layer:not([hidden])';
+// 음악의 「따라 치기」(#follow-layer)는 화면을 열 때부터 떠 있는 첫 화면이라 빼 둔다. 넣으면 마을로 나가는 데 뒤로 가기가 두 번 든다
+const LAYERS = '#menu:not([hidden]), #sheet:not([hidden]), .layer:not(#follow-layer, [hidden]), #invite-layer:not([hidden]), .share-layer:not([hidden]), .online-layer:not([hidden])';
 
 // 맨 위에 열린 창. 나중에 연 dialog 가 위에 온다(묻는 창은 늘 맨 위다)
 export function topWindow(doc) {

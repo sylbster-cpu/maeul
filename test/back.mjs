@@ -39,6 +39,7 @@ export default async function backTour(page, { out, logs }) {
   await watch(); await page.reload(); await ready(); say('돌아오면 밭에 거둘 것이 있다고 알린다', await until(() => window.__said.some((t) => /거둘 것이 있습니다/.test(t)), null, 40000), await g(() => window.__said));
   await page.locator('#open-guide').tap(); await until(() => !!document.querySelector('dialog[open]')); await page.waitForTimeout(400); await page.screenshot({ path: `${out}-guide.png` });
   say('안내의 밭에 거둘 칸의 수가 적힌다', await g(() => document.querySelector('[data-destination=farm] small').textContent) === '거둘 것 1곳', await g(() => document.querySelector('[data-destination=farm] small').textContent));
+  say('알린 날을 한국 날짜로 적는다', await g(async () => sessionStorage.getItem('maeul:told-ripe') === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)));
   await page.reload(); await ready(); await page.waitForTimeout(6000); say('같은 탭에서 다시 열면 되풀이하지 않는다', !(await g(() => window.__said.some((t) => /거둘 것이 있습니다/.test(t)))), await g(() => window.__said));
 
   // 7. 멀리 있는 곤충을 눌러도 골라져 있고, 다가간 뒤 멀리 떠나면 놓는다
@@ -64,6 +65,6 @@ export default async function backTour(page, { out, logs }) {
   await page.goto(go + '?hour=22'); await ready(); await page.locator('#place-toggle').tap(); await until(() => window.__game.view.place === 'main', null, 40000);
   const lamp = () => g(() => { const out = []; window.__game.view.scene?.traverse((o) => { if (o.material?.userData?.unlit) out.push(o.material.color.r / Math.max(0.001, o.material.userData.unlit.r)); }); return { shade: out[0] ?? null, window: window.__game.view.living.light.window }; });
   const night = await lamp(); await g((u) => history.replaceState(history.state, '', u + '?hour=12'), go); const dawn = await until(() => window.__game.view.living.light.name === 'day', null, 40000), day = await lamp(); await page.screenshot({ path: `${out}-room.png` });
-  say('밤의 방에서는 스탠드가 밝고, 날이 밝으면 제 빛깔로 돌아온다', dawn && (night.shade === null || (night.shade > 2 && Math.abs(day.shade - 1) < 0.05)), { night, day });
+  say('밤의 방에서는 스탠드가 밝고, 날이 밝으면 제 빛깔로 돌아온다', dawn && night.shade > 2 && Math.abs(day.shade - 1) < 0.05, { night, day });
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

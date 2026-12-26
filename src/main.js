@@ -660,7 +660,7 @@ async function start(saved = {}) {
   function tellRipe(){
     const places=[['farm','밭'],['orchard','농원']].filter(([id])=>ripeAt(id)&&(id==='farm'||Object.keys(care.store.state.got||{}).length)).map(([,name])=>name);
     if(!places.length)return;
-    try{const day=kstDay(new Date());if(window.sessionStorage.getItem('maeul:told-ripe')===day)return;window.sessionStorage.setItem('maeul:told-ripe',day);}catch{/* 적지 못하면 그대로 알린다 */}
+    try{const day=kstDay();if(window.sessionStorage.getItem('maeul:told-ripe')===day)return;window.sessionStorage.setItem('maeul:told-ripe',day);}catch{/* 적지 못하면 그대로 알린다 */}
     ui.toastNext(`${places.join('과 ')}에 거둘 것이 있습니다`);
   }
   life=createVillageLife({character,view,input,ui,travel,fishing,gathering,storage,saveNow,guest,calm,goMusic:toMusic,haptics,sound:(name,options)=>audio.play(name,options),
