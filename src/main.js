@@ -53,7 +53,7 @@ import { createSeasonBook } from './season-book.js';
 import { createFarming } from './farming-play.js';
 import { createNeighbors } from './neighbors-play.js';
 import { createMarket } from './market-play.js';
-import { FACILITIES } from './village-life-rules.js';
+import { nearFacility } from './village-life-rules.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
 import { createFarmView } from './farming-view.js';
 import { createCare } from './care-play.js';
@@ -63,6 +63,7 @@ import { createDock } from './dock-play.js';
 import { createDockView } from './dock-view.js';
 import { createThicket } from './thicket-play.js';
 import { createDeepwood } from './deepwood-play.js';
+import { createEntrance } from './entrance.js';
 import { createDeepwoodView, createThicketView } from './thicket-view.js';
 import { createGateLights } from './gate-lights.js';
 import { gateSight } from './gates.js';
@@ -173,7 +174,7 @@ async function start(saved = {}) {
   let squirrels = null; // 숲의 다람쥐(forest-squirrels.js, 14단계)
   let trailCritters = null; // 숲길의 토끼와 달팽이(trail-critters.js, 14단계)
   let puddles = null; // 비 올 때 길에 고이는 물웅덩이(puddles.js, 14단계)
-  let gateLights = null, farm = null, care = null, dock = null, thicket = null, deepwood = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
+  let gateLights = null, farm = null, care = null, dock = null, thicket = null, deepwood = null, shelterDoor = null, festival = null, year = null; // festival: 계절 잔치(19단계), care: 농원(16단계), dock: 바닷가의 나루와 조개섬의 기록(17단계)
   // 마을 주민(15단계). 아래에서 만든다
   let neighbors = null;
   let market = null; // 느티 장터(market-play.js)
@@ -642,7 +643,7 @@ async function start(saved = {}) {
   const farmArt=createFarmView(view.outside,calm);
   view.onSeason((season)=>farmArt.setSeason(season)); // 눈 위에서도 씨앗 주머니의 고리가 보이게(src/season.js seasonMark)
   farm=createFarming({character,view,input,ui,art:farmArt,storage,fishing,guest,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading});
+    canUse:()=>!guest&&!switchingHouse&&!busy&&!trail.fading,hunting:()=>!!life?.hunting});
   if(!guest)view.addLifeTargets(farmArt.targets);
   if(farm.loadProblem)ui.toast(farm.loadProblem,'error');
   // 농원(16단계, src/care-play.js). 기록은 다른 생활의 기록과 따로 이 브라우저에 둔다(maeul:care)
@@ -667,13 +668,15 @@ async function start(saved = {}) {
   const deepArt=createDeepwoodView(view.outside,calm);view.onSeason((season)=>deepArt.setSeason(season));
   deepwood=createDeepwood({character,view,input,ui,art:deepArt,storage,guest,canUse:()=>!switchingHouse&&!busy&&!trail.fading,idle:()=>fishing.phase==='idle',enter:()=>leaveTo('./hunt.html')});
   if(!guest)view.addLifeTargets([thicketArt.target,deepArt.target]);
+  // 숲길 끝의 쉼터 집. 문 앞에 서면 다른 어귀와 같은 단추가 나온다(집을 눌러 걸어가는 것은 walkToShelter 가 그대로 맡는다)
+  if(!guest)shelterDoor=createEntrance({place:{x:SHELTER_HOUSE.x+SHELTER_HOUSE.w/2,z:SHELTER_HOUSE.z,stand:SHELTER_HOUSE.door},name:'shelter',label:'쉼터로',note:'친구와 함께 씁니다',character,view,input,ui,art:{select(){},update(){}},canUse:()=>!switchingHouse&&!busy&&!trail.fading,idle:()=>fishing.phase==='idle'&&!travel.pending,enter:()=>toShelter('forest')});
   gateLights=createGateLights(view.outside,calm); // 드나드는 곳마다 같은 등불 한 쌍(src/gates.js)
   if(thicket.loadProblem)ui.toast(thicket.loadProblem,'error');
   if(deepwood.loadProblem)ui.toast(deepwood.loadProblem,'error');
   fishingUI.setTab('gather',(body)=>{dock.bookTab(body);thicket.bookTab(body);deepwood.bookTab(body);}); // 수첩의 채집 칸 아래
   // 느티 장터(15단계, src/market-play.js). 판 것과 산 것은 농사·채집 기록에 적는다. 구경하는 동안에는 열지 않는다
   if(!guest&&life.panel)market=createMarket({saveNow,store,farm,gathering,fishing,care,dock,thicket,deepwood,ui,panel:life.panel,thumb:thumbs.want,haptics,sound:(name,options)=>audio.play(name,options),
-    canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>Math.hypot(character.pos.x-FACILITIES.market.stand.x,character.pos.z-FACILITIES.market.stand.z)<2.1});
+    canUse:()=>!switchingHouse&&!busy&&!trail.fading&&character.place==='yard',atStall:()=>nearFacility('market',character.pos)});
   // 꾸미기 목록의 만든 것 칸에 남은 수를 보인다. 집이 바뀌거나 더 만들면 고친다
   const showMade=()=>ui.setMade(madeCounts(store.state,farmRecord(),careRecord(),isleRecord(),woodRecord()));
   store.subscribe(showMade);for(const made of [farm,care,dock,thicket])made.subscribe(()=>{showMade();input.refreshCounts();});showMade();
@@ -798,7 +801,7 @@ async function start(saved = {}) {
     squirrels?.update(dt);
     trailCritters?.update(dt);
     puddles?.update(dt);
-    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt); gateLights?.update(performance.now() / 1000, character.place === 'yard' ? character.pos : null, gateSight(view));
+    farm?.update(dt); care?.update(dt); dock?.update(dt); thicket?.update(dt); deepwood?.update(dt); shelterDoor?.update(dt); gateLights?.update(performance.now() / 1000, character.place === 'yard' ? character.pos : null, gateSight(view));
     neighbors?.update(dt); festival?.update(dt); year?.update(dt);
     trailFrame();
     view.update(dt, character.pos);

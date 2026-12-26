@@ -25,7 +25,7 @@ export default async function deedsTour(page, { out, logs }) {
     say(`${name}: 단추가 화면 안에 있고 막대, 안내 글, 서로와 겹치지 않는다`, s.deeds.length > 0 && s.deeds.every((d, i) => d.l >= 0 && d.r <= W && d.b <= s.H && d.h >= 44 && ![s.dock, ...s.hint, ...s.deeds.slice(i + 1)].some((o) => cross(d, o))), JSON.stringify([s.deeds, s.dock, s.hint]));
     say(`${name}: 막대의 단추는 노랗지 않다`, s.bar.length === 3 && s.bar.every((b) => !b.gold), JSON.stringify(s.bar));
   };
-  await stand(10, -33); const empty = await look();
+  await stand(12.5, -36.5); const empty = await look();
   say('할 일이 없으면 오른쪽 아래가 비어 있다', empty.deeds.length === 0, JSON.stringify(empty.deeds));
   await stand(44, -30); say('초원에 단추가 뜬다', await until(() => [...document.querySelectorAll('#deeds button')].some((e) => e.offsetParent))); await frames(6); await check('초원');
   const go = async (id, sel, x, z, name, idle) => { await stand(x, z); await g((t) => window.__game.travel.lifeAction(t), id); say(`${name}에 단추가 뜬다`, await until((q) => document.querySelector(q)?.offsetParent, sel)); await frames(20); await check(name, idle); };
