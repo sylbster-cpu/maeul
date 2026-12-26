@@ -54,7 +54,8 @@ function ribbon(ctx, r, fill) {
   ctx.save(); ctx.shadowColor = '#0004'; ctx.shadowOffsetY = 2; ctx.shadowBlur = 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w - n, y + h / 2); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x + n, y + h / 2); ctx.closePath();
   ctx.fillStyle = fill; ctx.fill(); noShadow(ctx); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = edge; ctx.stroke(); ctx.restore();
 }
-const dim = (color) => (ctx) => { ctx.fillStyle = color; ctx.fillRect(-999, -999, 9999, 9999); };
+// whole: 화면을 다 칠했다. 캔버스가 화면을 다 덮어야 막이 중간에서 끊기지 않는다(canvas-ui.js)
+const dim = (color) => (ctx) => { ctx.fillStyle = color; ctx.fillRect(-999, -999, 9999, 9999); ctx.whole = true; };
 
 // 화면 끝까지 닿는 널빤지. side 1 은 아래에, -1 은 위에 짙은 단이 있다
 function plank(ctx, r, c, side) {

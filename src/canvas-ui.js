@@ -47,6 +47,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   // fit: 지금 캔버스를 둔 높이와, 이번에 그린 것의 위아래 끝
   let area = null, lo = Infinity, hi = -Infinity, loose = 0;
   const mark = (top, bottom) => { if (top < lo) lo = top; if (bottom > hi) hi = bottom; };
+  const off = new AbortController(), { signal } = off; // 그만둘 때 문서와 창에 건 것을 모두 뗀다
   let dirty = true, force = false, busyUntil = 0, colors = PALETTE.light, painted = 0, late = [], last = null;
   const now = () => win.performance.now();
   const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,24 +66,26 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   const touch = (ms = 60) => { dirty = true; busyUntil = Math.max(busyUntil, now() + ms); };
   const inside = (node) => { const el = node.nodeType === 1 ? node : node.parentElement; return !(skip && el?.closest(skip)) && roots().some((r) => r && (r === node || r.contains(node))); };
 
+  // 그리는 곳을 품은 요소. 그 이름(class)에 따라 안의 것이 숨거나 옮겨 간다(쉼터의 말하기를 열면 알림이 숨는다)
+  const holds = (node) => roots().some((r) => r && r !== node && node.contains(r));
   // 지금 그리는 곳이 바뀐 때만 다시 그린다(요리 창처럼 빠진 곳의 변화는 넘긴다). 안내의 진행 막대는 자주 바뀌므로 한 번만 그린다
   const heed = (records) => {
-    const mine = records.filter((m) => m.target === doc.body || m.target === doc.documentElement || inside(m.target)); if (!mine.length) return;
+    const mine = records.filter((m) => m.target === doc.body || m.target === doc.documentElement || inside(m.target) || (m.type === 'attributes' && holds(m.target))); if (!mine.length) return;
     if (mine.every((m) => (m.target.closest || m.target.parentElement?.closest) && (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('.guide-walk'))) dirty = true; else touch();
   };
   const observer = new win.MutationObserver(heed);
-  const watched = new WeakSet();
-  const watch = () => { for (const r of roots()) if (r && !watched.has(r)) { watched.add(r); observer.observe(r, { subtree: true, childList: true, characterData: true, attributes: true }); touch(); } };
+  const watched = new WeakSet(), around = new WeakSet();
+  const watch = () => { for (const r of roots()) if (r && !watched.has(r)) { watched.add(r); observer.observe(r, { subtree: true, childList: true, characterData: true, attributes: true }); for (let up = r.parentElement; up && up !== doc.body; up = up.parentElement) if (!watched.has(up) && !around.has(up)) { around.add(up); observer.observe(up, { attributes: true }); } touch(); } };
   for (const node of [doc.body, doc.documentElement]) observer.observe(node, { attributes: true });
-  for (const type of ['scroll', 'load', 'focusin', 'focusout', 'input']) doc.addEventListener(type, (e) => { if (e.target === doc || inside(e.target)) touch(); }, true);
-  for (const type of ['animationstart', 'transitionrun']) doc.addEventListener(type, (e) => { if (inside(e.target)) touch(700); }, true);
-  win.addEventListener('resize', () => touch(200));
+  for (const type of ['scroll', 'load', 'focusin', 'focusout', 'input']) doc.addEventListener(type, (e) => { if (e.target === doc || inside(e.target)) touch(); }, { capture: true, signal });
+  for (const type of ['animationstart', 'transitionrun']) doc.addEventListener(type, (e) => { if (inside(e.target)) touch(700); }, { capture: true, signal });
+  win.addEventListener('resize', () => touch(200), { signal });
   // 다른 앱에 다녀오면 휴대폰이 캔버스를 비워 두기도 한다. 돌아오면 다시 그린다
-  for (const [node, type] of [[doc, 'visibilitychange'], [win, 'pageshow'], [canvas, 'contextrestored']]) node.addEventListener(type, () => { force = true; touch(300); });
-  win.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { force = true; touch(); });
-  const fontsIn = () => { texts = new WeakMap(); force = true; touch(); }; doc.fonts?.ready?.then(fontsIn); doc.fonts?.addEventListener?.('loadingdone', fontsIn);
-  doc.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button,summary,a'); if (b && inside(b) && !b.disabled) { fingers.set(e.pointerId, b); press(b, 1); } }, true);
-  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, (e) => { const b = fingers.get(e.pointerId); if (b && fingers.delete(e.pointerId) && ![...fingers.values()].includes(b)) press(b, 0); }, true);
+  for (const [node, type] of [[doc, 'visibilitychange'], [win, 'pageshow'], [canvas, 'contextrestored']]) node.addEventListener(type, () => { force = true; touch(300); }, { signal });
+  win.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { force = true; touch(); }, { signal });
+  const fontsIn = () => { texts = new WeakMap(); force = true; touch(); }; doc.fonts?.ready?.then(fontsIn); doc.fonts?.addEventListener?.('loadingdone', fontsIn, { signal });
+  doc.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button,summary,a'); if (b && inside(b) && !b.disabled) { fingers.set(e.pointerId, b); press(b, 1); } }, { capture: true, signal });
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, (e) => { const b = fingers.get(e.pointerId); if (b && fingers.delete(e.pointerId) && ![...fingers.values()].includes(b)) press(b, 0); }, { capture: true, signal });
 
   function paintText(node, el, cs, k, ink) {
     const data = node.data; if (!data.trim()) return;
@@ -152,7 +155,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
       if (el.paint) { mark(r.top, r.bottom); const next = el.paint(ctx, r, { colors, now: now() }); own = !!next?.own; if (next?.live) dirty = true; } // 다음 화면에도 그린다. 시간으로 재면 화면이 한 번 늦었을 때 움직임이 멈춘다
       else {
         const skin = skinFor(el, cs);
-        if (skin && r.width > 0 && r.height > 0) { const next = skin(ctx, r, { el, cs, colors, down, k }); if (!next?.bare) mark(r.top, r.bottom); if (next?.ink !== undefined) ink = next.ink; own = !!next?.own; inset = next?.inset || 0; }
+        if (skin && r.width > 0 && r.height > 0) { const next = skin(ctx, r, { el, cs, colors, down, k }); if (!next?.bare) mark(r.top, r.bottom); if (ctx.whole) { ctx.whole = false; mark(0, win.innerHeight); } if (next?.ink !== undefined) ink = next.ink; own = !!next?.own; inset = next?.inset || 0; }
       }
       if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
         const L = Math.max(inset, px(cs.borderLeftWidth)), T = Math.max(inset, px(cs.borderTopWidth)), R = Math.max(inset, px(cs.borderRightWidth)), B = Math.max(inset, px(cs.borderBottomWidth));
@@ -191,7 +194,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   }
   return {
     touch,
-    stop() { failed = true; observer.disconnect(); },
+    stop() { failed = true; observer.disconnect(); off.abort(); },
     get painted() { return painted; },
     // 화면 하나가 끝날 때 부른다(main.js). 바뀐 것이 없으면 아무것도 하지 않는다
     update() {
@@ -252,7 +255,7 @@ export function createTagsUI({ host, box, scale = 2, win = window, onFail = () =
         const css = tag.style, move = css.transform, key = `${tag.innerHTML}|${tag.className}|${tag.dataset.mark || ''}|${move ? css.cssText.replace(move, '') : css.cssText}`;
         if (e.key !== key || e.sizes !== sizes) { e.key = key; e.sizes = sizes; const w = tag.offsetWidth, h = tag.offsetHeight; Object.assign(e.wrap.style, { width: `${w}px`, height: `${h}px` }); Object.assign(e.canvas.style, { width: `${w + PAD * 2}px`, height: `${h + PAD * 2}px` }); }
         if (e.move !== move) e.wrap.style.transform = e.move = move;
-        if (e.order !== order) e.wrap.style.zIndex = String(e.order = order); // 뒤에 있는 것이 위에 그려진다
+        const level = order + (tag.classList.contains('say-bubble') ? 1000 : 0); if (e.order !== level) e.wrap.style.zIndex = String(e.order = level); // 뒤에 있는 것이 위에, 말풍선은 이름표보다 위에 그려진다
       }
       if (!any) return;
       const r = from.getBoundingClientRect(), at = `${r.left}|${r.top}|${r.width}|${r.height}`; if (at !== spot) { spot = at; for (const [k, v] of [['left', r.left], ['top', r.top], ['width', r.width], ['height', r.height]]) host.style.setProperty(k, `${v}px`, 'important'); }
