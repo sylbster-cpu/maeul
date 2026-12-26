@@ -37,5 +37,13 @@ export default async function steady(page, { out, logs }) {
   // 곳을 옮길 때는 바로 맞춘다(방의 뒤쪽 벽이 버튼에 가려진 채 시작하지 않게)
   await g(() => { window.__game.view.setBottomInset(300); window.__game.view.setPlace('main'); }); const room = await g(() => new Promise((done) => { window.__steps.length = 0; let n = 0; const next = () => (++n > 10 ? done(window.__steps.length) : requestAnimationFrame(next)); next(); }));
   say('방으로 옮길 때는 바로 제자리에서 시작한다', room <= 1, String(room));
+  // 단추 줄은 옮긴 다음에 사라진다. 「따기」를 띄운 채 집에 들어가고 다른 곳으로 옮겨도 미끄러지지 않는다(독립 검토)
+  const late = async (move) => {
+    await g(() => { window.__game.view.setPlace('yard'); window.__game.character.setPlace('yard', 5.5, -46.9, 0); window.__game.view.snapFocus(5.5, -46.9); }); await button(true); await page.waitForTimeout(900); await start();
+    await g(move); await button(false); await settle(); return seen();
+  };
+  const home = await late(() => { window.__game.character.setPlace('main', 5, 5, 0); window.__game.view.setPlace('main'); });
+  const far = await late(() => { window.__game.character.setPlace('yard', 11, -44, 0); window.__game.view.snapFocus(11, -44); });
+  say('단추를 띄운 채 옮겨도 화면이 미끄러지지 않는다', home.steps <= 2 && far.steps <= 2, { home, far });
   say('화면 오류가 없다', !errors.length, errors);
 }

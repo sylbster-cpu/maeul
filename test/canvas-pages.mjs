@@ -7,10 +7,11 @@ export default async function canvasPages(page, { out }) {
   // 화면을 덮은 캔버스가 요소의 자리에 무엇을 그렸는지. 글: 자리 안에 적힌 글. 구멍: 입력칸의 가운데가 비어 있는가
   // 명암: 글이 놓인 자리의 화소에서 바탕(가장 많은 빛깔)과 글(바탕과 가장 다른 빛깔)의 명암비. 3 이 안 되면 읽기 어렵다
   const look = (sels, page2 = false) => g(async ([sels, page2]) => {
-    const canvas = [...document.querySelectorAll('canvas.ui-canvas')].find((c) => (page2 ? c.style.zIndex === '20' : c.id === 'ui-canvas' || c.style.zIndex === '20')), ctx = canvas.getContext('2d'); let got = [];
-    const proto = CanvasRenderingContext2D.prototype, base = canvas.getBoundingClientRect();
+    // 위쪽 줄(#app > header, #notice)은 아래에 깐 캔버스(19)에 따로 그린다(2026-12-26). 고른 첫 것으로 어느 캔버스인지 정한다
+    const all = [...document.querySelectorAll('canvas.ui-canvas')], low = all.find((c) => c.style.zIndex === '19'), canvas = low && document.querySelector(sels[0]).closest('#app > header, #notice') ? low : all.find((c) => (page2 ? c.style.zIndex === '20' : c.id === 'ui-canvas' || c.style.zIndex === '20')), ctx = canvas.getContext('2d'); let got = [];
+    const proto = CanvasRenderingContext2D.prototype; let base = canvas.getBoundingClientRect(); // 창이 뜨면 캔버스의 높이가 달라지므로 그릴 때마다 다시 읽는다
     ctx.clearRect = function (...a) { if (a[0] === 0 && a[1] === 0) got = []; return proto.clearRect.apply(this, a); };
-    ctx.fillText = function (t, x, y) { const m = ctx.getTransform(), k = canvas.width / base.width; got.push([t, (m.a * x + m.e) / k + base.left, (m.d * y + m.f) / k + base.top]); return proto.fillText.apply(this, [t, x, y]); };
+    ctx.fillText = function (t, x, y) { base = canvas.getBoundingClientRect(); const m = ctx.getTransform(), k = canvas.width / base.width; got.push([t, (m.a * x + m.e) / k + base.left, (m.d * y + m.f) / k + base.top]); return proto.fillText.apply(this, [t, x, y]); };
     document.body.dataset.look = String(Math.random());
     await new Promise((r) => { let n = 5; const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }); delete ctx.fillText; delete ctx.clearRect;
     const squash = (t) => t.replace(/\s/g, ''), light = ([r, g, b]) => { const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -66,14 +67,14 @@ export default async function canvasPages(page, { out }) {
   await open('/shelter.html?preview=1'); await page.waitForFunction(() => document.getElementById('loading').hidden && document.querySelector('#actions button'), null, { timeout: 30000 });
   await check('쉼터: 제목, 돌아가기, 아래 단추가 그려진다', ['#app .back', '#app h1', '#message', '#actions button', '#wave']); await hidden('쉼터의 HTML 단추는 보이지 않는다', ['.back', '#actions button', '#wave', '#message']);
   say('3D 화면은 가려지지 않는다', (await veiled(['#shelter-canvas'])).length === 1);
-  say('여는 화면의 캔버스는 치워졌다', await g(() => !document.body.classList.contains('canvas-loading') && document.querySelectorAll('canvas.ui-canvas').length === 2));
-  // 이름표만 움직이는 동안 큰 캔버스는 다시 그리지 않는다
+  say('여는 화면의 캔버스는 치워졌다', await g(() => !document.body.classList.contains('canvas-loading') && document.querySelectorAll('canvas.ui-canvas').length === 2 && document.querySelectorAll('div.ui-canvas').length === 1));
+  // 이름표만 움직이는 동안은 아무 캔버스도 다시 그리지 않고, 이름표의 캔버스가 자리만 따라간다(2026-12-26)
   await page.waitForTimeout(400); const once = () => g(async () => {
     // 재는 동안 이름표가 아닌 글이 바뀌면(쉼터는 가만히 있어도 몇 초마다 상태 글을 다시 적는다) 그 그림까지 세므로 다시 재야 한다
-    let other = 0; const eye = new MutationObserver((list) => { for (const m of list) if (!m.target.parentElement?.closest('#friend-tags') && m.target.id !== 'friend-tags') other++; }); eye.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-    await new Promise((r) => setTimeout(r, 120)); const tag = document.querySelector('#friend-tags .friend-tag'), a = window.__canvas.screen.painted, b = window.__canvas.names.painted, was = tag?.style.transform; for (let i = 0; i < 8; i++) { tag.style.transform = `translate(${100 + i * 5}px,200px)`; await new Promise((r) => requestAnimationFrame(r)); } tag.style.transform = was; eye.disconnect(); return { 화면: window.__canvas.screen.painted - a, 이름표: window.__canvas.names.painted - b, 다른변화: other }; });
+    let other = 0; const eye = new MutationObserver((list) => { for (const m of list) if (!m.target.closest?.('.ui-canvas') && !m.target.parentElement?.closest('#friend-tags') && m.target.id !== 'friend-tags') other++; }); eye.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    await new Promise((r) => setTimeout(r, 120)); const tag = document.querySelector('#friend-tags .friend-tag'), a = window.__canvas.screen.painted, b = window.__canvas.names.painted, was = tag?.style.transform; let off = 0; for (let i = 0; i < 8; i++) { tag.style.transform = `translate(${100 + i * 5}px,200px)`; for (let k = 0; k < 2; k++) await new Promise((r) => requestAnimationFrame(r)); await new Promise((r) => setTimeout(r)); const p = tag.getBoundingClientRect(), q = window.__canvas.names.canvasOf(tag).getBoundingClientRect(); off = Math.max(off, Math.abs(p.left - 16 - q.left), Math.abs(p.top - 16 - q.top)); } tag.style.transform = was; eye.disconnect(); return { 화면: window.__canvas.screen.painted - a, 이름표: window.__canvas.names.painted - b, 다른변화: other, 어긋남: Math.round(off) }; });
   let drawn = await once(); for (let i = 0; i < 5 && drawn.다른변화; i++) drawn = await once();
-  say('이름표가 움직여도 화면 캔버스는 다시 그리지 않는다', drawn.다른변화 === 0 && drawn.화면 <= 1 && drawn.이름표 >= 5, drawn);
+  say('이름표가 움직여도 다시 그리지 않고 자리만 따라간다', drawn.다른변화 === 0 && drawn.화면 <= 1 && drawn.이름표 <= 1 && drawn.어긋남 <= 1, drawn);
   await page.locator('#talk-open').tap(); await check('말하기: 적는 칸이 구멍으로 보인다', ['#talk-send', '#talk-text']); await shot('4-shelter'); await page.locator('#talk-close').tap();
   await page.locator('#actions button').first().tap(); await page.waitForTimeout(200); const pick = page.locator('#actions button', { hasText: '가구' }).first(); if (await pick.count()) { await pick.tap(); await check('쉼터의 가구 창이 읽힌다', ['.sheet-head strong', '#sheet-close', '#choices button']); await page.locator('#sheet-close').tap(); }
   // 들어가기 전의 고르는 화면(로비)과 초대 창. 온라인에 닿지 않으므로 숨긴 것을 풀어 모양만 본다

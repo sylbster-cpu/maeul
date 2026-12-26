@@ -18,6 +18,11 @@ export default async function warmUp(page, { out, logs }) {
   } return seen; };
   const seen = await round(ready);
   say('그 뒤에는 마을 어디를 가도 새로 만드는 프로그램이 없다', seen.every(([, more]) => more <= 1), seen); // 하나는 그 사이 새로 나온 것(잡힌 곤충, 물결 같은 것)의 몫으로 둔다
+  // 곤충은 종마다 처음 보일 때 몸과 날개 그림을 만들어 멈칫했다. 다 준비한 뒤에는 처음 보는 종이 나와도 무늬를 새로 올리지 않는다
+  await g(() => { window.__game.character.setPlace('yard', 46, -28, 0); window.__game.view.snapFocus(46, -28); }); await frames(20);
+  const bugs = await g(async () => { const { INSECT_MODEL_IDS } = await import('./src/insect-model.js'), real = HTMLCanvasElement.prototype.getContext; let made = 0; HTMLCanvasElement.prototype.getContext = function (...a) { if (this.width === 128 && this.height === 228) made++; return real.apply(this, a); }; const seen = new Set();
+    for (const id of INSECT_MODEL_IDS) { window.__game.life.warm.find((f) => { const m = f(); return m.name === `insect:${id}` && seen.add(id); }); } HTMLCanvasElement.prototype.getContext = real; return { made, kinds: seen.size }; });
+  say('곤충의 몸과 날개 그림은 미리 만들어 둔다', bugs.made === 0 && bugs.kinds === 12, bugs);
   // 나무를 누르고, 걷는 도중에 다른 곳을 눌러도 걸음이 이어진다
   await g(() => { window.__game.character.setPlace('yard', 9, -46, 0); window.__game.view.snapFocus(9, -46); }); await frames(6);
   const tap = async (x, y, z) => { const at = await g(([a, b, c]) => { const v = window.__game.view, p = v.camera.position.clone().set(a, b, c).project(v.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, [x, y, z]); await page.touchscreen.tap(...at); };

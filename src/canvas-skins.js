@@ -84,7 +84,7 @@ const button = (ctx, r, { cs, colors, down }) => { lifted(ctx, r, cs, colors, do
 const MENU_ART = {
   // 카메라 돌리기: 사진기와 도는 쪽(전에는 되돌리기와 비슷했다. 2026-12-25)
   'cam-left': 'M8.5 8.5h2.5l1.3-2h4l1.3 2H22v9H8.5zM13 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M5 9.5L1.5 13L5 16.5', 'cam-right': 'M2 8.5h4.4l1.3-2h4l1.3 2h2.5v9H2zM6.6 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M19 9.5l3.5 3.5l-3.5 3.5', 'menu-toggle': 'M5.5 7h13M5.5 12h13M5.5 17h13',
-  'share-house': 'M4 12l8-7 8 7M6.5 10v9h11v-9M12 18v-6m-2.5 2.5L12 12l2.5 2.5', 'online-action': 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M4 12h16M12 4c-5 5-5 11 0 16c5-5 5-11 0-16',
+  'keep-action': 'M4 8h16v12H4zM3 4h18v4H3zM10 12h4', 'share-house': 'M4 12l8-7 8 7M6.5 10v9h11v-9M12 18v-6m-2.5 2.5L12 12l2.5 2.5', 'online-action': 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M4 12h16M12 4c-5 5-5 11 0 16c5-5 5-11 0-16',
   'account-home-action': 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5', 'shelter-action': 'M3 20h18M6 20l6-14 6 14M12 6V3M10 20l2-5 2 5', 'help-toggle': 'M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18v.2',
   sound: 'M4 10v4h4l5 4V6L8 10zM16 9q2 3 0 6M18.5 7q3.5 5 0 10', 'fps-toggle': 'M4 17a8 8 0 1 1 16 0M12 16l4-5', 'music-action': 'M9 18V6l10-2v12M9 18a2.5 2 0 1 1-5 0a2.5 2 0 1 1 5 0M19 16a2.5 2 0 1 1-5 0a2.5 2 0 1 1 5 0',
   guide: 'M12 21V4M12 5h7l2 2.5-2 2.5h-7M12 11H6l-2 2.5L6 16h6', look: 'M8 4L4 7l2 4 2-1v10h8V10l2 1 2-4-4-3q-4 3-8 0', quality: 'M12 3l2.4 6.1L21 9.6l-5 4.3 1.6 6.6L12 17l-5.6 3.5L8 13.9 3 9.6l6.6-.5z',
@@ -190,13 +190,14 @@ const SKINS = [
   // 줄 사이는 점선으로 가른다
   ['.log-list li, #fish-list li, #gather-list li', (ctx, r, { colors: c }) => { ctx.save(); ctx.strokeStyle = c.line; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(r.left, r.bottom - 1); ctx.lineTo(r.right, r.bottom - 1); ctx.stroke(); ctx.restore(); }],
 ];
-// 정해 둔 모양이 없으면 CSS 의 바탕과 테두리를 그대로 그린다
+// 정해 둔 모양이 없으면 CSS 의 바탕과 테두리를 그대로 그린다. bare: 그린 것이 없다(캔버스의 높이를 정할 때 세지 않는다)
 function plain(ctx, r, { cs }) {
   const radius = px(cs.borderTopLeftRadius), t = px(cs.borderTopWidth), b = px(cs.borderBottomWidth), round = /%$/.test(cs.borderTopLeftRadius) ? (Math.min(r.width, r.height) * radius) / 100 : radius;
   box(ctx, r.left + t / 2, r.top + t / 2, r.width - t, r.height - t, round);
-  if (!clear(cs.backgroundColor)) { ctx.fillStyle = cs.backgroundColor; ctx.fill(); }
-  if (t && cs.borderTopStyle !== 'none' && !clear(cs.borderTopColor)) { ctx.lineWidth = t; ctx.strokeStyle = cs.borderTopColor; ctx.stroke(); }
-  else if (b && cs.borderBottomStyle !== 'none') { ctx.fillStyle = cs.borderBottomColor; ctx.fillRect(r.left, r.bottom - b, r.width, b); }
+  const back = !clear(cs.backgroundColor), edge = t && cs.borderTopStyle !== 'none' && !clear(cs.borderTopColor), under = !edge && b && cs.borderBottomStyle !== 'none'; if (!back && !edge && !under) return { bare: true };
+  if (back) { ctx.fillStyle = cs.backgroundColor; ctx.fill(); }
+  if (edge) { ctx.lineWidth = t; ctx.strokeStyle = cs.borderTopColor; ctx.stroke(); }
+  else if (under) { ctx.fillStyle = cs.borderBottomColor; ctx.fillRect(r.left, r.bottom - b, r.width, b); }
 }
 const known = new WeakMap();
 export function skinFor(el) {

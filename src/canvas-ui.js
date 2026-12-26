@@ -36,12 +36,17 @@ export function fitText(text, width, measure) {
 
 // sign: 지금 보이는 모습을 나타내는 글. 요소를 건드렸어도 이 글이 지난번과 같으면 다시 그리지 않는다(매 화면 자리를 새로 적는 이름표에 쓴다)
 // onFail: 그리다가 오류가 나면 한 번 부른다. 부른 쪽이 HTML 화면으로 되돌린다(게임은 멈추지 않는다)
-// skip: 그리지 않을 요소의 선택자(3D 화면, 따로 그리는 이름표)
-export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = null, skip = '', onFail = () => {} }) {
+// skip: 그리지 않을 요소의 선택자(3D 화면, 따로 그리는 이름표). 때에 따라 바뀌면 함수로 준다
+// fit: 그린 것이 있는 높이만큼만 캔버스를 둔다. 캔버스는 조금만 바뀌어도 통째로 넘겨지므로, 화면만 하면 단추 하나에 화면이 멈칫한다(2026-12-26 사용자 보고 "언제든 끊김")
+export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = null, skip: without = '', fit = false, onFail = () => {} }) {
+  const skipOf = typeof without === 'function' ? without : () => without; let skip = skipOf();
   const ctx = canvas?.getContext?.('2d');
   if (!ctx || typeof Path2D === 'undefined' || !ctx.roundRect) return null;
   const doc = win.document, range = doc.createRange();
   let texts = new WeakMap(); // 글마다 줄이 나뉘는 자리
+  // fit: 지금 캔버스를 둔 높이와, 이번에 그린 것의 위아래 끝
+  let area = null, lo = Infinity, hi = -Infinity, loose = 0;
+  const mark = (top, bottom) => { if (top < lo) lo = top; if (bottom > hi) hi = bottom; };
   let dirty = true, force = false, busyUntil = 0, colors = PALETTE.light, painted = 0, late = [], last = null;
   const now = () => win.performance.now();
   const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -84,7 +89,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     const box = el.getBoundingClientRect(), font = `${cs.fontStyle} ${cs.fontWeight} ${px(cs.fontSize) * k}px ${cs.fontFamily}`;
     ctx.font = font; ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; ctx.fillStyle = ink || cs.color; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     const m = ctx.measureText('가'), up = m.fontBoundingBoxAscent, down = m.fontBoundingBoxDescent;
-    const put = (text, x, y, h) => ctx.fillText(text, x, y + (h - up - down) / 2 + up);
+    const put = (text, x, y, h) => { mark(y, y + h); ctx.fillText(text, x, y + (h - up - down) / 2 + up); };
     if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) {
       put(fitText(data.trim(), el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), (t) => ctx.measureText(t).width), box.left + px(cs.paddingLeft) + px(cs.borderLeftWidth), box.top, box.height); return;
     }
@@ -99,7 +104,7 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   }
   function paintSvg(svg, cs, ink) {
     const b = svg.getBoundingClientRect(), pad = px(cs.paddingLeft), r = { left: b.left + pad, top: b.top + pad, width: b.width - pad * 2, height: b.height - pad * 2 }, v = svg.viewBox.baseVal; if (!r.width || !v?.width) return;
-    const k = Math.min(r.width / v.width, r.height / v.height);
+    const k = Math.min(r.width / v.width, r.height / v.height); mark(b.top, b.bottom);
     ctx.save(); ctx.translate(r.left + (r.width - v.width * k) / 2 - v.x * k, r.top + (r.height - v.height * k) / 2 - v.y * k); ctx.scale(k, k);
     for (const s of svg.querySelectorAll('path,circle,ellipse,rect,line')) {
       const c = win.getComputedStyle(s), n = (a) => px(s.getAttribute(a)); let p;
@@ -117,11 +122,12 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   }
   function paintPicture(el) {
     const r = el.getBoundingClientRect(), img = el.tagName === 'IMG', w = img ? el.naturalWidth : el.width, h = img ? el.naturalHeight : el.height; if (!r.width || !w || !h || el.complete === false) return;
-    const k = Math.min(r.width / w, r.height / h); ctx.drawImage(el, r.left + (r.width - w * k) / 2, r.top + (r.height - h * k) / 2, w * k, h * k);
+    const k = Math.min(r.width / w, r.height / h); mark(r.top, r.bottom); ctx.drawImage(el, r.left + (r.width - w * k) / 2, r.top + (r.height - h * k) / 2, w * k, h * k);
   }
 
   // 글을 적는 칸은 휴대폰 자판이 필요해 진짜 입력칸을 쓴다. 캔버스에 그 자리만 구멍을 내어 아래의 입력칸이 보이게 한다
   function hole(el, r, cs) {
+    mark(r.top, r.bottom);
     ctx.save(); ctx.beginPath(); ctx.roundRect(r.left, r.top, r.width, r.height, px(cs.borderTopLeftRadius)); ctx.clip(); ctx.clearRect(r.left, r.top, r.width, r.height); ctx.restore();
     ctx.beginPath(); ctx.roundRect(r.left, r.top, r.width, r.height, px(cs.borderTopLeftRadius)); ctx.lineWidth = 2; ctx.strokeStyle = el === doc.activeElement ? colors.wood : colors.paperEdge; ctx.stroke();
   }
@@ -143,10 +149,10 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
     else {
       let own = false, inset = 0; const down = el.paint && el.dataset.still ? 0 : depth(el); /* 눌러도 자리를 지키는 그림(내려오는 음의 줄) */ if (down) ctx.translate(0, (LIP - 1) * down);
       // 스스로 그리는 요소(요리 손질)는 paint 를 갖는다. live 면 움직이는 동안 계속 그린다
-      if (el.paint) { const next = el.paint(ctx, r, { colors, now: now() }); own = !!next?.own; if (next?.live) dirty = true; } // 다음 화면에도 그린다. 시간으로 재면 화면이 한 번 늦었을 때 움직임이 멈춘다
+      if (el.paint) { mark(r.top, r.bottom); const next = el.paint(ctx, r, { colors, now: now() }); own = !!next?.own; if (next?.live) dirty = true; } // 다음 화면에도 그린다. 시간으로 재면 화면이 한 번 늦었을 때 움직임이 멈춘다
       else {
         const skin = skinFor(el, cs);
-        if (skin && r.width > 0 && r.height > 0) { const next = skin(ctx, r, { el, cs, colors, down, k }); if (next?.ink !== undefined) ink = next.ink; own = !!next?.own; inset = next?.inset || 0; }
+        if (skin && r.width > 0 && r.height > 0) { const next = skin(ctx, r, { el, cs, colors, down, k }); if (!next?.bare) mark(r.top, r.bottom); if (next?.ink !== undefined) ink = next.ink; own = !!next?.own; inset = next?.inset || 0; }
       }
       if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
         const L = Math.max(inset, px(cs.borderLeftWidth)), T = Math.max(inset, px(cs.borderTopWidth)), R = Math.max(inset, px(cs.borderRightWidth)), B = Math.max(inset, px(cs.borderBottomWidth));
@@ -174,6 +180,15 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
   }
 
   let failed = false, shown = '';
+  const EDGE = 32, STEP = 32, SLACK = 200, REST = 1500; // 그림자와 움직임의 여유, 높이를 맞추는 칸, 이만큼 남을 때만 줄인다, 줄이기 전에 기다리는 때(밀리초)
+  function wanted() {
+    const full = win.innerHeight; if (lo > hi) return { top: 0, bottom: STEP };
+    return { top: Math.max(0, Math.floor((lo - EDGE) / STEP) * STEP), bottom: Math.min(full, Math.ceil((hi + EDGE) / STEP) * STEP) };
+  }
+  function place(next) {
+    area = next; loose = 0; const full = next.top <= 0 && next.bottom >= win.innerHeight; // 화면을 다 쓰면 CSS 의 자리(위아래 0)를 그대로 따른다
+    for (const [k, v] of [['top', `${next.top}px`], ['bottom', 'auto'], ['height', `${Math.max(1, next.bottom - next.top)}px`]]) if (full) canvas.style.removeProperty(k); else canvas.style.setProperty(k, v, 'important');
+  }
   return {
     touch,
     stop() { failed = true; observer.disconnect(); },
@@ -184,12 +199,18 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
       try { return this.draw(); } catch (error) { failed = true; observer.disconnect(); canvas.hidden = true; console.error('캔버스 화면을 그리지 못해 HTML 화면으로 바꿉니다', error); onFail(); return false; }
     },
     draw() {
-      watch(); heed(observer.takeRecords());
+      skip = skipOf(); watch(); heed(observer.takeRecords());
       // 그리는 곳의 묶음이 달라지면(창 하나가 빠지거나 더해지면) 그 자체로 다시 그린다
-      const set = roots().map((r) => (r && !r.hidden ? r.id || r.className || r.tagName : '-')).join('|'); if (set !== shown) { shown = set; touch(); }
-      if (!dirty && now() > busyUntil) return false;
+      const set = roots().map((r) => (r && !r.hidden ? r.id || r.className || r.tagName : '-')).join('|') + skip; if (set !== shown) { shown = set; touch(); }
+      if (!dirty && now() > busyUntil && !(loose && now() - loose > REST)) return false;
       if (sign) { const s = `${sign()}|${canvas.clientWidth}x${canvas.clientHeight}`; if (s === last && !force) { dirty = false; return false; } last = s; force = false; }
-      dirty = false; painted++;
+      dirty = false; painted++; let done = this.paint(); if (!fit || !done) return done;
+      const next = wanted(), short = !area || next.top < area.top || next.bottom > area.bottom, spare = area ? area.bottom - area.top - (next.bottom - next.top) : 0;
+      if (short || (loose && now() - loose > REST && spare > SLACK)) { place(next); done = this.paint(); } else if (spare <= SLACK) loose = 0; else loose ||= now();
+      return done;
+    },
+    paint() {
+      lo = Infinity; hi = -Infinity;
       // 캔버스가 실제로 놓인 자리와 크기를 쓴다(안전 영역의 여백, 두 손가락 확대, 자판이 뜬 때에도 누르는 자리와 맞게)
       const at = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(scale, win.devicePixelRatio || 1), cw = Math.round(w * ratio), ch = Math.round(h * ratio);
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
@@ -204,6 +225,38 @@ export function createCanvasUI({ canvas, roots, scale = 3, win = window, sign = 
       }
       before = seen;
       return true;
+    },
+  };
+}
+
+// 머리 위 이름표와 말풍선. 걷는 동안 화면마다 움직이므로 하나에 작은 캔버스 하나씩 두고, 움직일 때는 다시 그리지 않고 자리만 옮긴다
+// (2026-12-26. 전에는 화면만 한 캔버스에 화면마다 다시 그려 이웃이 보이는 곳에서 걷는 내내 멈칫했다)
+// host: 캔버스를 담을 곳. box: 이름표들이 든 요소를 돌려주는 함수
+export function createTagsUI({ host, box, scale = 2, win = window, onFail = () => {} }) {
+  const PAD = 16, made = new Map(), doc = win.document; let sizes = 0, failed = false, spot = '';
+  const again = () => { sizes++; }; win.addEventListener('resize', again); doc.fonts?.ready?.then(again); doc.fonts?.addEventListener?.('loadingdone', again);
+  function add(tag) {
+    const wrap = doc.createElement('div'), canvas = doc.createElement('canvas'); wrap.style.cssText = 'position:absolute;left:0;top:0;will-change:transform'; canvas.style.cssText = `position:absolute;left:${-PAD}px;top:${-PAD}px`; wrap.append(canvas); host.append(wrap);
+    const e = { wrap, canvas, key: '', sizes: -1, order: -1 }; e.ui = createCanvasUI({ canvas, roots: () => [tag], scale, win, sign: () => e.key, onFail }); made.set(tag, e); return e;
+  }
+  return {
+    stop() { failed = true; for (const e of made.values()) e.ui?.stop(); },
+    get painted() { let n = 0; for (const e of made.values()) n += e.ui?.painted || 0; return n; },
+    canvasOf: (tag) => made.get(tag)?.canvas ?? null, // 자동 시험이 읽는다
+    update() {
+      if (failed) return; const from = box(); let any = false, order = 0;
+      for (const [tag, e] of made) if (tag.parentElement !== from) { e.ui?.stop(); e.wrap.remove(); made.delete(tag); }
+      if (from) for (const tag of from.children) {
+        order++; let e = made.get(tag); if (tag.hidden) { if (e && !e.wrap.hidden) e.wrap.hidden = true; continue; }
+        e ||= add(tag); any = true; if (e.wrap.hidden) e.wrap.hidden = false;
+        const css = tag.style, move = css.transform, key = `${tag.innerHTML}|${tag.className}|${tag.dataset.mark || ''}|${move ? css.cssText.replace(move, '') : css.cssText}`;
+        if (e.key !== key || e.sizes !== sizes) { e.key = key; e.sizes = sizes; const w = tag.offsetWidth, h = tag.offsetHeight; Object.assign(e.wrap.style, { width: `${w}px`, height: `${h}px` }); Object.assign(e.canvas.style, { width: `${w + PAD * 2}px`, height: `${h + PAD * 2}px` }); }
+        if (e.move !== move) e.wrap.style.transform = e.move = move;
+        if (e.order !== order) e.wrap.style.zIndex = String(e.order = order); // 뒤에 있는 것이 위에 그려진다
+      }
+      if (!any) return;
+      const r = from.getBoundingClientRect(), at = `${r.left}|${r.top}|${r.width}|${r.height}`; if (at !== spot) { spot = at; for (const [k, v] of [['left', r.left], ['top', r.top], ['width', r.width], ['height', r.height]]) host.style.setProperty(k, `${v}px`, 'important'); }
+      for (const e of made.values()) if (!e.wrap.hidden) e.ui?.update();
     },
   };
 }

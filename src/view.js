@@ -572,7 +572,10 @@ export function createView({ canvas, assets, store }) {
     camera.left = -size * aspect; camera.right = size * aspect; camera.top = size - lift; camera.bottom = -size - lift;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(canvas);
+  // 캔버스가 놓인 자리. 화면마다 여러 번 묻는데(이름표) 물을 때마다 배치를 다시 셈하게 하므로 크기나 자리가 바뀔 때만 새로 잰다
+  let spot = null; const moved = () => { spot = null; };
+  new ResizeObserver(() => { moved(); resize(); }).observe(canvas);
+  for (const type of ['resize', 'scroll', 'orientationchange']) window.addEventListener(type, moved, { capture: true, passive: true });
 
   // ---- 숲길에서 캐릭터 뒤를 따라가는 원근 카메라 (2026-12-01 사용자 결정) ----
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
@@ -604,7 +607,10 @@ export function createView({ canvas, assets, store }) {
   }
   // 가려진 높이가 바뀌면 화면을 카메라가 따라가는 빠르기로 옮긴다. 한 번에 옮기면 「따기」 단추가 나타나고 사라질 때마다 화면이 튄다
   // (2026-12-26 사용자 보고 "나무 등을 누르고 다른 곳으로 걸을 때 끊겨요"). 처음 열 때와 곳을 옮길 때는 바로 옮긴다(now)
+  let settling = 0; // 곳을 옮긴 뒤 이만큼(초)은 바로 옮긴다. 단추 줄은 옮긴 다음에야 사라져 높이가 한두 화면 늦게 온다
+  const settleInset = () => { settling = 0.4; easeInset(0, true); };
   function easeInset(dt, now = false) {
+    if (settling > 0) { settling -= dt; now = true; }
     const low = cam.bottomInset - cam.low, high = cam.topInset - cam.high; if (!low && !high) return;
     const k = now || Math.max(Math.abs(low), Math.abs(high)) < 0.3 ? 1 : Math.min(1, dt * 6);
     cam.low += low * k; cam.high += high * k; if (k === 1) { cam.low = cam.bottomInset; cam.high = cam.topInset; }
@@ -1119,9 +1125,10 @@ export function createView({ canvas, assets, store }) {
     screenRight(){const d=new THREE.Vector3().setFromMatrixColumn(active().matrixWorld,0);return {x:d.x,z:d.z};},
     screenPoint(x, z, y = 0) {
       const v = new THREE.Vector3(x, y, z).project(active());
-      const rect = canvas.getBoundingClientRect();
+      const rect = this.screen;
       return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
     },
+    get screen() { return spot ||= canvas.getBoundingClientRect(); }, // 3D 화면이 놓인 자리와 크기
     get place() { return place; },
     get viewSize() { return cam.sizes[place]; },
     // 마당과 방 사이를 오간다
@@ -1135,7 +1142,7 @@ export function createView({ canvas, assets, store }) {
       emptyGroup(ghostGroup);
       if (place !== 'yard') { roomFocus(); cam.target.copy(cam.focus); }
       rebuild();
-      easeInset(0, true); resize();
+      settleInset(); resize();
     },
     setFocus(x, z) { if (place === 'yard') { if (closeGoal) cam.focus.copy(closeAt); else cam.focus.set(x, 0, z); } },
     // 낚시하는 곳을 가까이 본다. null 이면 평소대로
@@ -1146,7 +1153,7 @@ export function createView({ canvas, assets, store }) {
     get closeAmount() { return close; },
     // 화면을 살짝 흔든다 (움직임 줄이기를 켠 사람에게는 흔들지 않는다)
     shake(amount) { if (!calm) shake = Math.max(shake, amount); },
-    snapFocus(x, z) { if (place === 'yard') { cam.focus.set(x, 0, z); cam.target.copy(cam.focus); easeInset(0, true); } },
+    snapFocus(x, z) { if (place === 'yard') { cam.focus.set(x, 0, z); cam.target.copy(cam.focus); settleInset(); } },
     rotateCamera(step) { cam.quadrant = (cam.quadrant + step + 4) % 4; rebuild(); },
     zoomBy(factor) {
       if (chase.on && place === 'yard') { chase.dist = THREE.MathUtils.clamp(chase.dist * factor, 2.8, 12); return; } // 숲길에서는 따라가는 거리

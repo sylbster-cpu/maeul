@@ -1,5 +1,5 @@
 // 시작점. 자료를 불러오고, 규칙(store)과 화면(view)과 조작(input)을 잇는다.
-import { createCanvasUI } from './canvas-ui.js';
+import { createCanvasUI, createTagsUI } from './canvas-ui.js';
 import { loadAssets } from './assets.js';
 import { PARTS, HOUSE_CENTER_X, MAT_X, LEVELS, OUTDOOR, TRAIL, SHELTER_HOUSE } from './parts.js';
 import { inWater } from './fishing.js';
@@ -707,11 +707,14 @@ async function start(saved = {}) {
   let forestCueTime = 3.5; // 처음 단서는 3초쯤 뒤에
   // 단추와 창을 캔버스에 그린다. 이름표는 걷는 동안 늘 움직이므로 따로 두어 나머지를 다시 그리지 않게 한다
   const byId = (id) => document.getElementById(id);
-  const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'tag-canvas']) byId(id).hidden = true; };
-  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel')] });
-  const tagCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('tag-canvas'), roots: () => [byId('friend-tags')], scale: 2, sign: () => { let s = ''; for (const t of byId('friend-tags').children) if (!t.hidden) s += `${t.textContent}${t.className}${t.style.cssText}|`; return s; } });
+  const plainScreen = () => { document.body.classList.remove('canvas-ui'); for (const c of [screenCanvas, topCanvas, tagCanvas]) c?.stop(); for (const id of ['ui-canvas', 'top-canvas', 'tag-canvas']) byId(id).hidden = true; };
+  // 위쪽 한 줄은 따로 그린다(그 아래 캔버스). 그래야 놀 때 단추를 그리는 캔버스가 아래쪽 몇 줄 높이만 갖는다. 메뉴를 펼치면 다른 것 위에 떠야 하므로 함께 그린다
+  const TOP = '.top, .fps-chip', topApart = () => byId('menu').hidden;
+  const screenCanvas = createCanvasUI({ onFail: plainScreen, canvas: byId('ui-canvas'), fit: true, skip: () => (topApart() ? TOP : ''), roots: () => [document.querySelector('.overlay'), byId('share-layer'), byId('fish-layer'), byId('online-layer'), byId('account-home-layer'), byId('keep-layer'), byId('wreath-layer'), byId('village-life-panel')] });
+  const topCanvas = screenCanvas && createCanvasUI({ onFail: plainScreen, canvas: byId('top-canvas'), fit: true, roots: () => (topApart() ? [document.querySelector('.top'), byId('fps-chip')] : []) });
+  const tagCanvas = screenCanvas && createTagsUI({ onFail: plainScreen, host: byId('tag-canvas'), box: () => byId('friend-tags') });
   if (screenCanvas) document.body.classList.add('canvas-ui');
-  const warmUp = createWarmUp(view); // 처음 누를 때와 처음 보는 곳에서 끊기지 않게 조금씩 미리 해 둔다
+  const warmUp = createWarmUp(view, { makes: life?.warm }); // 처음 누를 때와 처음 보는 곳에서 끊기지 않게 조금씩 미리 해 둔다
   function frame(now) {
     fpsMeter.tick(now);
     // 첫 화면은 last 가 그 화면의 시각보다 늦게 잡혀 음수가 될 수 있다(화면 시계가 -0.3초에서 시작했다). 0 아래로 내리지 않는다
@@ -790,7 +793,7 @@ async function start(saved = {}) {
     view.update(dt, character.pos);
     villageFriends?.update(dt); // 카메라가 자리를 잡은 뒤에 이름표를 놓는다
     neighbors?.placeTags?.();
-    tagCanvas?.update(); screenCanvas?.update();
+    tagCanvas?.update(); topCanvas?.update(); screenCanvas?.update();
     thumbs.update(dt, input.state.mode === 'build' || wreathUI.isOpen);
     warmUp.step();
     if (firstHint && ++frames > 2) { // 첫 화면은 그리라고 맡긴 뒤에도 한참 걸려 나온다. 그 화면이 실제로 나온 다음에 알려야 읽을 시간이 줄지 않는다
@@ -807,7 +810,7 @@ async function start(saved = {}) {
 
   // 열어 둔 화면에 새 판이 도착해도 꾸민 집을 잃지 않게 한다
   window.claude?.hot?.snapshot?.(() => guest || switchingHouse ? {} : ({ state: store.state, place: character.place, pos: { ...standing() }, mode: input.state.mode }));
-  window.__game = { warmUp, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
+  window.__game = { warmUp, canvases: { screen: screenCanvas, top: topCanvas, tags: tagCanvas }, get festival() { return festival; }, get year() { return year; }, get dock() { return dock; }, get thicket() { return thicket; }, get market() { return market; }, areaAt, store, view, character, input, history, saveNow, travel, fishing, gathering, haptics, wreathUI, hintMemory, fishingUI, ui, pondWatch: () => pondView.watchPoints, pondShore: () => pondView.shorePlants, pondSeason: () => pondView.season, trail, trailMusic, audio, fpsMeter, villageFriends, life, frogs, squirrels, trailCritters, puddles, farm, farmArt, care, careArt, neighbors };
   window.__ready = true;
 }
 

@@ -72,7 +72,7 @@ export function createNeighbors({ character, view, store, assets, ui, life, farm
   }
   // 화면 밖이면 그리지 않는다(주민 하나가 삼각형 7,500개다). 그림자와 모자가 갑자기 끊기지 않게 넉넉히 본다
   function inSight(c) {
-    const y = c.figure.position.y, a = view.screenPoint(c.pos.x, c.pos.z, y), b = view.screenPoint(c.pos.x, c.pos.z, y + 2), w = window.innerWidth, h = window.innerHeight;
+    const y = c.figure.position.y, a = view.screenPoint(c.pos.x, c.pos.z, y), b = view.screenPoint(c.pos.x, c.pos.z, y + 2), { width: w, height: h } = view.screen; // window.innerWidth 는 물을 때마다 배치를 다시 셈하게 한다
     return Math.max(a.x, b.x) > -90 && Math.min(a.x, b.x) < w + 90 && Math.max(a.y, b.y) > -90 && Math.min(a.y, b.y) < h + 90;
   }
   // 잔치에 모은다. plan = { spots: { 주민: { x, z, from } }, face: 바라볼 곳 }. 멀리 있던 주민은 들어오는 자리에서 걸어온다. null 이면 하던 곳으로 돌아간다

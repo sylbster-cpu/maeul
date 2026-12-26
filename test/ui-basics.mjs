@@ -32,9 +32,9 @@ export default async function uiBasics(page, { out }) {
 
   // 4, 5. 눌림과 나타남. 캔버스가 옮기고 키운 값을 시간과 함께 받아 적는다
   const calm = await g(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  await g(() => { const ctx = document.getElementById('ui-canvas').getContext('2d'), P = CanvasRenderingContext2D.prototype; window.__moves = []; window.__pops = [];
+  await g(() => { const P = CanvasRenderingContext2D.prototype; window.__moves = []; window.__pops = []; for (const id of ['ui-canvas', 'top-canvas']) { const ctx = document.getElementById(id).getContext('2d'); // 위쪽 한 줄은 따로 그린다
     ctx.translate = function (x, y) { if (x === 0 && y > 0) window.__moves.push([Math.round(performance.now()), +y.toFixed(2)]); return P.translate.call(this, x, y); };
-    ctx.scale = function (x, y) { if (x === y && x >= 0.93 && x < 1) window.__pops.push([Math.round(performance.now()), +x.toFixed(3)]); return P.scale.call(this, x, y); }; });
+    ctx.scale = function (x, y) { if (x === y && x >= 0.93 && x < 1) window.__pops.push([Math.round(performance.now()), +x.toFixed(3)]); return P.scale.call(this, x, y); }; } });
   await wait(400); await g(() => { window.__moves = []; });
   const press = () => g(async () => { const b = document.getElementById('fish-log'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); await new Promise((r) => setTimeout(r, 700)); const down = window.__moves.map((m) => m[1]); window.__moves = [];
     document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 })); await new Promise((r) => setTimeout(r, 700)); const up = window.__moves.map((m) => m[1]); window.__moves = []; await new Promise((r) => setTimeout(r, 400)); return { down, up, after: window.__moves.length }; });
