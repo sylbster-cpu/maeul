@@ -23,6 +23,12 @@ test('알려 둔 것이 옮겨지거나 돌거나 사라지면 그 화면에 그
   a.visible = false; assert.equal(draws(), true, '사라짐'); assert.equal(draws(), false);
 });
 
+test('그래픽이 끊겼다 돌아오면 두 화면을 다시 그린다', () => {
+  const canvas = new EventTarget(), renderer = { shadowMap: {}, domElement: canvas }, pace = createShadowPace(renderer, { parent: null }), draw = () => { pace.frame(0.01); return renderer.shadowMap.needsUpdate; };
+  draw(); draw(); assert.equal(draw(), false);
+  canvas.dispatchEvent(new Event('webglcontextrestored')); assert.deepEqual([draw(), draw(), draw()], [true, true, false]);
+});
+
 test('알리면 한 번, 바쁜 동안에는 늘 그리고, 장면에서 빠진 것은 놓아 준다', () => {
   const { scene, pace, draws } = setup(), a = thing(scene); pace.track(a); draws(); draws();
   pace.force(); assert.deepEqual([draws(), draws()], [true, false]);

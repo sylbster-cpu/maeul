@@ -16,7 +16,7 @@ for (const mark of ['wind', 'star', 'moon']) state = apply(state, UIDS[mark], { 
 const corner = { tree: [0, 3], wind: [9, 3], star: [0, 9], moon: [9, 9] };
 for (const [mark, [x, y]] of Object.entries(corner)) for (let slot = 0; slot < 6; slot++)
   state = apply(state, UIDS[mark], { type: 'place', mark, slot: String(slot), piece: { kind: KINDS[n++ % KINDS.length], cell: (x + slot % 3) + '_' + (y + Math.floor(slot / 3) * 2), rot: slot % 4 } });
-const mock = window.__mock = { writes: [], docs: {}, listener: null, receive: null,
+const mock = window.__mock = { get state() { return state; }, set state(s) { state = s; }, writes: [], docs: {}, listener: null, receive: null,
   emit() { mock.listener?.(Object.entries(mock.docs).map(([mark, d]) => ({ mark, data: d.data, at: d.at }))); },
   put(mark, data) { mock.docs[mark] = { data, at: Date.now() }; setTimeout(mock.emit, 0); } };
 export async function getShelterConnection() {
@@ -85,13 +85,32 @@ export default async function (page, { out, logs }) {
 
   // 셋이 함께 걷는다. 가구를 돌아가야 하는 자리다
   const goals = { wind: { x: 5.5, z: 10.5 }, star: { x: 7.5, z: 4.5 }, moon: { x: 4.5, z: 2.5 } };
+  // 누가 걷는 화면에는 빠짐없이 그림자를 그린다. 걷고 있는 화면끼리만 견준다
+  const pace = (who) => page.evaluate((who) => new Promise((done) => { const v = window.__shelter.view, on = () => who === 'me' ? v.character.walking : v.friends.some((f) => f.walking), from = performance.now(); let first = null, last = null, n = 0;
+    const look = () => { if (on()) { last = v.shadows; first ||= last; n++; } if ((first && !on()) || n > 14 || performance.now() - from > 15000) done(first ? { of: last.shadowFrames - first.shadowFrames, drew: last.shadowRenders - first.shadowRenders } : null); else requestAnimationFrame(look); }; look(); }), who);
+  const keptUp = (r) => !!r && r.of >= 4 && r.drew >= r.of - 1;
   await page.evaluate(() => { window.__gl.length = 0; });
-  await Promise.all(FRIENDS.map((m) => say(m, spots[m], goals[m], { said: 1 })));
+  const friendPace = pace('friends'); await Promise.all(FRIENDS.map((m) => say(m, spots[m], goals[m], { said: 1 })));
+  const fp = await friendPace; ok('친구가 걷는 동안 그림자가 화면마다 따라간다', keptUp(fp), JSON.stringify(fp));
   await page.waitForFunction((goals) => window.__shelter.view.friends.every((f) => !f.walking && Math.hypot(f.x - goals[f.mark].x, f.z - goals[f.mark].z) < 0.3), goals).then(() => ok('셋이 함께 걸어 제자리에 선다', true),
     async () => ok('셋이 함께 걸어 제자리에 선다', false, JSON.stringify(await page.evaluate(() => window.__shelter.view.friends))));
 
   const [busyCalls, busyTriangles] = await page.evaluate(() => window.__gl.reduce((a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1])], [0, 0]));
   ok(`걷는 동안 가장 무거운 화면도 한도 안이다(명령 ${busyCalls}, 삼각형 ${busyTriangles})`, busyCalls > calls && busyCalls <= BUDGET.busyCalls && busyTriangles <= BUDGET.busyTriangles);
+
+  const bodies = await page.evaluate(() => window.__shelter.view.bodies);
+  ok('넷 모두 낚싯대 쥔 손 없이 가볍다', bodies.length === 4 && bodies.every((n) => n > 3000 && n < 5500), JSON.stringify(bodies));
+  const myPace = pace('me'); await page.evaluate(() => { const v = window.__shelter.view, p = v.character.pos; v.walkTo(p.x > 6 ? 4.5 : 8.5, 7.5); });
+  const mp = await myPace; ok('내가 걷는 동안 그림자가 화면마다 따라간다', keptUp(mp), JSON.stringify(mp));
+  await page.waitForFunction(() => !window.__shelter.view.character.walking);
+
+  // 친구가 같은 자리의 물건을 다른 종류로 바꾼다. 그 하나만 다시 짓고, 그림자를 바로 다시 그리고, 버린 것이 쌓이지 않는다
+  const swap = await page.evaluate(async () => { const v = window.__shelter.view, m = window.__mock, frame = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))), [slot, old] = Object.entries(m.state.items.wind).find(([, p]) => /basket|vase|stew|grill|bowl/.test(p.kind));
+    const put = async (kind) => { const s = structuredClone(m.state); s.items.wind[slot].kind = kind; s.revision += 1; m.state = s; m.receive(s); await frame(); };
+    const at = () => ({ built: v.built, made: v.madeCount, forced: v.shadows.shadowForced, geometries: v.geometries }), before = at();
+    await put('stool'); const once = at(); for (let i = 0; i < 6; i++) { await put(old.kind); await put('stool'); } await put(old.kind); return { before, once, after: at() }; });
+  ok('종류가 바뀐 가구 하나만 다시 짓고 그림자를 바로 그린다', swap.once.built === swap.before.built + 1 && swap.once.made === swap.before.made - 1 && swap.once.forced > swap.before.forced, JSON.stringify(swap));
+  ok('가구를 여러 번 바꿔도 버린 것이 쌓이지 않는다', swap.after.made === swap.before.made && swap.after.geometries <= swap.before.geometries + 2, JSON.stringify(swap));
 
   // 꽉 찬 쉼터에서 내 가구를 옮긴다
   const built = () => page.evaluate(() => window.__shelter.view.built), builtBefore = await built();

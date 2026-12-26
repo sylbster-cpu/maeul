@@ -573,6 +573,8 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     // 그림자를 그린 횟수와 화면 수 (자동 시험이 읽는다)
     get shadows(){return shadow.counts;},
     get built(){return built;},
+    get geometries(){return renderer.info.memory.geometries;},
+    get bodies(){return [character,...[...friends.values()].map(f=>f.character)].map(c=>c.figure.userData.villager?.stats.triangles??0);},
     // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
     get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},

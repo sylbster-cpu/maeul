@@ -12,6 +12,8 @@ export function createShadowPace(renderer, scene) {
   renderer.shadowMap.needsUpdate = true;
   const tracked = new Set(), lastSeen = new Map();
   let forced = 2, idle = 0, renders = 0, frames = 0, forcedCount = 0;
+  // 그래픽이 끊겼다 돌아오면 그림자 지도가 비어 있다. 처음처럼 두 화면을 다시 그린다
+  renderer.domElement?.addEventListener('webglcontextrestored', () => { forced = 2; });
   // 다시 만들어 버리는 것(집을 새로 지을 때의 문)은 추적에서 뺀다. 빼지 않으면 버린 것을 계속 잡고 재어
   // 편집·카메라 돌리기·방 왕복마다 추적 수와 셈이 늘었다(GPT 검토 PR #62)
   function untrack(obj) { tracked.delete(obj); lastSeen.delete(obj); }
