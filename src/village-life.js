@@ -78,6 +78,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     .life-panel[data-panel=guide]{padding:var(--pad)}.life-panel[data-panel=guide] h2{font-size:18px;margin:0 0 2px}.life-panel[data-panel=guide] p{margin:0 0 6px}
     .guide-places{gap:5px}.guide-places button{padding:3px 1px;gap:1px}.guide-places svg{width:29px;height:29px;padding:5px}.life-panel[data-panel=guide] .life-close{margin-top:7px}
   }
+  @media(max-height:580px) and (orientation:portrait){.guide-places{gap:4px}.guide-places svg{width:27px;height:27px}.life-panel[data-panel=guide] .life-close{margin-top:5px}}
   /* 낮은 가로 화면에서는 그림 옆에 글을 둔다. 낮은 세로 화면(주소창이 높이를 줄인 작은 휴대폰)에는 걸지 않는다. 좁은 칸에서 글이 한두 글자씩 끊긴다 */
   .life-panel[data-panel=neighbor]{width:min(96vw,560px);max-height:calc(96dvh - 24px);margin-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;border:0;background:none;box-shadow:none;overflow:visible}
   .life-panel[data-panel=neighbor][open]{display:flex;flex-direction:column}
@@ -106,7 +107,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     .guide-places [aria-current] small{display:none}
     .life-panel[data-panel=guide] .life-close{margin:6px 0 0}
   }
-  @media(max-height:340px) and (orientation:landscape){.guide-places{gap:3px 5px}.life-panel[data-panel=guide] p{position:absolute;right:var(--pad);top:var(--pad);margin:0}.life-panel[data-panel=guide] h2{margin-bottom:4px}}
+  @media(max-height:340px) and (orientation:landscape){.guide-places{gap:3px 5px}.guide-places strong{font-size:12.5px;letter-spacing:-.4px}.guide-places button{padding:1px 2px;gap:0 4px}.life-panel[data-panel=guide] p{position:absolute;right:var(--pad);top:var(--pad);margin:0}.life-panel[data-panel=guide] h2{margin-bottom:4px}}
   `;document.head.append(css);
   const menu=document.getElementById('menu'),menuToggle=document.getElementById('menu-toggle');
   const dialog=el('dialog');dialog.className='life-panel';dialog.id='village-life-panel';dialog.setAttribute('aria-labelledby','life-heading');document.body.append(dialog);
@@ -148,6 +149,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     forest:['버섯과 솔방울','#ffe3a6','M2 13a10 10 0 0 1 20 0ZM9 13l-1 7q4 2 8 0l-1-7M8 9h.2M13 6h.2M16 10h.2'],
     shelter:['친구와 나눔','#ffe3a6','M2 11l10-8 10 8M5 10v11h14V10M10 21v-7h4v7'],
     pond:['민물낚시','#ffe3a6','M3 12q6-10 14 0l5-4v8l-5-4q-8 10-14 0ZM8 11h.2'],
+    deepwood:['산토끼와 사슴','#ffe3a6','M8 20c0-3 1.5-5 4-5s4 2 4 5M12 15V11M12 11C8 11 5.5 9 5.5 4M12 11c4 0 6.5-2 6.5-7M7 9.2C5 9.2 3.5 8.5 3 6.5M17 9.2c2 0 3.5-.7 4-2.7M10.3 18h.2M13.5 18h.2'],
     wood:['그늘 만나기','#ffe3a6','M12 2a7 7 0 0 0-7 7v11l3-2 2 2 2-2 2 2 2-2 3 2V9a7 7 0 0 0-7-7ZM9.4 9.6h.2M14.4 9.6h.2'],
     dock:['조개섬 가는 배','#ffe3a6','M3 15h18l-3 5H6z M12 15V3 M12 4l6 8h-6 M10 6 5 12h5'],
     beach:['바다낚시','#ffe3a6','M2 15q4 3 7 0t7 0 6 0M2 20q4 3 7 0t7 0 6 0M6 11a6 6 0 0 1 12 0M12 1v1M3 5l1 1m17-1-1 1']

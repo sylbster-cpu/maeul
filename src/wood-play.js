@@ -10,7 +10,7 @@ import { drawBench } from './bench-play.js';
 import { STALL_STYLE } from './stall-style.js';
 
 const NEIGHBOR_IDS = Object.keys(NEIGHBORS);
-const NAMES = Object.freeze(['얕은 숲', '이끼 숲', '깊은 숲', '안개 숲', '큰뿔의 빈터']);
+const NAMES = Object.freeze(['얕은 숲', '이끼 숲', '고요한 숲', '안개 숲', '큰뿔의 빈터']);
 const TIPS = Object.freeze({
   hare: '뛰어 덮칩니다. 노란 자리에서 비키세요.', boar: '곧게 달립니다. 옆으로 비키세요.', owl: '넓게 내려앉습니다. 멀리 비키세요.',
   fox: '한 번 속이고 덤빕니다. 끝까지 보세요.', stag: '멀면 달리고, 가까우면 둘레를 칩니다.',
@@ -47,7 +47,7 @@ export function mountWood({ canvas, assets, storage, today, calm = false, sound 
     where = i; wish = null; told = new Set(); const list = i < 0 ? [] : woodOfDay(day)[i].map((id, no) => ({ id, no })).filter(({ no }) => again || !takenOn(state(), day).includes(spotKey(i, no))); spots = list.map((f) => f.no);
     meet = startMeet({ foes: list.map((f) => f.id), gear: gear(), flame, friend: !!friend }); if (i < 0) meet.self.z = 3.2; view.setPlace(i, new Date(day).getUTCDate() || 1); view.setFriend(friend); view.setLantern(gearOf(state(), 'lamp')); view.setMeet(meet); title(); bar();
     const tip = i > 0 && list.every((f) => state().met?.[f.id]) && bellTip() ? '방울로 달래면 달빛 실을 얻습니다.' : ''; // 처음 보는 그늘이 있으면 그 그늘을 피하는 법이 먼저다
-    say(i < 0 ? book.problem || (flame === FLAME ? '길을 따라 깊은 숲으로 갑니다.' : '숲 어귀입니다.') : list.length ? `${[...new Set(list.map((f) => KINDS[f.id].label))].join(', ')}이 있습니다. ${tip || (list.length > 1 ? '하나씩 덤빕니다.' : TIPS[list[0].id])}` : tip || '오늘은 조용합니다. 더 깊이 갈 수 있습니다.');
+    say(i < 0 ? book.problem || (flame === FLAME ? '길을 따라 숲 안으로 갑니다.' : '숲 어귀입니다.') : list.length ? `${[...new Set(list.map((f) => KINDS[f.id].label))].join(', ')}이 있습니다. ${tip || (list.length > 1 ? '하나씩 덤빕니다.' : TIPS[list[0].id])}` : tip || '오늘은 조용합니다. 더 깊이 갈 수 있습니다.');
   }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   // 등불로만 흩어 온 사람에게 방울의 쓰임을 한 번 일러 준다(2026-12-25). 달래 본 적이 있으면 말하지 않는다

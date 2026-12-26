@@ -5,6 +5,7 @@ import { GIFT_ORDER, giftInfo, giftKind } from './neighbors.js';
 import { careLeft } from './care.js';
 import { isleLeft } from './isle.js';
 import { woodLeft } from './wood.js';
+import { huntLeft } from './hunt.js';
 import { cropLeft, fishLeft, caughtFrom } from './farming.js';
 import { availableFound, placedFound, kstSlot } from './gathering.js';
 import { PARTS } from './parts.js';
@@ -13,18 +14,18 @@ import { el, createShelf } from './shelf-ui.js';
 import { coins as coinPile } from './market-art.js';
 
 const SETTLE = 350; // 화면이 바뀐 뒤 손가락을 받지 않는 시간(밀리초). 잇달아 누른 손가락이 막 나온 단추로 팔거나 사지 않게 한다
-export function createMarket({ store, farm, gathering, fishing, care = null, dock = null, thicket = null, ui, panel, thumb = () => null, canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
+export function createMarket({ store, farm, gathering, fishing, care = null, dock = null, thicket = null, deepwood = null, ui, panel, thumb = () => null, canUse = () => true, saveNow = () => true, atStall = () => true, sound = null, haptics = null, now: clock = () => new Date() }) {
   let now = clock, busy = false, quiet = 0, tab = 'sell';
   const today = () => kstSlot(now()).day;
-  const farmState = () => farm.store.state, gatherState = () => gathering?.store?.state, careState = () => care?.store?.state, isleState = () => dock?.store?.state, woodState = () => thicket?.state;
-  const outside = () => [gatherState(), careState(), isleState(), woodState()]; // 농사 기록 밖에서 잎전을 받는 기록들
+  const farmState = () => farm.store.state, gatherState = () => gathering?.store?.state, careState = () => care?.store?.state, isleState = () => dock?.store?.state, woodState = () => thicket?.state, huntState = () => deepwood?.state;
+  const outside = () => [gatherState(), careState(), isleState(), woodState(), huntState()]; // 농사 기록 밖에서 잎전을 받는 기록들
   const caught = () => caughtFrom(fishing?.store?.state?.log);
   const coins = () => balance(farmState(), ...outside()), purse = () => outside().reduce((sum, r) => sum + (r?.earned || 0), 0); // purse: 농사 기록 밖에서 받은 잎전
   const refresh = () => { for (const r of [farm, gathering, care, dock, thicket]) r?.refreshFromStorage?.(); };
   // 팔 수 있는 것: [{ id, have, price }]. 집에 놓아 둔 것은 세지 않는다
   function sellables() {
     const found = availableFound(store.state, gatherState()), fish = caught(), day = today();
-    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, price: priceOf(id, day), have: kind === 'found' ? found[id] : kind === 'care' ? careLeft(careState(), id) : kind === 'isle' ? (dock ? isleLeft(isleState(), id) : 0) : kind === 'wood' ? (thicket ? woodLeft(woodState(), id) : 0) : kind === 'crop' ? cropLeft(farmState(), id) : fishLeft(farmState(), fish, id) }; }).filter((x) => x.have >= 1);
+    return GIFT_ORDER.map((id) => { const kind = giftKind(id); return { id, price: priceOf(id, day), have: kind === 'found' ? found[id] : kind === 'care' ? careLeft(careState(), id) : kind === 'isle' ? (dock ? isleLeft(isleState(), id) : 0) : kind === 'wood' ? (thicket ? woodLeft(woodState(), id) : 0) : kind === 'hunt' ? (deepwood ? huntLeft(huntState(), id) : 0) : kind === 'crop' ? cropLeft(farmState(), id) : fishLeft(farmState(), fish, id) }; }).filter((x) => x.have >= 1);
   }
   const unsaved = (r) => (r.saved === false ? ' 이 브라우저에서는 저장되지 않아 이번 접속 동안만 남습니다.' : '');
   // 하는 동안 다시 누르지 못하게 하고, 두 기록을 다시 읽은 뒤 명령 하나를 적는다
@@ -40,7 +41,7 @@ export function createMarket({ store, farm, gathering, fishing, care = null, doc
     // 주운 것은 집에 놓아 둔 것을 빼고 센다. 집을 저장하지 못하면(더 새로운 판, 저장 공간) 화면의 집과 저장된 집이 달라 놓아 둔 것까지 팔 수 있으므로 팔지 않는다(작업대와 같다)
     if (kind === 'found' && !saveNow()) return { ok: false, reason: '집을 저장하지 못해 주운 것을 팔 수 없습니다' };
     const r = kind === 'found' ? await gathering.give({ type: 'sell', id, n, day, placed: placedFound(store.state) }, '팔지')
-      : ['care', 'isle', 'wood'].includes(kind) ? await { care, isle: dock, wood: thicket }[kind].give({ type: 'sell', id, n, day })
+      : ['care', 'isle', 'wood', 'hunt'].includes(kind) ? await { care, isle: dock, wood: thicket, hunt: deepwood }[kind].give({ type: 'sell', id, n, day })
       : await farm.give(kind === 'fish' ? { type: 'sell', id, n, day, caught: caught() } : { type: 'sell', id, n, day });
     return r.ok ? { ...r, coins: price } : r;
   });
