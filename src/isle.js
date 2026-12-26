@@ -20,6 +20,9 @@ export const FINDS = Object.freeze({
   star: Object.freeze({ label: '별돌', unit: '개' }),
 });
 export const FIND_ORDER = Object.freeze(Object.keys(FINDS));
+// 어디에 쓰는지 한마디(2026-12-27). 무엇이 되는지는 작업대에서 본다
+// left: 이미 돌단에 올렸는가(종류마다 하나만 올린다)
+export const findUse = (id, left = false) => (id === 'star' ? (left ? '돌단에 올렸습니다. 남은 것은 장터에서 팝니다' : '마을 나루의 돌단에 어울립니다') : '마을 작업대에서 재료로 씁니다');
 // 만드는 것(광장 작업대). 집에만 놓는다: 공동 쉼터의 가구 종류는 운영 보안 규칙에 있어 따로 승인을 받아야 한다. 이름은 parts.js 의 부품 이름과 같다
 export const ISLE_MAKES = Object.freeze({
   shell_chime: Object.freeze({ label: '소라 풍경', cost: Object.freeze({ shell: 4 }) }),
@@ -238,6 +241,8 @@ export function tapWall(state, x, y) {
   return { ...state, taps, done: d <= TAP.hit || taps.length >= TAP.last };
 }
 export const tapYield = (state, kind) => (state.taps.length <= TAP.good ? YIELD[kind][1] : YIELD[kind][0]);
+// 네 번 안에 찾으면 하나를 더 얻는 것인가(별돌은 늘 하나다). 두드린 수를 세는 점은 이런 것에만 보인다
+export const tapBonus = (kind) => YIELD[kind][1] > YIELD[kind][0];
 // 단추로 두드릴 때의 자리: 가장 가까웠던 곳에서 숨은 자리 쪽으로 다가간다(손가락으로 자리를 고르기 어려운 사람을 위해)
 export function tapNext(state) {
   const best = state.taps.reduce((a, b) => (!a || b.heat > a.heat ? b : a), null); if (!best) return { x: 0.5, y: 0.5 };

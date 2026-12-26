@@ -59,7 +59,8 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
   // ---- 단추 줄 ----
   const actions = el('div', null, 'life-actions farm-actions dock-actions'); actions.hidden = true; document.getElementById('deeds')?.append(actions);
   const button = (text, note, act, run) => { const b = el('button', text); b.type = 'button'; b.dataset.act = act; if (note) b.append(el('small', note)); b.addEventListener('click', run); return b; };
-  const ready = () => FIND_ORDER.filter((id) => !isLeft(store.state, id) && isleLeft(store.state, id) >= 1).slice(0, SHOWN);
+  // 별돌은 돌단에만 쓰므로 앞에 온다(다른 것이 셋이면 단추에 나오지 못했다)
+  const ready = () => ['star', ...FIND_ORDER.filter((id) => id !== 'star')].filter((id) => !isLeft(store.state, id) && isleLeft(store.state, id) >= 1).slice(0, SHOWN);
   const about = () => ui.toast(FIND_ORDER.some((id) => foundCount(store.state, id)) ? '새로 찾은 것을 가져오면 올릴 수 있습니다.' : '조개섬에서 찾은 것을 하나씩 올려 둡니다.');
   function drawActions(active) {
     focus = !active || character.walking ? null : selected ? (gap(selected) < REACH ? selected : null) : ['boat', 'shelf'].find((key) => gap(key) < REACH) || null;
@@ -67,7 +68,7 @@ export function createDock({ character, view, input, ui, art, storage, guest = f
     const locked = busy || performance.now() < guard, list = focus === 'shelf' ? ready() : [], next = focus ? `${focus}|${locked}|${list}` : '';
     if (next === sign) return; sign = next; if (actions.contains(document.activeElement)) regain = true;
     const kids = !focus ? [] : focus === 'boat' ? [button('조개섬으로', '배를 탑니다', 'sail', () => { if (canUse() && !busy) sail(); })]
-      : list.length ? list.map((id) => { const b = button(`${FINDS[id].label} 올리기`, '돌단에 남습니다', 'leave', () => put(id)); b.dataset.find = id; return b; }) : [button('돌단 보기', null, 'about', about)];
+      : list.length ? list.map((id) => { const b = button(`${FINDS[id].label} 올리기`, '되찾지 못합니다', 'leave', () => put(id)); b.dataset.find = id; return b; }) : [button('돌단 보기', null, 'about', about)];
     for (const b of kids) b.disabled = locked;
     actions.replaceChildren(...kids); actions.hidden = !kids.length;
     if (regain && kids.length && !locked) { regain = false; if (!document.activeElement || document.activeElement === document.body) actions.querySelector('button')?.focus({ preventScroll: true }); }

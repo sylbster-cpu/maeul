@@ -115,7 +115,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   const actions=el('div');actions.className='life-actions';actions.hidden=true;
   document.getElementById('deeds').append(actions);
   const shelf=createShelf(thumb);
-  let actionSignature='',panelType='',craftBusy=false,openOrigin=null,returnAct=null,cooking=null,benchGuard=0,benchPick='';
+  let actionSignature='',panelType='',craftBusy=false,openOrigin=null,returnAct=null,cooking=null,benchOrder=null,benchGuard=0,benchPick='';
   function close(){if(craftBusy)return;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',e=>{if(craftBusy)e.preventDefault();});
   dialog.addEventListener('close',()=>{cooking?.stop();cooking=null;panelType='';if(openOrigin?.isConnected)openOrigin.focus();else if(openOrigin?.dataset?.act)returnAct={act:openOrigin.dataset.act,until:performance.now()+4000};openOrigin=null;});
@@ -206,7 +206,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     showInsectBook(body,bookPages(book),bugNowNote(phase(),book,weather(),seasonNow(globalThis.location?.search||''),season()),!bookWritable?'저장된 기록을 읽지 못했습니다. 이번 접속의 기록만 보여 줍니다.':stale?'저장된 기록을 지금 읽지 못했습니다. 이 화면을 열기 전까지의 기록을 보여 줍니다.':null);
   }
   // settle: 하나를 만들었거나 요리 손질에서 돌아온 때다. 이어 누른 손가락이 하나를 더 만들거나, 젓기나 그만두기를 이어 누르던 손가락이 같은 자리의 만들기 단추에 닿아 다른 것이 만들어지지 않게 잠깐 받지 않는다(farming-play.js 의 guardUntil 과 같은 까닭)
-  function craftPanel(settle=false){
+  // note: 방금 만든 것이 어디에 있는지(창 안에 적는다. 알림은 창 뒤에서 사라져 놓칠 수 있다)
+  function craftPanel(settle=false,note=''){
     if(settle)benchGuard=performance.now()+BENCH_SETTLE;
     const back=panelType==='craft'||panelType==='cook'?benchPick:'';benchPick='';
     const top=panelType==='craft'?dialog.querySelector('.bench-list')?.scrollTop||0:0;
@@ -221,9 +222,9 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       craftBusy=true;for(const n of dialog.querySelectorAll('button'))n.disabled=true;
       let result;try{result=await crafting.craft(id);}catch{result={ok:false,reason:'제작 기록을 저장하지 못했습니다'};}
       craftBusy=false;
-      if(result.ok){gathering.refreshFromStorage();ui.toast(CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다');}
+      const done=result.ok?CRAFT[id].label+'을 만들었습니다. 쉼터에서 놓을 수 있습니다':'';if(result.ok){gathering.refreshFromStorage();ui.toast(done);}
       else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-      if(dialog.open)craftPanel(true);
+      if(dialog.open)craftPanel(true,done);
     }};});
     // 밭에서 거둔 것으로 만들기(2026-12-16, farming-play.js 의 goods). 농사 기록에만 적는다. 요리(조림, 찜, 구이)는 만들기 전에 손으로 한 번 다룬다(cooking.js)
     // 농원에서 거둔 것(care-play.js 의 goods)과 조개섬에서 찾은 것(dock-play.js 의 goods)으로 만들기도 같은 길이다. 저마다의 기록에만 적는다
@@ -231,10 +232,12 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
       say:say(goods.label(id),goods.costText(id),check,made,cooked(id)?' · 손질해서 만듭니다':'',goods.homeOnlyNote?.includes(goods.label(id))?'집에 놓습니다':'집과 쉼터에 놓습니다'),
       make:()=>{if(away())return;if(cooked(id))cookPanel(goods,id);else makeGoods(goods,id);}});}
     // 공동 쉼터에만 놓는 것은 뒤에 둔다. 집에 놓을 것을 찾는 사람이 첫 재료를 거기에 쓰지 않게 한다(2026-12-25)
-    items.sort((a,b)=>!!a.only-!!b.only);
+    // 지금 만들 수 있는 것을 앞에 둔다. 만드는 동안에는 차례를 바꾸지 않는다(이어 누른 손가락이 다른 것에 닿지 않게)
+    if(settle!==true||!benchOrder)benchOrder=Object.fromEntries(items.map(i=>[i.id,i.only?2:i.ok?0:1]));
+    items.sort((a,b)=>(benchOrder[a.id]??1)-(benchOrder[b.id]??1));
     // 같은 재료를 두고 겨루는 것이 있으면 알린다. 둘 다 누를 수 있다(farming.js makePlan)
     const choice=sets[0]?.choice?.();
-    drawBench({body,items,choice:choice?choice+' 만들 것을 골라 보세요.':'',artOf:shelf.artOf,onPick:id=>{benchPick=id;}}).list.scrollTop=top;
+    drawBench({body,items,choice:choice?choice+' 만들 것을 골라 보세요.':'',artOf:shelf.artOf,note:typeof note==='string'?note:'',onPick:id=>{benchPick=id;}}).list.scrollTop=top;
     if(back)body.querySelector('[data-make="'+back+'"],[data-craft="'+back+'"]')?.focus({preventScroll:true}); // 만든 뒤에도 초점이 그 자리에 남는다
   }
   async function makeGoods(goods,id){
@@ -244,7 +247,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     craftBusy=false;
     if(result.ok)ui.toast(result.text);
     else ui.toast(result.reason||'지금은 만들 수 없습니다','error');
-    if(dialog.open)craftPanel(true);
+    if(dialog.open)craftPanel(true,result.ok?result.text:'');
   }
   // 요리 손질. 재료는 손질을 마친 뒤 makeGoods 에서만 줄어든다. 그만두거나 창을 닫으면 그대로다
   function cookPanel(goods,id){
@@ -356,8 +359,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     if(marketNear)actions.append(btn('장터 보기',()=>market()?.open()));
     if(meadow){const slow=btn(sneak?'살금살금 켜짐':'살금살금',()=>{sneak=!sneak;crept=false;character.setPace(sneak?.5:1);actionSignature='';});slow.setAttribute('aria-pressed',String(sneak));actions.append(slow);
       const choose=btn(label,()=>{if(valid){if(can)catchBug();else if(character.walking)character.stop();else approach(selected);}else{const near=bugs.filter(b=>!b.cooldown&&distance(b,character.pos)<6).sort((a,b)=>distance(a,character.pos)-distance(b,character.pos))[0];if(near){selected=near;ui.toast(near.species.label+' 발견! '+(near.species.kind==='hop'?'옆이나 뒤에서 다가가세요':near.species.kind==='crawl'?'가까이에서 천천히 걸어 보세요':'움직임을 줄이며 다가가세요'));}else ui.toast('꽃밭, 키 큰 풀, 바위, 작은 나무 주변을 살펴보세요');}});actions.append(choose);}
-    // 곤충을 노리는 동안에는 잡기가 줄의 끝에 남는다. 곁의 주민은 그 앞이다
-    if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';if(meadow&&valid)actions.prepend(b);else actions.append(b);}
+    // 곤충을 노리거나 작업대, 장터, 연주대에 닿아 있으면 그 일이 줄의 끝에 남는다. 곁의 주민은 그 앞이다(주민을 눌러 다가가면 바로 이야기가 열린다)
+    if(visitor){const b=btn(visitor.label,()=>neighbor()?.run());b.dataset.act='neighbor';if((meadow&&valid)||workNear||marketNear||stageNear)actions.prepend(b);else actions.append(b);}
     // 창을 닫았는데 열었던 단추가 다시 만들어졌으면 새 단추로 초점을 돌린다
     if(returnAct){const b=performance.now()<returnAct.until?actions.querySelector(`[data-act="${returnAct.act}"]`):null;if(b&&(!document.activeElement||document.activeElement===document.body))b.focus({preventScroll:true});if(b||performance.now()>=returnAct.until)returnAct=null;}
   }

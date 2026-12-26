@@ -24,8 +24,8 @@ export const STALL_STYLE = `
   .market-tag{position:absolute;right:-3px;top:5px;padding:0 7px 0 23px;font-size:13px;font-weight:bold;line-height:21px;color:#4a2f1b;background:#fff6dc}
   .market-tag[data-hot]{color:#4a2f1b;background:#f4b740}
   .life-panel .market-note{min-height:20px;margin:7px 2px 3px;font-size:14px;line-height:20px;text-align:center;color:#ffe9b0;word-break:keep-all}
-  .bench-list .market-crate{height:132px;padding-bottom:6px}
-  .bench-needs{display:flex;justify-content:center;gap:4px;height:20px;margin-top:1px}
+  .bench-list .market-crate{height:132px;padding-bottom:4px}.bench-list .market-crate strong{line-height:17px}.bench-list .market-art{margin-bottom:12px} /* 이름이 나무판의 윗선에 걸리지 않게 */
+  .bench-needs{display:flex;justify-content:center;gap:4px;height:20px}
   .bench-need{display:flex;white-space:nowrap;align-items:center;gap:2px;font-size:12px;line-height:20px;font-weight:bold;color:#fff4d8}.bench-need[data-short]{color:#f4b740}
   .need-art{display:block;width:20px;height:20px}
   .bench-tag{padding:0 8px 0 14px}

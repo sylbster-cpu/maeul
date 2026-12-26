@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOMS, GATE, LIGHT, DEPTH, FIND_ORDER, FINDS, ISLE_MAKE_ORDER, caveOfDay, caveFor, backOf, windy, levelOf, createIsleState, createIsleStore, createIsleSaver, createIsleBook, parseIsle, serializeIsle, validate, apply, inverseOf,
-  lightLeft, isleLeft, roomFind, isLeft, isleMakeCheck, foundCount, seenIn, startTap, tapWall, tapNext, tapYield, TAP, ISLE_KEY, NEEDS_TAP, YIELD } from '../src/isle.js';
+  lightLeft, isleLeft, roomFind, isLeft, isleMakeCheck, foundCount, seenIn, startTap, tapWall, tapNext, tapYield, tapBonus, ISLE_MAKES, findUse, TAP, ISLE_KEY, NEEDS_TAP, YIELD } from '../src/isle.js';
 import { seasonOfDay } from '../src/season.js';
 
 const D = '2026-12-24', NEXT = '2026-12-25', WEEK = '2026-12-28';
@@ -85,4 +85,9 @@ test('벽 두드리기: 가까울수록 크게 울리고, 못 찾는 일이 없�
     let w = startTap(rnd), n = 0; while (!w.done) { w = tapWall(w, 0, 0); n++; } assert.ok(n <= TAP.last); assert.equal(tapYield(w, 'crystal'), n <= TAP.good ? 2 : 1);
   }
   assert.equal(slow, 0); const s = startTap(rnd); assert.equal(tapWall(s, 2, 0), s); assert.deepEqual(NEEDS_TAP, ['crystal', 'fossil', 'star']); for (const id of FIND_ORDER) assert.ok(FINDS[id].label && YIELD[id][0] >= 1);
+});
+test('점은 네 번 안에 찾으면 더 얻는 것에만 보이고, 찾는 것마다 쓸 곳을 한마디로 말한다', () => {
+  assert.deepEqual(NEEDS_TAP.filter(tapBonus), ['crystal', 'fossil']);
+  for (const id of FIND_ORDER) assert.match(findUse(id), id === 'star' ? /돌단/ : /작업대/); assert.match(findUse('star', true), /장터/);
+  const used = new Set(Object.values(ISLE_MAKES).flatMap((m) => Object.keys(m.cost))); for (const id of FIND_ORDER) assert.equal(used.has(id), id !== 'star', id);
 });

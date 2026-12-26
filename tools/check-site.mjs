@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-const [base, minutes = '12'] = process.argv.slice(2);
+const [base, minutes = '25'] = process.argv.slice(2);
 if (!base?.endsWith('/')) { console.error('주소는 / 로 끝나야 한다'); process.exit(2); }
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
