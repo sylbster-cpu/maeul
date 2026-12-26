@@ -28,7 +28,7 @@ export function createIsleView({ canvas, assets, calm = false }) {
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 45 });
   const lamp = new THREE.PointLight(0xffc27a, 0, 9.5, 1.5), shine = new THREE.PointLight(0xffffff, 0, 5.5, 1.6); scene.add(sky, sun, sun.target, lamp, shine);
   const dims = [CAVE, CAVE]; let walls = [];
-  const listeners = new Set(), character = createCharacter({ view: { scene }, store: stubStore(listeners), assets, start: { x: 6, z: 6 }, place: 'main', roomDimensions: dims, solids: () => walls });
+  const listeners = new Set(), character = createCharacter({ view: { scene }, store: stubStore(listeners), assets, start: { x: 6, z: 6 }, place: 'main', roomDimensions: dims, solids: () => walls, rodHands: false });
 
   let place = new THREE.Group(), desc = null, movers = [], targets = [], loot = null, boat = null, foam = null; const old = []; scene.add(place);
   const clear = (g) => { g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) o.material.dispose(); }); g.removeFromParent(); };

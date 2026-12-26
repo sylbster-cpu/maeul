@@ -118,6 +118,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const gridGeo=new THREE.BufferGeometry();gridGeo.setAttribute('position',new THREE.Float32BufferAttribute(gridPoints,3));
   const grid=new THREE.LineSegments(gridGeo,new THREE.LineBasicMaterial({color:0x52734f,transparent:true,opacity:0.35}));grid.visible=false;scene.add(grid);
   const objects=new THREE.Group();scene.add(objects);
+  let built=0; // 지금까지 지은 가구 수(자동 시험이 읽는다)
   const craftedNodes=[],madeNodes=[]; // 코드로 그린 가구. 다시 그릴 때 버린다
   const rings=new THREE.Group();scene.add(rings);
   const ringGeo=new THREE.RingGeometry(0.36,0.43,32);
@@ -133,7 +134,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   const collisionStore={get state(){return projection.state;},get derived(){return projection.derived;},
     subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
   const character=createCharacter({view:{scene,trackShadow:shadow.track},store:collisionStore,assets,
-    start:{x:entryX+0.5,z:entryZ+0.5},place:'main',roomDimensions:[SHELTER_SIZE,SHELTER_SIZE]});
+    start:{x:entryX+0.5,z:entryZ+0.5},place:'main',roomDimensions:[SHELTER_SIZE,SHELTER_SIZE],rodHands:false});
   let highlighted=[],highlightUntil=0,selection=null,walkTarget=null;
   // 함께 있는 친구들. 같은 캐릭터와 길 찾기를 쓰고, 서로 지나갈 수 있다(캐릭터끼리는 충돌하지 않는다).
   // 한 번 만든 캐릭터는 떠나도 감춰 두었다가 다시 쓴다(표식은 넷뿐이다)
@@ -210,7 +211,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     let f=friends.get(mark);
     if(!f&&MARKS.includes(mark)){
       const c=createCharacter({view:{scene,trackShadow:shadow.track},store:collisionStore,assets,start:{x:entryX+0.5,z:entryZ+0.5},place:'main',
-        roomDimensions:[SHELTER_SIZE,SHELTER_SIZE],coat:FRIEND_COATS[mark]});
+        roomDimensions:[SHELTER_SIZE,SHELTER_SIZE],coat:FRIEND_COATS[mark],rodHands:false});
       c.figure.visible=false;
       let tag=null;
       if(tags){
@@ -388,7 +389,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
       const key=mark+'-'+slot;let group=old.get(key);
       if(group?.userData.kind===p.kind)old.delete(key);
       else{
-        group=new THREE.Group();const made=part.crafted?buildCrafted(p.kind):part.made?buildMade(part.made):assets.mesh(part.model);
+        built++;group=new THREE.Group();const made=part.crafted?buildCrafted(p.kind):part.made?buildMade(part.made):assets.mesh(part.model);
         if(part.crafted&&calm)made.userData.tick?.(0);
         made.scale.setScalar(part.scale||1);made.position.set(...(part.offset||[0,0,0]));group.add(made);
       }
@@ -571,6 +572,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
     get daylight(){return {name:light.name,sun:sun.intensity,sunColor:sun.color.getHex(),sky:sky.intensity,skyColor:sky.color.getHex(),back:scene.background.getHex()};},
     // 그림자를 그린 횟수와 화면 수 (자동 시험이 읽는다)
     get shadows(){return shadow.counts;},
+    get built(){return built;},
     // 지금 떠 있는 내 말풍선의 글(없으면 null. 자동 시험이 읽는다)
     get ownSay(){return me.bubble&&!me.bubble.hidden?me.bubble.textContent:null;},
     friendPosition(mark){const f=friends.get(mark);return f?.shown?{x:f.character.pos.x,z:f.character.pos.z}:null;},

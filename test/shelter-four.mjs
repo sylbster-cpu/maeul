@@ -4,8 +4,8 @@
 // 그리는 양이 한도 안이다, 꽉 찬 쉼터에서도 내 가구를 옮기고 다섯째 손님에게는 자리가 없다고 알린다.
 const UIDS = { tree: 'tester0001', wind: 'friend0001', star: 'friend0002', moon: 'friend0003' }, ROOM = 'abcdefghij0123456789';
 const FRIENDS = ['wind', 'star', 'moon'];
-// 잰 값(가로 화면 844×390, 그림자까지)의 1.2배쯤(render-budget.mjs 와 같은 방식). 만든 가구를 잇기 전에는 명령이 720, 세로 화면에서 576이었다
-const BUDGET = { calls: 211, triangles: 133600 };
+// 잰 값(가로 화면 844×390)의 1.2배쯤(render-budget.mjs 와 같은 방식). 가만히 있을 때와, 누가 걸어 그림자까지 다시 그릴 때(busy)
+const BUDGET = { calls: 112, triangles: 58200, busyCalls: 203, busyTriangles: 110600 };
 const mockModule = `
 import { createShelter, apply, memberMark } from './shelter-state.js';
 const UIDS = ${JSON.stringify(UIDS)}, ME = new URLSearchParams(location.search).has('fifth') ? 'visitor005' : UIDS.tree;
@@ -64,8 +64,12 @@ export default async function (page, { out, logs }) {
   const shown = (await tags()).filter((t) => !t.hidden);
   ok('친구 셋이 이름표와 함께 화면 안에 보인다', shown.length === 3 && inside(shown), JSON.stringify(shown));
   await page.evaluate(() => { window.__gl.length = 0; }); await page.waitForFunction(() => window.__gl.length >= 5);
-  const [calls, triangles] = await page.evaluate(() => window.__gl.sort((a, b) => a[0] - b[0])[window.__gl.length >> 1]);
+  const [calls, triangles] = await page.evaluate(() => [...window.__gl].sort((a, b) => a[0] - b[0])[window.__gl.length >> 1]);
   ok(`그리는 양이 한도 안이다(명령 ${calls}, 삼각형 ${triangles})`, calls <= BUDGET.calls && triangles <= BUDGET.triangles);
+  // 아무도 움직이지 않으면 그림자를 가끔만 다시 그린다(src/shadow-pace.js)
+  const shadows = () => page.evaluate(() => window.__shelter.view.shadows), s0 = await shadows(); await page.waitForFunction((n) => window.__shelter.view.shadows.shadowFrames >= n + 24, s0.shadowFrames);
+  const s1 = await shadows(), drew = s1.shadowRenders - s0.shadowRenders, of = s1.shadowFrames - s0.shadowFrames;
+  ok(`가만히 있는 동안 그림자를 쉰다(${of}화면에 ${drew}번)`, drew >= 1 && drew <= of / 3);
   await page.screenshot({ path: out + '-full.png' });
 
   // 셋이 한꺼번에 말한다
@@ -81,11 +85,16 @@ export default async function (page, { out, logs }) {
 
   // 셋이 함께 걷는다. 가구를 돌아가야 하는 자리다
   const goals = { wind: { x: 5.5, z: 10.5 }, star: { x: 7.5, z: 4.5 }, moon: { x: 4.5, z: 2.5 } };
+  await page.evaluate(() => { window.__gl.length = 0; });
   await Promise.all(FRIENDS.map((m) => say(m, spots[m], goals[m], { said: 1 })));
   await page.waitForFunction((goals) => window.__shelter.view.friends.every((f) => !f.walking && Math.hypot(f.x - goals[f.mark].x, f.z - goals[f.mark].z) < 0.3), goals).then(() => ok('셋이 함께 걸어 제자리에 선다', true),
     async () => ok('셋이 함께 걸어 제자리에 선다', false, JSON.stringify(await page.evaluate(() => window.__shelter.view.friends))));
 
+  const [busyCalls, busyTriangles] = await page.evaluate(() => window.__gl.reduce((a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1])], [0, 0]));
+  ok(`걷는 동안 가장 무거운 화면도 한도 안이다(명령 ${busyCalls}, 삼각형 ${busyTriangles})`, busyCalls > calls && busyCalls <= BUDGET.busyCalls && busyTriangles <= BUDGET.busyTriangles);
+
   // 꽉 찬 쉼터에서 내 가구를 옮긴다
+  const built = () => page.evaluate(() => window.__shelter.view.built), builtBefore = await built();
   await page.tap('#build');
   ok('여섯 개를 다 놓았으면 목록 대신 내 가구를 고르라고 알린다', await page.evaluate(() => document.getElementById('sheet').hidden && /다 놓았/.test(document.getElementById('message').textContent)));
   const spot = await page.evaluate(() => window.__shelter.view.projectItem('tree', '1'));
@@ -97,6 +106,8 @@ export default async function (page, { out, logs }) {
   await page.waitForFunction(() => window.__shelter.state.cells['5_5'], null, { timeout: 8000 }).catch(() => {});
   const moved = await page.evaluate(() => { const s = window.__shelter.state; return { at: s.cells['5_5'], cells: Object.keys(s.cells).length }; });
   ok('꽉 찬 쉼터에서도 내 가구를 옮긴다', moved.at?.mark === 'tree' && moved.cells === 24, JSON.stringify(moved));
+
+  ok('자리만 옮긴 가구는 다시 짓지 않는다', await built() === builtBefore, `${builtBefore} → ${await built()}`);
 
   // 다섯째 손님
   await enter('&fifth=1');

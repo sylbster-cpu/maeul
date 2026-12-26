@@ -46,7 +46,7 @@ export function mountVillageFriends({ view, store, assets, character, storage, t
     if (!f && MARKS.includes(m)) {
       // 마당 장면(view.outside)에 넣어, 방에 들어가면 마당과 함께 보이지 않게 한다. 그림자와 발밑 먼지는 내 캐릭터와 같다
       const c = createCharacter({ view: { scene: view.outside, trackShadow: view.trackShadow, fx: view.fx }, store, assets,
-        start: { x: character.pos.x, z: character.pos.z }, place: 'yard', coat: FRIEND_COATS[m] });
+        start: { x: character.pos.x, z: character.pos.z }, place: 'yard', coat: FRIEND_COATS[m], rodHands: false });
       c.figure.visible = false;
       let tag = null;
       if (tags) {

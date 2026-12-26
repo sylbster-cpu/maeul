@@ -36,7 +36,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
   const clear = (g) => { g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); o.skeleton?.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.removeFromParent(); };
 
   // ---- 사람 ----
-  const character = createCharacter({ view: { scene }, store: stubStore, assets, start: { x: 3, z: 3 }, place: 'main', roomDimensions: [8, 8] });
+  const character = createCharacter({ view: { scene }, store: stubStore, assets, start: { x: 3, z: 3 }, place: 'main', roomDimensions: [8, 8], rodHands: false });
   let lantern = buildLantern(0); character.figure.add(lantern); lantern.traverse((o) => { o.castShadow = false; });
   const actor = (figure) => ({ figure, art: figure.userData.villager || null, phase: 0, blend: 0, x: 0, z: 0, face: Math.PI, hold: 0 });
   const me = actor(character.figure); let pal = null, palWho = null;
