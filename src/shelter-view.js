@@ -8,6 +8,7 @@ import { buildMade } from './farm-model.js';
 import { createCharacter } from './character.js';
 import { fuse } from './model-kit.js';
 import { createShadowPace } from './shadow-pace.js';
+import { splitShadows } from './shadow-split.js';
 import { pixelRatio, browserQuality, guardSharp } from './village-life-rules.js';
 import { ENTRANCE, SHELTER_SIZE, MARKS, MARK_LABELS } from './shelter-state.js';
 import { shelterProjection, freeShelterCell } from './shelter-projection.js';
@@ -25,7 +26,7 @@ export function createShelterView({ canvas, assets, initial, onUnseenChanges, ta
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const shadow = createShadowPace(renderer, scene); // 누가 움직이거나 가구가 바뀔 때만 그림자를 매 화면 다시 그린다
+  const shadow = createShadowPace(renderer, scene, splitShadows); // 누가 움직이거나 가구가 바뀔 때만 그림자를 매 화면 다시 그린다
   scene.background = new THREE.Color(0xd9e8bd);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,90);
   const center = SHELTER_SIZE / 2;

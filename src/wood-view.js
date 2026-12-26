@@ -12,6 +12,7 @@ import { rock } from './isle-model.js';
 import { FIELD, GEAR, KINDS, ringTime, calmNeed } from './shade.js';
 import { buildShade, buildGate, buildLantern, bush, glowcap, nightTree, stump } from './wood-model.js';
 import { createShadowPace } from './shadow-pace.js';
+import { splitShadows } from './shadow-split.js';
 
 const stubStore = { state: { house: { level: 1 }, spaces: { main: { objects: {} }, yard: { objects: {} } } }, derived: { occ: { main: { furniture: new Map() }, yard: { furniture: new Map() } } }, subscribe() { return () => {}; } };
 // 빈터마다 깊어지는 빛깔: 나뭇잎, 바닥, 하늘빛
@@ -33,7 +34,7 @@ export function createWoodView({ canvas, assets, calm = false }) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80), focus = new THREE.Vector3(0, 0.6, 0), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.2), sun = new THREE.DirectionalLight(0xe6ecff, 1.4); sun.castShadow = true; sun.position.set(-7, 15, 6); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
-  const shadow = createShadowPace(renderer, scene); // 누가 움직이거나 곳이 바뀔 때만 그림자를 매 화면 다시 그린다
+  const shadow = createShadowPace(renderer, scene, splitShadows); // 누가 움직이거나 곳이 바뀔 때만 그림자를 매 화면 다시 그린다
   const lamp = new THREE.PointLight(0xffc27a, 9, 6.5, 1.5); scene.add(sky, sun, sun.target, lamp);
   const clear = (g) => { g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); o.skeleton?.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.removeFromParent(); };
 

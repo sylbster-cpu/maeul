@@ -1,7 +1,8 @@
 // 화면. 상태(store)를 읽어 three.js 장면을 만든다. 규칙 판정은 하지 않는다.
 // 장면은 두 곳이다: 마당('yard', 집의 겉모습이 서 있다)과 방('main', 문으로 들어간다).
 import * as THREE from './three.js';
-import { createShadowPace } from './shadow-pace.js';
+import { coverSeen, createShadowPace } from './shadow-pace.js';
+import { splitShadows } from './shadow-split.js';
 import { surfaceMap, roofFaces, roofSlab, canopyGeometry, addGroundBlooms, windowPlanter } from './art-style.js';
 import { lawnGeometry, treeTrunkGeometry, instanceStaticBoxes } from './nature-art.js';
 import { createThumbs } from './thumbs.js';
@@ -103,11 +104,11 @@ export function createView({ canvas, assets, store }) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // 그림자 지도는 매 화면 다시 그리지 않는다(2026-12-02 사용자 결정 "그림자 비용 줄이기"). 이 컨테이너에서 그림자가
-  // 그리기 비용의 절반쯤이었다(끄면 초당 화면 수가 약 2배). 그림자를 드리우는 것이 움직일 때만 매 화면 다시 그리고,
+  // 그리기 비용의 절반쯤이었다(끄면 초당 화면 수가 약 2배). 누가 움직이는 동안에는 움직이는 것만 화면마다 덧그리고(src/shadow-split.js),
   // 가만히 있을 때는 0.25초마다 한 번만 그린다(숨쉬기·나무의 잔잔한 흔들림은 그림자에서 거의 보이지 않는다). src/shadow-pace.js 참고
   // 언제 다시 그릴지는 src/shadow-pace.js 가 정한다(쉼터와 함께 쓴다). 해의 방향이나 그림자 범위를 바꾸면 반드시 forceShadow 를 부른다
   const scene = new THREE.Scene();
-  const shadow = createShadowPace(renderer, scene), { track: trackShadow, untrack: untrackShadow, force: forceShadow } = shadow;
+  const shadow = createShadowPace(renderer, scene, splitShadows), { track: trackShadow, untrack: untrackShadow, force: forceShadow } = shadow;
   const yardCenter = new THREE.Vector3(YARD.w / 2, 0, YARD.h / 2);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -228,7 +229,7 @@ export function createView({ canvas, assets, store }) {
     const s=tree.scale.x;
     const bound=new THREE.Sphere(new THREE.Vector3(x,3.25*s,z),s*Math.max(leafOuter+.65,Math.hypot(.3,.65,.2)+.62*leafOuter)+.5);
     trees.push({ trunk, crown, top, index: i, detail:'high',detailQuality:null,bound, crownRot: crown.rotation.clone(), topRot: top.rotation.clone(), x, z, phase: i * 1.7, near: false, rustle: 9, color: leafMats[i % 3].color.getHex(), see: 1, size: s });
-    trackShadow(crown); trackShadow(top); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
+    trackShadow(crown, { still: true }); trackShadow(top, { still: true }); // 스쳐 크게 흔들릴 때 그림자도 따라간다(잔잔한 흔들림은 문턱을 넘지 않는다)
   });
 
   // 마당 남쪽의 바닷가: 모래사장, 바다, 파도 (src/beach-view.js)
@@ -340,7 +341,7 @@ export function createView({ canvas, assets, store }) {
     doorGroup.add(box(trimMat, 1.62, 2.36, 0.16, 0, base + 1.18, front + 0.02));
     if (doorHinge) untrackShadow(doorHinge); // 앞서 지은 집의 문
     doorHinge = new THREE.Group(); doorHinge.name = 'DoorHinge';
-    trackShadow(doorHinge);
+    trackShadow(doorHinge, { still: true });
     doorHinge.position.set(-0.64, base, front + 0.08);
     doorHinge.add(box(doorMat, 1.28, 2.14, 0.12, 0.64, 1.07, 0));
     const insetDoor=colorMat(new THREE.Color(DOORS[door].color).multiplyScalar(.78).getHex());
@@ -581,7 +582,7 @@ export function createView({ canvas, assets, store }) {
   // 숲길에 들어서면 main.js 가 켜고, 자리(goal)를 매 화면 알려 준다. 켜져 있는 동안 화면·누르기·화면 좌표는 이 카메라로 한다
   const chaseCam = new THREE.PerspectiveCamera(58, 1, 0.1, 60); // 안개(38칸) 너머는 보이지 않으므로 60칸 밖은 그리지 않는다
   const chase = { on: false, dist: 4.8, pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), shadowAt: null };
-  const roam = { x: yardCenter.x, z: yardCenter.z, wide: 1 }; // 내려다보는 카메라에서 그림자가 놓인 가운데(화면의 가운데를 따라간다)
+  const roam = { x: yardCenter.x, z: yardCenter.z, wide: 1, at: null }; // 내려다보는 카메라에서 그림자가 놓인 가운데(화면의 가운데를 따라간다)
   const active = () => (chase.on && place === 'yard' ? chaseCam : camera);
   const renderFrustum=new THREE.Frustum(),renderProjection=new THREE.Matrix4();
   const decorationGroups=[groundBlooms,...Object.values(commons.meshes)];
@@ -605,6 +606,17 @@ export function createView({ canvas, assets, store }) {
     sun.shadow.camera.updateProjectionMatrix();
     forceShadow();
   }
+  // 화면의 네 귀퉁이에 보이는 땅을 그림자 그림의 가로와 세로로 잰다: [가로 처음, 끝, 세로 처음, 끝]
+  const corner = new THREE.Vector3(), beyond = new THREE.Vector3();
+  function groundSeen() {
+    camera.updateMatrixWorld(); const r = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      corner.set(x, y, -1).unproject(camera); beyond.set(x, y, 1).unproject(camera).sub(corner); if (Math.abs(beyond.y) < 1e-6) return null;
+      corner.addScaledVector(beyond, -corner.y / beyond.y); SUN_AXES.forEach((axis, i) => { const at = corner.dot(axis); r[i * 2] = Math.min(r[i * 2], at); r[i * 2 + 1] = Math.max(r[i * 2 + 1], at); });
+    }
+    return r;
+  }
+  function fromSun([a, b]) { const [p, q] = SUN_AXES, d = p.x * q.z - p.z * q.x; return { x: (a * q.z - b * p.z) / d, z: (b * p.x - a * q.x) / d }; }
   // 가려진 높이가 바뀌면 화면을 카메라가 따라가는 빠르기로 옮긴다. 한 번에 옮기면 「따기」 단추가 나타나고 사라질 때마다 화면이 튄다
   // (2026-12-26 사용자 보고 "나무 등을 누르고 다른 곳으로 걸을 때 끊겨요"). 처음 열 때와 곳을 옮길 때는 바로 옮긴다(now)
   let settling = 0; // 곳을 옮긴 뒤 이만큼(초)은 바로 옮긴다. 단추 줄은 옮긴 다음에야 사라져 높이가 한두 화면 늦게 온다
@@ -1102,6 +1114,7 @@ export function createView({ canvas, assets, store }) {
         visibleTreeTriangles:place==='yard'?trees.reduce((n,t)=>n+[t.crown,t.top].reduce((sum,m)=>sum+(renderFrustum.intersectsObject(m)?triangles(m.geometry):0),0),0):0,
         highTrees:trees.filter(t=>t.detail==='high').length,mediumTrees:trees.filter(t=>t.detail==='medium').length,lowTrees:trees.filter(t=>t.detail==='low').length,trees:trees.length};
     },
+    get shadowSpan() { return { mid: SUN_AXES.map((axis) => sun.target.position.dot(axis)), r: sun.shadow.camera.right, seen: groundSeen() }; }, // 그림자의 범위와 화면에 보이는 땅(자동 시험이 읽는다)
     get shadowCenter() { return { x: sun.target.position.x, z: sun.target.position.z }; }, // 그림자가 놓인 가운데(자동 시험이 읽는다)
     nope() { nopeT = 0; counts.nopes++; },
     // 앉을 때 방석이 눌린다
@@ -1167,7 +1180,7 @@ export function createView({ canvas, assets, store }) {
       scene.fog.near = on ? 11 : 1e4;
       scene.fog.far = on ? 38 : 2e4;
       chase.shadowAt = null;
-      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); Object.assign(roam, { x: yardCenter.x, z: yardCenter.z, wide: 1 }); }
+      if (!on) { shadowAround(yardCenter.x, yardCenter.z, reach); Object.assign(roam, { x: yardCenter.x, z: yardCenter.z, wide: 1, at: null }); }
     },
     // 뒤따르는 카메라가 갈 자리와 바라볼 곳. snap 이면 서서히 가지 않고 바로 간다
     chaseTo(pos, look, snap = false) {
@@ -1303,14 +1316,15 @@ export function createView({ canvas, assets, store }) {
         const cx = Math.round(who.x / 4) * 4, cz = Math.round(who.z / 4) * 4;
         if (!chase.shadowAt || chase.shadowAt.x !== cx || chase.shadowAt.z !== cz) { chase.shadowAt = { x: cx, z: cz }; shadowAround(cx, cz, 18); }
       }
-      // 내려다보는 카메라에서는 그림자의 범위가 화면의 가운데를 따라간다(4칸 넘게 움직였을 때만 옮긴다. 낚시의 가까이 보기처럼 화면이 주인공에게서 떨어질 때가 있다). 전에는 마당 가운데에서 20칸 안이면 마당에 두었는데,
+      // 내려다보는 카메라에서는 그림자의 범위가 화면을 따라간다(낚시의 가까이 보기처럼 화면이 주인공에게서 떨어질 때가 있다). 전에는 마당 가운데에서 20칸 안이면 마당에 두었는데,
       // 숲과 숲 어귀에서 안쪽 나무에 그림자가 없고 그림자가 곧게 잘렸으며, 문턱을 넘을 때 한꺼번에 나타났다(2026-12-26)
       // 집 안에서도 방의 가운데로 옮긴다. 옮기지 않으면 먼 곳에서 단추로 들어왔을 때 방에 그림자가 없다(독립 검토)
       if (place !== 'yard') chase.shadowAt = null;
       if (!chase.on || place !== 'yard') {
-        const cx = Math.round(cam.focus.x / 4) * 4, cz = Math.round(cam.focus.z / 4) * 4;
         const wide = place === 'yard' ? Math.max(1, Math.ceil((cam.sizes.yard / BASE_SIZE - 0.05) * 4) / 4) : 1; // 두 손가락으로 벌려 넓게 보면 범위도 넓힌다. 조금 벌린 것(5%)은 그대로 둔다
-        if (roam.x !== cx || roam.z !== cz || roam.wide !== wide) { Object.assign(roam, { x: cx, z: cz, wide }); shadowAround(cx, cz, reach * wide); }
+        // 화면에 보이는 땅이 범위를 벗어날 때만 걷던 쪽으로 앞서 옮긴다(옮길 때마다 나무와 집의 그림자를 모두 다시 그린다)
+        const seen = groundSeen(), to = seen && coverSeen(roam.at, seen, reach * wide);
+        if (to || roam.wide !== wide) { const at = to || coverSeen(null, seen || [0, 0, 0, 0], reach * wide), g = fromSun(at.mid); Object.assign(roam, { x: g.x, z: g.z, wide, at }); shadowAround(g.x, g.z, reach * wide); }
       }
       if (markerLife > 0) {
         markerLife = Math.max(0, markerLife - dt * 1.6);

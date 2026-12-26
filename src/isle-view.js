@@ -10,6 +10,7 @@ import { daylight, kstHours, hourOverride, mixHex } from './daylight.js';
 import { bake, solid, at, cyl, ball, box } from './market-model.js';
 import { TONES, rock, crystals, spiral, mossClump, openShell, starStone, conch, pine, buildBoat } from './isle-model.js';
 import { createShadowPace } from './shadow-pace.js';
+import { splitShadows } from './shadow-split.js';
 
 const CAVE = 8, SHORE = [12, 9];
 const PLACES = Object.freeze({
@@ -23,7 +24,7 @@ export function createIsleView({ canvas, assets, calm = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   guardSharp(canvas);
   renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, browserQuality())); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const scene = new THREE.Scene(), shadow = createShadowPace(renderer, scene); // 누가 움직이거나 방이 바뀔 때만 그림자를 매 화면 다시 그린다. 물에 떠 까딱이는 배는 가끔만 따라간다
+  const scene = new THREE.Scene(), shadow = createShadowPace(renderer, scene, splitShadows); // 누가 움직이거나 방이 바뀔 때만 그림자를 매 화면 다시 그린다. 물에 떠 까딱이는 배는 가끔만 따라간다
   scene.background = new THREE.Color(0x14100d);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90), focus = new THREE.Vector3(4, 0.8, 4), aim = focus.clone();
   const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1), sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
