@@ -26,7 +26,7 @@ export function createGateLights(parent, calm = false) {
     const root = new THREE.Group(); root.name = 'GateLights'; root.visible = false; parent.add(root);
     const wood = new THREE.Group(), glass = [], glow = [];
     gate.lamps.forEach(([x, z], i) => {
-      const [ox, oz] = gate.lamps[1 - i], turn = Math.atan2(-(oz - z), ox - x); wood.add(post(x, z, turn));
+      const [ox, oz] = gate.lamps[1 - i], turn = gate.turn ?? Math.atan2(-(oz - z), ox - x); wood.add(post(x, z, turn));
       const lx = x + Math.cos(turn) * 0.34 * BIG, lz = z - Math.sin(turn) * 0.34 * BIG; glass.push(new THREE.SphereGeometry(0.235, 12, 9).scale(1, 1.1, 1).translate(lx, 1.56 * BIG, lz)); glow.push(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2).translate(lx, 0, lz));
     });
     const join = (list) => { const pos = [], uv = [], idx = []; let base = 0; for (const g of list) { pos.push(...g.attributes.position.array); uv.push(...g.attributes.uv.array); idx.push(...[...g.index.array].map((i) => i + base)); base += g.attributes.position.count; g.dispose(); } const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.setIndex(idx); return out; };

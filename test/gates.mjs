@@ -10,7 +10,6 @@ export default async function gatesTour(page, { logs }) {
   for (const [id, x, z] of [['thicket', -7, -14], ['deepwood', 60.5, -39.4], ['dock', 22.5, 29.5], ['trail', -13.4, -2], ['shelter', -51, -6.4]]) {
     await stand(x, z); const q = (await look()).find((v) => v.id === id);
     say(`${id}: 앞에 서면 등불이 밝다`, q.on && q.k > 0.9 && q.열기 > 0.75 && q.빛 === !calm, q);
-    if (id === 'shelter') await stand(-43, -6.4); // 뒤따르는 카메라는 좁아, 문 바로 앞에서는 두 등불이 화면 밖이다. 걸어오는 길에서 본다
     const seen = await g((id) => { const q = window.__game.gateLights.gates.find((v) => v.gate.id === id), w = innerWidth, h = innerHeight; return q.gate.lamps.map(([x, z]) => { const p = window.__game.view.screenPoint(x, z, 1.6); return p ? p.x > 0 && p.x < w && p.y > 0 && p.y < h : null; }); }, id);
     say(`${id}: 두 등불이 함께 화면에 들어온다`, seen.every((v) => v !== false), seen);
   }

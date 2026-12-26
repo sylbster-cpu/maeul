@@ -9,7 +9,7 @@ test('다른 곳으로 드나드는 다섯 곳마다 같은 등불이 양옆에 
   assert.deepEqual(GATES.map((g) => g.id), ['thicket', 'deepwood', 'dock', 'trail', 'shelter']);
   for (const g of GATES) {
     assert.equal(g.lamps.length, 2); const [[ax, az], [bx, bz]] = g.lamps, wide = Math.hypot(ax - bx, az - bz);
-    assert.ok(wide > 2.2 && wide < 5.4, `${g.id} 너비 ${wide}`);
+    assert.ok(wide > 1.6 && wide < 4.6, `${g.id} 너비 ${wide}`);
     assert.ok(Math.hypot((ax + bx) / 2 - g.at[0], (az + bz) / 2 - g.at[1]) < 0.5, `${g.id} 가운데`);
     // 들어가는 쪽은 두 등불을 잇는 선과 곧게 만난다
     assert.ok(Math.abs(Math.sin(g.face) * (bx - ax) + Math.cos(g.face) * (bz - az)) < 0.4, `${g.id} 보는 쪽`);
