@@ -29,7 +29,7 @@ export default async function huntTour(page, { out, logs }) {
   // 2. 걷기: 가까운 곳은 살금살금, 먼 곳은 뛴다. 누르고 있으면 손가락을 따라가고 떼면 멈춘다
   const alone = () => g(() => { const h = window.__hunt.hunt; for (const p of h.prey) { p.state = 'left'; } }); await alone();
   const tapAt = async (dx, dz) => { const p = await g(([x, z]) => { const s = window.__hunt.hunt.self; return window.__hunt.view.point(s.x + x, 0, s.z + z); }, [dx, dz]); await page.touchscreen.tap(p.x, p.y); return g(() => window.__hunt.hunt.self.pace); };
-  const slow = await tapAt(0, -2); await g(() => window.__hunt.act('stop')); const fast = await tapAt(0, -5); await page.waitForTimeout(300); const stop = await g(() => !document.querySelector('#actions [data-go=stop]').disabled); await page.locator('#actions [data-go=stop]').tap();
+  const slow = await tapAt(0, -2); await g(() => window.__hunt.act('stop')); const fast = await tapAt(0, -5); const stop = await until(() => !document.querySelector('#actions [data-go=stop]').disabled); await page.locator('#actions [data-go=stop]').tap();
   say('가까운 곳을 누르면 살금살금, 먼 곳을 누르면 뛰고, 멈추기로 멈춘다', slow === 'sneak' && fast === 'run' && stop && await g(() => window.__hunt.hunt.self.goal === null), { slow, fast, stop });
   const from = await g(() => { const s = window.__hunt.hunt.self; return { ...window.__hunt.view.point(s.x, 0, s.z - 1.6), z: s.z }; }); await down(from.x, from.y); await page.waitForTimeout(500); await slide(from.x + 4, from.y - 30); await page.waitForTimeout(1400); const held = await g(() => ({ goal: !!window.__hunt.hunt.self.goal, z: window.__hunt.hunt.self.z })); await up(); await page.waitForTimeout(120);
   say('누르고 있으면 손가락을 따라가고 떼면 멈춘다', held.goal && held.z < from.z - 0.8 && await g(() => window.__hunt.hunt.self.goal === null), { held, from: from.z });
@@ -68,7 +68,10 @@ export default async function huntTour(page, { out, logs }) {
   await g(() => { const h = window.__hunt.hunt; h.bags.length = 0; for (const p of h.prey) p.state = 'left'; });
 
   // 5-2. 문을 누르고 가다가 수첩을 열면 나가지 않는다. 끝까지 가면 마을로 나간다(7번 뒤에서 본다)
-  const toGate = () => g(() => { const h = window.__hunt.hunt; h.self.x = 0; h.self.z = 24; h.self.goal = null; }); await toGate(); await page.waitForTimeout(1500); const door = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(door.x, door.y); await page.waitForTimeout(150); const going = await g(() => !!window.__hunt.hunt.self.goal);
+  const toGate = () => g(() => { const h = window.__hunt.hunt; h.self.x = 0; h.self.z = 24; h.self.goal = null; });
+  // 카메라가 멈춘 뒤에 누를 자리를 구한다. 느린 기계에서는 시간으로 기다리면 아직 움직인다
+  const settled = () => g(() => new Promise((done) => { let last = null, calm = 0, n = 0; const look = () => { const p = window.__hunt.view.point(0, 0, 26.6); calm = last && Math.hypot(p.x - last.x, p.y - last.y) < 0.2 ? calm + 1 : 0; last = p; if ((++n > 5 && calm > 4) || n > 900) done(calm > 4); else requestAnimationFrame(look); }; look(); }));
+  await toGate(); await settled(); const door = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(door.x, door.y); await page.waitForTimeout(150); const going = await g(() => !!window.__hunt.hunt.self.goal);
   await page.locator('#book-open').tap(); await page.waitForTimeout(300); await page.locator('#hunt-panel .life-close').tap(); await page.waitForTimeout(500); say('문으로 가다가 수첩을 열면 나가지 않는다', going && /hunt\.html/.test(page.url()), { going, url: page.url() });
 
   // 6. 하루 셋이 차면 활은 꺼지고 지켜보기는 된다. 새로 열어도 그대로다
@@ -82,7 +85,7 @@ export default async function huntTour(page, { out, logs }) {
   say('수첩에 잡은 수와 본 모습과 가진 것이 적히고, 펼친 동안 숲이 멈춘다', /산토끼/.test(note) && /잡은 수 5/.test(note) && /본 모습 2\/3/.test(note) && box && await g((t) => window.__hunt.hunt.time === t, t0), note.slice(0, 200)); await page.locator('#hunt-panel .life-close').tap(); await until(() => !document.getElementById('hunt-panel').open);
 
   // 8. 문까지 걸어가면 마을로 돌아온다. 수첩, 발자취, 장터가 안다
-  await toGate(); await page.waitForTimeout(1500); const way = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(way.x, way.y); await page.waitForURL((u) => !/hunt\.html/.test(u.href), { timeout: 20000 }); await ready('__game'); await page.locator('#fish-log').tap(); await page.locator('#log-tab-gather').tap(); const rows = await g(() => [...document.querySelectorAll('#hunt-list li')].map((x) => x.textContent)); say('마을의 수첩에 만난 짐승과 얻은 것이 적힌다', rows.length === 6 && /산토끼/.test(rows[0]) && /들고기/.test(rows[2]), rows); say('문을 누르면 걸어가 마을로 나온다', !/hunt\.html/.test(page.url()));
+  await toGate(); await settled(); const way = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(way.x, way.y); await page.waitForURL((u) => !/hunt\.html/.test(u.href), { timeout: 20000 }); await ready('__game'); await page.locator('#fish-log').tap(); await page.locator('#log-tab-gather').tap(); const rows = await g(() => [...document.querySelectorAll('#hunt-list li')].map((x) => x.textContent)); say('마을의 수첩에 만난 짐승과 얻은 것이 적힌다', rows.length === 6 && /산토끼/.test(rows[0]) && /들고기/.test(rows[2]), rows); say('문을 누르면 걸어가 마을로 나온다', !/hunt\.html/.test(page.url()));
   await page.locator('#fish-close').tap(); const sold = await g(async () => { const r = await window.__game.deepwood.give({ type: 'sell', id: 'game', n: 2, day: '2026-12-26' }); return { ok: r.ok, earned: window.__game.deepwood.state.earned }; }); say('얻은 것을 판 것이 사냥 기록에 적힌다', sold.ok && sold.earned > 0 && (await g((k) => JSON.parse(window.localStorage.getItem(k)).sold.game, HUNT_KEY)) === 2, sold);
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }
