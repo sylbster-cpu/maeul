@@ -13,7 +13,7 @@ import { areaAt } from './commons.js';
 import { drawFarmTab, leftText, choiceText } from './farming-ui.js';
 
 const REACH = 0.9; // 서는 자리에 이만큼 가까우면 그 칸 앞에 선 것으로 본다
-const LEAVE = 1.5; // 서는 자리에서 이만큼 멀어지면 고른 칸을 푼다
+const LEAVE = 1.3; // 고른 칸에서 이만큼 멀어지면 푼다. 같은 줄 옆 칸 앞(1.37)보다 작아야 방향 키로 옮겨도 옆 칸의 단추가 나온다
 const EDGE = 0.6; // 칸의 가운데까지의 거리에서 이만큼을 뺀다. 서는 자리가 아니어도 칸 곁이면 그 칸 앞에 선 것으로 본다
 export const plotGap = (i, p) => Math.min(dist(p, PLOTS[i].stand), dist(p, PLOTS[i]) - EDGE);
 const NEAR_FARM = 36; // 밭에서 이만큼 안에 있을 때만 그린다

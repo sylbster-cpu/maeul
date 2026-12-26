@@ -394,7 +394,8 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
     art.update(bugs,time,character.place==='yard'&&distance(p,{x:46,z:-28})<36,selected);
     drawActions(area,active&&!guideWalk.visible);
   }
-  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get hunting(){return !!selected&&distance(selected,character.pos)<6;},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
+  let huntNear=false; // 고른 곤충이 가까운가. 6칸 언저리에서 단추가 바뀌었다 돌아왔다 하지 않게 나갈 때는 7.5칸에서 푼다
+  return {warm:art.warm,update,action,bookTab,panel,closePanel:close,get panelType(){return dialog.open?panelType:'';},cancelGuide:guideWalk.cancel,cancel(){selected=null;},get hunting(){return huntNear=!!selected&&distance(selected,character.pos)<(huntNear?7.5:6);},get sneak(){return sneak;},get insects(){return bugs.map(b=>({...b}));},get phase(){return phase();},get weather(){return weather();},get season(){return season();},
     // 자동 시험용: 곤충의 주사위를 바꾸고, 모든 곤충을 지금의 몫으로 다시 고른다
     setRandom(fn){random=typeof fn==='function'?fn:Math.random;},respawn(){for(const b of bugs)resetBug(b);},get book(){return book;}};
 }

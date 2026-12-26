@@ -277,6 +277,13 @@ export default async function guideWalk(page, { out, logs }) {
   say('568×320 쉼터 앞: 「쉼터로」가 화면 안에 있다', at.inView, at);
   await page.setViewportSize(start); await frames(3);
 
+  // 문에서 한두 걸음 떨어져 안내의 쉼터("현재 위치")를 누르면 문 앞까지 걷는다. 단추 없이 멈춰 있지 않는다(독립 검토가 찾은 것)
+  for (const [id, dx, dz, word] of [['shelter', 1.8, -0.4, '쉼터로'], ['wood', 1.7, 0, '그늘숲으로']]) {
+    await standAt(id); await g(([dx, dz]) => { const c = window.__game.character; c.teleport(c.pos.x + dx, c.pos.z + dz); }, [dx, dz]); await settle(); const before = (await door()).words.join();
+    await begin(id); const walks = (await state()).walking; await finish(); await frames(4); at = await door();
+    say(`${id === 'shelter' ? '쉼터' : '숲 어귀'}에서 조금 떨어져 안내를 누르면 문 앞까지 걸어가 단추가 나온다`, !before.includes(word) && walks && at.words.includes(word), { before, walks, ...at });
+  }
+
   // 9. 집 안으로 들어가면 안내가 끝난다
   await home();
   await begin('plaza');

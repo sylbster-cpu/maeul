@@ -4,6 +4,7 @@
 // 길이 바뀌었는지는 character.trackWalk() 가 잡아 둔 길 객체로 안다(바뀌면 -1).
 import { POND, shoreZ } from './parts.js';
 
+const DOORS = new Set(['shelter', 'wood', 'deepwood', 'dock']);
 export function createGuideWalk({character, travel, fishing, ui, canUse, farmGuide, farmStill = () => true, farmFocus = () => false, go, destinations, stops = (destinations || []).filter(p => p.id === 'stage' || p.id === 'work')}) {
   const box = document.createElement('div');
   box.className = 'guide-walk';
@@ -72,6 +73,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
   function here(d) {
     clear();
     if (!canUse() || character.place !== 'yard' || fishing.phase !== 'idle') return false;
+    // 들어가는 문은 바로 앞(1.1칸, src/entrance.js)에서만 단추가 나온다. 그보다 떨어져 있으면 문 앞까지 걷는다
+    if (DOORS.has(d.id) && Math.hypot(character.pos.x-d.x, character.pos.z-d.z) >= 1) { begin(d); return true; }
     const current = trip = {d, remaining: character.trackWalk(), arrived: false};
     if (current.remaining() !== 0) { clear(); return false; }
     return arrive(current, false);
