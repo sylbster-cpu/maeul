@@ -23,22 +23,21 @@ const guests = INSECTS.filter((s) => s.season);
 const residents = (habitat) => INSECTS.filter((s) => s.habitat === habitat && !s.season);
 const noBatchim = (word) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 === 0;
 
-test('철 따라 오는 곤충: 봄·여름·가을에 한 종씩, 서로 다른 서식처에 온다. 겨울에는 없다', () => {
+test('철 따라 오는 곤충: 계절마다 한 종씩, 서로 다른 서식처에 온다', () => {
   assert.deepEqual(guests.map((s) => [s.id, s.label, s.habitat, s.season]), [
-    ['sulphur', '노랑나비', 'flowers', 'spring'], ['peacock', '제비나비', 'grove', 'summer'], ['darter', '고추잠자리', 'grass', 'autumn'],
+    ['sulphur', '노랑나비', 'flowers', 'spring'], ['peacock', '제비나비', 'grove', 'summer'], ['darter', '고추잠자리', 'grass', 'autumn'], ['comma', '네발나비', 'rocks', 'winter'],
   ]);
   // 늘 있는 여덟 종의 차례와 내용은 그대로다(찾아오는 종은 뒤에 붙는다)
   assert.deepEqual(INSECTS.slice(0, 8).map((s) => s.id), ['cabbage', 'swallow', 'hopper', 'cricket', 'ladybird', 'beetle', 'dragonfly', 'stag']);
   for (const s of guests) {
-    assert.ok(SEASONS.includes(s.season) && s.season !== 'winter', s.id);
+    assert.ok(SEASONS.includes(s.season), s.id);
     assert.equal(s.kind, 'fly'); assert.ok(KIND_HINT[s.kind]); assert.ok(s.size > 0 && !s.rare, s.id);
     assert.ok(noBatchim(s.label), `${s.label}: "가 달아났어요", "가 더 자주"에 받침 없는 이름이 맞다`);
     assert.equal(bugGuest(s.habitat, s.season), s);
     assert.equal(residents(s.habitat).length, 2);
   }
-  assert.equal(new Set(guests.map((s) => s.season)).size, 3); assert.equal(new Set(guests.map((s) => s.habitat)).size, 3);
+  assert.equal(new Set(guests.map((s) => s.season)).size, 4); assert.equal(new Set(guests.map((s) => s.habitat)).size, 4);
   for (const site of BUG_SITES) {
-    assert.equal(bugGuest(site.habitat, 'winter'), null);
     for (const bad of [null, undefined, '', 'monsoon', 'toString', 7]) assert.equal(bugGuest(site.habitat, bad), null);
   }
   assert.equal(bugGuest('rocks', 'spring'), null); assert.equal(bugGuest('nowhere', 'spring'), null); assert.equal(bugGuest('flowers', 'summer'), null);
@@ -95,20 +94,20 @@ test('철 따라 오는 곤충: 수첩의 글과 카드, 계절이 바뀌면 멀
   for (const s of INSECTS.filter((i) => !i.season)) for (const phase of BUG_PHASES) for (const weather of WEATHERS) for (const season of SEASONS) assert.equal(bugOftenNow(s.id, phase, weather, season), bugOftenNow(s.id, phase, weather), s.id);
   // 지금의 글: 만난 종은 이름으로, 만나지 못한 종은 수로. 찾아온 곤충도 같은 줄에 적는다
   const none = { entries: {} }, met = { entries: { sulphur: { count: 1, best: 4.2, first: '2026-12-28' }, swallow: { count: 1, best: 7, first: '2026-12-01' } } };
-  assert.equal(bugNowNote('day', none, 'clear', 'winter'), bugNowNote('day', none, 'clear'));
+  assert.equal(bugNowNote('day', none, 'clear', 'winter'), '지금은 낮입니다. 아직 만나지 못한 곤충 4종이 더 자주 보입니다.');
   assert.equal(bugNowNote('day', none, 'clear'), '지금은 낮입니다. 아직 만나지 못한 곤충 3종이 더 자주 보입니다.');
   assert.equal(bugNowNote('day', none, 'clear', 'spring'), '지금은 낮입니다. 아직 만나지 못한 곤충 4종이 더 자주 보입니다.');
   assert.equal(bugNowNote('day', met, 'clear', 'spring'), '지금은 낮입니다. 호랑나비, 노랑나비, 아직 만나지 못한 곤충 2종이 더 자주 보입니다.');
   assert.equal(bugNowNote('day', met, 'clear', 'autumn'), '지금은 낮입니다. 호랑나비, 아직 만나지 못한 곤충 3종이 더 자주 보입니다.');
   const all = { entries: Object.fromEntries(INSECTS.map((s) => [s.id, { count: 1, best: 1, first: '2026-12-01' }])) };
   assert.equal(bugNowNote('night', all, 'clear', 'summer'), '지금은 밤입니다. 귀뚜라미, 사슴벌레, 제비나비가 더 자주 보입니다.');
-  assert.equal(bugNowNote('night', all, 'rain', 'winter'), '지금은 눈 오는 밤입니다. 귀뚜라미, 비단벌레, 사슴벌레가 더 자주 보입니다.');
+  assert.equal(bugNowNote('night', all, 'rain', 'winter'), '지금은 눈 오는 밤입니다. 귀뚜라미, 비단벌레, 사슴벌레, 네발나비가 더 자주 보입니다.');
   assert.equal(bugNowNote('noon', all, 'clear', 'spring'), '');
   // 고정 글: 겨울에는 비 대신 눈이 오므로 "비나 눈"이라고 적는다
   assert.equal(bugWhen('stag'), '밤, 그리고 비나 눈이 올 때 더 자주 보입니다'); assert.equal(bugWhen('cabbage'), '때를 가리지 않고 보입니다');
   // 도감: 찾아오는 종은 그 서식처의 셋째 카드다. 만나기 전에는 이름도 계절도 없다
   const pages = bookPages(emptyBook());
-  assert.deepEqual(pages.map((p) => p.cards.length), [3, 3, 2, 3]);
+  assert.deepEqual(pages.map((p) => p.cards.length), [3, 3, 3, 3]);
   assert.ok(!JSON.stringify(pages).includes('노랑나비') && !JSON.stringify(pages).includes('에만'));
   const caught = applyInsect(emptyBook(), { type: 'catch', id: 'darter', size: 4.4, day: '2026-12-15' });
   assert.deepEqual(bookPages(caught)[1].cards[2], { found: true, id: 'darter', label: '고추잠자리', hint: KIND_HINT.fly, when: '가을에만 보입니다', count: 1, best: 4.4, first: '2026.12.15' });
@@ -136,7 +135,7 @@ test('철 따라 오는 곤충: 기록의 꼴과 판은 그대로이고 옛 기�
   assert.deepEqual(readBook(JSON.stringify({ version: 1, entries: { moth: { count: 1, best: 1, first: '2026-12-28' } } })), { ok: false });
 });
 
-test('철 따라 오는 곤충: 모형과 그림이 모든 종에 있고, 새 세 종의 그림판은 따로 있다', () => {
+test('철 따라 오는 곤충: 모형과 그림이 모든 종에 있고, 찾아오는 네 종의 그림판은 따로 있다', () => {
   const ids = INSECTS.map((s) => s.id);
   assert.deepEqual([...INSECT_ART_IDS], ids); assert.deepEqual([...INSECT_MODEL_IDS], ids);
   const webp = fs.readFileSync(new URL(INSECT_GUEST_PLATE_URL));
@@ -152,12 +151,12 @@ test('철 따라 오는 곤충: 모형과 그림이 모든 종에 있고, 새 �
   }
   // 몸의 생김새는 본래 종과 같고 빛깔이 다르다
   const colors = (id) => { const geo = buildInsectBody(id), out = [Buffer.from(geo.getAttribute('position').array.buffer).toString('base64'), Buffer.from(geo.getAttribute('color').array.buffer).toString('base64')]; geo.dispose(); return out; };
-  for (const [guest, base] of [['sulphur', 'cabbage'], ['peacock', 'swallow'], ['darter', 'dragonfly']]) { const a = colors(guest), b = colors(base); assert.equal(a[0], b[0], guest); assert.notEqual(a[1], b[1], guest); }
+  for (const [guest, base] of [['sulphur', 'cabbage'], ['peacock', 'swallow'], ['darter', 'dragonfly'], ['comma', 'cabbage']]) { const a = colors(guest), b = colors(base); assert.equal(a[0], b[0], guest); assert.notEqual(a[1], b[1], guest); }
   // 나는 곤충이라 날개 둘이 늘 보이고, 날개의 질감은 종마다 따로다
   const make = createInsectModelFactory(canvas), wings = (m) => m.root.children.filter((x) => x.isGroup);
   const mats = new Set();
-  for (const id of ['cabbage', 'swallow', 'dragonfly', 'sulphur', 'peacock', 'darter']) { const m = make(id); m.animate(0, true, false); assert.equal(wings(m).filter((w) => w.visible).length, 2, id); mats.add(wings(m)[0].children[0].material); }
-  assert.equal(mats.size, 6);
+  for (const id of ['cabbage', 'swallow', 'dragonfly', 'sulphur', 'peacock', 'darter', 'comma']) { const m = make(id); m.animate(0, true, false); assert.equal(wings(m).filter((w) => w.visible).length, 2, id); mats.add(wings(m)[0].children[0].material); }
+  assert.equal(mats.size, 7);
 });
 
 // ---- 물고기 ----

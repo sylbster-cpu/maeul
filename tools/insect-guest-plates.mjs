@@ -1,7 +1,8 @@
-// 철 따라 오는 곤충 세 종의 도감 그림판(assets/insect-guest-plates.webp, 3열×1행, 한 칸 512×384)을 만든다.
+// 철 따라 오는 곤충 네 종의 도감 그림판(assets/insect-guest-plates.webp, 4열×1행, 한 칸 512×384)을 만든다.
 //   node tools/insect-guest-plates.mjs [나올 파일]
 // 새 그림을 그리지 않는다. 늘 있는 여덟 종의 그림판(assets/insect-plates.webp)에서 세 칸을 골라 빛깔만 바꾼다:
-//   흰나비 → 노랑나비(날개를 노랗게), 호랑나비 → 제비나비(노란 면을 짙은 청록으로), 잠자리 → 고추잠자리(몸을 붉게).
+//   흰나비 → 노랑나비(날개를 노랗게), 호랑나비 → 제비나비(노란 면을 짙은 청록으로), 잠자리 → 고추잠자리(몸을 붉게),
+//   흰나비 → 네발나비(날개를 주황으로 칠하고 짙은 테와 점, 들쭉날쭉한 가장자리를 더한다. 2026-12-26).
 // 무늬와 생김새는 본래 종의 것이다(실제 종의 정확한 그림이 아니다). 그림판이나 빛깔을 바꾸면 다시 돌려 만든다.
 // Playwright 의 Chromium 캔버스로 만든다(환경에 따라 WebP 바이트가 조금 다를 수 있다).
 import { createRequire } from 'node:module';
@@ -65,8 +66,30 @@ result = await page.evaluate(async ([b64, P]) => {
     const k = clamp((half + 4 - dx) / 4) * clamp((0.80 - l) / 0.12) * 0.93, ll = Math.min(0.58, l * 0.98);
     return mix([r, g, b], mix(toRgb(y < 86 ? 16 : 20, 0.50, ll), toRgb(5, 0.66, ll), t), k); });
 
-  const sheet = document.createElement('canvas'); sheet.width = W * 3; sheet.height = H;
-  [sulphur, peacock, darter].forEach((c, i) => sheet.getContext('2d').drawImage(c, i * W, 0));
+  // 4) 네발나비: 흰나비의 날개를 주황으로. 가장자리는 톱니처럼 파고(파낸 자리는 종이), 안쪽에 짙은 테를 두르고, 털이 선 듯한 점을 흩는다
+  const comma = cell(0);
+  { const hard = paperMask(comma, 7), m = soften(hard, 2), loose = soften(paperMask(comma, P.loose), 1), pa = paperOf(comma);
+    // 날개 밖에서 얼마나 떨어졌는지(칸 수). 위에서 아래로, 아래에서 위로 한 번씩 훑는다
+    const far = new Float32Array(W * H); for (let i = 0; i < far.length; i++) far[i] = m[i] > 0.5 ? 0 : 1e4;
+    const step = (i, j, d) => { if (far[j] + d < far[i]) far[i] = far[j] + d; };
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; step(i, i - 1, 1); step(i, i - W, 1); step(i, i - W - 1, 1.41); step(i, i - W + 1, 1.41); }
+    for (let y = H - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; step(i, i + 1, 1); step(i, i + W, 1); step(i, i + W + 1, 1.41); step(i, i + W - 1, 1.41); }
+    // 점: [가운데에서의 거리, 높이, 너비, 높이(반지름)]. 좌우가 같다
+    const spots = [[92, 96, 13, 10], [58, 118, 9, 8], [96, 148, 9, 7], [70, 163, 8, 6], [128, 150, 8, 7], [62, 214, 7, 6], [92, 236, 7, 6], [120, 222, 7, 6], [84, 262, 6, 5]];
+    map(comma, (r, gr, b, x, y) => { const i = y * W + x, dx = Math.abs(x - 256), k = clamp((P.edge - m[i]) / 0.3) * clamp((0.5 - loose[i]) / 0.5); if (k <= 0) return null;
+      const side = clamp((dx - 60) / 40), outer = side * clamp(((y < 188 ? dx - 118 : Math.hypot(dx - 60, y - 200) - 62)) / 26); // 바깥쪽 가장자리만 판다
+      const ang = y < 188 ? y / 15 : Math.atan2(y - 200, dx - 60) * 7, bite = outer * 8 * Math.max(0, Math.sin(ang * 1.9) * 0.75 + Math.sin(ang * 0.83 + 1) * 0.45);
+      const gone = clamp(bite + 1 - far[i]) * (bite > 0.5 ? 1 : 0), l = toHsl(r, gr, b)[2], wing = clamp((l - 0.24) / 0.3) * clamp((dx - 13) / 7);
+      let c = mix([r, gr, b], [Math.min(255, r * 0.93), gr * 0.60, b * 0.27], k * wing);
+      const rim = clamp(1 - (far[i] - bite - 5) / 13) * clamp((dx - 34) / 30) * k; c = mix(c, [c[0] * 0.46, c[1] * 0.42, c[2] * 0.46], rim * 0.9);
+      const fuzz = Math.abs(Math.sin(Math.round(dx) * 12.9898 + y * 78.233) * 43758.5453) % 1; let ink = 0;
+      for (const [sx, sy, a, h] of spots) ink = Math.max(ink, clamp((1.22 - 0.2 * fuzz - Math.hypot((dx - sx) / a, (y - sy) / h)) / 0.35));
+      c = mix(c, [c[0] * 0.27, c[1] * 0.27, c[2] * 0.36], ink * (0.9 + 0.1 * fuzz) * k);
+      if (dx < 20) c = mix(c, [c[0] * 0.80, c[1] * 0.62, c[2] * 0.42], k * (1 - wing)); // 몸의 잿빛 털은 갈색으로
+      return gone > 0 ? mix(c, pa, gone) : c; }); }
+
+  const sheet = document.createElement('canvas'); sheet.width = W * 4; sheet.height = H;
+  [sulphur, peacock, darter, comma].forEach((c, i) => sheet.getContext('2d').drawImage(c, i * W, 0));
   return { webp: sheet.toDataURL('image/webp', 0.9), png: sheet.toDataURL('image/png') };
 }, [b64, P]);
 } finally { await browser.close(); }

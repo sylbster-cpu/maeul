@@ -4,10 +4,10 @@
 // 수첩을 여러 상태(빔, 일부, 전부, 깨짐)로 심어 목록, 상세, 뒤로, 닫기, 화면 배치, 읽기 실패 안내, 저장을 건드리지 않는지를 본다.
 // 실제로 곤충을 잡아 반영되는지도 본다(BOOK_CATCH=0 이면 건너뛴다).
 const KEY = 'maeul:insects';
-// 2026-12-24: 철 따라 찾아오는 세 종(노랑나비, 제비나비, 고추잠자리)이 더해져 열한 종이다
-const NAMES = ['흰나비', '호랑나비', '메뚜기', '귀뚜라미', '무당벌레', '비단벌레', '잠자리', '사슴벌레', '노랑나비', '제비나비', '고추잠자리'];
+// 2026-12-24: 철 따라 찾아오는 세 종(노랑나비, 제비나비, 고추잠자리)이 더해졌다. 2026-12-26에 겨울의 네발나비까지 열두 종이다
+const NAMES = ['흰나비', '호랑나비', '메뚜기', '귀뚜라미', '무당벌레', '비단벌레', '잠자리', '사슴벌레', '노랑나비', '제비나비', '고추잠자리', '네발나비'];
 const PART = JSON.stringify({ version: 1, entries: { cabbage: { count: 3, best: 3.8, first: '2026-12-13' }, hopper: { count: 1, best: 3.1, first: '2026-12-12' }, stag: { count: 7, best: 5.6, first: '2026-12-11' } } });
-const FULL = JSON.stringify({ version: 1, entries: Object.fromEntries([['cabbage', 3.4], ['swallow', 7.8], ['hopper', 3.2], ['cricket', 2.1], ['ladybird', 0.7], ['beetle', 3.0], ['dragonfly', 5.3], ['stag', 4.8], ['sulphur', 4.4], ['peacock', 9.1], ['darter', 4.0]].map(([id, s]) => [id, { count: 2, best: s, first: '2026-12-14' }])) });
+const FULL = JSON.stringify({ version: 1, entries: Object.fromEntries([['cabbage', 3.4], ['swallow', 7.8], ['hopper', 3.2], ['cricket', 2.1], ['ladybird', 0.7], ['beetle', 3.0], ['dragonfly', 5.3], ['stag', 4.8], ['sulphur', 4.4], ['peacock', 9.1], ['darter', 4.0], ['comma', 5.4]].map(([id, s]) => [id, { count: 2, best: s, first: '2026-12-14' }])) });
 const BROKEN = '{깨진 기록';
 
 export default async function insectBook(page, { out, logs }) {
@@ -50,7 +50,7 @@ export default async function insectBook(page, { out, logs }) {
   say('수첩의 칸은 채집·낚시·곤충·농사·이웃·발자취이고, 곤충 칸을 누르면 도감이 보인다', v.open && v.title === '수첩' && v.tabs.join() === '채집,낚시,곤충,농사,이웃,발자취' && v.pressed === '곤충' && v.shown, { 칸: v.tabs, 눌린칸: v.pressed });
   say('메뉴에는 곤충 도감 단추가 따로 없다', await g(() => ![...document.querySelectorAll('#menu button')].some((b) => b.textContent.includes('곤충'))));
   say('서식처 넷이 제목으로 보인다', JSON.stringify(v.heads) === JSON.stringify(['꽃밭', '키 큰 풀', '바위 주변', '작은 나무 군락']), v.heads);
-  say('빈 수첩: 모두 같은 ? 카드이고 누를 수 없다', v.found.length === 0 && v.unknown.length === 11 && new Set(v.unknown).size === 1 && v.unknown[0].includes('아직 발견하지 못함'), v.unknown[0]);
+  say('빈 수첩: 모두 같은 ? 카드이고 누를 수 없다', v.found.length === 0 && v.unknown.length === 12 && new Set(v.unknown).size === 1 && v.unknown[0].includes('아직 발견하지 못함'), v.unknown[0]);
   say('빈 수첩: 종 이름과 읽기 실패 안내가 없다', NAMES.every((n) => !v.text.includes(n)) && !v.text.includes('읽지 못했습니다'));
   say('창이 화면 안에 있고 가로로 밀리지 않는다', v.inside && !v.sideways);
   await close();
@@ -58,7 +58,7 @@ export default async function insectBook(page, { out, logs }) {
 
   // 2. 일부만 만난 수첩
   await seed(PART); await open(); v = await look();
-  say('만난 종 셋만 그림 카드, 나머지 여덟은 ? 카드', JSON.stringify(v.found) === JSON.stringify(['흰나비', '메뚜기', '사슴벌레']) && v.unknown.length === 8, v.found);
+  say('만난 종 셋만 그림 카드, 나머지 아홉은 ? 카드', JSON.stringify(v.found) === JSON.stringify(['흰나비', '메뚜기', '사슴벌레']) && v.unknown.length === 9, v.found);
   say('만나지 못한 종의 이름이 화면에 없다', ['호랑나비', '귀뚜라미', '무당벌레', '비단벌레', '잠자리'].every((n) => !v.text.includes(n)));
   say('그림 카드마다 그림이 그려져 있다', v.pics === 3 && v.blank === 0, { 그림: v.pics, 빈것: v.blank });
   say('목록: 화면 안, 가로로 밀리지 않음, 단추 44px, 글자 14px', v.inside && !v.sideways && v.small === 0 && v.tiny === 0, { 작은단추: v.small, 작은글자: v.tiny });
@@ -77,7 +77,7 @@ export default async function insectBook(page, { out, logs }) {
   await page.locator('#log-tab-fish').tap(); await frames(3); v = await look();
   const away = { shown: v.shown, pressed: v.pressed, text: v.text };
   await page.locator('#log-tab-insect').tap(); await frames(3); v = await look();
-  say('낚시 칸을 보고 돌아와도 곤충 칸이 그대로다', !away.shown && away.pressed === '낚시' && !away.text.includes('흰나비') && v.shown && v.found.length === 3 && v.unknown.length === 8, { 낚시칸: away.pressed, 돌아온뒤: v.found });
+  say('낚시 칸을 보고 돌아와도 곤충 칸이 그대로다', !away.shown && away.pressed === '낚시' && !away.text.includes('흰나비') && v.shown && v.found.length === 3 && v.unknown.length === 9, { 낚시칸: away.pressed, 돌아온뒤: v.found });
   await page.locator('button.bug-card', { hasText: '메뚜기' }).tap(); await frames(3); v = await look();
   say('뛰는 곤충의 상세: 느리게 다가가라는 말이 있다', ['메뚜기', '키 큰 풀', '1회', '3.1cm', '2026.12.12', '살금살금', '정면'].every((t) => v.text.includes(t)), v.text.replace(/\n+/g, ' / ').slice(-120));
   await close();
@@ -103,7 +103,7 @@ export default async function insectBook(page, { out, logs }) {
   say('다시 읽히면 안내가 사라진다', v.found.length === 4 && !v.text.includes('읽지 못했습니다'));
   await close();
   await put(null); await open(); v = await look();
-  say('저장된 기록이 비워졌으면 빈 도감이다(안내 없음)', v.found.length === 0 && v.unknown.length === 11 && !v.text.includes('읽지 못했습니다'));
+  say('저장된 기록이 비워졌으면 빈 도감이다(안내 없음)', v.found.length === 0 && v.unknown.length === 12 && !v.text.includes('읽지 못했습니다'));
   await close();
 
   // 5. 실제로 잡으면 도감에 반영된다(고르면 돌린다)
@@ -129,10 +129,10 @@ export default async function insectBook(page, { out, logs }) {
 
   // 6. 모두 만난 수첩
   await seed(FULL); await open(); v = await look();
-  say('모두 만난 수첩: 그림 카드 열하나, ? 카드 없음', v.found.length === 11 && v.unknown.length === 0 && v.pics === 11 && v.blank === 0 && NAMES.every((n) => v.found.includes(n)), { 카드: v.found.length, 빈그림: v.blank });
-  const plateReady=await page.waitForFunction(()=>{const pics=[...document.querySelectorAll('canvas.bug-pic')];return pics.length===11&&pics.every(p=>p.dataset.portraitArt==='naturalist');},null,{timeout:15000}).then(()=>true,()=>false);
-  say('자연 관찰 그림판 둘의 열한 종이 실제 캔버스에 로드된다',plateReady);
-  say('열한 장: 화면 안, 가로로 밀리지 않음, 단추 44px, 내리지 않아도 닫기가 보인다', v.inside && !v.sideways && v.small === 0 && v.closeSeen);
+  say('모두 만난 수첩: 그림 카드 열둘, ? 카드 없음', v.found.length === 12 && v.unknown.length === 0 && v.pics === 12 && v.blank === 0 && NAMES.every((n) => v.found.includes(n)), { 카드: v.found.length, 빈그림: v.blank });
+  const plateReady=await page.waitForFunction(()=>{const pics=[...document.querySelectorAll('canvas.bug-pic')];return pics.length===12&&pics.every(p=>p.dataset.portraitArt==='naturalist');},null,{timeout:15000}).then(()=>true,()=>false);
+  say('자연 관찰 그림판 둘의 열두 종이 실제 캔버스에 로드된다',plateReady);
+  say('열두 장: 화면 안, 가로로 밀리지 않음, 단추 44px, 내리지 않아도 닫기가 보인다', v.inside && !v.sideways && v.small === 0 && v.closeSeen);
   await page.screenshot({ path: `${out}-full.png` });
   await g(() => { const d = document.querySelector('#fish-layer .share-panel'); d.scrollTop = d.scrollHeight; }); await frames(3);
   v = await look();
@@ -140,7 +140,7 @@ export default async function insectBook(page, { out, logs }) {
   await page.screenshot({ path: `${out}-full-end.png` });
   await close();
 
-  // 실제 Three.js에서 열한 종의 모델을 각각 렌더링하여 그림 예산과 화면을 함께 남긴다.
+  // 실제 Three.js에서 열두 종의 모델을 각각 렌더링하여 그림 예산과 화면을 함께 남긴다.
   const models=await g(async()=>{
     const [{createInsectModelFactory},{INSECTS},THREE]=await Promise.all([import(new URL('src/insect-model.js',location.href)),import(new URL('src/village-life-rules.js',location.href)),import(new URL('src/three.js',location.href))]);
     const proof=document.createElement('div');proof.id='insect-model-proof';
@@ -158,12 +158,12 @@ export default async function insectBook(page, { out, logs }) {
     }
     render.dispose();document.body.append(proof);return stats;
   });
-  say('3D 열한 종: 실제 렌더 결과가 있으며 개체마다 그리기 3회 이하·삼각형 1500개 이하',models.length===11&&models.every(m=>m.colors>8&&m.calls<=3&&m.triangles<=1500),models);
+  say('3D 열두 종: 실제 렌더 결과가 있으며 개체마다 그리기 3회 이하·삼각형 1500개 이하',models.length===12&&models.every(m=>m.colors>8&&m.calls<=3&&m.triangles<=1500),models);
   await page.locator('#insect-model-proof').screenshot({path:`${out}-models.png`});await g(()=>document.getElementById('insect-model-proof').remove());
 
   // 7. 처음부터 깨진 기록: 이번 접속의 기록만 보이고, 그사이 저장소에 멀쩡한 기록이 들어와도 그것으로 덮지 않는다
   await seed(BROKEN); await open(); v = await look();
-  say('깨진 기록으로 시작: 안내를 보이고 ? 카드만 보인다', v.text.includes('이번 접속의 기록만') && v.found.length === 0 && v.unknown.length === 11);
+  say('깨진 기록으로 시작: 안내를 보이고 ? 카드만 보인다', v.text.includes('이번 접속의 기록만') && v.found.length === 0 && v.unknown.length === 12);
   await close();
   say('깨진 기록의 원문을 덮지 않는다', (await raw()) === BROKEN);
   await put(FULL); await open(); v = await look();
@@ -182,7 +182,7 @@ export default async function insectBook(page, { out, logs }) {
   const stored = () => g(() => JSON.stringify(Object.keys(window.localStorage).sort().map((k) => [k, window.localStorage.getItem(k)])));
   const kept = await stored(), errorsBefore = errors.length;
   await open(); v = await look();
-  say('친구 집 구경 중에도 곤충 칸이 열리고 내 기록이 보인다', v.open && v.pressed === '곤충' && v.found.length === 3 && v.unknown.length === 8, { 눌린칸: v.pressed, 카드: v.found });
+  say('친구 집 구경 중에도 곤충 칸이 열리고 내 기록이 보인다', v.open && v.pressed === '곤충' && v.found.length === 3 && v.unknown.length === 9, { 눌린칸: v.pressed, 카드: v.found });
   await page.locator('button.bug-card', { hasText: '사슴벌레' }).tap(); await frames(3);
   const guestDetail = (await look()).text.includes('7회');
   await page.locator('#log-tab-gather').tap(); await frames(3); await page.locator('#log-tab-fish').tap(); await frames(3); await page.locator('#log-tab-insect').tap(); await frames(3); v = await look();
