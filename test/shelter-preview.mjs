@@ -397,7 +397,7 @@ export default async function shelterPreview(page,{out,logs}){
   await page.tap('#catalog');
   await page.tap('#kind-mackerel_stew');
   say('체험용 재료를 다 쓰면 모자란 것을 알리고 만들기 버튼을 내지 않는다',await g(()=>
-    document.getElementById('craft-text').textContent==='순무 2개가 필요합니다 (가진 것 0개) · 밭에서 거둘 수 있습니다'&&!document.getElementById('craft-make')),
+    document.getElementById('craft-text').textContent==='순무 2개, 고등어 1마리가 필요합니다 · 밭과 바다에서 얻습니다'&&!document.getElementById('craft-make')),
     await g(()=>document.getElementById('craft-text').textContent));
   await page.tap('#craft-back');
   await page.tap('#sheet-close');await page.tap('#done');
