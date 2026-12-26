@@ -7,6 +7,7 @@ import { lowDetail } from './render-detail.js';
 import { FARM } from './farming.js';
 import { SIGN_FONT, whenFont } from './sign-font.js';
 import { PLAZA, MEADOW, LINKS, FOUNTAIN, BENCHES, FLOWERBEDS, HABITATS, ROCKS, GROVE_TREES, COMMON_PATHS, COMMON_PATH_HALF, SIGNPOSTS } from './commons.js';
+import { DEEPWOOD } from './deepwood.js';
 import { seededRandom } from './forest.js';
 import { addWind } from './wind-shader.js';
 import { seasonColor, seasonTint, seasonGround } from './season.js';
@@ -182,7 +183,8 @@ export function createCommonsView(parent, { calm = false } = {}) {
       const x = x0 + (x1 - x0) * (i / n) + (rand() - 0.5) * 0.5, z = z0 + (z1 - z0) * (i / n) + (rand() - 0.5) * 0.5;
       if (inLink(x, z, 1.3)) continue;
       const s = 0.9 + rand() * 0.7;
-      bushes.push({ x, y: 0.32 * s, z, sx: s, sy: s * 0.8, sz: s, ry: rand() * 6, color: BUSH[Math.floor(rand() * 3)] });
+      const bush = { x, y: 0.32 * s, z, sx: s, sy: s * 0.8, sz: s, ry: rand() * 6, color: BUSH[Math.floor(rand() * 3)] };
+      if (Math.hypot(x - DEEPWOOD.x, z - DEEPWOOD.z) > 1.75) bushes.push(bush); // 깊은 숲 어귀의 문 안은 비운다(나머지 덤불의 자리는 그대로다)
     }
   };
   const M = 1.05;

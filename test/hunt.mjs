@@ -60,6 +60,17 @@ export default async function huntTour(page, { out, logs }) {
   // 5. 화면이 가려지면 멈추고 당긴 활은 내려놓는다
   await stand(second, 5); await page.waitForTimeout(200); const frozen = await g(async () => { const H = window.__hunt; H.act('pull'); const had = !!H.hunt.bow; H.pause(true); const t = H.hunt.time; await new Promise((r) => setTimeout(r, 400)); const same = H.hunt.time === t && !H.hunt.bow; H.pause(false); return { had, same }; }); say('화면이 가려지면 멈추고 활을 내려놓는다', frozen.had && frozen.same, frozen);
 
+  // 5-1. 새끼 곁의 사슴을 골라 두어도 곁의 산토끼는 겨눈다. 손가락이 단추 밖으로 나가도 당김이 이어지고, 맞은 글을 함께 달아난 짐승의 글이 덮지 않는다
+  await stand(second, 4.5); await g(([no]) => { const h = window.__hunt.hunt, p = h.prey.find((q) => q.no === no), w = h.prey.find((q) => q.no !== no); Object.assign(w, { who: 'doe', id: 'deer', safe: true, x: p.x + 2.5, z: p.z, home: { x: p.x + 2.5, z: p.z }, state: 'calm', act: 'graze', t: 0, long: 1e9, to: null, alarm: 0, face: Math.PI }); }, [second]); await page.waitForTimeout(500);
+  const doe = await g(([no]) => { const w = window.__hunt.hunt.prey.find((q) => q.no !== no && q.state !== 'left'); return window.__hunt.view.point(w.x, 0.5, w.z); }, [second]); await page.touchscreen.tap(doe.x, doe.y); await page.waitForTimeout(150); const named = await text(), lit = await g(() => !document.querySelector('#actions [data-go=bow]').disabled);
+  await down(bx, by); await page.waitForTimeout(150); await slide(bx, by - 160); const kept = await still(0.02); await page.waitForTimeout(120); const before = await g(() => window.__hunt.hunt.bow?.no); await up(); await until(() => window.__hunt.hunt.bags.length === 1, null, 8000); await page.waitForTimeout(500); const after = await text();
+  say('겨눌 수 없는 짐승을 골라도 곁의 짐승을 겨누고, 손가락이 밖으로 나가도 떼면 쏜다', /사슴/.test(named) && lit && kept && before === second, { named, lit, before }); say('맞은 글을 달아난 짐승의 글이 덮지 않는다', /맞혔습니다/.test(after) && await g(() => window.__hunt.hunt.prey.some((p) => p.state === 'flee' || p.spooks > 0)), after);
+  await g(() => { const h = window.__hunt.hunt; h.bags.length = 0; for (const p of h.prey) p.state = 'left'; });
+
+  // 5-2. 문을 누르고 가다가 수첩을 열면 나가지 않는다. 끝까지 가면 마을로 나간다(7번 뒤에서 본다)
+  const toGate = () => g(() => { const h = window.__hunt.hunt; h.self.x = 0; h.self.z = 24; h.self.goal = null; }); await toGate(); await page.waitForTimeout(1500); const door = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(door.x, door.y); await page.waitForTimeout(150); const going = await g(() => !!window.__hunt.hunt.self.goal);
+  await page.locator('#book-open').tap(); await page.waitForTimeout(300); await page.locator('#hunt-panel .life-close').tap(); await page.waitForTimeout(500); say('문으로 가다가 수첩을 열면 나가지 않는다', going && /hunt\.html/.test(page.url()), { going, url: page.url() });
+
   // 6. 하루 셋이 차면 활은 꺼지고 지켜보기는 된다. 새로 열어도 그대로다
   const full = serializeHunt({ ...createHuntState(), day, taken: list.map((p, i) => i).filter((i) => !list[i].safe).slice(0, DAILY), caught: { hare: { n: 5, first: '2026-12-20' }, deer: { n: 1, first: day } }, seen: { hare: { graze: '2026-12-20', wash: day } }, found: { game: 7, fur: 5, hide: 1, antler: 1 } });
   await g(([k, v]) => window.localStorage.setItem(k, v), [HUNT_KEY, full]); await page.goto(url); await ready('__hunt'); const rest = await g(() => window.__hunt.hunt.prey.map((p) => p.no)); await stand(rest[0], 5); await page.waitForTimeout(250);
@@ -70,8 +81,8 @@ export default async function huntTour(page, { out, logs }) {
   const box = await g(() => { const r = document.getElementById('hunt-panel').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }), t0 = await g(() => window.__hunt.hunt.time); await page.waitForTimeout(300);
   say('수첩에 잡은 수와 본 모습과 가진 것이 적히고, 펼친 동안 숲이 멈춘다', /산토끼/.test(note) && /잡은 수 5/.test(note) && /본 모습 2\/3/.test(note) && box && await g((t) => window.__hunt.hunt.time === t, t0), note.slice(0, 200)); await page.locator('#hunt-panel .life-close').tap(); await until(() => !document.getElementById('hunt-panel').open);
 
-  // 8. 마을로 돌아오면 수첩, 발자취, 장터가 안다
-  await page.locator('#home').tap(); await page.waitForURL((u) => !/hunt\.html/.test(u.href), { timeout: 20000 }); await ready('__game'); await page.locator('#fish-log').tap(); await page.locator('#log-tab-gather').tap(); const rows = await g(() => [...document.querySelectorAll('#hunt-list li')].map((x) => x.textContent)); say('마을의 수첩에 만난 짐승과 얻은 것이 적힌다', rows.length === 6 && /산토끼/.test(rows[0]) && /들고기/.test(rows[2]), rows);
+  // 8. 문까지 걸어가면 마을로 돌아온다. 수첩, 발자취, 장터가 안다
+  await toGate(); await page.waitForTimeout(1500); const way = await g(() => window.__hunt.view.point(0, 0, 26.6)); await page.touchscreen.tap(way.x, way.y); await page.waitForURL((u) => !/hunt\.html/.test(u.href), { timeout: 20000 }); await ready('__game'); await page.locator('#fish-log').tap(); await page.locator('#log-tab-gather').tap(); const rows = await g(() => [...document.querySelectorAll('#hunt-list li')].map((x) => x.textContent)); say('마을의 수첩에 만난 짐승과 얻은 것이 적힌다', rows.length === 6 && /산토끼/.test(rows[0]) && /들고기/.test(rows[2]), rows); say('문을 누르면 걸어가 마을로 나온다', !/hunt\.html/.test(page.url()));
   await page.locator('#fish-close').tap(); const sold = await g(async () => { const r = await window.__game.deepwood.give({ type: 'sell', id: 'game', n: 2, day: '2026-12-26' }); return { ok: r.ok, earned: window.__game.deepwood.state.earned }; }); say('얻은 것을 판 것이 사냥 기록에 적힌다', sold.ok && sold.earned > 0 && (await g((k) => JSON.parse(window.localStorage.getItem(k)).sold.game, HUNT_KEY)) === 2, sold);
   say('페이지 오류가 없다', errors.length === 0, errors.slice(0, 3));
 }

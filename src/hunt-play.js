@@ -2,7 +2,7 @@
 // 가까운 곳을 누르면 살금살금, 먼 곳을 누르면 뛴다. 누르고 있으면 손가락을 따라가고 떼면 멈춘다. 활 단추는 누르고 있는 동안 당기고 떼면 쏜다.
 // 요령은 말해 주지 않는다(2026-12-26 사용자 결정 "너무 다 가르쳐주면 재미 없어요"). 화면의 글은 일어난 일만 적는다
 import { createHuntView } from './hunt-view.js';
-import { DAILY, NEAR_TAP, POSES, PREY, PREY_ORDER, WATCH, aimable, halt, letGo, look, lookAway, loose, nearestPrey, pull, putBack, startHunt, stepHunt, visible, walkTo } from './prey.js';
+import { DAILY, GATE, NEAR_TAP, POSES, PREY, PREY_ORDER, WATCH, aimable, halt, letGo, look, lookAway, loose, nearestPrey, pull, putBack, startHunt, stepHunt, visible, walkTo } from './prey.js';
 import { FINDS, FIND_ORDER, caughtCount, createHuntBook, huntLeft, isFull, lootOf, metPrey, seenPoses, takenOn } from './hunt.js';
 import { huntArt } from './hunt-art.js';
 import { josa } from './neighbor-talk.js';
@@ -29,7 +29,8 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   const dialog = el('dialog', null, 'life-panel'); dialog.id = 'hunt-panel'; dialog.setAttribute('aria-labelledby', 'hunt-heading'); document.body.append(dialog);
   const view = createHuntView({ canvas, assets, calm, season });
   let hunt = null, day = today(), chosen = null, hidden = false, leaving = false, homeward = false, queue = Promise.resolve();
-  const say = (text) => { $('message').textContent = text; }, name = (no) => { const p = preyOf(no); return p ? PREY[p.id].label : '짐승'; }, preyOf = (no) => hunt.prey.find((p) => p.no === no), idle = () => hunt && !leaving && !dialog.open;
+  let quiet = 0; // 이때까지는 달아났다는 글이 방금 일어난 일(맞음, 빗나감)의 글을 덮지 않는다
+  const say = (text, hold = 0) => { $('message').textContent = text; quiet = hunt && hold ? hunt.time + hold : 0; }, name = (no) => { const p = preyOf(no); return p ? PREY[p.id].label : '짐승'; }, preyOf = (no) => hunt.prey.find((p) => p.no === no), idle = () => hunt && !leaving && !dialog.open;
 
   // ---- 하루 ----
   function open(text = null) {
@@ -42,23 +43,24 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
 
   // ---- 고르기 ----
   // 누른 짐승이 보이면 그것, 아니면 가까운 것
-  const target = (fits) => { const p = chosen === null ? null : preyOf(chosen); return p && visible(hunt, p) ? p : nearestPrey(hunt, fits) || nearestPrey(hunt); };
+  // fits: 활이면 겨눌 수 있는 것. 고른 것을 겨눌 수 없으면 겨눌 수 있는 가까운 것으로 넘어간다
+  const target = (fits = () => true) => { const p = chosen === null ? null : preyOf(chosen), mine = p && visible(hunt, p) ? p : null; return mine && fits(mine) ? mine : nearestPrey(hunt, fits) || mine || nearestPrey(hunt); };
   function choose(no) { chosen = no; view.choose(no); }
 
   // ---- 단추 ----
-  let sign = ''; const press = { bow: false, done: false };
+  let sign = ''; const press = { bow: null, at: -1e9 }; // bow: 활을 누르고 있는 손가락, at: 손가락으로 마지막에 누르거나 뗀 때
   function bar() {
     const holder = $('actions'), key = 'ready'; if (sign !== key) {
       sign = key; const make = (go, label) => { const b = el('button', label); b.type = 'button'; b.dataset.go = go; return b; }, stop = make('stop', '멈추기'), watch = make('look', '지켜보기'), bow = make('bow', '활');
       stop.addEventListener('pointerdown', (e) => { if (!e.button) act('stop'); }); stop.addEventListener('click', (e) => { if (!e.detail) act('stop'); }); watch.addEventListener('click', () => act('look'));
       // 누르고 있는 동안 당기고 떼면 쏜다. 자판과 화면 읽기는 한 번에 당기고 한 번 더에 쏜다
-      bow.addEventListener('pointerdown', (e) => { if (e.button || press.bow) return; press.bow = press.done = true; bow.setPointerCapture?.(e.pointerId); act('pull'); });
-      bow.addEventListener('pointerup', () => { if (!press.bow) return; press.bow = false; act('loose'); }); bow.addEventListener('pointercancel', () => { press.bow = false; if (hunt) letGo(hunt); });
-      bow.addEventListener('click', (e) => { if (e.detail || press.done) { press.done = false; return; } act(hunt?.bow ? 'loose' : 'pull'); }); holder.replaceChildren(stop, watch, bow); holder.hidden = false;
+      bow.addEventListener('pointerdown', (e) => { if (e.button || press.bow !== null) return; press.bow = e.pointerId; press.at = e.timeStamp; bow.setPointerCapture?.(e.pointerId); act('pull'); });
+      bow.addEventListener('pointerup', (e) => { if (e.pointerId !== press.bow) return; press.bow = null; press.at = e.timeStamp; act('loose'); }); bow.addEventListener('pointercancel', (e) => { if (e.pointerId !== press.bow) return; press.bow = null; if (hunt) letGo(hunt); });
+      bow.addEventListener('click', (e) => { if (e.detail || e.timeStamp - press.at < 400) return; /* 손가락이 뗀 뒤에 따라오는 것 */ act(hunt?.bow ? 'loose' : 'pull'); }); holder.replaceChildren(stop, watch, bow); holder.hidden = false;
     }
-    const [stop, watch, bow] = holder.children, p = target((q) => aimable(hunt, q)), can = !!p && aimable(hunt, p), seen = !!p && visible(hunt, p), set = (b, off, on, text) => { if (b.disabled !== off) b.disabled = off; if (b.classList.contains('primary') !== on) b.classList.toggle('primary', on); if (text && b.textContent !== text) b.textContent = text; };
+    const [stop, watch, bow] = holder.children, p = target((q) => aimable(hunt, q)), can = !!p && aimable(hunt, p), q = target(), seen = !!q && visible(hunt, q), set = (b, off, on, text) => { if (b.disabled !== off) b.disabled = off; if (b.classList.contains('primary') !== on) b.classList.toggle('primary', on); if (text && b.textContent !== text) b.textContent = text; };
     // 활을 당기는 중에는 끄지 않는다. 꺼진 단추는 손을 떼는 것을 알리지 않는다
-    set(stop, !hunt.self.goal, false); set(watch, !seen, !!hunt.watch, hunt.watch ? '그만 보기' : '지켜보기'); set(bow, !can && !hunt.bow && !press.bow, can || !!hunt.bow, hunt.bow ? '놓기' : '활');
+    set(stop, !hunt.self.goal, false); set(watch, !seen, !!hunt.watch, hunt.watch ? '그만 보기' : '지켜보기'); set(bow, !can && !hunt.bow && press.bow === null, can || !!hunt.bow, hunt.bow ? '놓기' : '활');
   }
   function act(go) {
     if (!idle()) return; homeward = false;
@@ -73,9 +75,9 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   const drag = { id: null, x: 0, y: 0, t: 0, on: false, next: 0 };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button || !idle() || drag.id !== null || hunt.bow) return; const at = view.hit(e.clientX, e.clientY); if (!at) return; homeward = false;
-    if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); return; }
-    if (at.gate) { homeward = true; walkTo(hunt, 0, 99); return; }
-    walkTo(hunt, at.x, at.z); Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, t: 0, on: false, next: 0 }); canvas.setPointerCapture?.(e.pointerId);
+    if (at.no !== undefined) { choose(at.no); const p = preyOf(at.no); say(p.who === 'fawn' ? '새끼 사슴입니다.' : `${PREY[p.id].label}입니다.`); } // 이어서 누르고 있으면 그쪽으로 걷는다
+    else if (at.gate) { homeward = true; walkTo(hunt, 0, 99); return; } else walkTo(hunt, at.x, at.z);
+    Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, t: 0, on: false, next: 0 }); canvas.setPointerCapture?.(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerId === drag.id) { drag.x = e.clientX; drag.y = e.clientY; } });
   const drop = (e) => { if (e.pointerId !== drag.id) return; drag.id = null; if (drag.on && hunt) halt(hunt); };
@@ -93,13 +95,13 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
       const p = e.no === undefined ? null : preyOf(e.no);
       if (e.type === 'step') { sound('step', { gain: e.dry ? 1.25 : e.pace === 'run' ? 1 : 0.35, pitch: e.dry ? 1.6 : 1 }); if (e.dry) view.burst(s.x, 0.08, s.z, FALLEN, 3, 0.45); }
       else if (e.type === 'look') sound('nibble', { gain: 0.5 });
-      else if (e.type === 'flee') { sound('rush', { gain: 0.7, pitch: p?.id === 'hare' ? 1.5 : 0.9 }); if (p) { view.burst(p.x, 0.1, p.z, DUST, 6, 0.6); if (!p.hurt && Math.hypot(p.x - s.x, p.z - s.z) < 13) say(`${josa(name(e.no), '이', '가')} 달아났습니다.`); } }
-      else if (e.type === 'left') { if (p && p.who !== 'fawn') say(`${josa(name(e.no), '이', '가')} 숲을 떠났습니다.`); }
+      else if (e.type === 'flee') { sound('rush', { gain: 0.7, pitch: p?.id === 'hare' ? 1.5 : 0.9 }); if (p) { view.burst(p.x, 0.1, p.z, DUST, 6, 0.6); if (!p.hurt && hunt.time > quiet && Math.hypot(p.x - s.x, p.z - s.z) < 13) say(`${josa(name(e.no), '이', '가')} 달아났습니다.`); } }
+      else if (e.type === 'left') { if (p && p.who !== 'fawn' && hunt.time > quiet) say(`${josa(name(e.no), '이', '가')} 숲을 떠났습니다.`); }
       else if (e.type === 'pull') { sound('pick', { gain: 0.6, pitch: 0.7 }); haptics?.pulse(8); }
       else if (e.type === 'loose') { sound('cast', { pitch: 1.3 }); haptics?.pulse(14); }
-      else if (e.type === 'miss') { sound(e.wood ? 'bump' : 'land', { gain: 0.7 }); view.burst(e.x, e.wood ? 1 : 0.1, e.z, e.wood ? [0xd9b483, 0xa87848] : DUST, 6, 0.7); say(e.wood ? '나무에 맞았습니다.' : '빗나갔습니다.'); }
-      else if (e.type === 'graze') { sound('land', { pitch: 1.3 }); haptics?.pulse(20); if (p) view.burst(p.x, 0.9, p.z, FALLEN, 10, 1); say('스쳤습니다. 붉은 잎이 떨어져 있습니다.'); }
-      else if (e.type === 'hit') { sound('chime'); haptics?.pulse([14, 40, 22], { ticks: 2 }); view.burst(e.x, 0.6, e.z, FALLEN, 26, 1.5); chosen = null; view.choose(null); say('맞혔습니다. 꾸러미가 남았습니다.'); }
+      else if (e.type === 'miss') { sound(e.wood ? 'bump' : 'land', { gain: 0.7 }); view.burst(e.x, e.wood ? 1 : 0.1, e.z, e.wood ? [0xd9b483, 0xa87848] : DUST, 6, 0.7); say(e.wood ? '나무에 맞았습니다.' : '빗나갔습니다.', 1.6); }
+      else if (e.type === 'graze') { sound('land', { pitch: 1.3 }); haptics?.pulse(20); if (p) view.burst(p.x, 0.9, p.z, FALLEN, 10, 1); say('스쳤습니다. 붉은 잎이 떨어져 있습니다.', 2.5); }
+      else if (e.type === 'hit') { sound('chime'); haptics?.pulse([14, 40, 22], { ticks: 2 }); view.burst(e.x, 0.6, e.z, FALLEN, 26, 1.5); chosen = null; view.choose(null); say('맞혔습니다. 꾸러미가 남았습니다.', 2.5); }
       else if (e.type === 'bag') { const loot = lootOf(e.who), h = hunt; // 적은 뒤에 얻었다고 알린다. 적지 못했으면 꾸러미를 되돌려 놓는다(기록의 규칙에 맞지 않으면 다시 주워도 같으므로 두지 않는다)
         keep({ type: 'catch', day: h.day, no: e.no }, () => { sound('find'); haptics?.pulse(12); view.burst(e.x, 0.8, e.z, 0xffe07a, 9, 1.2); if (hunt === h) quota(); say(`${josa(list(loot), '을', '를')} 얻었습니다.`); }, (r) => { if (hunt !== h) return; if (r.why !== 'rule') putBack(h, { no: e.no, who: e.who, x: e.x, z: e.z }); quota(); }); }
       else if (e.type === 'seen') { const word = POSES[e.id][e.pose], at = { x: p.x, z: p.z }; keep({ type: 'see', day: hunt.day, id: e.id, pose: e.pose }, () => { sound('chime', { pitch: 1.2 }); haptics?.pulse(10); view.burst(at.x, 1.2, at.z, 0xffe07a, 8, 1.2); say(`${PREY[e.id].label}의 ‘${word}’를 수첩에 적었습니다.`.replace(`’를`, `’${josa(word, '을', '를').slice(word.length)}`)); }); }
@@ -107,12 +109,12 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   }
   view.onFrame((dt) => {
     if (!hunt || hidden || leaving || dialog.open) return; follow(dt); stepHunt(hunt, dt); hear(); if (chosen !== null && !preyOf(chosen)) choose(null);
-    if (homeward && !hunt.self.goal) { homeward = false; home(); return; } bar();
+    if (homeward && !hunt.self.goal) { homeward = false; if (hunt.self.z > GATE.z - 1.5 && Math.abs(hunt.self.x) < 4) { home(); return; } } bar();
   });
 
   // ---- 수첩 ----
   function notes() {
-    if (!idle()) return; halt(hunt); letGo(hunt); dialog.replaceChildren(); dialog.dataset.panel = 'craft'; const heading = el('h2', '사냥 수첩'), body = el('div', null, 'market-body'), close = el('button', '닫기', 'life-close'); heading.id = 'hunt-heading'; close.type = 'button'; close.addEventListener('click', () => dialog.close()); dialog.append(heading, body, close);
+    if (!idle()) return; homeward = false; halt(hunt); letGo(hunt); dialog.replaceChildren(); dialog.dataset.panel = 'craft'; const heading = el('h2', '사냥 수첩'), body = el('div', null, 'market-body'), close = el('button', '닫기', 'life-close'); heading.id = 'hunt-heading'; close.type = 'button'; close.addEventListener('click', () => dialog.close()); dialog.append(heading, body, close);
     const s = state(), bag = el('div', null, 'hunt-bag'), rows = el('div', null, 'hunt-book'), pic = (id, dim) => { const i = el('i'); i.setAttribute('aria-hidden', 'true'); i.paint = (ctx, r) => { ctx.save(); if (dim) ctx.globalAlpha = 0.25; huntArt(ctx, id, r.left + r.width / 2, r.top + r.height / 2, r.height * 0.46); ctx.restore(); return { own: true }; }; return i; };
     for (const id of FIND_ORDER) { const c = el('span'), n = huntLeft(s, id); c.dataset.find = id; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `${FINDS[id].label} ${n}${FINDS[id].unit}`); c.append(pic(id, !n), el('b', String(n))); bag.append(c); }
     for (const id of PREY_ORDER) { const met = metPrey(s, id), poses = seenPoses(s, id), all = Object.keys(POSES[id]).length, c = el('div'); c.dataset.prey = id; c.append(pic(id, !met), el('strong', met ? PREY[id].label : '아직 모르는 짐승'), el('small', met ? `잡은 수 ${caughtCount(s, id)}` : '아직 만나지 못했습니다'), el('small', met ? `본 모습 ${poses.length}/${all}${poses.length ? ` · ${poses.map((q) => POSES[id][q]).join(', ')}` : ''}` : '')); rows.append(c); }
@@ -124,5 +126,5 @@ export function mountHunt({ canvas, assets, storage, today, season = 'summer', c
   $('home').addEventListener('click', (e) => { e.preventDefault(); home(); });
   // 다른 탭이 기록을 적었거나 날이 바뀌었으면 맞춘다. 하던 것이 있으면(당긴 활, 줍지 않은 꾸러미) 그대로 둔다
   function sync() { if (!idle() || hunt.bow || hunt.arrow || hunt.bags.length) return; if (today() !== day) { queue.then(() => { if (idle() && today() !== day) open('날이 밝았습니다. 새 발자국이 보입니다.'); }); return; } queue.then(() => { book.reload(); const gone = takenOn(state(), day); for (const no of gone) { const p = preyOf(no); if (p) p.state = 'left'; } hunt.left = DAILY - gone.length; quota(); }); }
-  return { begin() { open(); }, view, book, act, sync, notes, home, dialog, WATCH, pause(v) { hidden = v; if (v) { press.bow = press.done = false; drag.id = null; if (hunt) { letGo(hunt); halt(hunt); } } }, get hunt() { return hunt; }, get day() { return day; }, get chosen() { return chosen; }, settled: () => queue };
+  return { begin() { open(); }, view, book, act, sync, notes, home, dialog, WATCH, pause(v) { hidden = v; if (v) { press.bow = null; drag.id = null; homeward = false; if (hunt) { letGo(hunt); halt(hunt); } } }, get hunt() { return hunt; }, get day() { return day; }, get chosen() { return chosen; }, settled: () => queue };
 }
