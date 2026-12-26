@@ -117,7 +117,7 @@ export function seasonTint(kind, base, season, i = 0) {
   return b.map((v, n) => Math.min(TINT_MAX, a[n] > 1e-4 ? v / a[n] : 1));
 }
 // 색이 여럿 섞인 재질에 겨울에 덮을 눈의 빛깔과 몫 [r, g, b, 몫](선형). 겨울이 아니거나 덮을 것이 없으면 null (season-veil.js)
-const VEILS = Object.freeze({ flower: [0xf4f7fb, 0.8], bush: [0xdfe9ec, 0.68] });
+const VEILS = Object.freeze({ flower: [0xf4f7fb, 0.8], bush: [0xe6eff8, 0.82] });
 export function seasonVeil(kind, season) {
   if (season !== 'winter' || !own(VEILS, kind)) return null;
   const [to, k] = VEILS[kind];

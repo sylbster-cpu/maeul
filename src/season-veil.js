@@ -10,14 +10,16 @@ const LINES = `
     diffuseColor.rgb = mix( diffuseColor.rgb, uSeasonVeil.rgb * ( 0.82 + 0.18 * veilLight ), uSeasonVeil.a );
   }`;
 
-// material 에 눈빛을 덮을 자리를 만든다. 이미 바람(wind-shader.js)이 들어 있으면 그 뒤에 잇는다
+// material 에 눈빛을 덮을 자리를 만든다. 이미 바람(wind-shader.js)이 들어 있으면 그 뒤에 잇는다. 감싼 재질을 clone() 하면 덮개가 빠지므로 다시 감싼다
 export function addVeil(material) {
-  const veil = { value: [0, 0, 0, 0] }, before = material.onBeforeCompile, key = material.customProgramCacheKey;
+  const veil = { value: [0, 0, 0, 0] }, before = material.onBeforeCompile;
+  // 열쇠를 따로 정하지 않은 재질의 기본 열쇠는 onBeforeCompile 의 글이다. 덮개로 갈아 끼우기 전의 것으로 정해 두지 않으면 안쪽이 다른 재질끼리 프로그램을 나눠 쓴다
+  const own = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey : () => before.toString();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer); shader.uniforms.uSeasonVeil = veil;
     shader.fragmentShader = 'uniform vec4 uSeasonVeil;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${LINES}`);
   };
-  material.customProgramCacheKey = () => `veil:${key.call(material)}`;
+  material.customProgramCacheKey = () => `${own.call(material)}:veil`;
   material.userData.veil = veil;
   return material;
 }
