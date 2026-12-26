@@ -1,6 +1,7 @@
 // Firebase 온라인 집과 방명록 UI. 화면 위의 창으로 열어 게임 한 화면의 크기를 바꾸지 않는다.
 // 서버 기능은 온라인 창을 열거나 그 안의 버튼을 누를 때 불러오며, 기존 localStorage/명령 상태를 직접 고치지 않는다.
 import { getOnlineService, isOnlineConfigured, ONLINE_TIMEOUT_MS } from './online.js';
+import { ask } from './ask.js';
 import { MAX_NOTE_LENGTH, normalizeVisitNote, onlineErrorText, withOnlineTimeout, SDK_BLOCKED } from './online-data.js';
 
 export function createOnlineUI({ store, visitorUid = null, readOnly = false, blocked = () => null, openShare, toast }) {
@@ -162,7 +163,7 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
       remove.type = 'button';
       remove.textContent = '삭제';
       remove.addEventListener('click', async () => {
-        if (!confirm('이 방문 인사를 삭제할까요?')) return;
+        if (!(await ask('이 방문 인사를 지울까요?', { ok: '지우기' }))) return;
         await task(() => service.removeNote(note.uid), () => {
           row.remove();
           report('방문 인사를 삭제했습니다.');
@@ -190,8 +191,8 @@ export function createOnlineUI({ store, visitorUid = null, readOnly = false, blo
       report(page.next ? `최근 방문 인사 ${page.notes.length}개를 불러왔습니다. 맨 아래에서 더 볼 수 있습니다` : `방문 인사 ${page.notes.length}개를 불러왔습니다`);
     }));
 
-  $('online-unpublish').addEventListener('click', () => {
-    if (!confirm('온라인에 게시된 집을 비공개로 바꿀까요? 친구의 링크에서 더는 열리지 않습니다.')) return;
+  $('online-unpublish').addEventListener('click', async () => {
+    if (!(await ask('집을 비공개로 바꿀까요? 친구의 링크에서 더는 열리지 않습니다.', { ok: '비공개로' }))) return;
     stateRun++;
     showState('checking');
     task((service) => service.unpublish(), () => {

@@ -154,13 +154,13 @@ export default async function hudBuild(page, { out, logs }) {
   const house = () => g(() => ({ yard: Object.keys(window.__game.store.state.spaces.yard.objects).length, saved: localStorage.getItem('house-lab-web:save') }));
   const h0 = await house();
   let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
   await menuClick(page, '#clear-all');
+  asked = await page.textContent('#ask-text'); await page.click('.ask-no');
   await page.waitForTimeout(300);
   const h1 = await house();
   say('가구 치우기는 확인을 묻고, 취소하면 집과 저장이 그대로다', asked.includes('마당의 가구를 모두 치울까요') && h1.yard === h0.yard && h1.saved === h0.saved && h0.yard > 0, JSON.stringify({ asked, before: h0.yard, after: h1.yard, same: h1.saved === h0.saved }));
-  page.once('dialog', (d) => d.accept());
   await menuClick(page, '#clear-all');
+  await page.click('.ask-yes');
   await page.waitForTimeout(300);
   const h2 = await house();
   await page.click('#undo');
@@ -168,8 +168,8 @@ export default async function hudBuild(page, { out, logs }) {
   const h3 = await house();
   say('확인하면 치우고, 되돌리기로 되살린다', h2.yard === 0 && h3.yard === h0.yard, JSON.stringify({ cleared: h2.yard, back: h3.yard }));
   asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
   await menuClick(page, '#sample');
+  asked = await page.textContent('#ask-text'); await page.click('.ask-no');
   await page.waitForTimeout(300);
   const h4 = await house();
   say('처음 배치로도 확인을 묻고, 취소하면 그대로다', asked.includes('처음 배치로 바꿀까요') && h4.yard === h3.yard, JSON.stringify({ asked, yard: h4.yard }));

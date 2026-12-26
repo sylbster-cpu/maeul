@@ -31,7 +31,7 @@ export function chartOf(notes, mode) {
 // 한 번 치기. press(음, 때): 쉬움은 어느 건반이든 되고, 보통은 그 음의 건반이어야 한다. 맞히면 그 자리의 번호, 아니면 -1
 export function createRun(notes, mode) {
   const chart = chartOf(notes, mode), lit = new Set(), missed = new Set(), counts = { exact: 0, good: 0, close: 0, miss: 0 }, drain = Math.max(DRAIN[mode], GAUGE / (chart.length * FAIL_SHARE));
-  let shift = 0, points = 0, chain = 0, longest = 0, gauge = GAUGE, last = null, passed = 0; const cuts = new Set(); // cuts: 헛쳐서 연속이 끊긴 자리
+  let shift = 0, points = 0, chain = 0, longest = 0, gauge = GAUGE, last = null, passed = 0, strays = 0; const cuts = new Set(); // cuts: 헛쳐서 연속이 끊긴 자리
   // 연속은 누른 차례가 아닌 음의 차례로 센다. 놓침은 0.22초 뒤에야 정해지므로 그사이 맞힌 다음 음까지 지우지 않게 한다. 아직 정해지지 않은 음은 끊지 않되 가장 긴 연속에는 잇지 않는다
   function recount() {
     let now = 0, sure = 0; longest = 0;
@@ -41,7 +41,9 @@ export function createRun(notes, mode) {
   return {
     chart, lit, missed, counts, mode, end: chart.at(-1).at + TAIL,
     get score() { return Math.round(((SCORE_MAX - SCORE_CHAIN) * points + SCORE_CHAIN * longest) / chart.length); },
-    get chain() { return chain; }, get longest() { return longest; }, get gauge() { return gauge; }, get failed() { return gauge <= 0; },
+    get chain() { return chain; }, get longest() { return longest; }, get strays() { return strays; }, get gauge() { return gauge; }, get failed() { return gauge <= 0; },
+    // 기운을 더 많이 줄인 것이 헛누름이면 참. 끝난 까닭을 말할 때 쓴다
+    get wild() { return strays * STRAY > missed.size * drain; },
     get last() { return last; }, // 마지막 판정 { id, label, at, i }
     // 때가 지난 음을 놓친 것으로 센다. 새로 놓친 수를 돌려준다
     advance(at) {
@@ -58,7 +60,7 @@ export function createRun(notes, mode) {
       let best = -1, gap = HIT + 1; if (gauge <= 0) return -1;
       chart.forEach((b, i) => { const d = Math.abs(at - shift - b.at); if (d < gap && !lit.has(i) && !missed.has(i) && (mode === 'easy' || b.n === n)) { best = i; gap = d; } });
       if (best < 0) { // 헛치면 연속이 끊기고 기운이 조금 준다. 첫 음 앞과 모두 지난 뒤에는 괜찮다
-        if (at - shift > chart[0].at - HIT && lit.size + missed.size < chart.length) { cuts.add(Math.max(-1, ...lit) + 1); gauge = Math.max(0, gauge - STRAY); recount(); }
+        if (at - shift > chart[0].at - HIT && lit.size + missed.size < chart.length) { cuts.add(Math.max(-1, ...lit) + 1); gauge = Math.max(0, gauge - STRAY); strays++; recount(); }
         return -1;
       }
       const judge = JUDGES.find((j) => gap <= j.within); counts[judge.id]++; points += judge.point; gauge = Math.min(GAUGE, gauge + judge.heal); last = { id: judge.id, label: judge.label, at, i: best };

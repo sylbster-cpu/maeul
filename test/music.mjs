@@ -53,7 +53,9 @@ export default async function music(page,{out,logs}){
   await page.tap('#listen');await page.waitForFunction(()=>window.__music.audio.played>=1);
   say('명시적 재생으로 친구 곡 듣기',await g(()=>window.__music.playing));
   await page.tap('#play');
-  await page.tap('#library');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'삭제',exact:true}).tap();
+  await page.tap('#library');await page.getByRole('button',{name:'삭제',exact:true}).tap();await page.waitForTimeout(250);await page.screenshot({path:out+'-ask.png'});
+  await page.tap('.ask-no');say('아니요를 누르면 곡이 남는다',await g(()=>Object.keys(window.__music.state.songs).length===1&&!document.getElementById('ask-box').open));
+  await page.getByRole('button',{name:'삭제',exact:true}).tap();await page.tap('.ask-yes');await page.waitForFunction(()=>/지웠습니다/.test(document.getElementById('library-status').textContent));
   say('곡 삭제',await g(()=>Object.keys(window.__music.state.songs).length===0));
   await page.tap('#close-library');
   const preserved=await page.evaluate(values=>Object.entries(values).every(([k,v])=>localStorage.getItem(k)===v),original);

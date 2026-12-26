@@ -142,7 +142,7 @@ export function createVillageLife({character,view,input,ui,travel,fishing,gather
   // 표시용 그림과 설명만 둔다. 길과 도착점은 기존 DESTINATIONS를 따른다.
   const signs={
     plaza:['장터와 벤치','#ffe3a6','M3 13h18q-1 5-9 5t-9-5Z M12 18v3m-4 0h8M12 13V4m0 6Q7 1 4 8m8 2q5-9 8-2'],
-    stage:['악기 연주','#ffe3a6','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
+    stage:['악기와 잔치','#ffe3a6','M8 17V6l12-3v12M8 9l12-3M8 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
     work:['요리와 제작','#ffe3a6','M3 7h18v4H3zM6 11v9m12-9v9M6 16h12M8 4h8'],
     meadow:['곤충 관찰','#ffe3a6','M12 12C0-6-1 14 7 13c-8 8 4 9 5 0 1 9 13 8 5 0 8 1 7-19-5-1Zm0 0V8m0 0L9 4m3 4 3-4'],
     orchard:['사과, 꿀, 양털','#ffe3a6','M12 8q-9-5-9 4 0 8 6 9 2 0 3-1 1 1 3 1 6-1 6-9 0-9-9-4ZM12 8q0-4 3-5M12 6Q8 6 7 3q4-1 5 3'],

@@ -80,7 +80,9 @@ export default async function follow(page, { out, logs }) {
   await page.getByRole('button', { name: '달마중 치기' }).tap(); await page.waitForFunction(() => window.__music.follow.active);
   await g(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); say('화면이 가려지면 멈추고 기록하지 않는다', !(await g(() => window.__music.follow.active)) && Object.keys(await best()).length === 1);
   // 저장하지 않은 녹음은 묻고 나서 지운다
-  await page.tap('#record'); await page.tap('#note-3'); await page.tap('#record'); page.once('dialog', (d) => d.dismiss()); await page.tap('#follow'); say('저장하지 않은 녹음을 말없이 지우지 않는다', await g(() => !!window.__music.draft) && await page.locator('#follow-layer').isHidden());
-  page.once('dialog', (d) => d.accept()); await page.tap('#follow'); say('지우겠다고 하면 곡을 고른다', !(await g(() => window.__music.draft)) && await page.locator('#follow-layer').isVisible());
+  await page.tap('#record'); await page.tap('#note-3'); await page.tap('#record'); await page.tap('#follow'); await page.tap('.ask-no'); say('저장하지 않은 녹음을 말없이 지우지 않는다', await g(() => !!window.__music.draft) && await page.locator('#follow-layer').isHidden());
+  await page.tap('#follow'); await page.tap('.ask-yes'); await page.locator('#follow-layer').waitFor(); say('지우겠다고 하면 곡을 고른다', !(await g(() => window.__music.draft)) && await page.locator('#follow-layer').isVisible());
   await page.getByRole('button', { name: '달마중 듣기' }).tap(); await page.waitForFunction(() => window.__music.playing && window.__music.audio.played > 0); say('치기 전에 들어 볼 수 있다', await page.locator('#follow-layer').isHidden());
+  await page.tap('#play'); say('듣기를 멈추면 목록으로 돌아온다', await page.locator('#follow-layer').isVisible() && !(await g(() => window.__music.playing)));
+  await page.getByRole('button', { name: '달마중 듣기' }).tap(); await page.waitForFunction(() => window.__music.playing); await page.tap('#note-3'); say('듣다가 건반을 누르면 곡이 멈추고 멈췄다고 적는다', !(await g(() => window.__music.playing)) && await page.locator('#follow-layer').isHidden() && !/재생 중/.test(await page.textContent('#status')), await page.textContent('#status'));
 }

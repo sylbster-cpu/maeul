@@ -4,13 +4,14 @@ import { createMusicLibrary } from './music-store.js';
 import { createKalimbaAudio } from './music-audio.js';
 import { createFollow } from './follow-play.js';
 import { mountCanvas } from './page-canvas.js';
+import { ask,askRoot } from './ask.js';
 const $=id=>document.getElementById(id);
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 const library=createMusicLibrary(storage()),audio=createKalimbaAudio();
 let view=null,recorder=null,draft=null,selected=null,selectedId=null,recordStart=0,recordTimer=0,playTicket=0,playing=false,friend=null;
 const keyTimers=[],buttons=[];
 let follow=null;
-let bubbleTimer=0;
+let bubbleTimer=0,fromList=null; // fromList: 따라 칠 곡의 목록에서 듣고 있는 곡. 다 들으면 목록으로 돌아간다
 const message=text=>{$('status').textContent=text;};
 const focusBack=button=>{try{button?.focus({preventScroll:true});}catch{button?.focus();}};
 function showNote(n){
@@ -42,14 +43,15 @@ function update(){
   if(!following)$('stage-tag').textContent=recorder?'녹음 중':playing?'감상 중':'자유 연주';
 }
 function stopPlayback(){
-  playTicket++;playing=false;audio.stop();update();
+  playTicket++;playing=false;fromList=null;audio.stop();update();
 }
 async function playSong(song){
   if(!song||recorder)return;
   follow.cancel();
   stopPlayback();const ticket=playTicket;playing=true;update();message(song.title+' · 재생 중');
   const ok=await audio.play(song.notes,{onNote:showNote,onEnd:()=>{
-    if(ticket!==playTicket)return;playing=false;update();message(song.title+' · 재생을 마쳤습니다');
+    if(ticket!==playTicket)return;const again=fromList===song;playing=false;fromList=null;update();message(song.title+' · 재생을 마쳤습니다');
+    if(again&&!document.hidden){follow.open();focusBack($('close-follow'));return;}
     // 친구의 곡을 끝까지 들었으면 보관할지 다시 묻는다. 보관한 곡이거나 듣다가 멈췄으면 묻지 않는다
     if(song===friend&&!kept()&&!document.hidden){$('listen-layer').hidden=false;focusBack($('keep-friend'));}
   }});
@@ -66,10 +68,10 @@ function finishRecord(){
   }else message('아직 연주한 음이 없습니다. 다시 녹음해 보세요.');
   update();
 }
-function beginRecord(){
+async function beginRecord(){
   follow.cancel();
   if(recorder){finishRecord();return;}
-  if(draft&&!window.confirm('저장하지 않은 녹음을 대신해 새 곡을 녹음할까요?'))return;
+  if(draft&&!await ask('저장하지 않은 녹음을 지우고 새로 녹음할까요?',{ok:'새로 녹음'}))return;
   stopPlayback();draft=null;recordStart=performance.now();recorder=createRecorder(recordStart);
   recordTimer=setInterval(()=>{
     if(!recorder)return;
@@ -84,7 +86,7 @@ function sound(n){
 }
 function tap(n,{audible=true,event=null}={}){
   const heard=follow.press(n,event,audible);if(heard!==null)return heard;
-  if(playing)stopPlayback();
+  if(playing){stopPlayback();message('재생을 멈췄습니다');}
   showNote(n);
   if(audible)sound(n);
   if(recorder){
@@ -115,13 +117,14 @@ follow=createFollow({storage:storage(),audio,keys:buttons,sound,show:showNote,me
   songs:()=>[...Object.values(library.state.songs).sort((a,b)=>b.createdAt-a.createdAt),...(friend&&!kept()?[friend]:[])],
   before:()=>{
     if(recorder)return false;
-    if(draft&&!window.confirm('저장하지 않은 녹음을 지우고 따라 칠까요?'))return false;
-    draft=null;stopPlayback();return true;
+    // 물을 것이 없으면 바로 답한다. 기다리면 누른 때의 소리 열기를 놓치는 기기가 있다
+    const go=()=>{draft=null;stopPlayback();return true;};
+    return draft?ask('저장하지 않은 녹음을 지우고 따라 칠까요?',{ok:'지우고 치기'}).then(yes=>yes&&go()):go();
   },
-  listen:song=>{selected=song;selectedId=null;playSong(song);}});
+  listen:song=>{selected=song;selectedId=null;playSong(song);fromList=song;}});
 $('record').addEventListener('click',beginRecord);
 $('play').addEventListener('click',()=>{
-  if(playing){stopPlayback();message('재생을 멈췄습니다');return;}
+  if(playing){const again=fromList;stopPlayback();message('재생을 멈췄습니다');if(again){follow.open();focusBack($('close-follow'));}return;}
   // 재생은 제목을 정하기 전에도 가능하다. 제목 검증은 저장과 공유에서만 한다.
   const name=title();
   playSong(draft?{...draft,title:validTitle(name)?name:draft.title}:selected);
@@ -157,16 +160,16 @@ $('save').addEventListener('click',()=>{
   }catch(error){message(error.message);update();}
 });
 $('share-draft').addEventListener('click',()=>{try{share(currentDraft(),'draft');}catch(error){message(error.message);}});
-$('discard').addEventListener('click',()=>{
-  if(!draft||!window.confirm('저장하지 않은 녹음을 지울까요?'))return;
+$('discard').addEventListener('click',async()=>{
+  if(!draft||!await ask('녹음을 지울까요?',{ok:'지우기'}))return;
   stopPlayback();draft=null;message('녹음을 지웠습니다');update();
 });
 const button=(label,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.addEventListener('click',fn);return b;};
-function openLibrary(){
+function openLibrary(told=''){
   follow.cancel();
   $('library-layer').hidden=false;$('songs').replaceChildren();
   const entries=Object.entries(library.state.songs).sort((a,b)=>b[1].createdAt-a[1].createdAt||a[0].localeCompare(b[0]));
-  $('library-status').textContent=library.locked|| (entries.length?entries.length+'/'+MAX_SONGS+'곡 · 이 브라우저에 보관':'아직 저장한 곡이 없습니다');
+  $('library-status').textContent=library.locked||told||(entries.length?entries.length+'/'+MAX_SONGS+'곡 · 이 브라우저에 보관':'녹음해서 저장한 곡이 여기에 모입니다');
   for(const [id,song] of entries){
     const row=document.createElement('div');row.className='song';row.dataset.id=id;
     const input=document.createElement('input');input.value=song.title;input.maxLength=32;input.setAttribute('aria-label','곡 제목');
@@ -174,20 +177,20 @@ function openLibrary(){
     bar.append(button('듣기',()=>{selected=song;selectedId=id;$('library-layer').hidden=true;playSong(song);}),
       button('이름 저장',()=>{
         try{const name=input.value.trim();if(!validTitle(name))throw new Error('곡 제목을 1~32자로 적어 주세요');
-          const renamed={...song,title:name};library.commit({type:'setSong',id,song:renamed});if(selectedId===id)selected=renamed;openLibrary();}
+          const renamed={...song,title:name};library.commit({type:'setSong',id,song:renamed});if(selectedId===id)selected=renamed;openLibrary('이름을 바꿨습니다');}
         catch(error){$('library-status').textContent=error.message;}
       },!!library.locked),
       button('공유',()=>share(song,'library')),
-      button('삭제',()=>{
-        if(!window.confirm('「'+song.title+'」을 보관함에서 지울까요?'))return;
-        try{library.commit({type:'setSong',id,song:null});if(selectedId===id){stopPlayback();selected=null;selectedId=null;update();}openLibrary();}
+      button('삭제',async()=>{
+        if(!await ask('「'+song.title+'」을 지울까요?',{ok:'지우기'}))return;
+        try{library.commit({type:'setSong',id,song:null});if(selectedId===id){stopPlayback();selected=null;selectedId=null;update();}message('');openLibrary('「'+song.title+'」을 지웠습니다');}
         catch(error){$('library-status').textContent=error.message;}
       },!!library.locked));
     row.append(input,bar);$('songs').append(row);
   }
   focusBack($('close-library'));
 }
-$('library').addEventListener('click',openLibrary);
+$('library').addEventListener('click',()=>openLibrary());
 $('close-library').addEventListener('click',()=>{$('library-layer').hidden=true;focusBack($('library'));});
 $('close-listen').addEventListener('click',()=>{$('listen-layer').hidden=true;focusBack(buttons[0]);});
 // 친구의 곡도 내 보관함에 둔다. 광장의 잔치에 올릴 수 있다(2026-12-24, 19단계). 같은 곡을 두 번 두지 않는다
@@ -202,8 +205,11 @@ $('keep-friend').addEventListener('click',()=>{
 });
 $('follow-friend').addEventListener('click',()=>{$('listen-layer').hidden=true;selected=friend;selectedId=null;follow.begin(friend);});
 $('listen').addEventListener('click',()=>{$('listen-layer').hidden=true;selected=friend;selectedId=null;playSong(friend);});
-$('back').addEventListener('click',event=>{
-  if((draft||recorder)&&!window.confirm('저장하지 않은 연주가 있습니다. 마을로 돌아갈까요?')){event.preventDefault();return;}
+$('back').addEventListener('click',async event=>{
+  if(draft||recorder){
+    event.preventDefault();if(!await ask('저장하지 않은 연주가 있습니다. 마을로 돌아갈까요?',{ok:'돌아가기'}))return;
+    stopPlayback();location.assign($('back').href);return;
+  }
   stopPlayback();
 });
 document.addEventListener('visibilitychange',()=>{
@@ -228,5 +234,5 @@ import('./music-view.js').then(({createMusicView})=>{
 }).catch(()=>{});
 window.__music={get state(){return library.state;},get draft(){return draft?{...draft,notes:draft.notes.map(n=>n.slice())}:null;},
   get recording(){return !!recorder;},get playing(){return playing;},get hasScene(){return !!view;},audio,get follow(){return follow;}};
-mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('follow-layer'),$('result-layer'),$('library-layer'),$('share-layer'),$('listen-layer')],skip:'#music-canvas'});
+mountCanvas({roots:()=>[document.querySelector('#app > header'),$('stage'),$('controls'),$('follow-layer'),$('result-layer'),$('library-layer'),$('share-layer'),$('listen-layer'),askRoot()],skip:'#music-canvas'});
 window.__ready=true;

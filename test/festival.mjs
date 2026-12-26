@@ -69,6 +69,7 @@ export default async function festivalTour(page, { out, logs }) {
   // 진짜 손가락으로 친다(누르는 자리가 막히면 닿지 않는다). 북을 치면 캔버스의 북 가죽이 밝아진다
   const drumAt = await boxOf('#fest-drum'), strikes = () => g(() => window.__game.festival.show.strikes), was = await strikes(); await page.touchscreen.tap(drumAt.x + drumAt.w / 2, drumAt.y + drumAt.h * 0.7);
   say('손가락으로 띠를 누르면 북을 친다', await until((n) => window.__game.festival.show?.strikes === n, was + 1, 15000));
+  const plaza = await strikes(); await page.touchscreen.tap(size.width / 2, Math.min(drumAt.y - 90, size.height * 0.35)); say('광장을 눌러도 북을 친다', await until((n) => (window.__game.festival.show?.strikes ?? 0) > n, plaza, 15000));
   await until(() => window.__game.festival.show?.hits >= 2); await shot('drum');
   const me = await g(() => ({ ...window.__game.character.pos })); say('남쪽에서 열어도 연주대 앞 자리로 와서 북을 친다', Math.hypot(me.x - FEST_STAGE.x, me.z - FEST_STAGE.z) < 0.6, me);
   const spots = await g(() => window.__game.neighbors.people.map((p) => ({ who: p.who, shown: p.shown, x: p.pos.x, z: p.pos.z })));
@@ -87,8 +88,9 @@ export default async function festivalTour(page, { out, logs }) {
 
   // 4. 다시 열면 곡이 바뀌고 등불은 줄지 않는다
   await page.locator('#fest-again').tap(); await until(() => !!document.getElementById('fest-start'));
-  say('다시 열 때 곡이 바뀐다고 알린다', await g(() => /이번 계절의 곡이 바뀝니다/.test(document.querySelector('.market-board').textContent)));
+  say('다시 열 때 곡이 바뀌고 등불은 줄지 않는다고 알린다', await g(() => /곡이 바뀝니다. 켜 둔 등불은 줄지 않습니다/.test(document.querySelector('.market-note').textContent) && /3곡까지/.test(document.querySelector('.market-board').textContent)));
   await page.locator(`[data-song="${IDS[0]}"]`).tap(); await page.locator(`[data-song="${IDS[1]}"]`).tap(); await page.locator('#fest-start').tap(); await drumming(99); await page.locator('#fest-again').waitFor({ timeout: 30000 }); await page.waitForTimeout(700);
+  say('덜 켜도 전에 켠 등불이 남는다고 말한다', await g((n) => { const t = document.getElementById('village-life-panel').innerText; return t.includes(`전에 켠 ${n}개가 그대로`) && t.includes('주민들이 등불 3개를 켜 주었습니다'); }, one.lamps));
   const two = (await saved()).held; say('기록은 하나이고 곡이 바뀌며 등불은 그대로다', Object.keys(two).length === 1 && two[no].songs[0].title === `${MINE.title} 2` && two[no].lamps === one.lamps, two[no]);
   await page.locator('.life-panel[data-panel=fest] .life-close').tap(); await page.waitForTimeout(500); await shot('plaza');
   // 잔치 바로 뒤에 멀리 가면 주민은 하던 곳에 가 있는다(연주대 앞에 남지 않는다)

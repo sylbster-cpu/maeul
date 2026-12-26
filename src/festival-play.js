@@ -1,6 +1,6 @@
 // 계절 잔치의 흐름(2026-12-24, 19단계). 광장 연주대 앞에서 곡을 고르고, 주민이 모이면 곡에 맞춰 북을 친다. 마치면 그 계절 동안 광장에 등불이 걸린다.
 // 규칙과 기록은 festival.js, 북은 drum-ui.js, 광장의 등불은 festival-view.js(부르는 쪽이 art 로 준다). 도중에 그만두면 아무것도 적지 않는다. three.js 를 부르지 않는다
-import { FEST_KEY, FEST_LABELS, FEST_MAX_SONGS, FEST_SPOTS, FEST_STAGE, LAMPS, VILLAGE_TUNES, beatAt, createFestBook, createFestState, festList, festOfDay, festWord, heldOn, lampsFor, lampsLit, parseFest, programOf, seasonOfFest } from './festival.js';
+import { FEST_KEY, FEST_LABELS, FEST_MAX_SONGS, FEST_SPOTS, FEST_STAGE, LAMPS, LAMPS_MIN, VILLAGE_TUNES, beatAt, offBeat, createFestBook, createFestState, festList, festOfDay, festWord, heldOn, lampsFor, lastDayOf, lampsLit, parseFest, programOf, seasonOfFest } from './festival.js';
 import { DRUM_STYLE, createDrum, paintLamps } from './drum-ui.js';
 import { createKalimbaAudio } from './music-audio.js';
 import { MUSIC_KEY, readMusic } from './music-state.js';
@@ -80,7 +80,7 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     stopReplay(); book.reload(); if (book.newer) { ui.toast('더 새로운 판의 잔치 기록이 있습니다. 새로 고쳐 주세요.', 'error'); return; }
     const songs = library(), was = heldOn(book.state, today()); picked = (picked || ['village']).filter((id) => songs.some((s) => s.id === id)); if (!picked.length) picked = ['village'];
     const body = life.panel(FEST_LABELS[seasonNow()], '', 'fest', '나가기'); if (!body) return; body.className = 'market-body';
-    const board = el('p', was ? '다시 열면 이번 계절의 곡이 바뀝니다.' : `들려줄 곡을 ${FEST_MAX_SONGS}곡까지 고르세요.`, 'market-board'), list = el('div', null, 'market-list'), note = el('p', '', 'market-note'), go = el('button', '잔치 시작', 'market-plank'); note.setAttribute('role', 'status'); go.type = 'button'; go.dataset.act = 'buy'; go.id = 'fest-start';
+    const board = el('p', `들려줄 곡을 ${FEST_MAX_SONGS}곡까지 고르세요.`, 'market-board'), list = el('div', null, 'market-list'), note = el('p', '', 'market-note'), go = el('button', '잔치 시작', 'market-plank'); note.setAttribute('role', 'status'); go.type = 'button'; go.dataset.act = 'buy'; go.id = 'fest-start';
     const rows = songs.map((song) => {
       const b = el('button', null, 'market-plank fest-song'), mark = el('i'); b.type = 'button'; b.dataset.song = song.id; b.append(mark, el('strong', song.title), el('small', `${song.note} · ${seconds(song.notes)}초`));
       b.addEventListener('click', () => { if (picked.includes(song.id)) picked = picked.filter((id) => id !== song.id); else if (picked.length < FEST_MAX_SONGS) picked.push(song.id); else { note.textContent = `${FEST_MAX_SONGS}곡까지 고를 수 있습니다.`; return; } draw(); });
@@ -88,7 +88,8 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     });
     function draw() { for (const { b, mark, id } of rows) { const n = picked.indexOf(id); mark.textContent = n < 0 ? '' : String(n + 1); b.setAttribute('aria-pressed', String(n >= 0)); } go.disabled = !picked.length; note.textContent = picked.length ? '' : '곡을 하나 이상 고르세요.'; }
     go.addEventListener('click', () => { const chosen = picked.map((id) => songs.find((s) => s.id === id)).map(({ title, notes }) => ({ title, notes })); if (chosen.length) start(chosen); });
-    list.append(...rows.map((x) => x.b)); body.append(board, list, note, go); draw(); if (songs.length === 1) note.textContent = '연주대에서 지은 곡도 올릴 수 있습니다.';
+    list.append(...rows.map((x) => x.b)); body.append(board, list, note, go); draw();
+    note.textContent = was ? '다시 열면 곡이 바뀝니다. 켜 둔 등불은 줄지 않습니다.' : lastDayOf(today()) ? `오늘이 ${FEST_LABELS[seasonNow()]}의 마지막 날입니다.` : songs.length === 1 ? '연주대에서 지은 곡도 올릴 수 있습니다.' : '';
   }
 
   // ---- 잔치 ----
@@ -96,8 +97,10 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     const body = life.panel(FEST_LABELS[seasonNow()], '', 'drum', '그만두기'); if (!body) return;
     const program = programOf(songs), t0 = performance.now(), line = el('p', '등불이 북에 닿을 때 치세요.'); line.id = 'fest-line'; line.setAttribute('role', 'status');
     show = { songs, program, day: today(), t0, song: -1, hits: 0, strikes: 0, line, title: body.closest('dialog').querySelector('h2'), drum: null };
-    const mine = show; show.drum = createDrum({ beats: program.beats, calm, now: () => performance.now() - mine.t0, onHit: (at) => { if (show === mine) strike(at); } });
+    const mine = show, dialog = body.closest('dialog'); show.drum = createDrum({ beats: program.beats, calm, lamps: () => lampsLit(mine.hits, program.beats.length), now: () => performance.now() - mine.t0, onHit: (at) => { if (show === mine) strike(at); } });
     body.append(show.drum.el, line); show.drum.el.focus({ preventScroll: true });
+    // 띠 밖을 쳐도 북을 친다. 광장의 북을 누르는 손가락도 받는다
+    const outside = (e) => { if (show !== mine) { dialog.removeEventListener('pointerdown', outside); return; } if (e.target === dialog && !e.button) { e.preventDefault(); mine.drum.strike(); } }; dialog.addEventListener('pointerdown', outside);
     const { x, z } = FEST_STAGE; character.goTo(x, z); if (character.routeBlocked) character.teleport(x, z); art.placeDrum({ x, z: z + 0.78 }); art.set({ on: true, lit: 0, season: seasonNow() });
     neighbors()?.gather({ spots: FEST_SPOTS, face: { x, z } });
     music.setMuted(muted()); music.note(songs[0].notes[0][1]); // 손가락으로 누른 이때 소리를 켜야 뒤의 곡이 들린다
@@ -106,8 +109,8 @@ export function createFestival({ character, view, life, neighbors = () => null, 
   async function sync(mine, at, started) { if (await started && show === mine && music.startsIn !== null) mine.t0 = performance.now() + music.startsIn - at; }
   function strike(at) {
     show.strikes++; const { drum, program } = show, i = beatAt(program.beats, at, drum.lit); art.hit();
-    if (i < 0) { sound?.('drum', { gain: 0.45, pitch: 0.9 }); return; }
-    drum.light(i); show.hits++; sound?.('drum'); haptics?.pulse(10); if (!(character.clapAmount > 0)) character.clap(); if (show.hits % 6 === 3) neighbors()?.cheer();
+    if (i < 0) { drum.tell(offBeat(program.beats, at, drum.lit)); sound?.('drum', { gain: 0.45, pitch: 0.9 }); return; }
+    drum.light(i); show.hits++; show.line.textContent = ''; sound?.('drum'); haptics?.pulse(10); if (!(character.clapAmount > 0)) character.clap(); if (show.hits % 6 === 3) neighbors()?.cheer();
     art.set({ on: true, lit: lampsLit(show.hits, program.beats.length), season: seasonNow() });
   }
   // stay: 마친 뒤의 창을 보는 동안 주민이 남아 있는다
@@ -122,11 +125,11 @@ export function createFestival({ character, view, life, neighbors = () => null, 
   async function finish() {
     const { songs, day, hits, program } = show, lamps = lampsFor(hits, program.beats.length); show.over = true; busy = true;
     let r; try { r = await book.record({ type: 'hold', day, songs, lamps }); } catch { r = { ok: false, reason: '잔치 기록을 저장하지 못했습니다' }; }
-    busy = false; const gone = !heldOn(book.state, today()); neighbors()?.cheer(true); const watching = life.panelType === 'drum'; end(watching);
+    busy = false; const gone = !heldOn(book.state, today()), hung = heldOn(book.state, day)?.lamps || 0; neighbors()?.cheer(true); const watching = life.panelType === 'drum'; end(watching);
     if (!watching) { ui.toast(r.ok ? gone ? '잔치를 마쳤습니다.' : '잔치를 마쳤습니다. 광장에 등불이 걸렸습니다.' : r.reason, r.ok ? undefined : 'error'); return; }
     const body = life.panel(FEST_LABELS[seasonOfFest(festOfDay(day))], '', 'fest', '나가기'); if (!body) { ui.toast(r.ok ? '잔치를 마쳤습니다.' : r.reason, r.ok ? undefined : 'error'); return; }
     sound?.('chime'); haptics?.pulse([12, 40, 18], { ticks: 2 }); body.className = 'market-body';
-    const word = festWord(festOfDay(day), lamps), picture = el('div', null, 'fest-lamps'), said = el('p', `${NEIGHBORS[word.who].label} “${word.text}”`, 'market-board'), count = el('p', lamps === LAMPS ? '등불을 모두 켰습니다.' : `등불 ${LAMPS}개 가운데 ${lamps}개를 켰습니다.`, 'market-board'), note = el('p', !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : gone ? '지난 계절의 잔치로 적었습니다.' : '이번 계절 동안 광장에 걸려 있습니다.', 'market-note'), again = el('button', '한 번 더', 'market-plank');
+    const word = festWord(festOfDay(day), lamps), picture = el('div', null, 'fest-lamps'), said = el('p', `${NEIGHBORS[word.who].label} “${word.text}”`, 'market-board'), count = el('p', lamps === LAMPS ? '등불을 모두 켰습니다.' : lampsLit(hits, program.beats.length) < LAMPS_MIN ? `주민들이 등불 ${lamps}개를 켜 주었습니다.` : `등불 ${LAMPS}개 가운데 ${lamps}개를 켰습니다.`, 'market-board'), note = el('p', !r.ok ? r.reason : r.saved === false ? '이번 접속 동안만 남습니다.' : gone ? '지난 계절의 잔치로 적었습니다.' : hung > lamps ? `전에 켠 ${hung}개가 그대로 걸려 있습니다.` : '이번 계절 동안 광장에 걸려 있습니다.', 'market-note'), again = el('button', '한 번 더', 'market-plank');
     picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', `켜진 등불 ${lamps}개`); picture.paint = paintLamps(lamps); note.setAttribute('role', 'status'); again.type = 'button'; again.id = 'fest-again'; again.addEventListener('click', open);
     const words = el('div', null, 'fest-words'), space = el('div', null, 'market-list'); words.append(count, said); space.append(...songs.map((s) => el('p', `♪\u00a0${s.title}`))); body.append(picture, words, space, note, again);
     const head = body.closest('dialog').querySelector('h2'); head.tabIndex = -1; head.focus({ preventScroll: true }); settleHands(body.closest('dialog')); // 화면 읽기가 결과를 읽게 제목에 초점을 둔다
@@ -141,7 +144,7 @@ export function createFestival({ character, view, life, neighbors = () => null, 
     if (life.panelType !== 'drum') { end(); return; } // 그만두기를 눌렀다
     if (!character.walking) character.face(FEST_STAGE.x, FEST_STAGE.z + 1); // 걸어온 뒤 북을 본다
     const at = performance.now() - show.t0, { program, songs } = show, next = program.songs[show.song + 1];
-    if (next && at >= next.at - EARLY - music.latency) { show.song++; const s = songs[show.song]; sync(show, next.at, music.play(s.notes)); show.title.textContent = `♪ ${s.title}`; show.line.textContent = ''; }
+    if (next && at >= next.at - EARLY - music.latency) { show.song++; const s = songs[show.song]; sync(show, next.at, music.play(s.notes)); show.title.textContent = `♪ ${s.title}`; }
     if (at >= program.length) finish();
   }
   return {

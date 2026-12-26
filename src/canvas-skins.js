@@ -139,7 +139,7 @@ const SKINS = [
     const on = el.getAttribute('aria-pressed') === 'true' || el.dataset.act === 'buy' || (el.matches('.cook-assist') && el.dataset.ready !== 'false'), { left: x, top: y, width: w } = r, h = r.height - LIP; ctx.save(); box(ctx, x, y + LIP - (LIP - 1) * down, w, h, 9); ctx.fillStyle = '#26150a'; ctx.fill();
     const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#ffd984' : '#94602f'); g.addColorStop(1, on ? HONEY : '#7a4a22'); box(ctx, x, y, w, h, 9); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#33200f'; ctx.stroke(); if (w >= 72) { nail(ctx, x + 8, y + h / 2, PALETTE.light); nail(ctx, x + w - 8, y + h / 2, PALETTE.light); } ctx.restore(); // 좁은 단추에는 못을 박지 않는다(글을 가린다)
   }],
-  ['.life-panel', (ctx, r) => { const c = PALETTE.light; dim('rgba(24,16,8,0.42)')(ctx); framed(ctx, r, c); for (const [x, y] of [[r.left + 10, r.top + 10], [r.right - 10, r.top + 10], [r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10]]) nail(ctx, x, y, c); return { inset: 7 }; }],
+  ['.life-panel, .ask-box', (ctx, r) => { const c = PALETTE.light; dim('rgba(24,16,8,0.42)')(ctx); framed(ctx, r, c); for (const [x, y] of [[r.left + 10, r.top + 10], [r.right - 10, r.top + 10], [r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10]]) nail(ctx, x, y, c); return { inset: 7 }; }],
   // 딸린 화면(쉼터, 작은 연주): 위아래의 막대는 널빤지, 글은 그 위에 크림빛으로
   ['#app > header', (ctx, r, { colors: c }) => { plank(ctx, r, c, 1); }],
   ['#app > header :is(.heading, #owned)', () => ({ ink: '#fff8e4' })],

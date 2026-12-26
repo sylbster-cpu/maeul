@@ -1,7 +1,7 @@
 // 계절 잔치의 규칙(19단계). 곡의 차례와 북, 여는 것과 다시 여는 것, 되돌리기, 저장
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEAT_MIN, FEST_KEY, FEST_LABELS, HIT, LAMPS, LEAD, VILLAGE_TUNES, apply, beatAt, createFestBook, createFestState, festCount, festList, festOfDay, heldOn, inverseOf, lampsFor, lampsLit, FEST_SPOTS, festWord, parseFest, programOf, seasonOfFest, serializeFest, validate } from '../src/festival.js';
+import { BEAT_MIN, FEST_KEY, FEST_LABELS, HIT, LAMPS, LEAD, VILLAGE_TUNES, apply, beatAt, offBeat, lastDayOf, createFestBook, createFestState, festCount, festList, festOfDay, heldOn, inverseOf, lampsFor, lampsLit, FEST_SPOTS, festWord, parseFest, programOf, seasonOfFest, serializeFest, validate } from '../src/festival.js';
 import { MAX_TIME, validNotes, validTitle } from '../src/music-state.js';
 import { areaAt, nearCommonSolid } from '../src/commons.js';
 import { SEASONS, seasonOfDay } from '../src/season.js';
@@ -64,4 +64,8 @@ test('저장하지 못하면 적기 전 그대로다. 저장소가 없으면 이
   const full = { getItem: () => null, setItem() { throw new Error('가득'); } }, book = createFestBook(full, null), cmd = { type: 'hold', day: D, songs: [one], lamps: 3 };
   assert.equal((await book.record(cmd)).ok, false); assert.equal(festCount(book.state), 0);
   const none = createFestBook(null, null), r = await none.record(cmd); assert.ok(r.ok && !r.saved); assert.equal(festCount(none.state), 1);
+});
+test('박자를 벗어난 북이 빨랐는지 늦었는지, 오늘이 잔치의 마지막 날인지 안다', () => {
+  const beats = [{ at: 1000 }, { at: 3000 }]; assert.equal(offBeat(beats, 700), -1); assert.equal(offBeat(beats, 1300), 1); assert.equal(offBeat(beats, 2000), 0); assert.equal(offBeat(beats, 1300, new Set([0])), 0); assert.equal(offBeat([], 5), 0);
+  assert.equal(lastDayOf('2026-12-27'), true); assert.equal(lastDayOf('2026-12-28'), false); assert.equal(lastDayOf('2027-01-03'), true);
 });
