@@ -43,6 +43,8 @@ export function createGuideWalk({character, travel, fishing, ui, canUse, farmGui
     if (trip && !trip.arrived && trip.remaining() > 0) return;
     clear();
   }
+  // 마당에 닿아 메뉴가 닫히기를 기다리는 동안 메뉴에서 다른 것을 골랐으면 꾸미기를 열지 않는다
+  document.getElementById('menu')?.addEventListener('click', (e) => { if (trip?.d.then && trip.remaining() === 0 && e.target.closest('button, a')) clear(); }, true);
   function paint(done) {
     const percent = Math.round(done * 100);
     if (percent === trip.percent) return;

@@ -29,6 +29,10 @@ export default async function run(page, { logs, out }) {
   await page.locator('#fish-log').tap(); await until(() => !window.__game.character.walking); await frames(12); m = await mode();
   say('수첩을 연 채 닿으면 창 뒤에서 꾸미기를 열지 않는다', m.mode === 'walk' && !m.sheet, m);
   await page.locator('#fish-close').tap(); say('수첩을 닫으면 열린다', await until(() => window.__game.input.state.mode === 'build', null, 8000)); await g(() => window.__game.input.setMode('walk'));
+  await g(() => window.__game.character.teleport(-9, 12)); await frames(6); await page.locator('#mode-build').tap(); await until(() => window.__game.character.walking); await page.locator('#menu-toggle').tap();
+  await until(() => !window.__game.character.walking); await frames(8); await page.locator('#share-house').tap(); const shared = await until(() => !document.getElementById('share-layer').hidden, null, 15000); await frames(20); m = await mode();
+  say('메뉴를 연 채 닿아 다른 것을 고르면 꾸미기를 열지 않는다', shared && m.mode === 'walk' && !m.sheet, { shared, m }); await g(() => document.getElementById('share-close').click()); await frames(20); m = await mode();
+  say('그 창을 닫은 뒤에도 열리지 않는다', m.mode === 'walk' && !m.sheet, m); await g(() => window.__game.input.setMode('walk'));
 
   // 2. 가구
   await page.locator('#place-toggle').tap(); await until(() => window.__game.character.place !== 'yard'); await page.waitForTimeout(500);
