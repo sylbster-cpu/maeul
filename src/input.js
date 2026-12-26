@@ -268,7 +268,7 @@ export function createInput({ canvas, view, store, history, character, ui, audio
     }
     const at = locate(e);
     s.pointer = at;
-    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading') };
+    s.press = { x: e.clientX, y: e.clientY, dark: canvas.classList.contains('fading'), at };
     if (s.mode === 'walk') {
       const hit = view.pickFront(e.clientX, e.clientY);
       held = aim = null; chase = view.chasing;
@@ -336,8 +336,9 @@ export function createInput({ canvas, view, store, history, character, ui, audio
       // 집이나 현관 깔개를 누르면 그리로 걸어가 드나든다. 숲길 끝의 쉼터 집을 누르면 문 앞으로 걸어가 쉼터로 간다.
       // 땅 자리(at)보다 먼저 본다: 숲길의 원근 카메라에서는 지붕 윗부분처럼 땅과 만나지 않는 곳도 누를 수 있다(GPT 검토 PR #58)
       // 손가락이 조금 밀렸으면 처음 누른 곳으로 본다. 빠르게 스친 것은 뗀 곳으로 걷기만 한다(집이나 의자에 닿아도 드나들거나 앉지 않는다)
-      const only = ended.kind === 'walk', hit = only ? null : view.pickFront(ended.x, ended.y);
-      if (!only) at = locate({ clientX: ended.x, clientY: ended.y });
+      // 천천히 눌러 걷기 시작했으면 그동안 화면이 따라 움직였으므로 처음 누른 땅으로 간다
+      const only = ended.kind === 'walk' || ended.led, hit = only ? null : view.pickFront(ended.x, ended.y);
+      if (ended.led) at = press.at; else if (!only) at = locate({ clientX: ended.x, clientY: ended.y });
       if (hit?.special?.startsWith('life:')) {
         fishing?.cancel();travel.cancel();learned();travel.lifeAction?.(hit.special);return;
       }
